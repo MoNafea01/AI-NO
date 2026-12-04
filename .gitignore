@@ -48,3 +48,9 @@ htmlcov/
 celerybeat-schedule
 celerybeat.pid
 chatbot/credentials/google_credentials.json
+
+# Android native build output
+**/.cxx/
+
+# AI coding-assistant local plans
+.opencode/
