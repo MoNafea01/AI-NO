@@ -305,3 +305,5 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 - **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints
 - **`self.params`** contains remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
 - **Refresh tokens**: login/refresh revokes ALL previous non-revoked tokens (one active token per user)
+
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MoNafea01/AI-NO)
