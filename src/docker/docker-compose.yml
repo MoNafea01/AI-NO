@@ -8,8 +8,12 @@ services:
     container_name: aino-fastapi
     networks: [ backend ]
     restart: always
-    ports: [ "8000:8000" ]
+    # Only nginx (port 8080) faces the network. The API trusts the client address it
+    # forwards, which anyone reaching port 8000 directly could forge.
+    ports: [ "127.0.0.1:8000:8000" ]
     env_file: [ ./env/app/.env ]
+    environment:
+      FORWARDED_ALLOW_IPS: "*"
     volumes: [ aino_data:/app/data ]
     depends_on:
       postgres: { condition: service_healthy }

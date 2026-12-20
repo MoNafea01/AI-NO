@@ -4,6 +4,9 @@ from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 
+_SPLIT_DEFAULTS = {"test_size": 0.2, "random_state": 42}
+_SPLIT_PARAMS = {"test_size", "train_size", "random_state", "shuffle"}
+
 
 class TrainTestSplit(BaseNode):
     """Splits data into train/test sets.
@@ -12,10 +15,9 @@ class TrainTestSplit(BaseNode):
     """
 
     def __init__(self, **kwargs):
-        self.params = {"test_size": 0.2, "random_state": 42}
         super().__init__(**kwargs)
-        if isinstance(kwargs.get("params"), dict):
-            self.params.update(kwargs["params"])
+        given = {k: v for k, v in self.params.items() if k in _SPLIT_PARAMS}
+        self.params = {**_SPLIT_DEFAULTS, **given}
 
     def execute(self):
         in_ports = self.in_ports or {}
@@ -35,12 +37,15 @@ class TrainTestSplit(BaseNode):
         return self.payload
 
     def train_test_split(self, X=None, y=None, **params):
+        """Split in a single call so every row of X stays paired with its y."""
         try:
-            if X is not None:
-                X = train_test_split(X, **params)
-            if y is not None:
-                y = train_test_split(y, **params)
-            return X, y
+            given = [part for part in (X, y) if part is not None]
+            parts = iter(train_test_split(*given, **params))
+            none = (None, None)
+            return (
+                (next(parts), next(parts)) if X is not None else none,
+                (next(parts), next(parts)) if y is not None else none,
+            )
         except Exception as e:
             return f"Error splitting data: {e}", None
 

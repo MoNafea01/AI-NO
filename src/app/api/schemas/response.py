@@ -1,13 +1,15 @@
 from datetime import datetime
 from typing import Any
 
+from app.core.ids import Id
+
 from .base import BaseSchema
 
 # ── Project ──
 
 
 class ProjectResponse(BaseSchema):
-    id: int
+    id: Id
     name: str
     description: str | None = ""
     model: str | None = None
@@ -24,10 +26,10 @@ class ProjectDetailResponse(ProjectResponse):
 
 
 class WorkflowResponse(BaseSchema):
-    id: int
+    id: Id
     name: str
     description: str | None = ""
-    project_id: int
+    project_id: Id
     current_version: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -41,19 +43,51 @@ class WorkflowDetailResponse(WorkflowResponse):
 
 
 class NodeResponse(BaseSchema):
-    id: int
+    id: Id
     node_name: str
     message: str = "Done"
     payload: Any | None = None
     params: dict[str, Any] | None = {}
     task: str = "general"
     type: str = "general"
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
     component_id: str | int | None = None
     gui_meta: dict[str, Any] | None = {}
     in_ports: dict[str, str] | None = {}
     out_ports: dict[str, str] | None = {}
+    status: str = "pending"
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class NodeResultResponse(BaseSchema):
+    node_id: Id
+    status: str
+    message: str = ""
+    error: str | None = None
+    # True when ``outputs`` come from an earlier run than the node's current state.
+    stale: bool = False
+    outputs: list[dict[str, Any]] = []
+
+
+class NodeTemplateResponse(BaseSchema):
+    id: Id
+    name: str
+    description: str = ""
+    node_name: str
+    type: str
+    params: dict[str, Any] = {}
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+# ── File ──
+
+
+class FileResponse(BaseSchema):
+    name: str
+    size: int
 
 
 # ── Component ──
@@ -90,5 +124,5 @@ class TokenPairResponse(BaseSchema):
 
 
 class RegisterResponse(BaseSchema):
-    id: int
+    id: Id
     email: str

@@ -17,7 +17,7 @@ class CompileModel(BaseNode, ActionMixin):
 
     def execute(self):
         in_ports = self.in_ports or {}
-        model_ref = in_ports.get("nn_model")
+        model_ref = in_ports.get("model") or in_ports.get("nn_model")
 
         if model_ref:
             model_obj = EnginePersistence.load_port(model_ref, self.project_id)

@@ -1,3 +1,5 @@
+import copy
+
 from ..base_node import BaseNode
 from ..configs.defaults import MODELS as models
 from ..configs.registry import resolve_node
@@ -36,7 +38,7 @@ class Model(BaseNode):
     def _get_default_params(self) -> dict:
         """Returns the default parameters for the model."""
         try:
-            return models.get(self.model_name, {}).get("params", {})
+            return copy.deepcopy(models.get(self.model_name, {}).get("params", {}))
         except AttributeError:
             return f"Invalid configuration for model type: {self.model_type}, task: {self.task}, model name: {self.model_name}."
 
@@ -45,7 +47,7 @@ class Model(BaseNode):
         return models.get(self.model_name, {}).get("node", None)
 
     def node_params(self):
-        exclude = {"model_name", "model_type", "task"}
+        exclude = {"model_name", "model_type", "task", "selected_output"}
         return {k: v for k, v in self.params.items() if k not in exclude}
 
     def payload_configs(self):

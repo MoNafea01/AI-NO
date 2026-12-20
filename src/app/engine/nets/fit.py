@@ -1,5 +1,6 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..cancellation import training_callback
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 
@@ -42,7 +43,13 @@ class Fit(BaseNode, ActionMixin):
 
     def _fit_handler(self, model):
         try:
-            model.fit(self.X, self.y, batch_size=self.batch_size, epochs=self.epochs)
+            model.fit(
+                self.X,
+                self.y,
+                batch_size=self.batch_size,
+                epochs=self.epochs,
+                callbacks=[training_callback()],
+            )
             if isinstance(model, str):
                 return f"Model fitting failed. {model}"
 

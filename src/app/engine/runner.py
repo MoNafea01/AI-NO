@@ -1,0 +1,325 @@
+"""Executes one workflow run from start to finish.
+
+Called by the Celery task (server edition) and by the local worker process.
+Runs the full DAG defined by the workflow's nodes in topological order with
+**parallel execution** within each rank level via ``ThreadPoolExecutor``.
+
+Uses **hash-based execution caching** — if a node's inputs haven't changed
+since the execution that produced its current artifact, it is not re-executed.
+
+A node only runs once every node feeding it has completed; otherwise it is
+marked ``skipped``, so a failure never leads to results built on old artifacts.
+
+Node and run status is written to the DB via repository sync methods.
+"""
+
+import logging
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+
+from app.core.config import settings
+from app.core.ids import parse_id
+from app.core.storage import resolve_dataset_path
+from app.db.sql.repositories.node import NodeRepository
+from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
+from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
+from app.engine.configs.const_ import SAVING_DIR
+from app.engine.dag import (
+    build_dag,
+    compute_node_hash,
+    find_downstream,
+    find_parents,
+    topological_levels,
+)
+from app.engine.repositories.execution import EnginePersistence
+from app.engine.repositories.templates import template_path
+
+logger = logging.getLogger(__name__)
+
+# These exist for their side effect, so an unchanged input is no reason to skip them.
+_UNCACHED_TYPES = {"save_node", "save_template"}
+
+
+def run_workflow_job(
+    run_id: str, project_id: str, workflow_id: str, changed_node_ids: list[str]
+) -> dict:
+    """Execute nodes in parallel topological levels.
+
+    * Empty *changed_node_ids* → runs every node that has not completed
+      (pending, failed or skipped) plus its downstream dependents.
+    * Specific IDs → resets those nodes + downstream dependents to ``"pending"``
+      then executes them.
+
+    Within each topological level, independent nodes run concurrently via
+    ``ThreadPoolExecutor``.  Each thread creates its own sync DB session.
+
+    Node status is set to ``running`` / ``completed`` / ``failed`` / ``skipped``
+    in real time.  Cancelling the run stops it before the next node (or training
+    batch); nodes that did not finish go back to ``pending``.
+    Hash-based caching skips nodes whose inputs haven't changed.
+
+    The process is killed at ``CELERY_TASK_TIME_LIMIT`` without a chance to
+    record anything, so the run fails itself shortly before that.
+
+    Raises if the run itself broke (it is then marked ``failed``); a failing node
+    only affects the nodes after it.
+    """
+    # Taken first: the clock is already running during the slow import below.
+    limit = settings.CELERY_TASK_TIME_LIMIT
+    deadline = time.monotonic() + limit - min(30, limit * 0.1)
+
+    import tensorflow as tf
+
+    tf.get_logger().setLevel("ERROR")
+
+    from app.services.node_service import NODE_CLASS_REGISTRY
+
+    try:
+        # ── Sequential setup ──────────────────────────────────────────
+        if not WorkflowRunRepository.sync_start(run_id):
+            WorkflowRunRepository.sync_finish(run_id, "cancelled")  # settle "cancelling"
+            logger.info("Workflow run %s was cancelled or already finished", run_id)
+            return {"status": "not_started", "run_id": run_id}
+
+        nodes = NodeRepository.sync_get_by_workflow(project_id, workflow_id)
+
+        dag = build_dag(nodes)
+        node_map = {n.id: n for n in nodes}
+
+        start_ids = changed_node_ids or [n.id for n in nodes if n.status != "completed"]
+        subset = find_downstream(dag, start_ids) & node_map.keys()
+        NodeRepository.sync_reset_status_batch(subset)
+
+        # ── Parallel execution by level ───────────────────────────────
+        levels = topological_levels(dag, subset)
+        error_count = 0
+        cancelled = False
+        parents = find_parents(dag)
+        # Nodes outside the subset keep their earlier outcome and artifact.
+        completed = {n.id for n in nodes if n.id not in subset and n.status == "completed"}
+        parent_hashes: dict[str, str] = {
+            nid: (node_map[nid].payload or {}).get("exec_hash", "") for nid in completed
+        }
+
+        for level in levels:
+            cancelled = cancelled or WorkflowRunRepository.sync_is_cancelled(run_id)
+            if cancelled:
+                break
+
+            with ThreadPoolExecutor(max_workers=len(level)) as executor:
+                futures = {}
+                for node_id in level:
+                    node = node_map[node_id]
+                    blockers = sorted(parents[node_id] - completed)
+                    if blockers:
+                        names = ", ".join(f"{node_map[b].node_name} ({b})" for b in blockers)
+                        _record_not_run(
+                            run_id, node, "skipped", f"Skipped: upstream did not complete: {names}"
+                        )
+                        error_count += 1
+                        continue
+                    if node.type not in NODE_CLASS_REGISTRY:
+                        _record_not_run(run_id, node, "failed", f"Unknown node type '{node.type}'")
+                        error_count += 1
+                        continue
+
+                    future = executor.submit(
+                        _execute_node,
+                        node_id=node_id,
+                        node_type=node.type,
+                        node_name=node.node_name,
+                        params=dict(node.params or {}),
+                        project_id=project_id,
+                        workflow_id=workflow_id,
+                        in_ports=node.in_ports or {},
+                        out_ports=node.out_ports or {},
+                        run_id=run_id,
+                        payload=node.payload or {},
+                        node_hash=compute_node_hash(
+                            node_name=node.node_name,
+                            params=node.params or {},
+                            out_ports=node.out_ports or {},
+                            in_ports=node.in_ports or {},
+                            parent_hashes=parent_hashes,
+                            node_id=node_id,
+                            fingerprint=_file_fingerprint(project_id, node.params or {}),
+                        ),
+                    )
+                    futures[future] = node_id
+
+                try:
+                    for future in as_completed(futures, timeout=deadline - time.monotonic()):
+                        node_id = futures.pop(future)
+                        try:
+                            success, node_hash = future.result()
+                        except RunCancelled:
+                            cancelled = True
+                            continue
+                        except Exception:
+                            logger.exception("Thread failed for node %s", node_id)
+                            success = False
+                        if success:
+                            completed.add(node_id)
+                            parent_hashes[node_id] = node_hash
+                        else:
+                            error_count += 1
+                except FuturesTimeoutError:
+                    # Recorded here, before leaving the block waits for the threads.
+                    return _time_out(run_id, limit, list(futures.values()))
+
+        # ── Sequential finalization ───────────────────────────────────
+        final_status = "completed" if error_count == 0 else "completed_with_errors"
+        final_status = WorkflowRunRepository.sync_finish(
+            run_id, "cancelled" if cancelled else final_status
+        )
+
+        logger.info("Workflow run %s — %s (%d errors)", run_id, final_status, error_count)
+        return {"status": final_status, "run_id": run_id}
+
+    except Exception as exc:
+        logger.exception("Workflow run %s failed entirely", run_id)
+        if WorkflowRunRepository.sync_finish(run_id, "failed", error=str(exc)) == "cancelled":
+            return {"status": "cancelled", "run_id": run_id}
+        raise
+
+
+def _time_out(run_id: str, limit: int, unfinished: list[str]) -> dict:
+    """Fail a run that is about to hit the task time limit."""
+    reason = f"The run exceeded the time limit of {limit} seconds"
+    status = WorkflowRunRepository.sync_finish(run_id, "failed", error=reason)
+    if status == "failed":
+        for node_id in unfinished:
+            WorkflowStepRepository.sync_update(run_id, node_id, "failed", error=reason)
+            NodeRepository.sync_set_status(node_id, "failed")
+    logger.warning("Workflow run %s — %s", run_id, reason)
+    return {"status": status, "run_id": run_id}
+
+
+def _record_not_run(run_id: str, node, status: str, reason: str) -> None:
+    """Record a step for a node that was never executed in this run."""
+    WorkflowStepRepository.sync_create(run_id, node.id, node.type)
+    WorkflowStepRepository.sync_update(run_id, node.id, status, error=reason)
+    NodeRepository.sync_set_status(node.id, status)
+
+
+def _file_fingerprint(project_id: str, params: dict) -> str:
+    """Identify the current version of the files a node reads, so edits invalidate the cache."""
+    paths = []
+    if params.get("dataset_path"):
+        try:
+            paths.append(resolve_dataset_path(str(params["dataset_path"]), project_id))
+        except (PermissionError, FileNotFoundError):
+            pass  # the loader reports it
+    if template_id := parse_id(params.get("template_id")):
+        paths.append(template_path(template_id))
+    if params.get("node_path"):
+        paths.append(os.path.join(SAVING_DIR, str(project_id), str(params["node_path"])))
+
+    versions = []
+    for path in paths:
+        if os.path.exists(path):
+            stat = os.stat(path)
+            versions.append(f"{stat.st_mtime_ns}:{stat.st_size}")
+    return "|".join(versions)
+
+
+# ── Per-node execution (runs inside a thread) ─────────────────────────────
+
+
+def _execute_node(
+    *,
+    node_id: str,
+    node_type: str,
+    node_name: str,
+    params: dict,
+    project_id: str,
+    workflow_id: str,
+    in_ports: dict,
+    out_ports: dict,
+    run_id: str,
+    payload: dict,
+    node_hash: str,
+) -> tuple[bool, str]:
+    """Execute a single node in its own thread + session.
+
+    Returns (success, hash) where *hash* is the content-addressable hash
+    used for cache lookups (or the cached hash on hit).
+    """
+    from app.services.node_service import NodeService
+
+    enter_run(run_id)
+    raise_if_cancelled()
+
+    # ── Cache lookup ────────────────────────────────────────────────
+    # Only valid while the artifact on disk is the one this hash produced: every
+    # execution of a node overwrites the same file.
+    artifact = payload.get("node_data")
+    artifact_is_current = (
+        node_type not in _UNCACHED_TYPES
+        and payload.get("exec_hash") == node_hash
+        and artifact
+        and os.path.exists(artifact)
+    )
+    cached = EnginePersistence.cache_lookup(project_id, node_hash) if artifact_is_current else None
+    if cached is not None:
+        NodeRepository.sync_set_status(node_id, "completed")
+        WorkflowStepRepository.sync_create(run_id, node_id, node_type)
+        WorkflowStepRepository.sync_update(run_id, node_id, "completed", result=cached)
+        return True, node_hash
+
+    # ── Fresh execution ─────────────────────────────────────────────
+    NodeRepository.sync_set_exec_hash(node_id, None)
+    NodeRepository.sync_set_status(node_id, "running")
+    WorkflowStepRepository.sync_create(run_id, node_id, node_type)
+
+    data = dict(params)
+    data.update(
+        project_id=project_id,
+        workflow_id=workflow_id,
+        node_id=node_id,
+        node_name=node_name,
+        in_ports=in_ports,
+        out_ports=out_ports,
+    )
+
+    try:
+        result = NodeService.execute_node(node_type, data)
+        raise_if_run_over()
+        success = bool(result and not result.get("error"))
+        step_status = "completed" if success else "failed"
+    except RunCancelled:
+        # Once the run is over, its nodes may already belong to a newer run.
+        if WorkflowRunRepository.sync_get_status(run_id) == "cancelling":
+            WorkflowStepRepository.sync_update(run_id, node_id, "cancelled")
+            NodeRepository.sync_set_status(node_id, "pending")
+        raise
+    except Exception as e:
+        result = {"message": f"Error: {e}", "error": True}
+        success = False
+        step_status = "failed"
+
+    # ── Store in cache on success ───────────────────────────────────
+    if success:
+        NodeRepository.sync_set_exec_hash(node_id, node_hash)
+        EnginePersistence.cache_store(
+            project_id=project_id,
+            node_id=node_id,
+            node_hash=node_hash,
+            result=result,
+            workflow_id=workflow_id,
+        )
+        EnginePersistence.cache_evict_lru(project_id, node_id, keep=10)
+
+    # ── Update DB status ────────────────────────────────────────────
+    WorkflowStepRepository.sync_update(
+        run_id,
+        node_id,
+        step_status,
+        error=(result or {}).get("message") if not success else None,
+        result=result,
+    )
+    NodeRepository.sync_set_status(node_id, step_status)
+
+    return success, node_hash

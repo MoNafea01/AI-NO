@@ -1,5 +1,7 @@
 from tensorflow.keras.models import Sequential
 
+from app.core.ports import ref_node_id
+
 from ..repositories.execution import EnginePersistence
 from .base_layer import BaseLayer
 
@@ -36,7 +38,7 @@ class SequentialNet(BaseLayer):
         in_ports = self.in_ports or {}
         layer_ref = in_ports.get("layer")
         if layer_ref:
-            self.layer = int(str(layer_ref).split(":")[0])
+            self.layer = ref_node_id(layer_ref)
         else:
             self.layer = None
 
@@ -49,10 +51,17 @@ class SequentialNet(BaseLayer):
 
     def _validate_network(self):
         """Validate the network chain: must start with InputLayer, all layers must be valid types."""
-        from tensorflow.keras.layers import Conv2D, Dense, Dropout, Flatten, Input, MaxPooling2D
+        from tensorflow.keras.layers import (
+            Conv2D,
+            Dense,
+            Dropout,
+            Flatten,
+            InputLayer,
+            MaxPooling2D,
+        )
 
         _LAYER_TYPE_MAP = {
-            Input: "input_layer",
+            InputLayer: "input_layer",
             Dense: "dense_layer",
             Dropout: "dropout_layer",
             Conv2D: "conv2d_layer",
@@ -94,7 +103,7 @@ class SequentialNet(BaseLayer):
             in_ports = cur_node.get("in_ports", {})
             layer_ref = in_ports.get("layer")
             if layer_ref:
-                cur_id = int(str(layer_ref).split(":")[0])
+                cur_id = ref_node_id(layer_ref)
             else:
                 break
             layers_ids.append(cur_id)

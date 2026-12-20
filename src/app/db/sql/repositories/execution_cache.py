@@ -17,7 +17,7 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
 
     # ── Async (API layer) ─────────────────────────────────────────────
 
-    async def lookup(self, project_id: int, node_hash: str) -> ExecutionCache | None:
+    async def lookup(self, project_id: str, node_hash: str) -> ExecutionCache | None:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(ExecutionCache).filter_by(project_id=project_id, hash=node_hash)
@@ -26,11 +26,11 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
 
     async def store(
         self,
-        project_id: int,
-        node_id: int,
+        project_id: str,
+        node_id: str,
         node_hash: str,
         result: dict,
-        workflow_id: int = None,
+        workflow_id: str = None,
     ) -> ExecutionCache:
         async with self.session_factory() as session:
             existing = (
@@ -59,7 +59,7 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
             await session.refresh(entry)
             return entry
 
-    async def invalidate_workflow(self, workflow_id: int) -> int:
+    async def invalidate_workflow(self, workflow_id: str) -> int:
         async with self.session_factory() as session:
             result = await session.execute(
                 delete(ExecutionCache).filter_by(workflow_id=workflow_id)
@@ -76,7 +76,7 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
     # ── Sync (Celery engine layer) ────────────────────────────────────
 
     @staticmethod
-    def sync_lookup(project_id: int, node_hash: str) -> dict | None:
+    def sync_lookup(project_id: str, node_hash: str) -> dict | None:
         """Look up cached result by project + hash. Returns result dict or None."""
         from app.engine.repositories.db import get_sync_session
 
@@ -93,11 +93,11 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
 
     @staticmethod
     def sync_store(
-        project_id: int,
-        node_id: int,
+        project_id: str,
+        node_id: str,
         node_hash: str,
         result: dict,
-        workflow_id: int = None,
+        workflow_id: str = None,
     ):
         """Store or update a cache entry."""
         from app.engine.repositories.db import get_sync_session
@@ -127,7 +127,7 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
             logger.warning("Failed to store cache entry: %s", e)
 
     @staticmethod
-    def sync_evict_lru(project_id: int, node_id: int, keep: int = 10):
+    def sync_evict_lru(project_id: str, node_id: str, keep: int = 10):
         """Keep only the most recent ``keep`` cache entries per (project_id, node_id)."""
         from app.engine.repositories.db import get_sync_session
 
@@ -150,7 +150,7 @@ class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
             logger.warning("Failed to evict cache entries: %s", e)
 
     @staticmethod
-    def sync_invalidate_workflow(workflow_id: int) -> int:
+    def sync_invalidate_workflow(workflow_id: str) -> int:
         """Delete all cache entries for a workflow. Returns count deleted."""
         from app.engine.repositories.db import get_sync_session
 

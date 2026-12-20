@@ -5,10 +5,12 @@ from sqlalchemy import (
     BigInteger,
     Column,
     ForeignKey,
-    Integer,
     String,
 )
 from sqlalchemy.orm import relationship
+
+from app.core.ids import new_id
+from app.db.sql.column_types import IdType
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -18,7 +20,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "nodes"
 
-    id = Column(BigInteger, primary_key=True, nullable=False)
+    id = Column(IdType, primary_key=True, default=new_id)
     node_name = Column(String(255), nullable=False)
     payload = Column(JSON, default=dict)
     params = Column(JSON, default=dict)
@@ -26,7 +28,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
     type = Column(String(255), default="general")
 
     # Foreign key
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
+    project_id = Column(IdType, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
     component_id = Column(
         BigInteger,
         ForeignKey("components.id", ondelete="SET NULL"),
@@ -34,7 +36,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
         index=True,
     )
     workflow_id = Column(
-        Integer,
+        IdType,
         ForeignKey("workflows.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
@@ -44,7 +46,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
     out_ports = Column(JSON, default=dict)
     in_ports = Column(JSON, default=dict)
 
-    # Execution status  (pending / running / completed / failed)
+    # Execution status  (pending / running / completed / failed / skipped)
     status = Column(String(20), default="pending", nullable=False)
 
     # Visual editor metadata

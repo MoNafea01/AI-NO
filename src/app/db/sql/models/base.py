@@ -1,7 +1,9 @@
 """SQLAlchemy declarative base and mixins."""
 
-from sqlalchemy import Column, DateTime, func
+from sqlalchemy import Column, func
 from sqlalchemy.orm import DeclarativeBase
+
+from app.db.sql.column_types import UtcDateTime
 
 
 class SQLAlchemyBase(DeclarativeBase):
@@ -14,12 +16,12 @@ class TimestampMixin:
     """Mixin that adds created_at and updated_at columns."""
 
     created_at = Column(
-        DateTime(timezone=True),
+        UtcDateTime,
         server_default=func.now(),
         nullable=False,
     )
     updated_at = Column(
-        DateTime(timezone=True),
+        UtcDateTime,
         server_default=func.now(),
         onupdate=func.now(),
         nullable=False,

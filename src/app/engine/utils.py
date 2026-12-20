@@ -1,8 +1,8 @@
 import os
-import re
-import uuid
 
 import numpy as np
+
+from app.core.ids import new_id
 
 
 class NodeNameHandler:
@@ -10,14 +10,11 @@ class NodeNameHandler:
 
     @staticmethod
     def handle_name(path=None):
+        """Split ``<name>_<id>.<extension>`` into its name and id."""
         if not path:
             raise ValueError("Path must be provided.")
-        name = path.split("/")[-1].split("\\")[-1].split(".")[0]
-        _name = re.sub(r"\d+", "", name)
-        _id = re.sub(r"\D", "", name)
-        _id = _id if _id else 0
-        _name = _name.rsplit("_", 1)[0]
-        return _name, int(_id)
+        name, _, node_id = path.split("/")[-1].split("\\")[-1].split(".")[0].rpartition("_")
+        return (name, node_id) if name else (node_id, "")
 
 
 class PayloadBuilder:
@@ -27,7 +24,7 @@ class PayloadBuilder:
     def build_payload(message, node_data, node_name, **kwargs):
         payload = {
             "message": message,
-            "node_id": uuid.uuid4().int & ((1 << 63) - 1),
+            "node_id": new_id(),
             "node_name": node_name,
             "node_data": node_data,
             "task": "custom",

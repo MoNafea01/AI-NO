@@ -1,12 +1,17 @@
 """Project CRUD endpoints."""
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.auth import get_current_user
+from app.core.ids import Id, parse_id
+from app.core.storage import remove_project_files
 from app.db.sql.repositories.project import ProjectRepository
 
 from ...schemas.request import BulkProjectDelete, ProjectCreate, ProjectUpdate
 from ...schemas.response import MessageResponse, ProjectDetailResponse, ProjectResponse
+from ._helpers import node_response
 
 projects_router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -58,8 +63,9 @@ async def bulk_delete_projects(
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
 
-    count = await repo.delete_many(body.ids, user_id=user_id)
-    return MessageResponse(message=f"Deleted {count} projects")
+    deleted = await repo.delete_owned(body.ids, user_id=user_id)
+    await asyncio.to_thread(remove_project_files, deleted)
+    return MessageResponse(message=f"Deleted {len(deleted)} projects")
 
 
 @projects_router.delete("/delete-empty", response_model=MessageResponse)
@@ -70,8 +76,9 @@ async def delete_empty_projects(request: Request, user: dict = Depends(get_curre
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
 
-    count = await repo.delete_empty_projects(user_id=user_id)
-    return MessageResponse(message=f"Deleted {count} empty projects")
+    deleted = await repo.delete_empty_projects(user_id=user_id)
+    await asyncio.to_thread(remove_project_files, deleted)
+    return MessageResponse(message=f"Deleted {len(deleted)} empty projects")
 
 
 @projects_router.get("/models")
@@ -102,25 +109,33 @@ async def list_project_datasets(request: Request, user: dict = Depends(get_curre
 async def multi_project_nodes(
     request: Request, body: list[dict], user: dict = Depends(get_current_user)
 ):
-    """Create or update nodes across multiple projects."""
+    """Create or update nodes across multiple projects owned by the caller."""
     import logging
 
     from app.db.sql.repositories.node import NodeRepository
 
     logger = logging.getLogger(__name__)
+
+    user_id = user.get("id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid user session")
+
     results = {}
     for project_obj in body:
         project_id = project_obj.get("id")
         nodes = project_obj.get("content", [])
         if not project_id:
             continue
+        project_id = parse_id(project_id)
         project_name = project_obj.get("project_name", f"Project_{project_id}")
         project_description = project_obj.get("project_description", "No description provided")
 
         repo = _get_repo(request)
-        project = await repo.get_by_id(project_id)
+        project = await repo.get_by_id(project_id, user_id=user_id) if project_id else None
         if not project:
-            project = await repo.create(name=project_name, description=project_description)
+            project = await repo.create(
+                name=project_name, description=project_description, user_id=user_id
+            )
             project_id = project.id
 
         node_repo = NodeRepository(request.app.state.db_client)
@@ -161,7 +176,7 @@ async def multi_project_nodes(
 @projects_router.get("/{project_id}", response_model=ProjectDetailResponse)
 async def get_project(
     request: Request,
-    project_id: int,
+    project_id: Id,
     user: dict = Depends(get_current_user),
     include_nodes: int = 0,
 ):
@@ -180,14 +195,14 @@ async def get_project(
 
         node_repo = NodeRepository(request.app.state.db_client)
         nodes = await node_repo.get_by_project(project_id)
-        data.content = [n.__dict__ for n in nodes]
+        data.content = [node_response(n) for n in nodes]
     return data
 
 
 @projects_router.put("/{project_id}", response_model=ProjectResponse)
 async def update_project(
     request: Request,
-    project_id: int,
+    project_id: Id,
     body: ProjectUpdate,
     user: dict = Depends(get_current_user),
 ):
@@ -204,7 +219,7 @@ async def update_project(
 
 
 @projects_router.delete("/{project_id}", response_model=MessageResponse)
-async def delete_project(request: Request, project_id: int, user: dict = Depends(get_current_user)):
+async def delete_project(request: Request, project_id: Id, user: dict = Depends(get_current_user)):
     repo = _get_repo(request)
     user_id = user.get("id")
     if not user_id:
@@ -212,4 +227,5 @@ async def delete_project(request: Request, project_id: int, user: dict = Depends
     deleted = await repo.delete(project_id, user_id=user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Project not found")
+    await asyncio.to_thread(remove_project_files, [project_id])
     return MessageResponse(message="Project deleted")

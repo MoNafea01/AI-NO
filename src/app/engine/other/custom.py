@@ -1,17 +1,11 @@
 import os
 
-import joblib
-from sqlalchemy import func, select
-
-from app.db.sql.models.component import Component
+from app.core.paths import safe_join
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
-from ..repositories.db import get_sync_session
-from ..repositories.execution import EnginePersistence
+from ..exceptions import DataLoadError, ValidationError
+from ..repositories.execution import EnginePersistence, write_pickle
 from ..utils import PayloadBuilder
-
-base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
-blueprint_dir = os.path.join(base_dir, "engine", "blueprint")
 
 
 class Joiner(BaseNode):
@@ -126,186 +120,92 @@ class Splitter(BaseNode):
         return f"data: {self.payload}"
 
 
-class NodeTemplateSaver(BaseNode):
-    """Saves a node as a reusable template."""
+class _SourceNode(BaseNode):
+    """Base for nodes that save whatever node is connected to them, or load it back."""
 
-    def __init__(self, **kwargs):
-        self.chosen_name = kwargs.pop("name", "")
-        self.description = kwargs.pop("description", "")
-        super().__init__(**kwargs)
+    source_ports: tuple[str, ...] = ()
+    reported_task = "custom"
 
-    def execute(self):
-        in_ports = self.in_ports or {}
-        node_ref = in_ports.get("node")
-        if node_ref:
-            node_id = str(node_ref).split(":")[0]
-            success, self.node = EnginePersistence.load_node_meta(
-                int(node_id), project_id=self.project_id
-            )
-        else:
-            success = False
-            self.node = None
+    def _source_ref(self) -> str:
+        for port in self.source_ports:
+            if self.in_ports.get(port):
+                return self.in_ports[port]
+        raise ValidationError(["Nothing is connected to this node"])
 
-        err = None
-        if not success:
-            err = "Failed to load node. Please check the provided ID."
-
-        self.payload = self.save_template(err)
-        return self.payload
-
-    def save_template(self, err=None):
-        if err:
-            return err
-
-        try:
-            node_name = self.chosen_name.replace(" ", "_").lower()
-
-            with get_sync_session() as session:
-                max_id = session.execute(select(func.max(Component.id))).scalar() or 0
-                last_cid = max_id + 1
-
-                existing = session.execute(
-                    select(Component.name).where(Component.name == node_name)
-                ).scalar()
-                while existing:
-                    node_name = f"{node_name}_{last_cid}"
-                    existing = session.execute(
-                        select(Component.name).where(Component.name == node_name)
-                    ).scalar()
-
-                params = self._transform_params(self.node.get("params"))
-
-                new_component = Component(
-                    id=last_cid,
-                    name=node_name,
-                    displayed_name=self.chosen_name,
-                    description=self.description,
-                    category="Custom",
-                    order=6,
-                    type="custom",
-                    task="template",
-                    params=params,
-                    inputs=None,
-                    outputs=[{"name": "node", "type": "node"}],
-                    api_call="/template",
-                )
-                session.add(new_component)
-                session.commit()
-
-            node_content = EnginePersistence.load_data(
-                self.node.get("node_id"), project_id=self.project_id
-            )
-            payload = PayloadBuilder.build_payload(
-                "node",
-                node_content,
-                node_name,
-                node_type="custom",
-                task="save_template",
-                node_id=self.node_id,
-                project_id=self.project_id,
-                component_id=self.component_id,
-                in_ports=self.in_ports,
-                out_ports=self.out_ports,
-                displayed_name=self.displayed_name,
-                params=params,
-                location_x=self.location_x,
-                location_y=self.location_y,
-            )
-
-            EnginePersistence.save_result(payload, path=rf"{blueprint_dir}")
-            payload.pop("node_data", None)
-            return payload
-        except Exception as e:
-            return f"Error saving node template: {e}"
-
-    @staticmethod
-    def _transform_params(params):
-        transformed = []
-        if params:
-            for param_dict in params:
-                for key, value in param_dict.items():
-                    param_type = (
-                        "float"
-                        if isinstance(value, float)
-                        else (
-                            "int"
-                            if isinstance(value, int)
-                            else ("bool" if isinstance(value, bool) else "str")
-                        )
-                    )
-                    transformed.append({"name": key, "type": param_type, "default": value})
-        return transformed
+    def _finish(self, message, data):
+        payload = PayloadBuilder.build_payload(
+            message,
+            data,
+            self.reported_task,
+            node_type="custom",
+            task=self.reported_task,
+            node_id=self.node_id,
+            project_id=self.project_id,
+        )
+        EnginePersistence.save_result(
+            payload, path=build_save_path(SAVING_DIR, self.project_id, self.workflow_id)
+        )
+        payload.pop("node_data", None)
+        self.payload = payload
+        return payload
 
 
-class NodeTemplateLoader(BaseNode):
-    """Loads a reusable template."""
+class NodeTemplateSaver(_SourceNode):
+    """Saves the connected node as a reusable template of the project's owner."""
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+    source_ports = ("node", "data", "architecture")
+    # Must differ from "save_template", which save_result stores under a fixed name.
+    reported_task = "template_saver"
 
     def execute(self):
-        in_ports = self.in_ports or {}
-        template_ref = in_ports.get("template_id") or self.params.get("template_id")
-        if template_ref:
-            self.component_id = int(str(template_ref).split(":")[0])
-        elif self.component_id:
-            self.component_id = int(self.component_id)
-        else:
-            self.payload = "No template ID provided."
-            return self.payload
+        from ..repositories.templates import save_template
 
-        self.payload = self.load_template()
-        return self.payload
+        name = self.params.get("name")
+        template_id = save_template(
+            self.project_id, self._source_ref(), name, self.params.get("description", "")
+        )
+        return self._finish(f"Saved as template '{name}'", template_id)
 
-    def load_template(self, err=None):
-        if err:
-            return err
 
-        try:
-            with get_sync_session() as session:
-                component = session.execute(
-                    select(Component).where(Component.id == self.component_id)
-                ).scalar_one_or_none()
+class NodeSaver(_SourceNode):
+    """Saves a copy of the connected node's result inside the project's directory.
 
-            if not component:
-                return f"Component with ID {self.component_id} not found."
+    The output is the file's path relative to that directory, which is what a
+    ``node_loader`` takes as ``node_path``.
+    """
 
-            node_name = component.name
-            files_names = os.listdir(blueprint_dir)
+    source_ports = ("Node", "Data")
+    reported_task = "node_saver"
 
-            node_path = None
-            for file_name in files_names:
-                if file_name.startswith(node_name):
-                    node_path = os.path.join(blueprint_dir, file_name)
-                    break
-            if not node_path:
-                return f"Node template with name {node_name} not found."
+    def execute(self):
+        from ..repositories.templates import load_source
 
-            node_data = joblib.load(node_path)
-            payload = PayloadBuilder.build_payload(
-                "node",
-                node_data,
-                "template",
-                node_type="custom",
-                task="load_template",
-                node_id=self.node_id,
-                project_id=self.project_id,
-                component_id=self.component_id,
-                in_ports=self.in_ports,
-                out_ports=self.out_ports,
-                displayed_name=self.displayed_name,
-                location_x=self.location_x,
-                location_y=self.location_y,
-            )
+        node, data = load_source(self._source_ref(), self.project_id)
+        base = os.path.join(SAVING_DIR, str(self.project_id))
+        os.makedirs(base, exist_ok=True)
+        folder = str(self.params.get("node_path") or "saved")
+        path = safe_join(base, folder, f"{node['node_name']}_{self.node_id}.pkl")
+        write_pickle(data, path)
+        relative = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
+        return self._finish(f"Saved to {relative}", relative)
 
-            EnginePersistence.save_result(
-                payload, path=build_save_path(SAVING_DIR, self.project_id, self.workflow_id)
-            )
-            payload.pop("node_data", None)
 
-            return payload
+class NodeTemplateLoader(_SourceNode):
+    """Loads a template (``template_id``) or a file saved in the project (``node_path``)."""
 
-        except FileNotFoundError:
-            return f"Node template with ID {self.component_id} not found."
-        except Exception as e:
-            return f"Error loading node template: {e}"
+    reported_task = "node_loader"
+
+    def execute(self):
+        from ..repositories.templates import load_template
+
+        template_id = self.params.get("template_id")
+        node_path = self.params.get("node_path")
+        if template_id:
+            return self._finish("Template loaded", load_template(self.project_id, template_id))
+        if not node_path:
+            raise ValidationError(["Choose a template or a saved node first"])
+        path = safe_join(os.path.join(SAVING_DIR, str(self.project_id)), str(node_path))
+        data = EnginePersistence._load_data_by_path(path, self.project_id)
+        if data is None:
+            raise DataLoadError(f"Saved node not found: {node_path}")
+        return self._finish(f"Loaded from {node_path}", data)

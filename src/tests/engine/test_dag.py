@@ -14,32 +14,16 @@ from app.engine.dag import (
 
 class TestExtractNodeIds:
     def test_empty_ports(self):
-        assert extract_node_ids([]) == []
+        assert extract_node_ids({}) == []
         assert extract_node_ids(None) == []
 
-    def test_dict_ports_with_node_id(self):
-        ports = [{"node_id": 10}, {"node_id": 20}]
-        assert extract_node_ids(ports) == [10, 20]
+    def test_port_refs(self):
+        ports = {"X": "a:0:0", "y": "b:0:1"}
+        assert extract_node_ids(ports) == ["a", "b"]
 
-    def test_dict_ports_with_id(self):
-        ports = [{"id": 10}, {"id": 20}]
-        assert extract_node_ids(ports) == [10, 20]
-
-    def test_int_ports(self):
-        ports = [10, 20]
-        assert extract_node_ids(ports) == [10, 20]
-
-    def test_mixed_ports(self):
-        ports = [{"node_id": 10}, 20, {"id": 30}]
-        assert extract_node_ids(ports) == [10, 20, 30]
-
-    def test_dict_port_without_id(self):
-        ports = [{"name": "test"}]
-        assert extract_node_ids(ports) == []
-
-    def test_float_ports(self):
-        ports = [10.0, 20.0]
-        assert extract_node_ids(ports) == [10, 20]
+    def test_ids_are_normalised(self):
+        node_id = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
+        assert extract_node_ids({"X": f"{node_id.upper()}:0:0"}) == [node_id]
 
 
 class TestBuildDag:
@@ -47,35 +31,36 @@ class TestBuildDag:
         node = MagicMock()
         node.id = node_id
         node.out_ports = out_ports
+        node.in_ports = {}
         return node
 
     def test_simple_chain(self):
-        n1 = self._make_node(1, [{"node_id": 2}])
-        n2 = self._make_node(2, [{"node_id": 3}])
-        n3 = self._make_node(3, [])
+        n1 = self._make_node("1", {"p0": "2:0:0"})
+        n2 = self._make_node("2", {"p0": "3:0:0"})
+        n3 = self._make_node("3", {})
         dag = build_dag([n1, n2, n3])
-        assert dag == {1: {2}, 2: {3}, 3: set()}
+        assert dag == {"1": {"2"}, "2": {"3"}, "3": set()}
 
     def test_diamond(self):
-        n1 = self._make_node(1, [{"node_id": 2}, {"node_id": 3}])
-        n2 = self._make_node(2, [{"node_id": 4}])
-        n3 = self._make_node(3, [{"node_id": 4}])
-        n4 = self._make_node(4, [])
+        n1 = self._make_node("1", {"p0": "2:0:0", "p1": "3:0:0"})
+        n2 = self._make_node("2", {"p0": "4:0:0"})
+        n3 = self._make_node("3", {"p0": "4:0:0"})
+        n4 = self._make_node("4", {})
         dag = build_dag([n1, n2, n3, n4])
-        assert dag[1] == {2, 3}
-        assert dag[2] == {4}
-        assert dag[3] == {4}
-        assert dag[4] == set()
+        assert dag["1"] == {"2", "3"}
+        assert dag["2"] == {"4"}
+        assert dag["3"] == {"4"}
+        assert dag["4"] == set()
 
     def test_self_reference_ignored(self):
-        n1 = self._make_node(1, [{"node_id": 1}])
+        n1 = self._make_node("1", {"p0": "1:0:0"})
         dag = build_dag([n1])
-        assert dag[1] == set()
+        assert dag["1"] == set()
 
     def test_external_reference_ignored(self):
-        n1 = self._make_node(1, [{"node_id": 99}])
+        n1 = self._make_node("1", {"p0": "99:0:0"})
         dag = build_dag([n1])
-        assert dag[1] == set()
+        assert dag["1"] == set()
 
 
 class TestFindDownstream:
@@ -159,14 +144,14 @@ class TestComputeNodeHash:
         return compute_node_hash(
             node_name=overrides.get("node_name", "test_node"),
             params=params or {},
-            out_ports=overrides.get("out_ports", []),
-            in_ports=overrides.get("in_ports", []),
+            out_ports=overrides.get("out_ports", {}),
+            in_ports=overrides.get("in_ports", {}),
             parent_hashes=parent_hashes or {},
         )
 
     def test_deterministic(self):
-        h1 = self._hash({"a": 1}, {10: "hash1"})
-        h2 = self._hash({"a": 1}, {10: "hash1"})
+        h1 = self._hash({"a": 1}, {"10": "hash1"})
+        h2 = self._hash({"a": 1}, {"10": "hash1"})
         assert h1 == h2
 
     def test_different_params(self):
@@ -177,11 +162,11 @@ class TestComputeNodeHash:
     def test_different_parents(self):
         h1 = self._hash(
             in_ports={"Data": "10:0:0"},
-            parent_hashes={10: "hash1"},
+            parent_hashes={"10": "hash1"},
         )
         h2 = self._hash(
             in_ports={"Data": "10:0:0"},
-            parent_hashes={10: "hash2"},
+            parent_hashes={"10": "hash2"},
         )
         assert h1 != h2
 

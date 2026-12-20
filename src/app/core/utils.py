@@ -5,8 +5,6 @@ import random
 import re
 import string
 
-from pydantic import BaseModel
-
 
 def get_clean_file_name(filename: str) -> str:
     """Sanitize a filename by removing unwanted characters."""
@@ -47,34 +45,3 @@ def is_empty(value) -> bool:
     if isinstance(value, list | tuple | set):
         return all(is_empty(v) for v in value)
     return False
-
-
-class NodeGUIMeta(BaseModel):
-    """Metadata for visual editor GUI."""
-
-    component_id: int
-    displayed_name: str = ""
-    location_x: float = 0.0
-    location_y: float = 0.0
-    inputs: list[int] | None = []
-    outputs: list[int] | None = []
-
-
-class NodePort(BaseModel):
-    _id: int
-    name: str
-    type: str  # "input" or "output"
-    description: str | None = ""
-
-
-class NodeModel(BaseModel):
-    node_id: int
-    node_name: str
-    payload: dict
-    params: dict
-    task: str
-    type: str
-    project_id: int
-    gui_meta: NodeGUIMeta
-    in_ports: list[NodePort]
-    out_ports: list[NodePort]

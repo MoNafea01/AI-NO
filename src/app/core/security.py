@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # ============== Password Hashing ==============
 
 
+MAX_PASSWORD_BYTES = 72  # bcrypt cannot hash more
+
+
 def hash_password(plain: str) -> str:
     """Hash a plaintext password."""
     return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
@@ -25,21 +28,16 @@ def hash_password(plain: str) -> str:
 
 def verify_password(plain: str, hashed: str) -> bool:
     """Verify a plaintext password against its hash."""
+    if len(plain.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        return False
     return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
 
 
 # ============== Rate Limiting ==============
 
 
-def get_client_identifier(request: Request) -> str:
-    """Get client identifier for rate limiting (API key or IP)."""
-    api_key = request.headers.get("X-API-Key")
-    if api_key:
-        return f"apikey:{api_key}"
-    return get_remote_address(request)
-
-
-limiter = Limiter(key_func=get_client_identifier)
+# Keyed by address only: a header the client chooses would let it reset its own limit.
+limiter = Limiter(key_func=get_remote_address, enabled=not settings.is_local)
 
 
 def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
@@ -98,7 +96,9 @@ class APIKeyValidator:
         return api_key
 
     def _get_valid_keys(self) -> set:
-        keys = {settings.secret_key}
+        # The JWT signing key is NOT an API key — keep the two credential
+        # systems fully separate.
+        keys: set = set()
         if hasattr(settings, "api_keys") and settings.api_keys:
             keys.update(settings.api_keys)
         return keys

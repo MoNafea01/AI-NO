@@ -1,3 +1,5 @@
+import copy
+
 from ..base_node import BaseNode
 from ..configs.defaults import PREPROCESSORS as preprocessors
 from ..configs.registry import resolve_node
@@ -35,7 +37,7 @@ class Preprocessor(BaseNode):
 
     def _get_default_params(self) -> dict:
         try:
-            return preprocessors.get(self.preprocessor_name, {}).get("params", {})
+            return copy.deepcopy(preprocessors.get(self.preprocessor_name, {}).get("params", {}))
         except AttributeError:
             return f"Invalid configuration for preprocessor type: {self.preprocessor_type}, task: {self.task}, preprocessor name: {self.preprocessor_name}."
 
@@ -44,8 +46,13 @@ class Preprocessor(BaseNode):
         return preprocessors.get(self.preprocessor_name, {}).get("node", None)
 
     def node_params(self):
-        exclude = {"preprocessor_name", "preprocessor_type", "task"}
-        return {k: v for k, v in self.params.items() if k not in exclude}
+        exclude = {"preprocessor_name", "preprocessor_type", "task", "selected_output"}
+        params = {k: v for k, v in self.params.items() if k not in exclude}
+        # JSON has no tuples, and scikit-learn rejects lists for these.
+        for key in ("feature_range", "quantile_range"):
+            if isinstance(params.get(key), list):
+                params[key] = tuple(params[key])
+        return params
 
     def payload_configs(self):
         return {

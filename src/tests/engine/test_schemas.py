@@ -3,6 +3,9 @@
 
 from app.engine.schemas import NodeContext, NodePayload
 
+PROJECT = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
+WORKFLOW = "0192f0c1-2b3a-7c4d-8e5f-000000000002"
+
 
 class TestNodePayload:
     def test_required_fields(self):
@@ -30,13 +33,13 @@ class TestNodePayload:
             task="fit_model",
             node_type="fitter",
             params={"lr": 0.01},
-            project_id=42,
-            workflow_id=7,
+            project_id=PROJECT,
+            workflow_id=WORKFLOW,
             component_id="comp1",
         )
         assert payload.task == "fit_model"
-        assert payload.project_id == 42
-        assert payload.workflow_id == 7
+        assert payload.project_id == PROJECT
+        assert payload.workflow_id == WORKFLOW
         assert payload.component_id == "comp1"
         assert payload.params == {"lr": 0.01}
 
@@ -47,9 +50,9 @@ class TestNodePayload:
         assert "workflow_id" not in dumped
 
     def test_model_dump_with_values(self):
-        payload = NodePayload(message="test", node_name="n", project_id=1)
+        payload = NodePayload(message="test", node_name="n", project_id="1")
         dumped = payload.model_dump(exclude_none=True)
-        assert dumped["project_id"] == 1
+        assert dumped["project_id"] == "1"
 
 
 class TestNodeContext:
@@ -62,8 +65,8 @@ class TestNodeContext:
         assert ctx.out_ports == {}
 
     def test_custom_values(self):
-        ctx = NodeContext(project_id=1, workflow_id=2, node_id=3, node_name="test")
-        assert ctx.project_id == 1
-        assert ctx.workflow_id == 2
-        assert ctx.node_id == 3
+        ctx = NodeContext(project_id="1", workflow_id="2", node_id="3", node_name="test")
+        assert ctx.project_id == "1"
+        assert ctx.workflow_id == "2"
+        assert ctx.node_id == "3"
         assert ctx.node_name == "test"

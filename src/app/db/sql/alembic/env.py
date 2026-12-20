@@ -2,24 +2,17 @@ import asyncio
 import os
 import sys
 from logging.config import fileConfig
-from pathlib import Path
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-# Load .env file so os.environ sees POSTGRES_* variables (locally)
-_env_path = Path(__file__).resolve().parents[3] / ".env"
-if _env_path.exists():
-    from dotenv import load_dotenv
-
-    load_dotenv(_env_path)
 
 sys.path.append(
     os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../"))
 )
 
+from app.core.config import settings  # noqa: E402
 from app.db.sql.models import SQLAlchemyBase  # noqa: E402
 
 # this is the Alembic Config object, which provides
@@ -27,32 +20,11 @@ from app.db.sql.models import SQLAlchemyBase  # noqa: E402
 config = context.config
 
 
-# Override sqlalchemy.url from environment variables if available
-def get_database_url():
-    """Build database URL from environment variables or fallback to alembic.ini"""
-    host = os.environ.get("POSTGRES_HOST")
-    port = os.environ.get("POSTGRES_PORT", "5432")
-    db = os.environ.get("POSTGRES_MAIN_DB")
-    user = os.environ.get("POSTGRES_USERNAME")
-    password = os.environ.get("POSTGRES_PASSWORD")
-
-    if all([host, db, user, password]):
-        return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{db}"
-    return None
-
-
-# Require environment variables for database URL
-db_url = get_database_url()
-if not db_url:
-    raise RuntimeError(
-        "Database URL not configured. Set POSTGRES_HOST, POSTGRES_MAIN_DB, "
-        "POSTGRES_USERNAME, and POSTGRES_PASSWORD environment variables."
-    )
-config.set_main_option("sqlalchemy.url", db_url)
+config.set_main_option("sqlalchemy.url", settings.database_url(use_async=True).replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-if config.config_file_name is not None:
+if config.config_file_name is not None and "connection" not in config.attributes:
     fileConfig(config.config_file_name)
 
 # add your model's MetaData object here
@@ -92,9 +64,16 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        render_as_batch=connection.dialect.name == "sqlite",  # it cannot alter columns in place
+    )
 
     with context.begin_transaction():
+        if connection.dialect.name == "postgresql":
+            # Every container migrates when it starts; let the first one finish.
+            connection.execute(text("SELECT pg_advisory_xact_lock(741852963)"))
         context.run_migrations()
 
 
@@ -114,7 +93,11 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    asyncio.run(run_async_migrations())
+    connection = config.attributes.get("connection")
+    if connection is not None:  # called by setup.prepare_local_database
+        do_run_migrations(connection)
+    else:
+        asyncio.run(run_async_migrations())
 
 
 if context.is_offline_mode():

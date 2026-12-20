@@ -179,6 +179,10 @@ def _validate_fit_net(data: dict) -> list[str]:
     return []
 
 
+def _validate_save_node(data: dict) -> list[str]:
+    return []
+
+
 def _validate_save_template(data: dict) -> list[str]:
     return []
 
@@ -209,6 +213,7 @@ VALIDATION_REGISTRY: dict[str, callable] = {
     "sequential": _validate_sequential,
     "compile": _validate_compile,
     "fit_net": _validate_fit_net,
+    "save_node": _validate_save_node,
     "save_template": _validate_save_template,
     "load_template": _validate_load_template,
 }

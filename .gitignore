@@ -31,6 +31,7 @@ env/
 
 # Saved nodes / pickles
 src/app/engine/saved/
+src/data/
 
 # OS files
 .DS_Store

@@ -1,4 +1,4 @@
-from tensorflow.keras.layers import Input
+from tensorflow.keras.layers import InputLayer as KerasInputLayer
 
 from .base_layer import BaseLayer
 
@@ -15,7 +15,7 @@ class InputLayer(BaseLayer):
 
     @property
     def layer_class(self):
-        return Input
+        return KerasInputLayer
 
     @property
     def layer_name(self):

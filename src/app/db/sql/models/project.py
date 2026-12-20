@@ -1,7 +1,10 @@
 """Project SQLAlchemy model."""
 
-from sqlalchemy import Column, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, ForeignKey, String, Text
 from sqlalchemy.orm import relationship
+
+from app.core.ids import new_id
+from app.db.sql.column_types import IdType
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -11,10 +14,8 @@ class Project(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "projects"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    id = Column(IdType, primary_key=True, default=new_id)
+    user_id = Column(IdType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True, default="")
     model = Column(String(255), nullable=True)

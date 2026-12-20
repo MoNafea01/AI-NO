@@ -93,3 +93,9 @@ jobs:
       - name: Run tests
         run: |
           pytest -v --tb=short
+
+      - name: Run tests on SQLite (local edition)
+        env:
+          TEST_DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/test.db
+        run: |
+          pytest -v --tb=short tests/integration --ignore tests/integration/test_local_edition.py

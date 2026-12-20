@@ -15,5 +15,5 @@ class BaseSchema(BaseModel):
     )
 
 
-# Custom type for fields that accept either JSON or int (replaces DRF JSONOrIntField)
-JSONOrInt = Union[dict, list, int, str, Any]
+# A node given either as its id or as an object
+JSONOrId = Union[dict, str, Any]
