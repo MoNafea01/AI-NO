@@ -7,7 +7,7 @@ when the saver was given data, and ``model`` when it was given a whole node.
 import json
 import os
 import threading
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from ..configs.const_ import SAVING_DIR
 
@@ -43,7 +43,7 @@ def record(project_id, *, path: str, kind: str, name: str, node_name: str) -> No
         "kind": kind,
         "name": name,
         "node_name": node_name,
-        "saved_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     with _lock:
         entries = [e for e in _read(project_id) if e.get("path") != path]

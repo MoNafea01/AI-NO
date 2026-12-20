@@ -6,7 +6,7 @@ was changed last wins, by its ``updated_at``.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -36,7 +36,7 @@ class Preferences(BaseSchema):
     @field_validator("updated_at")
     @classmethod
     def _with_zone(cls, value: datetime | None) -> datetime | None:
-        return value.replace(tzinfo=UTC) if value and value.tzinfo is None else value
+        return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
 
 
 @preferences_router.get("/", response_model=Preferences)
