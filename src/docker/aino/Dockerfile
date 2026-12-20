@@ -1,4 +1,11 @@
 # syntax=docker/dockerfile:1
+FROM node:24-alpine AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ .
+RUN WEB_OUT_DIR=/dist npm run build
+
 FROM ghcr.io/astral-sh/uv:0.6.14-python3.10-bookworm
 
 WORKDIR /app
@@ -22,8 +29,9 @@ COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install -r requirements.txt --system
 
-# Copy application code
+# Copy application code and the built web UI
 COPY app/ .
+COPY --from=web /dist /app/web
 
 ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -1,0 +1,329 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, type ApiNode, type Component, type Output, type ParamDef } from "../api";
+import {
+  changedParams, describe, formatValue, isInternalParam, missingInputs, parseParam, portLabel, showParam,
+} from "../graph";
+import { FormDialog, useToast } from "../ui";
+import type { WorkflowStore } from "./useWorkflow";
+
+export function Inspector(props: {
+  node: ApiNode;
+  component: Component | undefined;
+  store: WorkflowStore;
+  onDuplicate: () => void;
+}) {
+  const { node, component, store } = props;
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const result = store.results.get(node.id);
+  const kind = component?.displayed_name ?? node.node_name;
+  const name = node.gui_meta?.displayed_name;
+  const title = !name || name === node.node_name ? kind : name;
+  const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
+  const missing = missingInputs(node, component);
+  const stale = result?.stale || node.status === "pending";
+
+  return (
+    <aside className="inspector" aria-label="Selected node">
+      <header>
+        <input
+          key={title}
+          className="title-input"
+          aria-label="Node name"
+          dir="auto"
+          defaultValue={title}
+          onBlur={(e) => {
+            const value = e.target.value.trim();
+            if (value && value !== title) store.patch(node.id, { displayed_name: value });
+            else e.target.value = title;
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        {title !== kind && <small>{kind}</small>}
+        {component?.description && <p>{component.description}</p>}
+      </header>
+
+      {error && (
+        <section className="problem" role="alert">
+          <h3>{node.status === "failed" ? "This node failed" : "This node was skipped"}</h3>
+          <p>{error}</p>
+        </section>
+      )}
+      {missing.length > 0 && (
+        <p className="todo-text">
+          Needs {missing.join(", ")}. Drag a cable from another node's output to the matching input.
+        </p>
+      )}
+
+      <Params node={node} component={component} store={store} />
+
+      {!!result?.outputs.length && (
+        <section>
+          <h3>{stale ? "Result before your changes" : "Result"}</h3>
+          <div className={stale ? "old-result" : undefined}>
+            {result.outputs.map((o) => (
+              <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <footer>
+        <button className="button" disabled={store.running} onClick={() => void store.start([node.id])}>
+          Run from here
+        </button>
+        <button className="button quiet" onClick={props.onDuplicate}>
+          Duplicate
+        </button>
+        {node.status === "completed" && (
+          <button className="button quiet" onClick={() => setSavingTemplate(true)}>
+            Save as template
+          </button>
+        )}
+        <button className="button quiet danger-text" onClick={() => store.remove([node.id])}>
+          Delete
+        </button>
+      </footer>
+
+      {savingTemplate && (
+        <FormDialog
+          title="Save as template"
+          submit="Save template"
+          onClose={() => setSavingTemplate(false)}
+          onSubmit={async ({ name: typed = "", description = "" }) => {
+            await api.saveTemplate(store.pid, node.id, typed.trim(), description);
+            await queryClient.invalidateQueries({ queryKey: ["templates"] });
+            toast(`Saved ${typed.trim()}. Find it under Templates.`);
+          }}
+        >
+          <p>Keeps this node's current result, so you can use it in any project without running it again.</p>
+          <label className="field">
+            Name
+            <input name="name" dir="auto" required maxLength={255} pattern=".*\S.*" defaultValue={title} autoFocus />
+          </label>
+          <label className="field">
+            Description <small>Optional</small>
+            <textarea name="description" dir="auto" rows={2} />
+          </label>
+        </FormDialog>
+      )}
+    </aside>
+  );
+}
+
+function outputName(output: Output, component: Component | undefined): string {
+  const [g = 0, p = 0] = output.port.split(":").map(Number);
+  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? "Result");
+  return output.item === undefined ? name : `${name} ${output.item + 1}`;
+}
+
+// ── Parameters ──────────────────────────────────────────────────────
+
+function typeOf(value: unknown): string {
+  if (typeof value === "boolean") return "bool";
+  if (typeof value === "number") return Number.isInteger(value) ? "int" : "float";
+  return "str";
+}
+
+function Params({ node, component, store }: { node: ApiNode; component?: Component; store: WorkflowStore }) {
+  const values = node.params ?? {};
+  const listed = component?.params ?? [];
+  const names = new Set(listed.map((p) => p.name));
+  // Nodes can hold parameters that the catalog does not list: show the simple ones.
+  const others: ParamDef[] = Object.entries(values)
+    .filter(([name, v]) => !names.has(name) && !isInternalParam(name) && v !== null && typeof v !== "object")
+    .map(([name, v]) => ({ name, type: typeOf(v) }));
+  const params = [...listed, ...others];
+  if (!params.length) return null;
+
+  const set = (name: string, value: unknown) =>
+    store.patch(node.id, { params: changedParams(node, name, value) });
+
+  return (
+    <section>
+      <h3>Settings</h3>
+      {params.map((p) => {
+        const value = values[p.name];
+        if (p.type === "path") {
+          return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
+        }
+        // A file replaces the built-in dataset, so this choice would have no effect.
+        if (p.name === "dataset_name" && values.dataset_path) return null;
+        return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
+      })}
+    </section>
+  );
+}
+
+function FilePicker(props: { pid: string; value: unknown; onChange: (value: string) => void }) {
+  const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid) });
+  const value = showParam(props.value);
+  const names = (files.data ?? []).map((f) => f.name);
+  return (
+    <label className="field">
+      Your file
+      <select value={value} onChange={(e) => props.onChange(e.target.value)}>
+        <option value="">None, use a built-in dataset</option>
+        {value && !names.includes(value) && (
+          <option value={value}>
+            {value}
+            {files.data ? " (missing)" : ""}
+          </option>
+        )}
+        {names.map((n) => (
+          <option key={n}>{n}</option>
+        ))}
+      </select>
+      {files.data?.length === 0 && <small>Upload files in the Data tab</small>}
+    </label>
+  );
+}
+
+const HINTS: Record<string, string> = {
+  tuple: "Numbers separated by commas",
+  list_int: "Whole numbers separated by commas",
+  list_str: "Names separated by commas",
+};
+
+function Param({ param, value, onChange }: { param: ParamDef; value: unknown; onChange: (v: unknown) => void }) {
+  const [error, setError] = useState("");
+  const label = portLabel(param.name);
+  const shown = showParam(value);
+  const isNumber = param.type === "int" || param.type === "float";
+
+  if (param.type === "bool") {
+    return (
+      <label className="field check">
+        <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+        {label}
+      </label>
+    );
+  }
+  if (param.choices?.length) {
+    const choices = param.choices.map(String);
+    return (
+      <label className="field">
+        {label}
+        <select
+          value={shown}
+          onChange={(e) => onChange(param.type === "list_str" ? [e.target.value] : e.target.value)}
+        >
+          {!choices.includes(shown) && <option value={shown}>{shown || "Choose…"}</option>}
+          {choices.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <label className="field">
+      {label}
+      <input
+        key={shown}
+        defaultValue={shown}
+        dir="auto"
+        inputMode={isNumber ? "decimal" : undefined}
+        placeholder={isNumber ? "Automatic" : undefined}
+        aria-invalid={!!error}
+        onBlur={(e) => {
+          try {
+            const next = parseParam(param.type, e.target.value);
+            setError("");
+            if (showParam(next) !== shown) onChange(next);
+          } catch (problem) {
+            setError((problem as Error).message);
+          }
+        }}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+      {error ? (
+        <small className="error">{error}</small>
+      ) : (
+        HINTS[param.type] && <small>{HINTS[param.type]}</small>
+      )}
+    </label>
+  );
+}
+
+// ── Results ─────────────────────────────────────────────────────────
+
+function OutputView({ output, name }: { output: Output; name: string }) {
+  if (output.kind === "none") return null;
+  if (output.kind === "scalar") {
+    return (
+      <div className="output">
+        <h4>{name}</h4>
+        <output className="big-value">{formatValue(output.value)}</output>
+      </div>
+    );
+  }
+  return (
+    <div className="output">
+      <h4>
+        {name} <span>{describe(output)}</span>
+      </h4>
+      {!!output.rows?.length && <Rows output={output} />}
+      {!!output.layers?.length && (
+        <ol className="layers">
+          {output.layers.map((l) => (
+            <li key={l.name}>
+              {l.class} <small>{l.name}</small>
+            </li>
+          ))}
+        </ol>
+      )}
+      {output.params && Object.keys(output.params).length > 0 && (
+        <details>
+          <summary>All settings used</summary>
+          <dl>
+            {Object.entries(output.params).map(([key, value]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd>{formatValue(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Rows({ output }: { output: Output }) {
+  const rows = output.rows!.map((r) => (Array.isArray(r) ? r : [r]));
+  const total = output.shape?.[0] ?? rows.length;
+  return (
+    <>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="First rows">
+        <table>
+          {!!output.columns?.length && (
+            <thead>
+              <tr>
+                {output.columns.map((c, i) => (
+                  <th key={i}>{String(c)}</th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j}>{formatValue(cell)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > rows.length && (
+        <small>
+          First {rows.length} of {total.toLocaleString("en")} rows
+        </small>
+      )}
+    </>
+  );
+}

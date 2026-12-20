@@ -4,7 +4,8 @@ AI-NO is a machine learning workflow platform that lets users build, manage, and
 
 ## Overview
 
-- **Frontend**: Flutter desktop app with a visual node editor (drag-and-drop)
+- **Frontend**: React web UI with a visual node editor, served by the API (`src/web`). The
+  older Flutter app in `ai_gen/` is being replaced by it
 - **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL (or SQLite, see [Run Locally](#run-locally))
 - **Engine**: Synchronous ML execution layer (scikit-learn, TensorFlow/Keras)
 - **Task Queue**: Celery + RabbitMQ + Redis for background workflow execution
@@ -12,7 +13,16 @@ AI-NO is a machine learning workflow platform that lets users build, manage, and
 
 ## Run Locally
 
-No Docker, database server or account needed:
+No Docker, database server or account needed. Build the web UI once (needs Node.js), and again
+after changing it:
+
+```bash
+cd src/web
+npm ci
+npm run build
+```
+
+Then start AI-NO:
 
 ```bash
 cd src
@@ -20,7 +30,7 @@ pip install -r requirements.txt
 python -m app.local
 ```
 
-This opens the API at http://127.0.0.1:8900. Projects, datasets and results are stored in
+This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
 `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
 Workflows run in a background process on your computer.
 
@@ -28,7 +38,7 @@ Workflows run in a background process on your computer.
 
 ```
 ┌──────────────┐     HTTP      ┌──────────────┐     Celery     ┌──────────────┐
-│  Flutter GUI │ ───────────►  │   FastAPI    │ ────────────►  │ Celery Worker│
+│ React web UI │ ───────────►  │   FastAPI    │ ────────────►  │ Celery Worker│
 │  (Node Ed.)  │               │  (async API) │               │  (sync exec) │
 └──────────────┘               └──────────────┘               └──────┬───────┘
                                                                      │
@@ -240,6 +250,15 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | GET | `/api/v1/workflows/{id}/snapshots` | List snapshots |
 | POST | `/api/v1/workflows/{id}/snapshots` | Save snapshot |
 | POST | `/api/v1/workflows/{id}/snapshots/restore` | Restore snapshot (new node IDs + port remapping) |
+
+### Runs
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/workflows/{project_id}/{id}/run` | Start a run |
+| GET | `/api/v1/workflows/runs/{run_id}/stream` | Follow a run live (server-sent events) |
+| GET | `/api/v1/workflows/runs/{run_id}` | Run status |
+| POST | `/api/v1/workflows/runs/{run_id}/cancel` | Cancel; a second call stops it at once |
+| GET | `/api/v1/workflows/{project_id}/{id}/results` | Latest result of every node |
 
 ### Components
 | Method | Endpoint | Description |

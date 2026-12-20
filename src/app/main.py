@@ -32,6 +32,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.security import limiter, rate_limit_exceeded_handler
+from app.core.web import mount_web_ui
 from app.db.sql.setup import make_async_engine, prepare_local_database
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
@@ -117,6 +118,8 @@ def create_application() -> FastAPI:
         include_in_schema=False,
         should_gzip=True,
     )
+
+    mount_web_ui(app)
 
     return app
 

@@ -1,0 +1,386 @@
+/** Everything the UI knows about the HTTP API. */
+
+export type Ports = Record<string, string>;
+export type Params = Record<string, unknown>;
+export type NodeStatus = "pending" | "running" | "completed" | "failed" | "skipped" | "cancelled";
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string | null;
+  created_at: string | null;
+}
+
+export interface Workflow {
+  id: string;
+  name: string;
+  project_id: string;
+}
+
+export interface ApiNode {
+  id: string;
+  node_name: string;
+  params: Params | null;
+  type: string;
+  workflow_id: string | null;
+  gui_meta: { displayed_name?: string; location_x?: number; location_y?: number } | null;
+  in_ports: Ports | null;
+  out_ports: Ports | null;
+  status: NodeStatus;
+}
+
+export interface NodePatch {
+  params?: Params;
+  in_ports?: Ports;
+  out_ports?: Ports;
+  displayed_name?: string;
+  location_x?: number;
+  location_y?: number;
+}
+
+export interface Output {
+  port: string;
+  item?: number;
+  kind: "array" | "scalar" | "model" | "network" | "object" | "none";
+  shape?: number[];
+  columns?: unknown[];
+  rows?: unknown[][];
+  value?: unknown;
+  class?: string;
+  params?: Params;
+  parameters?: number;
+  layers?: { name: string; class: string }[];
+}
+
+export interface NodeResult {
+  node_id: string;
+  status: NodeStatus;
+  message: string;
+  error: string | null;
+  stale: boolean;
+  outputs: Output[];
+}
+
+export interface PortDef {
+  name: string;
+  type: string;
+}
+export interface PortGroup {
+  name: string;
+  ports: PortDef[];
+}
+export interface ParamDef {
+  name: string;
+  type: string;
+  default?: unknown;
+  choices?: string[];
+  extensions?: string[];
+}
+export interface Component {
+  id: number;
+  name: string;
+  displayed_name: string;
+  description: string;
+  category_name: string;
+  order: number;
+  params: ParamDef[] | null;
+  inputs: PortGroup[] | null;
+  outputs: PortGroup[] | null;
+}
+
+export type RunStatus =
+  | "pending"
+  | "running"
+  | "cancelling"
+  | "completed"
+  | "completed_with_errors"
+  | "failed"
+  | "cancelled";
+
+export interface RunStep {
+  node_id: string;
+  status: NodeStatus;
+  error: string | null;
+}
+export interface Run {
+  id: string;
+  status: RunStatus;
+  error: string | null;
+  steps: RunStep[];
+}
+export interface RunSummary {
+  id: string;
+  status: RunStatus;
+  error: string | null;
+  created_at: string | null;
+}
+export interface Snapshot {
+  id: string;
+  version: number;
+  label: string | null;
+  is_current: boolean;
+  node_count: number;
+  created_at: string | null;
+}
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  node_name: string;
+}
+export interface DataFile {
+  name: string;
+  size: number;
+}
+
+export const isActive = (status: RunStatus) =>
+  status === "pending" || status === "running" || status === "cancelling";
+
+// ── Session ─────────────────────────────────────────────────────────
+
+interface Tokens {
+  access_token: string;
+  refresh_token: string;
+}
+
+const STORAGE_KEY = "aino.session";
+
+export const session = {
+  get(): Tokens | null {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  set(tokens: Tokens | null) {
+    if (tokens) localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+    else localStorage.removeItem(STORAGE_KEY);
+  },
+  /** Called when the server no longer accepts the stored session. */
+  onExpired: () => {},
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  let message = `The server answered with error ${response.status}`;
+  try {
+    const { detail } = await response.json();
+    if (typeof detail === "string") message = detail;
+    else if (Array.isArray(detail) && detail[0]?.msg) {
+      message = `${detail[0].loc?.at(-1) ?? "Input"}: ${detail[0].msg}`;
+    }
+  } catch {
+    // not JSON: keep the general message
+  }
+  if (response.status === 429) message = "Too many requests. Wait a minute and try again.";
+  return new ApiError(response.status, message);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+async function renewSession(): Promise<boolean> {
+  const tokens = session.get();
+  if (!tokens) return false;
+  const response = await fetch("/api/v1/auth/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: tokens.refresh_token }),
+  });
+  if (!response.ok) return false;
+  session.set(await response.json());
+  return true;
+}
+
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const attempt = async () => {
+    const headers = new Headers(init.headers);
+    const tokens = session.get();
+    if (tokens) headers.set("Authorization", `Bearer ${tokens.access_token}`);
+    if (typeof init.body === "string") headers.set("Content-Type", "application/json");
+    try {
+      return await fetch(`/api/v1${path}`, { ...init, headers });
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
+      throw new ApiError(0, "Can't reach AI-NO. Check that it is still running.");
+    }
+  };
+
+  let response = await attempt();
+  if (response.status === 401 && session.get()) {
+    // The refresh token works once, so simultaneous requests must share one renewal.
+    refreshing ??= renewSession().finally(() => (refreshing = null));
+    if (await refreshing) response = await attempt();
+    if (response.status === 401) {
+      session.set(null);
+      session.onExpired();
+    }
+  }
+  if (!response.ok) throw await readError(response);
+  return response;
+}
+
+async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await send(path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
+
+export const api = {
+  health: () => json<{ mode: "local" | "cloud" }>("GET", "/health"),
+
+  async login(email: string, password: string) {
+    const body = new URLSearchParams({ username: email, password });
+    session.set(await (await send("/auth/login", { method: "POST", body })).json());
+  },
+  register: (email: string, password: string) =>
+    json("POST", "/auth/register", { email, password }),
+  async logout() {
+    const tokens = session.get();
+    if (tokens) {
+      await json("POST", "/auth/logout", { refresh_token: tokens.refresh_token }).catch(() => {});
+    }
+    session.set(null);
+  },
+
+  async components() {
+    const list = () => json<Component[]>("GET", "/components/");
+    const catalog = await list();
+    if (catalog.length) return catalog;
+    // A new server starts without a catalog; any signed-in user may load it.
+    await json("POST", "/components/sync-catalog");
+    return list();
+  },
+
+  projects: () => json<Project[]>("GET", "/projects/?limit=1000"),
+  project: (id: string) => json<Project>("GET", `/projects/${id}`),
+  projectNodes: (id: string) => json<ApiNode[]>("GET", `/nodes/${query({ project_id: id })}`),
+  createProject: (name: string, description = "") =>
+    json<Project>("POST", "/projects/", { name, description }),
+  updateProject: (id: string, patch: { name?: string; description?: string }) =>
+    json<Project>("PUT", `/projects/${id}`, patch),
+  deleteProject: (id: string) => json("DELETE", `/projects/${id}`),
+  exportProject: async (id: string) =>
+    (await send("/io/export-project", {
+      method: "POST",
+      body: JSON.stringify({ project_id: id, format: "json" }),
+    })).blob(),
+  importProject: (data: unknown, name: string) =>
+    json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
+
+  workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
+  createWorkflow: (pid: string, name: string) =>
+    json<Workflow>("POST", `/workflows/${pid}/`, { name }),
+  renameWorkflow: (pid: string, wid: string, name: string) =>
+    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, { name }),
+  cloneWorkflow: (pid: string, wid: string, name: string) =>
+    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name }),
+  deleteWorkflow: (pid: string, wid: string) => json("DELETE", `/workflows/${pid}/${wid}`),
+
+  nodes: (pid: string, wid: string) =>
+    json<ApiNode[]>("GET", `/nodes/${query({ project_id: pid, workflow_id: wid })}`),
+  createNode: (pid: string, wid: string, node: { node_name: string } & NodePatch) =>
+    json<ApiNode>("POST", `/nodes/${query({ project_id: pid, workflow_id: wid })}`, node),
+  updateNode: (id: string, patch: NodePatch) => json<ApiNode>("PUT", `/nodes/${id}`, patch),
+  deleteNode: (id: string) => json("DELETE", `/nodes/${id}`),
+
+  results: (pid: string, wid: string) =>
+    json<NodeResult[]>("GET", `/workflows/${pid}/${wid}/results`),
+  run: (pid: string, wid: string, nodeIds: string[] = []) =>
+    json<{ run_id: string }>("POST", `/workflows/${pid}/${wid}/run`, nodeIds),
+  runs: (pid: string, wid: string) =>
+    json<RunSummary[]>("GET", `/workflows/${pid}/${wid}/runs?limit=20`),
+  cancelRun: (id: string) => json<{ status: RunStatus }>("POST", `/workflows/runs/${id}/cancel`),
+
+  snapshots: (pid: string, wid: string) =>
+    json<Snapshot[]>("GET", `/workflows/${pid}/${wid}/snapshots`),
+  saveSnapshot: (pid: string, wid: string, label: string) =>
+    json<Snapshot>("POST", `/workflows/${pid}/${wid}/snapshots${query({ label })}`),
+  restoreSnapshot: (pid: string, wid: string, id: string) =>
+    json("POST", `/workflows/${pid}/${wid}/snapshots/${id}/restore`),
+
+  templates: () => json<Template[]>("GET", "/nodes/templates"),
+  saveTemplate: (pid: string, nodeId: string, name: string, description: string) =>
+    json<Template>("POST", "/nodes/save-template", {
+      node: nodeId,
+      project_id: pid,
+      params: { name, description },
+    }),
+  loadTemplate: (pid: string, wid: string, id: string) =>
+    json<ApiNode>("POST", "/nodes/load-template", {
+      project_id: pid,
+      workflow_id: wid,
+      params: { template_id: id },
+    }),
+  deleteTemplate: (id: string) => json("DELETE", `/nodes/templates/${id}`),
+
+  files: (pid: string) => json<DataFile[]>("GET", `/files/${query({ project_id: pid })}`),
+  async uploadFile(pid: string, file: File, overwrite: boolean) {
+    const body = new FormData();
+    body.append("file", file);
+    const path = `/files/${query({ project_id: pid, overwrite: String(overwrite) })}`;
+    return (await (await send(path, { method: "POST", body })).json()) as DataFile;
+  },
+  deleteFile: (pid: string, name: string) =>
+    json("DELETE", `/files/${encodeURIComponent(name)}${query({ project_id: pid })}`),
+};
+
+/** Split a server-sent event stream into messages; returns the unfinished rest. */
+export function readEvents(buffer: string, onData: (data: string) => void): string {
+  const blocks = buffer.split("\n\n");
+  const rest = blocks.pop() ?? "";
+  for (const block of blocks) {
+    const data = block
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => line.slice(6))
+      .join("\n");
+    if (data) onData(data);
+  }
+  return rest;
+}
+
+/**
+ * Follow a run until it ends. The server sends the complete state every time, so
+ * reconnecting after a lost connection is all it takes to be up to date again.
+ * (`EventSource` cannot send the Authorization header, hence `fetch`.)
+ */
+export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal) {
+  let finished = false;
+  for (let failures = 0; !finished && !signal.aborted; ) {
+    try {
+      const response = await send(`/workflows/runs/${id}/stream`, { signal });
+      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        failures = 0;
+        buffer = readEvents(buffer + value, (data) => {
+          const run: Run = JSON.parse(data);
+          finished = !isActive(run.status);
+          onState(run);
+        });
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
+    }
+    if (!finished) {
+      failures += 1;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** failures, 10_000)));
+    }
+  }
+}

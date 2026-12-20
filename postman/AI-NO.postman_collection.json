@@ -666,6 +666,50 @@
           ]
         },
         {
+          "name": "Run, live (server-sent events)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/runs/{{run_id}}/stream",
+            "description": "Sends the run again after every change and closes when it ends."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Results of every node",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/results",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Result: accuracy",
           "request": {
             "method": "GET",

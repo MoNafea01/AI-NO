@@ -1,0 +1,200 @@
+import { createContext, type FormEvent, type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from "react";
+
+// ── Toasts ──────────────────────────────────────────────────────────
+
+interface Toast {
+  id: number;
+  text: string;
+  tone: "info" | "bad";
+  action?: { label: string; run: () => void };
+}
+type Notify = (text: string, options?: { tone?: Toast["tone"]; action?: Toast["action"] }) => void;
+
+const ToastContext = createContext<Notify>(() => {});
+export const useToast = () => use(ToastContext);
+export const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong";
+
+let nextToast = 0;
+
+export function Toasts({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const close = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  const notify = useCallback<Notify>(
+    (text, { tone = "info", action } = {}) => {
+      const id = ++nextToast;
+      setToasts((all) => [...all.filter((t) => t.text !== text).slice(-2), { id, text, tone, action }]);
+      setTimeout(() => close(id), action || tone === "bad" ? 9000 : 4000);
+    },
+    [close],
+  );
+  return (
+    <ToastContext value={notify}>
+      {children}
+      <div className="toasts" role="status">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.tone}`}>
+            <span dir="auto">{t.text}</span>
+            {t.action && (
+              <button
+                onClick={() => {
+                  t.action!.run();
+                  close(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+            <button aria-label="Dismiss" onClick={() => close(t.id)}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    </ToastContext>
+  );
+}
+
+// ── Dialogs ─────────────────────────────────────────────────────────
+
+/** A modal form. `onSubmit` may throw: the message is shown and the dialog stays open. */
+export function FormDialog(props: {
+  title: string;
+  submit: string;
+  danger?: boolean;
+  onClose: () => void;
+  onSubmit: (values: Record<string, string>) => Promise<unknown>;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => ref.current?.showModal(), []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    setBusy(true);
+    try {
+      await props.onSubmit(values);
+      props.onClose();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <h2 id={titleId}>{props.title}</h2>
+        {props.children}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button type="button" className="button quiet" onClick={props.onClose}>
+            Cancel
+          </button>
+          <button className={`button ${props.danger ? "danger" : "primary"}`} disabled={busy}>
+            {props.submit}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+// ── Menu ────────────────────────────────────────────────────────────
+
+export interface MenuItem {
+  label: string;
+  run: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+export function Menu({ label, text, items }: { label: string; text?: ReactNode; items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (!open) return;
+    const all = [...root.current!.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      const i = all.indexOf(document.activeElement as HTMLElement);
+      all[(i + step + all.length) % all.length]?.focus();
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      setOpen(false);
+      root.current!.querySelector<HTMLElement>("button")?.focus();
+    }
+  }
+
+  return (
+    <div className="menu" ref={root} onKeyDown={onKeyDown}>
+      <button
+        className={text ? "button quiet" : "icon-button"}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {text ?? "⋯"}
+      </button>
+      {open && (
+        <div role="menu" className="menu-items">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              role="menuitem"
+              className={item.danger ? "danger-text" : undefined}
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.run();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+export function timeAgo(iso: string | null): string {
+  if (!iso) return "";
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return relative.format(-minutes, "minute");
+  if (minutes < 60 * 24) return relative.format(-Math.round(minutes / 60), "hour");
+  return relative.format(-Math.round(minutes / 60 / 24), "day");
+}
+
+export function Mark() {
+  return (
+    <svg className="mark" viewBox="0 0 32 20" aria-hidden="true">
+      <path d="M6 15C16 15 15 5 26 5" />
+      <circle cx="6" cy="15" r="3.6" />
+      <circle cx="26" cy="5" r="3.6" />
+    </svg>
+  );
+}

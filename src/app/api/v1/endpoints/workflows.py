@@ -6,8 +6,10 @@ every workflow, node, run and snapshot beneath it — belongs to the caller.
 """
 
 import asyncio
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from app.core.auth import get_current_user
 from app.core.ids import Id, new_id
@@ -26,10 +28,18 @@ from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
-from ...schemas.response import MessageResponse, WorkflowDetailResponse, WorkflowResponse
-from ._helpers import node_response
+from ...schemas.response import (
+    MessageResponse,
+    NodeResultResponse,
+    WorkflowDetailResponse,
+    WorkflowResponse,
+)
+from ._helpers import node_response, node_result
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
+
+_STREAM_INTERVAL_SECONDS = 0.3
+_STREAM_HEARTBEAT_SECONDS = 15
 
 
 def _build_snapshot(node) -> dict:
@@ -65,14 +75,7 @@ async def _require_run_owner(request: Request, run_id: Id, user: dict):
     return run
 
 
-@workflow_router.get("/runs/{run_id}")
-async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
-    """Get the current status of a workflow run."""
-    run = await _require_run_owner(request, run_id, user)
-    if run.status in ("running", "cancelling"):
-        run_repo = WorkflowRunRepository(request.app.state.db_client)
-        await run_repo.expire_stale(run.workflow_id)
-        run = await run_repo.get_with_steps(run_id)
+def _run_state(run) -> dict:
     return {
         "id": run.id,
         "workflow_id": run.workflow_id,
@@ -92,6 +95,58 @@ async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_
         "created_at": run.created_at.isoformat() if run.created_at else None,
         "updated_at": run.updated_at.isoformat() if run.updated_at else None,
     }
+
+
+async def _current_run(repo: WorkflowRunRepository, run):
+    """The run itself, marked as failed first if its worker must be gone."""
+    if run.status in ("running", "cancelling"):
+        await repo.expire_stale(run.workflow_id)
+        return await repo.get_with_steps(run.id)
+    return run
+
+
+@workflow_router.get("/runs/{run_id}")
+async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Get the current status of a workflow run."""
+    run = await _require_run_owner(request, run_id, user)
+    repo = WorkflowRunRepository(request.app.state.db_client)
+    return _run_state(await _current_run(repo, run))
+
+
+async def _run_updates(repo: WorkflowRunRepository, run):
+    """Server-sent events: the whole state now, and again after every change.
+
+    Sending state rather than individual events means a client that reconnects
+    has missed nothing.
+    """
+    run = await _current_run(repo, run)
+    last, silent = None, 0.0
+    while run is not None:
+        state = json.dumps(_run_state(run))
+        if state != last:
+            yield f"data: {state}\n\n"
+            last, silent = state, 0.0
+        elif silent >= _STREAM_HEARTBEAT_SECONDS:
+            yield ": still here\n\n"  # keeps proxies from closing an idle connection
+            run, silent = await _current_run(repo, run), 0.0
+            continue
+        if run.status not in ("pending", "running", "cancelling"):
+            return
+        await asyncio.sleep(_STREAM_INTERVAL_SECONDS)
+        silent += _STREAM_INTERVAL_SECONDS
+        run = await repo.get_with_steps(run.id)
+
+
+@workflow_router.get("/runs/{run_id}/stream")
+async def stream_run(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Follow a run live (``text/event-stream``); ends when the run does."""
+    run = await _require_run_owner(request, run_id, user)
+    return StreamingResponse(
+        _run_updates(WorkflowRunRepository(request.app.state.db_client), run),
+        media_type="text/event-stream",
+        # The second header tells nginx to pass each event on immediately.
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @workflow_router.post("/runs/{run_id}/cancel")
@@ -215,6 +270,17 @@ async def clone_workflow(
     }
 
 
+@workflow_router.get("/{project_id}/{workflow_id}/results", response_model=list[NodeResultResponse])
+async def list_results(
+    request: Request, project_id: Id, workflow_id: Id, _project=Depends(require_project)
+):
+    """What every node of the workflow last produced, as in ``GET /nodes/{id}/result``."""
+    nodes = await NodeRepository(request.app.state.db_client).get_by_workflow(
+        workflow_id=workflow_id, project_id=project_id
+    )
+    return [await node_result(request, n) for n in nodes]
+
+
 # ── Execution ──────────────────────────────────────────────────────────────
 
 
@@ -232,7 +298,8 @@ async def run_workflow(
     * Empty ``changed_node_ids`` → runs every node that has not completed
       (pending, failed or skipped) and its dependents, in DAG order.
     * Specific node IDs → re-runs those nodes + their downstream dependents.
-    Returns the ``run_id`` immediately.  Poll ``GET /workflows/runs/{run_id}``.
+    Returns the ``run_id`` immediately.  Follow it with
+    ``GET /workflows/runs/{run_id}/stream`` or poll ``GET /workflows/runs/{run_id}``.
     Returns 409 while another run of this workflow is active.
     """
     wf_repo = WorkflowRepository(request.app.state.db_client)

@@ -11,3 +11,5 @@ tests/
 docker/nginx/
 *.md
 LICENSE
+web/node_modules
+app/web

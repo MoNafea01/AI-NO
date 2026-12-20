@@ -5,8 +5,9 @@ import logging
 from fastapi import HTTPException, Request
 
 from app.core.ids import Id
+from app.db.sql.repositories.workflow import WorkflowStepRepository
 
-from ...schemas.response import NodeResponse
+from ...schemas.response import NodeResponse, NodeResultResponse
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,23 @@ def node_response(node) -> NodeResponse:
         status=node.status,
         created_at=node.created_at,
         updated_at=node.updated_at,
+    )
+
+
+async def node_result(request: Request, node) -> NodeResultResponse:
+    payload = node.payload or {}
+    error = None
+    if node.status in ("failed", "skipped"):
+        step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
+        error = step.error if step else None
+    outputs = payload.get("preview") or []
+    return NodeResultResponse(
+        node_id=node.id,
+        status=node.status,
+        message=payload.get("message") or "",
+        error=error,
+        stale=bool(outputs) and node.status != "completed",
+        outputs=outputs,
     )
 
 

@@ -33,6 +33,10 @@ env/
 src/app/engine/saved/
 src/data/
 
+# Web UI: packages and build output
+node_modules/
+src/app/web/
+
 # OS files
 .DS_Store
 Thumbs.db

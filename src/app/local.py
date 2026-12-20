@@ -22,10 +22,17 @@ def _is_running(url: str) -> bool:
         return False
 
 
+def _open(url: str) -> None:
+    from app.core.web import has_web_ui
+
+    # Without a built web UI, the API's own pages are the next best thing.
+    webbrowser.open(url if has_web_ui() else f"{url}/docs")
+
+
 def _open_when_ready(url: str) -> None:
     for _ in range(120):
         if _is_running(url):
-            webbrowser.open(f"{url}/docs")
+            _open(url)
             return
         time.sleep(0.5)
 
@@ -41,7 +48,7 @@ def main() -> None:
     if _is_running(url):
         print(f"AI-NO is already running at {url}")
         if not args.no_browser:
-            webbrowser.open(f"{url}/docs")
+            _open(url)
         return
 
     # Read when the settings are first imported, and inherited by the worker process.
@@ -54,7 +61,13 @@ def main() -> None:
     if not args.no_browser:
         threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
     print(f"AI-NO is starting at {url} (press Ctrl+C to stop)")
-    uvicorn.run("app.main:app", host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(
+        "app.main:app",
+        host="127.0.0.1",
+        port=args.port,
+        log_level="warning",
+        timeout_graceful_shutdown=3,  # an open live-update stream must not block closing
+    )
 
 
 if __name__ == "__main__":

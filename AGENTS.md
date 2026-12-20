@@ -11,6 +11,11 @@ pytest                        # Unit tests; tests/integration/ needs a database 
                               # and run both before merging; without a DB they are skipped)
 python -m app.local           # Local edition: SQLite, no login, no Docker (http://127.0.0.1:8900)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  # Dev server
+# web UI, from src/web/ (Node.js):
+npm ci && npm run build       # Type-check and build into src/app/web, which the API serves
+npm run dev                   # http://localhost:3000, forwards /api to the local edition
+npm test                      # Tests of the graph logic
+# back in src/
 alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 ```
 
@@ -39,6 +44,20 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 - `import app.main` must not load TensorFlow or scikit-learn (it would triple the start-up
   time): only `services/node_service.py` imports node classes, and only workers import it.
 
+## Web UI (`src/web`, React + TypeScript + React Flow)
+
+- One UI for both editions: `/health` → `mode` decides whether to show the login page.
+- `api.ts` is the only file that talks to the API; `graph.ts` holds the pure graph logic
+  (tested). `editor/useWorkflow.ts` owns one workflow: edits apply at once and are saved in
+  order; the React Query cache is the only copy of the nodes.
+- A connection is written to the target's `in_ports` only. Older projects also have it in the
+  source's `out_ports`, and the engine reads both, so deleting one must clean both.
+- `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
+- Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
+  so reconnecting is always enough to catch up.
+- `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
+  Dockerfile builds it.
+
 ## Architecture
 
 `Project → Workflow → Node`. Workflows are tabs. Each workflow has its own subset of nodes and runs independently.
@@ -51,6 +70,7 @@ src/app/
     paths.py           # safe_join() — filesystem path containment
     ids.py             # new_id() / parse_id() / the Id type of API ids
     ports.py           # remap_port_refs() — pure "node_id:group:port" rewriting
+    web.py             # Serves the built web UI
     storage.py         # Per-project upload dirs, resolve_dataset_path(), remove_project_files()
   local.py             # Launcher of the local edition
   engine/              # Node execution engine
