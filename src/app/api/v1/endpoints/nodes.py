@@ -24,6 +24,7 @@ from ...schemas.response import (
     NodeResponse,
     NodeResultResponse,
     NodeTemplateResponse,
+    SavedResponse,
 )
 from ._helpers import create_pending_node, node_response, node_result
 
@@ -186,6 +187,46 @@ async def load_node(
         workflow_id=body.workflow_id,
     )
     return {**node.model_dump(), "node_id": node.id}
+
+
+# ── What Node Savers wrote ──
+
+
+def _saved_file(project_id: Id, path: str) -> str | None:
+    """The file behind an entry of the saved list, or None if it cannot be reached."""
+    from app.core.config import settings
+
+    if os.path.isabs(path):  # only the local edition saves outside the project
+        return path if settings.is_local else None
+    try:
+        return _artifact_path(project_id, path)
+    except HTTPException:
+        return None
+
+
+@nodes_router.get("/saved", response_model=list[SavedResponse])
+async def list_saved(project_id: Id, _project=Depends(require_project)):
+    """What this project's Node Savers wrote, newest first."""
+    from app.engine.repositories import saved
+
+    def exists(path: str) -> bool:
+        file = _saved_file(project_id, path)
+        return bool(file) and os.path.isfile(file)
+
+    return await asyncio.to_thread(saved.listing, project_id, exists=exists)
+
+
+@nodes_router.delete("/saved", response_model=MessageResponse)
+async def forget_saved(project_id: Id, path: str, _project=Depends(require_project)):
+    """Take a file off the list. A file inside the project is deleted too; one elsewhere is kept."""
+    from app.engine.repositories import saved
+
+    if not await asyncio.to_thread(saved.forget, project_id, path):
+        raise HTTPException(status_code=404, detail="Not in the saved list")
+    file = _saved_file(project_id, path)
+    if file and not os.path.isabs(path) and os.path.isfile(file):
+        await asyncio.to_thread(os.remove, file)
+    return MessageResponse(message=f"Removed {path}")
 
 
 # ── Templates ──

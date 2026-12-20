@@ -1,9 +1,14 @@
 import os
 
+import joblib
+
+from app.core.config import settings
 from app.core.paths import safe_join
+from app.core.utils import get_clean_file_name
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..exceptions import DataLoadError, ValidationError
+from ..repositories import saved
 from ..repositories.execution import EnginePersistence, write_pickle
 from ..utils import PayloadBuilder
 
@@ -167,11 +172,27 @@ class NodeTemplateSaver(_SourceNode):
         return self._finish(f"Saved as template '{name}'", template_id)
 
 
-class NodeSaver(_SourceNode):
-    """Saves a copy of the connected node's result inside the project's directory.
+def _on_this_computer(path: str) -> bool:
+    """A full path chosen by the user of the local edition, whose computer this is.
 
-    The output is the file's path relative to that directory, which is what a
-    ``node_loader`` takes as ``node_path``.
+    The server edition only ever uses paths inside the project's own directory.
+    """
+    return settings.is_local and os.path.isabs(path)
+
+
+def _file_name(wanted: str, node: dict) -> str:
+    title = wanted or node.get("displayed_name") or node["node_name"]
+    name = get_clean_file_name(os.path.splitext(str(title))[0]).strip("._")[:120]
+    return f"{name or node['node_name']}.pkl"
+
+
+class NodeSaver(_SourceNode):
+    """Saves a copy of the connected node's result, to be loaded again by a ``node_loader``.
+
+    ``node_path`` is a folder: in the local edition any folder of the computer, otherwise
+    (and by default) one inside the project's directory.  The output is the file's path,
+    which is what a ``node_loader`` takes as ``node_path``: full on this computer, and
+    relative to the project's directory otherwise.
     """
 
     source_ports = ("Node", "Data")
@@ -181,13 +202,24 @@ class NodeSaver(_SourceNode):
         from ..repositories.templates import load_source
 
         node, data = load_source(self._source_ref(), self.project_id)
-        base = os.path.join(SAVING_DIR, str(self.project_id))
-        os.makedirs(base, exist_ok=True)
-        folder = str(self.params.get("node_path") or "saved")
-        path = safe_join(base, folder, f"{node['node_name']}_{self.node_id}.pkl")
+        folder = str(self.params.get("node_path") or "saved").strip()
+        name = _file_name(str(self.params.get("file_name") or "").strip(), node)
+        if _on_this_computer(folder):
+            where = path = os.path.join(folder, name)
+        else:
+            base = os.path.join(SAVING_DIR, str(self.project_id))
+            os.makedirs(base, exist_ok=True)
+            path = safe_join(base, folder, name)
+            where = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
         write_pickle(data, path)
-        relative = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
-        return self._finish(f"Saved to {relative}", relative)
+        saved.record(
+            self.project_id,
+            path=where,
+            kind="model" if self.in_ports.get("Node") else "data",
+            name=os.path.splitext(name)[0],
+            node_name=node["node_name"],
+        )
+        return self._finish(f"Saved to {where}", where)
 
 
 class NodeTemplateLoader(_SourceNode):
@@ -204,6 +236,11 @@ class NodeTemplateLoader(_SourceNode):
             return self._finish("Template loaded", load_template(self.project_id, template_id))
         if not node_path:
             raise ValidationError(["Choose a template or a saved node first"])
+        if _on_this_computer(str(node_path)):
+            if not os.path.isfile(node_path):
+                raise DataLoadError(f"File not found: {node_path}")
+            # Opening a pickle runs the code in it: the user picked a file of their own.
+            return self._finish(f"Loaded from {node_path}", joblib.load(node_path))
         path = safe_join(os.path.join(SAVING_DIR, str(self.project_id)), str(node_path))
         data = EnginePersistence._load_data_by_path(path, self.project_id)
         if data is None:

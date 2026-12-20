@@ -1,6 +1,6 @@
 """User SQLAlchemy model."""
 
-from sqlalchemy import Boolean, Column, String, false
+from sqlalchemy import JSON, Boolean, Column, String, false
 from sqlalchemy.orm import relationship
 
 from app.core.ids import new_id
@@ -19,6 +19,8 @@ class User(SQLAlchemyBase, TimestampMixin):
     hashed_password = Column(String(255), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
     is_admin = Column(Boolean, nullable=False, default=False, server_default=false())
+    # {"appearance": {...}, "updated_at": "..."}: see api/v1/endpoints/preferences.py
+    preferences = Column(JSON, nullable=True)
 
     projects = relationship("Project", back_populates="user", cascade="all, delete-orphan")
     refresh_tokens = relationship(
