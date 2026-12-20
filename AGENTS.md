@@ -2,12 +2,42 @@
 
 ## Commands
 ```sh
-ruff check src/app/engine    # Lint engine code
-ruff check --fix <path>      # Auto-fix lint issues
-pytest                       # Run tests (requires DB)
+# run from src/
+ruff check app                # Lint (CI gate)
+ruff format --check app       # Format check (CI gate); `ruff format app` to fix
+ruff check --fix <path>       # Auto-fix lint issues
+pytest                        # Unit tests; tests/integration/ needs a database + pytest-asyncio
+                              # (set TEST_DATABASE_URL to Postgres or sqlite+aiosqlite:///<file>,
+                              # and run both before merging; without a DB they are skipped)
+python -m app.local           # Local edition: SQLite, no login, no Docker (http://127.0.0.1:8900)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  # Dev server
-alembic upgrade head         # Apply DB migrations
+alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 ```
+
+## Two editions, one codebase
+
+| | `APP_MODE=cloud` (default) | `APP_MODE=local` |
+|---|---|---|
+| Database | PostgreSQL, migrated with alembic | SQLite file, created and migrated at start-up |
+| Runs | Celery worker (`tasks/workflow.py`) | worker process (`services/local_runner.py`) |
+| User | accounts + JWT | one implicit user, no auth routes |
+| Data | `.env` settings | `LOCAL_DATA_DIR` (`~/.aino`); `.env` is not read |
+
+- Start the local one with `python -m app.local`. `APP_MODE` is read when the settings are
+  first imported, so it must be an environment variable.
+- Branch on `settings.is_local` only at the edges (start-up, auth, dispatch). Endpoints,
+  repositories and the engine are shared: no PostgreSQL-only SQL or column types there. Use
+  `db/sql/column_types.py` (`IdType`, `JsonB`, `UtcDateTime`) and `WorkflowRunRepository`'s
+  `_lock_workflow` instead of `FOR UPDATE`.
+- Create engines with `db/sql/setup.py`; it turns on foreign keys and WAL for SQLite.
+- New migrations must run on both databases (SQLite goes through alembic batch mode). New
+  local databases are created from the models and stamped, so the old ones never run there.
+- The local API has no login; `LocalOnlyMiddleware` rejects foreign `Host` / `Origin` headers
+  so that other websites cannot use it. Never bind it to anything but 127.0.0.1.
+- The local runner executes one run at a time (`LOCAL_WORKERS`), kills a worker that outlives
+  a cancelled or timed-out run, and fails leftover runs at start-up.
+- `import app.main` must not load TensorFlow or scikit-learn (it would triple the start-up
+  time): only `services/node_service.py` imports node classes, and only workers import it.
 
 ## Architecture
 
@@ -17,6 +47,12 @@ alembic upgrade head         # Apply DB migrations
 src/app/
   api/v1/endpoints/    # FastAPI route handlers
   core/                # Auth, config, middleware, security
+    ownership.py       # require_project / require_node deps — object-level authz
+    paths.py           # safe_join() — filesystem path containment
+    ids.py             # new_id() / parse_id() / the Id type of API ids
+    ports.py           # remap_port_refs() — pure "node_id:group:port" rewriting
+    storage.py         # Per-project upload dirs, resolve_dataset_path(), remove_project_files()
+  local.py             # Launcher of the local edition
   engine/              # Node execution engine
     base_node.py       # __init__ extracts metadata (incl. component_id), stores remaining in self.params
     exceptions.py      # Exception hierarchy for engine errors
@@ -26,21 +62,29 @@ src/app/
     preprocessing/     # Preprocessor, FitPreprocessor, Transform, FitTransform
     nets/              # Neural network layers
     other/             # DataLoader, Splitter, Joiner, etc.
-    repositories/      # EnginePersistence (sync, Celery worker)
+    repositories/      # EnginePersistence (sync, worker)
       execution.py     # EnginePersistence: save_result, load_data, load_node_meta, load_node_data
+      templates.py     # Saving / loading per-user node templates
       db.py            # get_sync_session, NodeModel, ComponentModel (sync SQLAlchemy)
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
-    workflow_executor.py  # Background DAG-based execution
+    workflow_executor.py  # Creates a run and hands it to Celery or the local runner
+    runner.py          # run_workflow_job(): executes one run, whatever started it
+    cancellation.py    # Cooperative cancel checks (between nodes, Keras callback)
+    preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/
       user.py          # User model (email, hashed_password, is_active)
       refresh_token.py # RefreshToken model (DB-stored for revocation)
     repositories/      # Async CRUD (API layer)
-      node.py          # NodeRepository: async CRUD + delete_with_files, clear_all, upsert_from_payload
+      node.py          # NodeRepository: async CRUD + delete_with_files, upsert_from_payload
+      workflow.py      # WorkflowRepository.get_for_project(wf_id, project_id) — the ownership-safe fetch
       component.py     # ComponentRepository: async CRUD + clear_all
       user.py          # UserRepository: get_by_email()
   services/
     node_service.py    # NODE_CLASS_REGISTRY mapping, execute_node()
+    project_transfer.py  # Project export / import
+    local_runner.py    # Worker process of the local edition
+    local_edition.py   # Its implicit user and request guard
 ```
 
 - **DataLoader**, **Splitter**, **FitTransform** now inherit from `BaseNode` (not standalone).
@@ -50,12 +94,95 @@ src/app/
 
 - **API layer** (async): `db/sql/repositories/node.py` — CRUD-only, never touches .pkl files
 - **Engine layer** (sync): `engine/repositories/execution.py` — `.pkl` I/O + DB reads during execution
-- **Celery worker** runs in a separate process with its own sync session (`get_sync_session()`)
+- **The worker** (Celery or local) runs in a separate process with its own sync session (`get_sync_session()`)
 - `EnginePersistence` is a stateless static-method class — each method creates its own sync session
+
+## Authorization (object-level)
+
+- `Project` anchors everything below it (workflow, node, run, snapshot, cache), which is
+  owned transitively. `NodeTemplate` is the one other model with a `user_id`: templates
+  belong to a user and are reusable across their projects.
+- API routes get ownership via `Depends` on `app/core/ownership.py`:
+  - `require_project` — resolves `project_id` (path or query) to a project owned by the
+    caller; **400** if `project_id` missing, **404** (never 403) if not owned.
+  - `require_node` — resolves `node_pk` → its project → caller.
+- `run`/`list_runs` also re-check `WorkflowRepository.get_for_project`; `get_run_status`
+  walks run → workflow → project → user.
+- Adding a project-scoped route? Add `_project=Depends(require_project)` (or
+  `node=Depends(require_node)`) — don't hand-roll the check.
+
+- A project id that arrives in a request **body** (export, templates) is checked with
+  `get_owned_project(request, project_id, user)`, not `require_project`.
+- The component catalog is shared by all accounts: anyone signed in can read or
+  `sync-catalog`; create/update/delete/clear need `require_admin` (`users.is_admin`).
+  There is no endpoint to grant it: `UPDATE users SET is_admin = true WHERE email = '…';`
+
+## Execution semantics
+
+- Executing a node only ever writes its `payload` and `status`. Name, type, params, ports
+  and `gui_meta` belong to the editor — `save_result` must not touch them.
+- Edges are read from both `out_ports` and `in_ports` (`dag.build_dag`).
+- `engine/configs/ports.py` says what each output port in `components.json` returns. Add an
+  entry there with every new output group; a port without one is an error, never the whole
+  result. Load a single output with `EnginePersistence.load_port` / `load_output`.
+- A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
+  with the reason in `step.error`. Independent branches keep running.
+- `run` with `[]` runs everything not `completed` plus dependents; changing a node's
+  `params` / `in_ports` resets it to `pending`.
+- Cache: `payload.exec_hash` records which execution produced the `.pkl`. A cache hit needs
+  that hash to match *and* the file to exist, because each execution overwrites the file.
+- `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
+  so never widen this to uploads or user-chosen paths.
+  Templates (`ARTIFACT_DIR/_templates/<id>.pkl`) are the one exception, and are opened only
+  when the project's owner also owns the template.
+- `save_node` / `save_template` nodes are never cached. Files a node reads (`dataset_path`,
+  `node_path`, `template_id`) are part of its cache key.
+- `GET /nodes/{id}/result` serves `payload.preview`, built by the worker when it saves the
+  result. The API never unpickles. Other node responses strip the preview: build them with
+  `_helpers.node_response`, never `node.__dict__`.
+- Run status: `pending → running → completed | completed_with_errors | failed`, or
+  `pending → cancelled`, `running → cancelling → cancelled`. Change it only through the
+  conditional updates in `WorkflowRunRepository` (`sync_start`, `sync_finish`, `cancel`).
+- Try the API with `postman/AI-NO.postman_collection.json` (folder 1 is a full example run).
+- One active run per workflow: `run` returns 409 while another is pending, running or
+  cancelling. `create_run` and `sync_start` lock the workflow row to enforce it, so never
+  create or restart a run any other way. A node that outlives its run saves nothing
+  (`cancellation.raise_if_run_over`).
+- A run fails itself shortly before `CELERY_TASK_TIME_LIMIT`, because the process is then
+  killed without warning. If the worker died, `expire_stale` fails the run once it is past
+  the limit; it is called when a run is read or a new one is requested.
+- Cancelling takes effect before the next node or training batch; a scikit-learn `fit`
+  always finishes first. A second cancel releases a run whose worker died.
+- If the broker is unreachable, `run` marks the run failed and returns 503. Nothing reads
+  Celery results (`task_ignore_result=True`).
+- Keras is pinned in `requirements.txt`: newer releases can't pickle built models with numpy 1.26.
+
+## Filesystem & config safety
+
+- `ARTIFACT_DIR` (setting, absolute, default `data/artifacts`) is the only place node
+  `.pkl` artifacts are written. `engine/configs/const_.py::SAVING_DIR` = `abspath(ARTIFACT_DIR)`;
+  **not** derived from `debug` anymore. Docker sets it under the `aino_data` volume.
+- Any caller-supplied path fragment (`/nodes/save|load` `node_path`, `io` paths) must go
+  through `core.paths.safe_join(base, *parts)` — it rejects absolute paths and `..` and
+  returns HTTP 400. `dataset_path` goes through `core.storage.resolve_dataset_path`.
+- Uploads (`/files`, csv/tsv/xlsx only) live in `FILE_STORAGE_PATH/projects/<project_id>/`
+  and are readable by that project only; files directly in `FILE_STORAGE_PATH` are shared.
+  API and worker must see the same `FILE_STORAGE_PATH` and `ARTIFACT_DIR`.
+- `Settings` defaults: `debug=False`; CORS methods/headers are explicit lists, not `*`.
+  A `model_validator` refuses to start when `ENV` is non-dev and `SECRET_KEY` is a
+  placeholder / < 32 chars, or CORS is `*` with credentials.
+- `@limiter.limit(...)` is applied to `/auth/login|register|refresh` and
+  `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
+  Behind nginx the IP comes from `X-Forwarded-For`, which nginx overwrites and the API trusts
+  (`FORWARDED_ALLOW_IPS`), so port 8000 must stay bound to localhost. Counters are kept in
+  memory per uvicorn worker, so the effective limit is up to 4x the configured one.
 
 ## Key Conventions
 
-- **Node PK** is single-column `id` (BigInteger, uuid-based)
+- **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and templates are UUIDv7
+  strings from `core.ids.new_id()`. They sort by creation time, so `order_by(id)` is
+  chronological, and they never clash between computers. Type them `Id` in endpoints and
+  schemas. Components and categories keep the catalog's integer ids.
 - **Engine classes** use `ActionMixin` for resource resolution (action nodes)
 - **Engine classes** are synchronous, wrapped in `asyncio.to_thread()` for async endpoints
 - **`__init__` extracts metadata + stores inputs**; `execute()` performs DB reads + computation
@@ -83,13 +210,31 @@ src/app/
 | `app/db/sql/repositories/node.py` | Async NodeRepository (CRUD, upsert_from_payload, delete_with_files) |
 | `app/services/node_service.py` | NODE_CLASS_REGISTRY |
 | `app/core/auth.py` | JWT authentication |
-| `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout endpoints |
-| `app/api/v1/endpoints/models.py` | Model CRUD endpoints |
-| `app/api/schemas/request/ml.py` | CreateModelRequest, PreprocessorRequest |
+| `app/core/ownership.py` | `require_project` / `require_node` authz dependencies |
+| `app/core/paths.py` | `safe_join()` path containment |
+| `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
+| `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, templates |
+| `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
+| `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 
 ## Known Pitfalls
 
 - `@property node_name` on Model/Preprocessor blocks `setattr` — BaseNode handles this with property check
-- JWT auth required on all endpoints except `/health`
-- Always pass `project_id` to creation endpoints or EnginePersistence skips DB save
+- JWT auth required on all endpoints except `/health` (cloud edition)
+- `project_id` is now **required and ownership-checked** on node + workflow routes
+  (`list_nodes`, `create_node`, `clear-project`, `clear-workflow`, `/save`, `/load`);
+  a missing one is 422/400, someone else's is 404
+- `DELETE /api/v1/nodes/clear-all` and `NodeRepository.clear_all` / `clear_all_with_files`
+  were **removed** (they wiped every user's data). Use `clear-project` / `clear-workflow`.
+- `WorkflowRepository` has no `.get()` — use `.get_by_id()` or `.get_for_project()`
+- Exports hold the design only (no results, no dataset files). Ids in them only link the
+  file's own parts (older files have integers); import always creates new ones.
+- Migration `d9e0f1a2b3c4` replaced integer ids by UUIDs and renames artifact and upload
+  folders, so run it where `ARTIFACT_DIR` / `FILE_STORAGE_PATH` are mounted. No downgrade.
+- After editing `components.json`, call `sync-catalog`; it does not delete removed entries
+- `.ainoprj` import/export returns **400** (the `jsonAinoConverter.py` helper is not in the repo); only JSON works
+- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB and now fail
+  with "Unknown node type"; recreate them
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
+- Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance

@@ -497,7 +497,7 @@
       ],
       "parameters": [
         {
-          "name": " max_depth",
+          "name": "max_depth",
           "type": "int",
           "default": 5
         }
@@ -525,7 +525,7 @@
       ],
       "parameters": [
         {
-          "name": " max_depth",
+          "name": "max_depth",
           "type": "int",
           "default": 5
         }
@@ -553,7 +553,7 @@
       ],
       "parameters": [
         {
-          "name": " n_estimators",
+          "name": "n_estimators",
           "type": "int",
           "default": 100
         },
@@ -586,7 +586,7 @@
       ],
       "parameters": [
         {
-          "name": " n_estimators",
+          "name": "n_estimators",
           "type": "int",
           "default": 100
         },
@@ -817,7 +817,7 @@
       ],
       "parameters": [
         {
-          "name": " n_neighbors",
+          "name": "n_neighbors",
           "type": "int",
           "default": 5
         }
@@ -845,7 +845,7 @@
       ],
       "parameters": [
         {
-          "name": " n_neighbors",
+          "name": "n_neighbors",
           "type": "int",
           "default": 5
         }
@@ -925,11 +925,11 @@
       ],
       "parameters": [
         {
-          "name": " quantile_range",
-          "type": " tuple",
+          "name": "quantile_range",
+          "type": "tuple",
           "default": [
-            0.25,
-            0.75
+            25.0,
+            75.0
           ]
         }
       ],
@@ -2208,86 +2208,6 @@
         }
       ],
       "api_call": "/save_template"
-    },
-    {
-      "component_id": 59,
-      "display_name": "Node Template Loader Example 1",
-      "description": "An Example of a saved node.",
-      "name": "example_1",
-      "type": "custom",
-      "task": "template",
-      "inputs": null,
-      "outputs": [
-        {
-          "name": "Architecture",
-          "ports": [
-            {
-              "name": "architecture",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Node",
-          "ports": [
-            {
-              "name": "node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "name": "data",
-              "type": "data"
-            }
-          ]
-        }
-      ],
-      "parameters": null,
-      "api_call": "/template"
-    },
-    {
-      "component_id": 60,
-      "display_name": "Node Template Loader Example 2",
-      "description": "An Example of a saved node.",
-      "name": "example_2",
-      "type": "custom",
-      "task": "template",
-      "inputs": null,
-      "outputs": [
-        {
-          "name": "Architecture",
-          "ports": [
-            {
-              "name": "architecture",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Node",
-          "ports": [
-            {
-              "name": "node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "name": "data",
-              "type": "data"
-            }
-          ]
-        }
-      ],
-      "parameters": null,
-      "api_call": "/template"
     }
   ]
 }

@@ -6,33 +6,34 @@ Maps node type keys to real engine classes and executes them.
 import logging
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
-# Engine imports (lazy via functions to keep startup fast)
-from app.engine import (
+from app.engine.model import Evaluator as Evaluate
+from app.engine.model import FitModel, Model, Predict
+from app.engine.nets import (
     CompileModel,
     Conv2DLayer,
-    DataLoader,
     DenseLayer,
     DropoutLayer,
-    Evaluate,
-    FitModel,
     FitNet,
-    FitPreprocessor,
-    FitTransform,
     FlattenLayer,
     InputLayer,
-    Joiner,
     MaxPool2DLayer,
-    Model,
-    Predict,
-    Preprocessor,
     SequentialNet,
-    Splitter,
-    TrainTestSplit,
-    Transform,
 )
-from app.engine.other.custom import NodeTemplateLoader, NodeTemplateSaver
+from app.engine.other.custom import (
+    Joiner,
+    NodeSaver,
+    NodeTemplateLoader,
+    NodeTemplateSaver,
+    Splitter,
+)
+from app.engine.other.dataLoader import DataLoader
+from app.engine.other.train_test_split import TrainTestSplit
+from app.engine.preprocessing.fit import Fit as FitPreprocessor
+from app.engine.preprocessing.fit_transform import FitTransform
+from app.engine.preprocessing.preprocessor import Preprocessor
+from app.engine.preprocessing.transform import Transform
+
+logger = logging.getLogger(__name__)
 
 NODE_CLASS_REGISTRY = {
     "data_loader": DataLoader,
@@ -56,6 +57,7 @@ NODE_CLASS_REGISTRY = {
     "sequential": SequentialNet,
     "compile": CompileModel,
     "fit_net": FitNet,
+    "save_node": NodeSaver,
     "save_template": NodeTemplateSaver,
     "load_template": NodeTemplateLoader,
 }
@@ -73,7 +75,9 @@ class NodeService:
             logger.info(f"Executing node '{node_type}' via {cls.__name__} with data {data}")
             if "params" in data and isinstance(data["params"], dict):
                 logger.info(f"Node '{node_type}' params: {data['params']}")
-                data.update(data.pop("params"))
+                # User params go underneath: they must not override the execution
+                # context (project_id, node_id, ports …) set by the caller.
+                data = {**data["params"], **{k: v for k, v in data.items() if k != "params"}}
 
             node_instance = cls(**data)
             result = node_instance.execute()

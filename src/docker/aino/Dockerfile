@@ -36,8 +36,9 @@ RUN mkdir -p /app/db/sql/
 COPY docker/aino/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Create non-root user for security
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+# Create non-root user for security. /app/data must exist and belong to it: an empty
+# volume mounted there takes its owner from the image.
+RUN mkdir -p /app/data && useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 USER appuser
 
 # Expose port

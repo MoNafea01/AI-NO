@@ -2,6 +2,8 @@ import os
 
 import pandas as pd
 
+from app.core.storage import resolve_dataset_path
+
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..configs.defaults import DATASETS as datasets
 from ..repositories.execution import EnginePersistence
@@ -26,8 +28,10 @@ class PredefinedDataLoader(BaseDataLoader):
         try:
             if self.dataset_name not in datasets.keys():
                 return f"Unsupported dataset name: {self.dataset_name}", None
-            data = datasets[self.dataset_name](return_X_y=True)
-            X, y = data
+            load = datasets[self.dataset_name]
+            # The generated datasets are seeded so that a re-run gives the same data.
+            generated = self.dataset_name.startswith("make_")
+            X, y = load(random_state=42) if generated else load(return_X_y=True)
             return X, y
         except Exception as e:
             return f"Error loading data: {e}", None
@@ -40,41 +44,31 @@ class CustomDataLoader:
 
     def load(self):
         try:
-            if not os.path.exists(self.dataset_path):
-                return f"dataset not found: {self.dataset_path}", None
+            path = resolve_dataset_path(str(self.dataset_path), self.project_id)
+            extension = os.path.splitext(path)[1].lower()
 
-            if self.dataset_path.endswith(".pkl"):
-                data = EnginePersistence.load_data(self.dataset_path, project_id=self.project_id)
+            if os.path.isdir(path):
+                X, y, _ = load_data(path)
+
+            elif extension == ".pkl":
+                data = EnginePersistence.load_data(path, project_id=self.project_id)
+                if isinstance(data, str):
+                    return "a .pkl dataset must come from this project's own artifacts", None
                 X, y = data
 
-            elif (
-                self.dataset_path.endswith(".csv")
-                or self.dataset_path.endswith(".xlsx")
-                or self.dataset_path.endswith(".tsv")
-            ):
-                if self.dataset_path.endswith(".xlsx"):
-                    data = pd.read_excel(self.dataset_path)
+            elif extension in (".csv", ".tsv", ".xlsx"):
+                if extension == ".xlsx":
+                    data = pd.read_excel(path)
                 else:
-                    if self.dataset_path.endswith(".tsv"):
-                        data = pd.read_csv(self.dataset_path, sep="\t")
-                    else:
-                        if self.dataset_path.endswith(".csv"):
-                            data = pd.read_csv(self.dataset_path)
-
-                X = data.iloc[:, :-1].values
+                    data = pd.read_csv(path, sep="\t" if extension == ".tsv" else ",")
+                # The last column is the target, unless it is the only one.
                 if data.shape[1] == 1:
-                    y = None
+                    X, y = data.values, None
                 else:
-                    y = data.iloc[:, -1].values
-
-            elif not os.path.isfile(self.dataset_path):
-                X, y, _ = load_data(self.dataset_path)
+                    X, y = data.iloc[:, :-1].values, data.iloc[:, -1].values
 
             else:
-                return (
-                    f"Unsupported file format: .{self.dataset_path.split('.')[-1]}",
-                    None,
-                )
+                return f"Unsupported file format: {extension}", None
 
             return X, y
         except Exception as e:

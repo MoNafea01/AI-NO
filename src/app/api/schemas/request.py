@@ -1,8 +1,10 @@
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from .base import BaseSchema, EmailStr, JSONOrInt
+from app.core.ids import Id
+
+from .base import BaseSchema, EmailStr, JSONOrId
 
 # ── Component Schemas ──
 
@@ -43,8 +45,8 @@ class NodeCreate(BaseSchema):
     in_ports: dict[str, str] | None = None
     out_ports: dict[str, str] | None = None
     selected_output: str | None = None
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
     location_x: float = 0.0
     location_y: float = 0.0
     displayed_name: str | None = None
@@ -65,29 +67,29 @@ class NodeUpdate(BaseSchema):
 
 
 class NodeSaveRequest(BaseSchema):
-    node: JSONOrInt
+    node: JSONOrId
     params: dict[str, Any]
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
 
 
 class NodeLoadRequest(BaseSchema):
     params: dict[str, Any]
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
 
 
 class NodeTemplateSaveRequest(BaseSchema):
-    node: JSONOrInt
+    node: JSONOrId
     params: dict[str, Any]
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
 
 
 class NodeTemplateLoadRequest(BaseSchema):
     params: dict[str, Any] = {}
-    project_id: int | None = None
-    workflow_id: int | None = None
+    project_id: Id | None = None
+    workflow_id: Id | None = None
 
 
 # ── Workflow Schemas ──
@@ -117,11 +119,11 @@ class ProjectUpdate(BaseSchema):
 
 
 class BulkProjectDelete(BaseSchema):
-    ids: list[int]
+    ids: list[Id]
 
 
 class ExportProjectRequest(BaseSchema):
-    project_id: int
+    project_id: Id
     folder_path: str | None = ""
     format: str | None = Field("json", pattern="^(json|ainoprj)$")
     file_name: str | None = ""
@@ -129,17 +131,27 @@ class ExportProjectRequest(BaseSchema):
 
 
 class ImportProjectRequest(BaseSchema):
-    path: str
+    """Give either ``data`` (the exported JSON itself) or ``path`` (a server-side export)."""
+
+    data: dict[str, Any] | list[Any] | None = None
+    path: str | None = None
     format: str = Field("auto", pattern="^(auto|json|ainoprj)$")
     password: str | None = ""
     name: str | None = ""
     description: str | None = ""
-    project_id: int | None = None
+    project_id: Id | None = None
 
 
 class RegisterRequest(BaseSchema):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=8)
+
+    @field_validator("password")
+    @classmethod
+    def _fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 bytes")
+        return value
 
 
 class RefreshRequest(BaseSchema):

@@ -16,15 +16,15 @@
 
 ### User Model Changes
 - [ ] Add `tier` enum column to User (`free`, `pro`, `enterprise`)
-- [ ] Add `max_projects` (default 30), `max_workflows_per_project` (default 1), `max_snapshots_per_workflow` (default 5), `max_cache_per_workflow` (default 100)
+- [ ] Add `max_projects` (default 5), `max_workflows_per_project` (default 1), `max_snapshots_per_workflow` (default 5), `max_cache_per_workflow` (default 50)
 - [ ] Create Alembic migration for new columns
 
 ### Quota Enforcement
 - [ ] Create `app/core/quota.py` — `check_quota(user_id, resource)` helper
-- [ ] Add project count check before `POST /projects/` (max 30 for free tier)
+- [ ] Add project count check before `POST /projects/` (max 5 for free tier)
 - [ ] Add workflow count check before `POST /projects/{id}/workflows/` (max 1 per project for free tier)
 - [ ] Update snapshot `create_snapshot()` limit from hardcoded 10 → configurable via user tier (5 for free)
-- [ ] Update cache eviction from hardcoded 10 → configurable per workflow (100 for free, evict oldest 30)
+- [ ] Update cache eviction from hardcoded 10 → configurable per workflow (50 for free, evict oldest 5)
 - [ ] Add `QuotaExceeded` exception + API error response
 
 ### Quota Response Headers
@@ -120,7 +120,7 @@
 - [ ] `GET /billing/usage` — usage breakdown
 
 ### Free Tier vs Paid
-- [ ] Free tier: 30 projects, 1 workflow/project, 5 snapshots, 100 caches/workflow, local execution only
+- [ ] Free tier: 5 projects, 1 workflow/project, 5 snapshots, 50 caches/workflow, local execution only
 - [ ] Pro tier: unlimited projects/workflows, 50 snapshots, 1000 caches, cloud execution included
 - [ ] Enterprise: custom limits, priority support, on-premise deployment
 

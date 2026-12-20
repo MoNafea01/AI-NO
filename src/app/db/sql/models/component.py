@@ -1,8 +1,9 @@
 """Component and category SQLAlchemy models."""
 
 from sqlalchemy import BigInteger, Column, ForeignKey, Integer, String
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
+
+from app.db.sql.column_types import JsonB
 
 from .base import SQLAlchemyBase
 
@@ -41,9 +42,9 @@ class Component(SQLAlchemyBase):
     )
     type = Column(String(255), default="general")
     task = Column(String(255), default="general")
-    params = Column(JSONB, nullable=True)
-    inputs = Column(JSONB, nullable=True)
-    outputs = Column(JSONB, nullable=True)
+    params = Column(JsonB, nullable=True)
+    inputs = Column(JsonB, nullable=True)
+    outputs = Column(JsonB, nullable=True)
     api_call = Column(String(100), nullable=False)
 
     category_ref = relationship("Category", back_populates="components")

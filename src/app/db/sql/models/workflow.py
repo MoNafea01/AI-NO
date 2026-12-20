@@ -2,15 +2,16 @@
 
 from sqlalchemy import (
     JSON,
-    BigInteger,
     Column,
     ForeignKey,
     Integer,
     String,
     Text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
+
+from app.core.ids import new_id
+from app.db.sql.column_types import IdType, JsonB
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -20,9 +21,9 @@ class Workflow(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "workflows"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(IdType, primary_key=True, default=new_id)
     project_id = Column(
-        Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+        IdType, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name = Column(String(255), nullable=False, default="Untitled")
     description = Column(Text, nullable=True, default="")
@@ -41,14 +42,14 @@ class WorkflowRun(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "workflow_runs"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(IdType, primary_key=True, default=new_id)
     workflow_id = Column(
-        Integer, ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False, index=True
+        IdType, ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False, index=True
     )
     status = Column(String(32), nullable=False, default="pending")
-    # pending | running | completed | failed
+    # pending | running | completed | completed_with_errors | failed | cancelling | cancelled
     changed_node_ids = Column(JSON, default=list)
-    result = Column(JSONB, nullable=True)
+    result = Column(JsonB, nullable=True)
     error = Column(Text, nullable=True)
 
     workflow = relationship("Workflow", back_populates="runs")
@@ -60,15 +61,15 @@ class WorkflowStep(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "workflow_steps"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(IdType, primary_key=True, default=new_id)
     run_id = Column(
-        Integer, ForeignKey("workflow_runs.id", ondelete="CASCADE"), nullable=False, index=True
+        IdType, ForeignKey("workflow_runs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    node_id = Column(BigInteger, nullable=False)
+    node_id = Column(IdType, nullable=False)
     node_type = Column(String(255), nullable=True)
     status = Column(String(32), nullable=False, default="pending")
-    # pending | running | completed | failed
-    result = Column(JSONB, nullable=True)
+    # pending | running | completed | failed | skipped | cancelled
+    result = Column(JsonB, nullable=True)
     error = Column(Text, nullable=True)
 
     run = relationship("WorkflowRun", back_populates="steps")

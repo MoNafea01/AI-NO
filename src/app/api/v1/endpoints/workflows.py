@@ -1,29 +1,39 @@
 """Workflow endpoints — CRUD, clone, execution, snapshots, and cache invalidation.
 
 All endpoints are scoped under ``/workflows/{project_id}`` since workflows
-belong to a project.
+belong to a project.  ``require_project`` enforces that the project — and thus
+every workflow, node, run and snapshot beneath it — belongs to the caller.
 """
 
 import asyncio
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import get_current_user
+from app.core.ids import Id, new_id
+from app.core.ownership import require_project
+from app.core.ports import remap_port_refs
+from app.core.security import RATE_LIMIT_DEFAULT, limiter
 from app.db.sql.repositories.node import NodeRepository
+from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
-from app.db.sql.repositories.workflow import WorkflowRepository, WorkflowRunRepository
+from app.db.sql.repositories.workflow import (
+    RunInProgressError,
+    WorkflowRepository,
+    WorkflowRunRepository,
+)
 from app.engine.repositories.execution import EnginePersistence
-from app.engine.workflow_executor import WorkflowExecutor
+from app.engine.workflow_executor import DispatchError, WorkflowExecutor
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import MessageResponse, WorkflowDetailResponse, WorkflowResponse
+from ._helpers import node_response
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
 
 
 def _build_snapshot(node) -> dict:
-    """Build a snapshot entry from a Node, excluding GUI and execution data."""
+    """Build a snapshot entry from a Node, excluding execution data."""
     return {
         "id": node.id,
         "node_name": node.node_name,
@@ -33,16 +43,36 @@ def _build_snapshot(node) -> dict:
         "component_id": node.component_id,
         "in_ports": node.in_ports or {},
         "out_ports": node.out_ports or {},
+        "gui_meta": node.gui_meta or {},
     }
 
 
-@workflow_router.get("/runs/{run_id}")
-async def get_run_status(request: Request, run_id: int, user: dict = Depends(get_current_user)):
-    """Get the current status of a workflow run."""
-    repo = WorkflowRunRepository(request.app.state.db_client)
-    run = await repo.get_with_steps(run_id)
+async def _require_run_owner(request: Request, run_id: Id, user: dict):
+    """Load a run and confirm its workflow's project belongs to ``user``."""
+    run_repo = WorkflowRunRepository(request.app.state.db_client)
+    run = await run_repo.get_with_steps(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
+
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    wf = await wf_repo.get_by_id(run.workflow_id)
+    if not wf:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    proj_repo = ProjectRepository(request.app.state.db_client)
+    if not await proj_repo.get_by_id(wf.project_id, user_id=user.get("id")):
+        raise HTTPException(status_code=404, detail="Run not found")
+    return run
+
+
+@workflow_router.get("/runs/{run_id}")
+async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Get the current status of a workflow run."""
+    run = await _require_run_owner(request, run_id, user)
+    if run.status in ("running", "cancelling"):
+        run_repo = WorkflowRunRepository(request.app.state.db_client)
+        await run_repo.expire_stale(run.workflow_id)
+        run = await run_repo.get_with_steps(run_id)
     return {
         "id": run.id,
         "workflow_id": run.workflow_id,
@@ -64,10 +94,23 @@ async def get_run_status(request: Request, run_id: int, user: dict = Depends(get
     }
 
 
+@workflow_router.post("/runs/{run_id}/cancel")
+async def cancel_run(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Cancel a run.
+
+    A run that has started becomes ``cancelling`` and stops before its next node
+    or training batch.  Calling this again while it is ``cancelling`` releases it
+    immediately, for when its worker has died.
+    """
+    await _require_run_owner(request, run_id, user)
+    status = await WorkflowRunRepository(request.app.state.db_client).cancel(run_id)
+    if not status:
+        raise HTTPException(status_code=409, detail="This run has already finished")
+    return {"id": run_id, "status": status}
+
+
 @workflow_router.get("/{project_id}/", response_model=list[WorkflowResponse])
-async def list_workflows(
-    request: Request, project_id: int = None, user: dict = Depends(get_current_user)
-):
+async def list_workflows(request: Request, project_id: Id, _project=Depends(require_project)):
     """List all workflow tabs for a project."""
     repo = WorkflowRepository(request.app.state.db_client)
     workflows = await repo.get_by_project(project_id)
@@ -77,9 +120,9 @@ async def list_workflows(
 @workflow_router.post("/{project_id}/", response_model=WorkflowResponse, status_code=201)
 async def create_workflow(
     request: Request,
-    project_id: int,
+    project_id: Id,
     body: WorkflowCreate,
-    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
 ):
     """Create a new workflow tab."""
     repo = WorkflowRepository(request.app.state.db_client)
@@ -89,15 +132,15 @@ async def create_workflow(
 @workflow_router.get("/{project_id}/{workflow_id}", response_model=WorkflowDetailResponse)
 async def get_workflow(
     request: Request,
-    project_id: int,
-    workflow_id: int,
+    project_id: Id,
+    workflow_id: Id,
     include_nodes: int = 0,
-    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
 ):
     """Get workflow details including its nodes."""
     repo = WorkflowRepository(request.app.state.db_client)
-    wf = await repo.get_by_id(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     data = WorkflowDetailResponse.model_validate(wf)
@@ -105,7 +148,7 @@ async def get_workflow(
     if include_nodes:
         node_repo = NodeRepository(request.app.state.db_client)
         nodes = await node_repo.get_by_workflow(workflow_id=workflow_id, project_id=project_id)
-        data.content = [n.__dict__ for n in nodes]
+        data.content = [node_response(n) for n in nodes]
 
     return data
 
@@ -113,15 +156,15 @@ async def get_workflow(
 @workflow_router.put("/{project_id}/{workflow_id}", response_model=WorkflowResponse)
 async def update_workflow(
     request: Request,
-    project_id: int,
-    workflow_id: int,
+    project_id: Id,
+    workflow_id: Id,
     body: WorkflowUpdate,
-    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
 ):
     """Update workflow name/description."""
     repo = WorkflowRepository(request.app.state.db_client)
-    wf = await repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
     kwargs = {}
     if body.name is not None:
@@ -136,14 +179,14 @@ async def update_workflow(
 @workflow_router.delete("/{project_id}/{workflow_id}")
 async def delete_workflow(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
+    _project=Depends(require_project),
 ):
     """Delete a workflow and its associated nodes + cache entries."""
     repo = WorkflowRepository(request.app.state.db_client)
-    wf = await repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
     await repo.delete(workflow_id)
@@ -153,17 +196,17 @@ async def delete_workflow(
 @workflow_router.post("/{project_id}/{workflow_id}/clone")
 async def clone_workflow(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
     body: WorkflowCreate = None,
+    _project=Depends(require_project),
 ):
     """Deep-copy a workflow with all its nodes."""
     repo = WorkflowRepository(request.app.state.db_client)
-    wf = await repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    new_wf = await repo.clone_workflow(workflow_id, new_name=body.name)
+    new_wf = await repo.clone_workflow(workflow_id, new_name=body.name if body else None)
     return {
         "id": new_wf.id,
         "project_id": new_wf.project_id,
@@ -176,26 +219,40 @@ async def clone_workflow(
 
 
 @workflow_router.post("/{project_id}/{workflow_id}/run")
+@limiter.limit(RATE_LIMIT_DEFAULT)
 async def run_workflow(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
-    changed_node_ids: list[int] = [],
+    project_id: Id,
+    workflow_id: Id,
+    changed_node_ids: list[Id] = [],
+    _project=Depends(require_project),
 ):
     """Execute a workflow.
 
-    * Empty ``changed_node_ids`` → runs all pending nodes in DAG order.
+    * Empty ``changed_node_ids`` → runs every node that has not completed
+      (pending, failed or skipped) and its dependents, in DAG order.
     * Specific node IDs → re-runs those nodes + their downstream dependents.
     Returns the ``run_id`` immediately.  Poll ``GET /workflows/runs/{run_id}``.
+    Returns 409 while another run of this workflow is active.
     """
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    if not await wf_repo.get_for_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
     executor = WorkflowExecutor()
-    run_id = await executor.run_workflow(
-        workflow_id=workflow_id,
-        project_id=project_id,
-        changed_node_ids=changed_node_ids,
-        db_client=request.app.state.db_client,
-    )
+    try:
+        run_id = await executor.run_workflow(
+            workflow_id=workflow_id,
+            project_id=project_id,
+            changed_node_ids=changed_node_ids,
+            db_client=request.app.state.db_client,
+        )
+    except RunInProgressError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except DispatchError:
+        raise HTTPException(
+            status_code=503, detail="Workflows cannot be run right now. Try again shortly."
+        ) from None
     return {
         "run_id": run_id,
         "workflow_id": workflow_id,
@@ -208,13 +265,18 @@ async def run_workflow(
 @workflow_router.get("/{project_id}/{workflow_id}/runs")
 async def list_runs(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
     limit: int = 50,
+    _project=Depends(require_project),
 ):
     """List all runs for a workflow."""
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    if not await wf_repo.get_for_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
     repo = WorkflowRunRepository(request.app.state.db_client)
+    await repo.expire_stale(workflow_id)
     runs = await repo.get_by_workflow(workflow_id, limit=limit)
     return [
         {
@@ -231,18 +293,18 @@ async def list_runs(
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots")
 async def save_snapshot(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
     label: str = None,
+    _project=Depends(require_project),
 ):
     """Save current workflow architecture as a checkpoint.
 
     Truncates any forward history if the current position is not the latest.
     """
     wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await wf_repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     node_repo = NodeRepository(request.app.state.db_client)
@@ -270,14 +332,14 @@ async def save_snapshot(
 @workflow_router.get("/{project_id}/{workflow_id}/snapshots")
 async def list_snapshots(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
+    _project=Depends(require_project),
 ):
     """List all saved checkpoints for a workflow."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await wf_repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
@@ -299,15 +361,15 @@ async def list_snapshots(
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots/{snapshot_id}/restore")
 async def restore_snapshot(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    snapshot_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
+    snapshot_id: Id,
+    _project=Depends(require_project),
 ):
     """Restore workflow to a checkpoint and update current_version."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await wf_repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
@@ -315,80 +377,20 @@ async def restore_snapshot(
     if not snap or snap.workflow_id != workflow_id:
         raise HTTPException(status_code=404, detail="Snapshot not found")
 
-    # 1. Delete all current nodes for this workflow (+ their .pkl files)
-    node_repo = NodeRepository(request.app.state.db_client)
-    nodes = await node_repo.get_by_project(project_id)
-    workflow_nodes = [n for n in nodes if n.workflow_id == workflow_id]
-    for node in workflow_nodes:
-        await node_repo.delete_with_files(node.id, project_id)
-
-    # 2. Re-create nodes from snapshot with new IDs and remapped ports
-    old_to_new: dict[int, int] = {}
-    for entry in snap.snapshot:
-        old_id = entry["id"]
-        new_id = uuid.uuid4().int & ((1 << 63) - 1)
-        old_to_new[old_id] = new_id
-
-    def _remap_ports(ports: dict | None, mapping: dict[int, int]) -> dict:
-        if not ports:
-            return {}
-        remapped = {}
-        for port_name, ref in ports.items():
-            if not isinstance(ref, str):
-                remapped[port_name] = ref
-                continue
-            parts = ref.split(":")
-            if parts:
-                try:
-                    ref_node_id = int(parts[0])
-                    if ref_node_id in mapping:
-                        parts[0] = str(mapping[ref_node_id])
-                except (ValueError, TypeError):
-                    pass
-            remapped[port_name] = ":".join(parts)
-        return remapped
-
-    for entry in snap.snapshot:
-        new_id = old_to_new[entry["id"]]
-        await node_repo.create(
-            id=new_id,
-            node_name=entry["node_name"],
-            type=entry["type"],
-            task=entry.get("task", "general"),
-            params=entry.get("params", {}),
-            project_id=project_id,
-            workflow_id=workflow_id,
-            component_id=entry.get("component_id"),
-            in_ports=_remap_ports(entry.get("in_ports", {}), old_to_new),
-            out_ports=_remap_ports(entry.get("out_ports", {}), old_to_new),
-            status="pending",
-        )
-
-    # 3. Update current_version
-    await wf_repo.update(workflow_id, current_version=snap.version)
-
-    # 4. Invalidate cache for this workflow
-    await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
-
-    return {
-        "message": f"Restored from version {snap.version}",
-        "restored_from_version": snap.version,
-        "current_version": snap.version,
-        "node_count": len(snap.snapshot),
-    }
+    return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
 
 
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots/undo")
 async def undo_snapshot(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
+    _project=Depends(require_project),
 ):
     """Undo: restore the previous snapshot version."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await wf_repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
     if not wf.current_version or wf.current_version <= 1:
         raise HTTPException(status_code=400, detail="Nothing to undo")
@@ -398,28 +400,20 @@ async def undo_snapshot(
     if not snap:
         raise HTTPException(status_code=404, detail="Previous snapshot not found")
 
-    return await _apply_snapshot(
-        request,
-        wf_repo,
-        snap_repo,
-        project_id,
-        workflow_id,
-        wf,
-        snap,
-    )
+    return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
 
 
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots/redo")
 async def redo_snapshot(
     request: Request,
-    project_id: int,
-    workflow_id: int,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id,
+    _project=Depends(require_project),
 ):
     """Redo: restore the next snapshot version."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get(workflow_id)
-    if not wf or wf.project_id != project_id:
+    wf = await wf_repo.get_for_project(workflow_id, project_id)
+    if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
     if not wf.current_version:
         raise HTTPException(status_code=400, detail="Nothing to redo")
@@ -429,62 +423,28 @@ async def redo_snapshot(
     if not snap:
         raise HTTPException(status_code=400, detail="Nothing to redo")
 
-    return await _apply_snapshot(
-        request,
-        wf_repo,
-        snap_repo,
-        project_id,
-        workflow_id,
-        wf,
-        snap,
-    )
+    return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
 
 
-async def _apply_snapshot(
-    request,
-    wf_repo,
-    snap_repo,
-    project_id,
-    workflow_id,
-    wf,
-    snap,
-):
-    """Shared logic for restore/undo/redo: replace nodes + update current_version."""
+async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
+    """Replace a workflow's nodes with a snapshot's, remapping ids and ports.
+
+    Shared by restore / undo / redo.  Deletes the current nodes (and their
+    ``.pkl`` files), recreates each snapshot entry with a fresh id, rewrites
+    port references through the id map, bumps ``current_version`` and drops the
+    execution cache.
+    """
     node_repo = NodeRepository(request.app.state.db_client)
     nodes = await node_repo.get_by_project(project_id)
     workflow_nodes = [n for n in nodes if n.workflow_id == workflow_id]
     for node in workflow_nodes:
         await node_repo.delete_with_files(node.id, project_id)
 
-    old_to_new: dict[int, int] = {}
-    for entry in snap.snapshot:
-        old_id = entry["id"]
-        new_id = uuid.uuid4().int & ((1 << 63) - 1)
-        old_to_new[old_id] = new_id
-
-    def _remap_ports(ports: dict | None, mapping: dict[int, int]) -> dict:
-        if not ports:
-            return {}
-        remapped = {}
-        for port_name, ref in ports.items():
-            if not isinstance(ref, str):
-                remapped[port_name] = ref
-                continue
-            parts = ref.split(":")
-            if parts:
-                try:
-                    ref_node_id = int(parts[0])
-                    if ref_node_id in mapping:
-                        parts[0] = str(mapping[ref_node_id])
-                except (ValueError, TypeError):
-                    pass
-            remapped[port_name] = ":".join(parts)
-        return remapped
+    old_to_new = {entry["id"]: new_id() for entry in snap.snapshot}
 
     for entry in snap.snapshot:
-        new_id = old_to_new[entry["id"]]
         await node_repo.create(
-            id=new_id,
+            id=old_to_new[entry["id"]],
             node_name=entry["node_name"],
             type=entry["type"],
             task=entry.get("task", "general"),
@@ -492,13 +452,13 @@ async def _apply_snapshot(
             project_id=project_id,
             workflow_id=workflow_id,
             component_id=entry.get("component_id"),
-            in_ports=_remap_ports(entry.get("in_ports", {}), old_to_new),
-            out_ports=_remap_ports(entry.get("out_ports", {}), old_to_new),
+            in_ports=remap_port_refs(entry.get("in_ports", {}), old_to_new),
+            out_ports=remap_port_refs(entry.get("out_ports", {}), old_to_new),
+            gui_meta=entry.get("gui_meta", {}),
             status="pending",
         )
 
     await wf_repo.update(workflow_id, current_version=snap.version)
-
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
 
     return {

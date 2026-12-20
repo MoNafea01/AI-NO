@@ -1,4 +1,8 @@
-"""Component CRUD endpoints."""
+"""Component CRUD endpoints.
+
+The catalog is shared by every account: anyone signed in may read it or re-sync
+it from ``components.json``, but only administrators may change it.
+"""
 
 import json
 import logging
@@ -7,6 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.auth import get_current_user
+from app.core.ownership import require_admin
 from app.db.sql.repositories.component import ComponentRepository
 
 from ...schemas.request import ComponentCreate, ComponentUpdate
@@ -71,11 +76,11 @@ async def list_components(
 
 @components_router.post("/", response_model=ComponentResponse, status_code=status.HTTP_201_CREATED)
 async def create_component(
-    request: Request, body: ComponentCreate, user: dict = Depends(get_current_user)
+    request: Request, body: ComponentCreate, user: dict = Depends(require_admin)
 ):
     repo = _get_repo(request)
     comp = await repo.create(**body.model_dump())
-    return _to_component_response(comp)
+    return _to_component_response(await repo.get_by_id(comp.id))  # loads the category too
 
 
 @components_router.post("/sync-catalog", response_model=MessageResponse)
@@ -98,7 +103,7 @@ async def sync_components_catalog(request: Request, user: dict = Depends(get_cur
 
 
 @components_router.delete("/clear-all", response_model=MessageResponse)
-async def clear_all_components(request: Request, user: dict = Depends(get_current_user)):
+async def clear_all_components(request: Request, user: dict = Depends(require_admin)):
     repo = _get_repo(request)
     count = await repo.clear_all()
     return MessageResponse(message=f"Cleared {count} components")
@@ -130,17 +135,17 @@ async def update_component(
     request: Request,
     id: int,
     body: ComponentUpdate,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_admin),
 ):
     repo = _get_repo(request)
     result = await repo.update(id, **body.model_dump(exclude_unset=True))
     if not result:
         raise HTTPException(status_code=404, detail="Component not found")
-    return _to_component_response(result)
+    return _to_component_response(await repo.get_by_id(id))
 
 
 @components_router.delete("/{id}", response_model=MessageResponse)
-async def delete_component(request: Request, id: int, user: dict = Depends(get_current_user)):
+async def delete_component(request: Request, id: int, user: dict = Depends(require_admin)):
     repo = _get_repo(request)
     deleted = await repo.delete(id)
     if not deleted:

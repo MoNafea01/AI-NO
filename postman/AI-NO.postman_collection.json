@@ -1,0 +1,1908 @@
+{
+  "info": {
+    "name": "AI-NO API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Set `email` and `password` under the collection's Variables tab (current value only, so your password is not exported), then run folder 1.\n\nLocal edition (`python -m app.local`): set `base_url` to http://127.0.0.1:8900; it needs no account, so the Auth requests answer 404."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "email",
+      "value": "postman@example.com"
+    },
+    {
+      "key": "password",
+      "value": "postman-demo-1"
+    },
+    {
+      "key": "category",
+      "value": "Models"
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "project_id",
+      "value": ""
+    },
+    {
+      "key": "workflow_id",
+      "value": ""
+    },
+    {
+      "key": "run_id",
+      "value": ""
+    },
+    {
+      "key": "node_load",
+      "value": ""
+    },
+    {
+      "key": "node_split",
+      "value": ""
+    },
+    {
+      "key": "node_model",
+      "value": ""
+    },
+    {
+      "key": "node_fit",
+      "value": ""
+    },
+    {
+      "key": "node_eval",
+      "value": ""
+    },
+    {
+      "key": "snapshot_id",
+      "value": ""
+    },
+    {
+      "key": "template_id",
+      "value": ""
+    },
+    {
+      "key": "file_name",
+      "value": ""
+    },
+    {
+      "key": "export_json",
+      "value": ""
+    },
+    {
+      "key": "poll_count",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Start here (full example)",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/health",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "description": "Only needed once. 400/409 means the account already exists: go on to Login. 404 means this is the local edition, which has no accounts: skip to Create project.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/auth/login",
+            "description": "Stores the token; every other request uses it automatically. Send again after a 401.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{email}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('access_token', data.access_token);",
+                  "  save('refresh_token', data.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/projects/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman demo\",\n  \"description\": \"Iris classification\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('project_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Iris\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('workflow_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add node: Load iris",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"data_loader\",\n  \"params\": {\n    \"dataset_name\": \"iris\"\n  },\n  \"displayed_name\": \"Load iris\",\n  \"location_x\": 0,\n  \"location_y\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('node_load', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add node: Split",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"train_test_splitter\",\n  \"params\": {\n    \"test_size\": 0.3,\n    \"random_state\": 42\n  },\n  \"displayed_name\": \"Split\",\n  \"location_x\": 200,\n  \"location_y\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('node_split', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add node: Logistic regression",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"logistic_regression\",\n  \"params\": {\n    \"max_iter\": 500\n  },\n  \"displayed_name\": \"Logistic regression\",\n  \"location_x\": 200,\n  \"location_y\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('node_model', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add node: Fit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"model_fitter\",\n  \"params\": {},\n  \"displayed_name\": \"Fit\",\n  \"location_x\": 400,\n  \"location_y\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('node_fit', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add node: Evaluate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"evaluator\",\n  \"params\": {\n    \"metric\": \"accuracy\"\n  },\n  \"displayed_name\": \"Evaluate\",\n  \"location_x\": 600,\n  \"location_y\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('node_eval', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connect: data -> split",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/{{node_split}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"in_ports\": {\n    \"X\": \"{{node_load}}:0:0\",\n    \"y\": \"{{node_load}}:0:1\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connect: split + model -> fit",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/{{node_fit}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_model}}:0:0\",\n    \"X\": \"{{node_split}}:2:0\",\n    \"y\": \"{{node_split}}:3:0\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connect: fit + test data -> evaluate",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/{{node_eval}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_fit}}:0:0\",\n    \"X\": \"{{node_split}}:2:1\",\n    \"y\": \"{{node_split}}:3:1\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/run",
+            "description": "[] runs everything that has not completed. Node ids re-run those nodes and what depends on them. 409 means a run of this workflow is still active.",
+            "body": {
+              "mode": "raw",
+              "raw": "[]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('run_id', data.run_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run status (repeat until completed)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/runs/{{run_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "const run = parse();",
+                  "console.log('run', run.status, run.steps.map(s => s.node_type + ': ' + s.status + (s.error ? ' - ' + s.error : '')));",
+                  "const tries = Number(pm.collectionVariables.get('poll_count') || 0) + 1;",
+                  "if (['pending', 'running', 'cancelling'].includes(run.status) && tries < 120) {",
+                  "  // Only has an effect in the Collection Runner: ask again in a second.",
+                  "  save('poll_count', tries);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "  setTimeout(() => {}, 1000);",
+                  "} else {",
+                  "  save('poll_count', 0);",
+                  "  pm.test('run completed', () => pm.expect(run.status).to.eql('completed'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Result: accuracy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/{{node_eval}}/result",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "console.log('accuracy', parse().outputs[0].value);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Result: preview of the dataset",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/{{node_load}}/result",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Send these in order, or right-click the folder and choose Run. Ids are passed on automatically.\n\nConnections are written as `\"<input name>\": \"<source node id>:<output group>:<port>\"`."
+    },
+    {
+      "name": "2. Auth",
+      "item": [
+        {
+          "name": "Refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/refresh",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('access_token', data.access_token);",
+                  "  save('refresh_token', data.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "3. Components (node catalog)",
+      "item": [
+        {
+          "name": "Sync catalog",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/components/sync-catalog",
+            "description": "Loads components.json into the database. Any signed-in user may call it; repeat after an update that changes the catalog."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List components",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/components/?limit=200",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Components in a category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/components/category/{{category}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get component",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/components/0",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "4. Projects",
+      "item": [
+        {
+          "name": "List projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/projects/",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get project with nodes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}?include_nodes=1",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update project",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Models used",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/projects/models",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Datasets used",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/projects/datasets",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/io/export-project",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{project_id}}\",\n  \"format\": \"json\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('export_json', pm.response.text());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import project (the one just exported)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/io/import-project",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {{export_json}},\n  \"name\": \"Imported from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "5. Workflows",
+      "item": [
+        {
+          "name": "List workflows",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get workflow with nodes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}?include_nodes=1",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update workflow",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Iris v2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clone workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/clone",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Iris copy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List runs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/runs?limit=20",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel run",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/runs/{{run_id}}/cancel",
+            "description": "409 means the run has already finished. Send it twice to release a run whose worker died."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "6. Nodes and templates",
+      "item": [
+        {
+          "name": "List nodes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get node",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/{{node_fit}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change parameters",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/{{node_split}}",
+            "description": "The node goes back to `pending`; run the workflow again to apply it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"params\": {\n    \"test_size\": 0.25,\n    \"random_state\": 1\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Save result as template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/save-template",
+            "description": "The node must have run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node\": \"{{node_fit}}\",\n  \"project_id\": \"{{project_id}}\",\n  \"params\": {\n    \"name\": \"Iris classifier\",\n    \"description\": \"Fitted in Postman\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('template_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/templates",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add a node from the template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/load-template",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\",\n  \"params\": {\n    \"template_id\": \"{{template_id}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "7. Dataset files",
+      "item": [
+        {
+          "name": "Upload file (choose a file first)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/files/?project_id={{project_id}}&overwrite=true",
+            "description": "csv, tsv or xlsx. Body > form-data > Select file; `sample.csv` is next to this collection.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.csv"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('file_name', data.name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List files",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/files/?project_id={{project_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add a node that reads the file",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"node_name\": \"data_loader\",\n  \"params\": {\n    \"dataset_path\": \"{{file_name}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "8. Snapshots",
+      "item": [
+        {
+          "name": "Save snapshot",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/snapshots?label=v1",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "if (pm.response.code < 300) {",
+                  "  const data = parse();",
+                  "  save('snapshot_id', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List snapshots",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/snapshots",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore snapshot",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/snapshots/{{snapshot_id}}/restore",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Undo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/snapshots/undo",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Redo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}/snapshots/redo",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Restoring, undo and redo recreate the workflow's nodes with NEW ids, so the node_... variables of folder 1 no longer match afterwards."
+    },
+    {
+      "name": "9. Admin only",
+      "item": [
+        {
+          "name": "Create component",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/components/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 9001,\n  \"name\": \"demo\",\n  \"displayed_name\": \"Demo\",\n  \"api_call\": \"demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([201, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update component",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/components/9001",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"changed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete component",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/components/9001",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "403 unless `users.is_admin` is set for your account in the database."
+    },
+    {
+      "name": "10. Delete (cannot be undone)",
+      "item": [
+        {
+          "name": "Delete uploaded file",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/files/{{file_name}}?project_id={{project_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete template",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/templates/{{template_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete node",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/{{node_eval}}",
+            "description": "404 after a snapshot was restored: the nodes have new ids."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete all nodes of the workflow",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/clear-workflow/?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete workflow",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/workflows/{{project_id}}/{{workflow_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete project",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/logout",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Acts on the project, workflow and node whose ids are in the collection variables."
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import os
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 
+import asyncio
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from slowapi.errors import RateLimitExceeded
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 # Ensure app package is importable
 project_root = Path(__file__).parent.parent
@@ -31,6 +32,9 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.security import limiter, rate_limit_exceeded_handler
+from app.db.sql.setup import make_async_engine, prepare_local_database
+from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
+from app.services.local_runner import local_runner
 
 # Configure logging
 configure_logging()
@@ -41,19 +45,23 @@ logger = get_logger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Lifespan context manager for startup and shutdown."""
     # ── Startup ──
-    pg_conn = (
-        f"postgresql+asyncpg://{settings.POSTGRES_USERNAME}:{settings.POSTGRES_PASSWORD}"
-        f"@{settings.POSTGRES_HOST}:{settings.POSTGRES_PORT}/{settings.POSTGRES_MAIN_DB}"
-    )
-    app.state.db_engine = create_async_engine(pg_conn)
+    if settings.is_local:
+        os.makedirs(settings.local_data_dir, exist_ok=True)
+        await asyncio.to_thread(prepare_local_database, settings.database_url(use_async=False))
+    app.state.db_engine = make_async_engine(settings.database_url(use_async=True))
     app.state.db_client = async_sessionmaker(
         app.state.db_engine, class_=AsyncSession, expire_on_commit=False
     )
-    logger.info("✅ Connected to PostgreSQL")
+    if settings.is_local:
+        await prepare_local_content(app.state.db_client)
+        await asyncio.to_thread(local_runner.start)
+    logger.info("✅ Database ready")
 
     yield
 
     # ── Shutdown ──
+    if settings.is_local:
+        await asyncio.to_thread(local_runner.stop)
     await app.state.db_engine.dispose()
     logger.info("🔌 Database connections closed")
 
@@ -66,7 +74,7 @@ def create_application() -> FastAPI:
         description="AI-NO: Node-Based Machine Learning Workflow System",
         debug=settings.debug,
         lifespan=lifespan,
-        docs_url="/docs" if settings.debug else None,
+        docs_url="/docs" if settings.debug or settings.is_local else None,
         redoc_url="/redoc" if settings.debug else None,
     )
 
@@ -87,6 +95,8 @@ def create_application() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(APIVersionMiddleware, version=settings.app_version)
+    if settings.is_local:
+        app.add_middleware(LocalOnlyMiddleware)  # last added, so it runs first
 
     # API routes
     app.include_router(router_v1, prefix="/api")

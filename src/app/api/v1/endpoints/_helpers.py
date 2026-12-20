@@ -4,16 +4,43 @@ import logging
 
 from fastapi import HTTPException, Request
 
+from app.core.ids import Id
+
+from ...schemas.response import NodeResponse
+
 logger = logging.getLogger(__name__)
+
+
+def node_response(node) -> NodeResponse:
+    """The public view of a node; its preview is served by ``/nodes/{id}/result``."""
+    gui_meta = node.gui_meta or {}
+    return NodeResponse(
+        id=node.id,
+        node_name=node.node_name,
+        message=gui_meta.get("message", "Done"),
+        payload={k: v for k, v in (node.payload or {}).items() if k != "preview"},
+        params=node.params,
+        task=node.task,
+        type=node.type,
+        project_id=node.project_id,
+        workflow_id=node.workflow_id,
+        component_id=node.component_id,
+        gui_meta=gui_meta,
+        in_ports=node.in_ports or {},
+        out_ports=node.out_ports or {},
+        status=node.status,
+        created_at=node.created_at,
+        updated_at=node.updated_at,
+    )
 
 
 async def create_pending_node(
     request: Request,
     node_name: str,
     body_data: dict,
-    project_id: int | None = None,
-    workflow_id: int | None = None,
-) -> dict:
+    project_id: Id | None = None,
+    workflow_id: Id | None = None,
+) -> NodeResponse:
     """Unified node creation with registry lookup, defaults merge, and validation.
 
     Resolves ``component_id`` from the ``components`` table and builds
@@ -62,7 +89,7 @@ async def create_pending_node(
         "location_y": float(location_y),
     }
 
-    # Resolve component_id from the components table, fallback to components.json
+    # Resolve component_id from the components table (NULL until the catalog is synced)
     component_id = None
     try:
         comp_repo = ComponentRepository(request.app.state.db_client)
@@ -71,34 +98,6 @@ async def create_pending_node(
             component_id = int(comp.id)
     except Exception:
         logger.warning("Failed to resolve component_id from DB for node_name=%s", node_name)
-
-    if component_id is None:
-        try:
-            from pathlib import Path
-
-            catalog_path = None
-            current_file = Path(__file__).resolve()
-            for parent in [current_file.parent] + list(current_file.parents):
-                candidate = parent / "core" / "components.json"
-                if candidate.exists():
-                    catalog_path = candidate
-                    break
-            if catalog_path:
-                import json
-
-                with catalog_path.open("r", encoding="utf-8") as f:
-                    catalog = json.load(f)
-                for category, items in catalog.items():
-                    for item in items if isinstance(items, list) else []:
-                        if isinstance(item, dict) and item.get("name") == node_name:
-                            component_id = item.get("component_id")
-                            break
-                    if component_id is not None:
-                        break
-        except Exception:
-            logger.warning(
-                "Failed to resolve component_id from catalog for node_name=%s", node_name
-            )
 
     # Ports
     in_ports = body_data.get("in_ports") or {}
@@ -118,18 +117,6 @@ async def create_pending_node(
         out_ports=out_ports,
         status="pending",
     )
-    return {
-        "id": node.id,
-        "node_name": node.node_name,
-        "message": message,
-        "payload": node.payload,
-        "params": node.params,
-        "task": node.task,
-        "type": node.type,
-        "project_id": node.project_id,
-        "workflow_id": node.workflow_id,
-        "component_id": node.component_id,
-        "gui_meta": node.gui_meta or {},
-        "in_ports": node.in_ports or {},
-        "out_ports": node.out_ports or {},
-    }
+    response = node_response(node)
+    response.message = message
+    return response

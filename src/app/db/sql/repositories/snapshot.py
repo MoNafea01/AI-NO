@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
     model = WorkflowSnapshot
 
-    async def get_by_workflow(self, workflow_id: int) -> list[WorkflowSnapshot]:
+    async def get_by_workflow(self, workflow_id: str) -> list[WorkflowSnapshot]:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowSnapshot)
@@ -24,7 +24,7 @@ class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
             )
             return list(result.scalars().all())
 
-    async def get_latest(self, workflow_id: int) -> WorkflowSnapshot | None:
+    async def get_latest(self, workflow_id: str) -> WorkflowSnapshot | None:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowSnapshot)
@@ -34,20 +34,20 @@ class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
             )
             return result.scalar_one_or_none()
 
-    async def get_by_version(self, workflow_id: int, version: int) -> WorkflowSnapshot | None:
+    async def get_by_version(self, workflow_id: str, version: int) -> WorkflowSnapshot | None:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowSnapshot).filter_by(workflow_id=workflow_id, version=version)
             )
             return result.scalar_one_or_none()
 
-    async def get_by_id(self, snapshot_id: int) -> WorkflowSnapshot | None:
+    async def get_by_id(self, snapshot_id: str) -> WorkflowSnapshot | None:
         async with self.session_factory() as session:
             return await session.get(WorkflowSnapshot, snapshot_id)
 
     async def create_snapshot(
         self,
-        workflow_id: int,
+        workflow_id: str,
         snapshot: list[dict],
         label: str = None,
         current_version: int | None = None,

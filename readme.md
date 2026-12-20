@@ -5,10 +5,24 @@ AI-NO is a machine learning workflow platform that lets users build, manage, and
 ## Overview
 
 - **Frontend**: Flutter desktop app with a visual node editor (drag-and-drop)
-- **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL
+- **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL (or SQLite, see [Run Locally](#run-locally))
 - **Engine**: Synchronous ML execution layer (scikit-learn, TensorFlow/Keras)
 - **Task Queue**: Celery + RabbitMQ + Redis for background workflow execution
 - **Infrastructure**: Docker Compose (FastAPI, Celery worker, Celery beat, Flower, PostgreSQL, RabbitMQ, Redis, Qdrant, Nginx)
+
+## Run Locally
+
+No Docker, database server or account needed:
+
+```bash
+cd src
+pip install -r requirements.txt
+python -m app.local
+```
+
+This opens the API at http://127.0.0.1:8900. Projects, datasets and results are stored in
+`~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
+Workflows run in a background process on your computer.
 
 ## Architecture
 
@@ -193,7 +207,7 @@ Each engine class extends `BaseNode`. The `__init__` extracts metadata (`project
 
 ### Node ID Generation
 
-Node IDs use `uuid.uuid4()` (random, not time-based) to prevent collisions in Docker containers where VM clock regression can cause `uuid.uuid1()` duplicates.
+Ids are UUIDv7 strings: unique across computers, so projects created locally can later be synced, and sortable by creation time.
 
 ## API Endpoints
 
@@ -305,5 +319,6 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 - **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints
 - **`self.params`** contains remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
 - **Refresh tokens**: login/refresh revokes ALL previous non-revoked tokens (one active token per user)
+
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MoNafea01/AI-NO)

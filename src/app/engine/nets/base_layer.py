@@ -21,6 +21,8 @@ class BaseLayer(BaseNode):
     def load_layer(self, err=None):
         if err:
             return err
+        if self.cur_id is None:
+            self.cur_id = getattr(self, "node_id", None)
         if not self.name:
             self.name = self.gen_name()
         if self.layer_path:
@@ -30,7 +32,7 @@ class BaseLayer(BaseNode):
 
     def _load_from_dict(self):
         try:
-            layer = self.layer_class(**self.layer_params())
+            layer = self.layer_class(name=self.name, **self.layer_params())
             if isinstance(layer, str):
                 return "Failed to create layer. Please check the provided parameters."
             return self.load_handler(layer)

@@ -99,14 +99,19 @@ class ComponentRepository(BaseRepository[Component]):
                 if not category_name:
                     continue
 
+                category_key = category_name.lower().replace(" ", "_")
+                # Older databases hold the display name ("Models") instead of the key.
                 category_result = await session.execute(
-                    select(Category).where(Category.name == category_name)
+                    select(Category)
+                    .where(Category.name.in_((category_key, category_name)))
+                    .order_by(Category.id)
+                    .limit(1)
                 )
                 category_row = category_result.scalar_one_or_none()
 
                 if category_row is None:
                     category_row = Category(
-                        name=category_name.lower().replace(" ", "_"),
+                        name=category_key,
                         display_name=category_name,
                         order=order,
                     )

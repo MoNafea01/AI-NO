@@ -6,6 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+USER_ID = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
+
+
 @pytest.fixture
 def client():
     from app.main import app
@@ -19,7 +22,7 @@ class TestRegister:
     def test_register_success(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=None)
-        repo.create = AsyncMock(return_value=MagicMock(id=1, email="new@test.com"))
+        repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="new@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
             "email": "new@test.com",
@@ -33,7 +36,7 @@ class TestRegister:
     @patch("app.api.v1.endpoints.auth._get_user_repo")
     def test_register_duplicate_email(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
-        repo.get_by_email = AsyncMock(return_value=MagicMock(id=1, email="dup@test.com"))
+        repo.get_by_email = AsyncMock(return_value=MagicMock(id=USER_ID, email="dup@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
             "email": "dup@test.com",
@@ -52,13 +55,13 @@ class TestRegister:
     def test_register_short_password(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=None)
-        repo.create = AsyncMock(return_value=MagicMock(id=1, email="short@test.com"))
+        repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="short@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
             "email": "short@test.com",
             "password": "ab",
         })
-        assert resp.status_code == 201
+        assert resp.status_code == 422
 
 
 # ── Login ────────────────────────────────────────────────────
@@ -70,7 +73,7 @@ class TestLogin:
     def test_login_success(self, mock_get_repo, mock_get_sf, mock_create_rt, client):
         from app.core.security import hash_password
         user = MagicMock(
-            id=1,
+            id=USER_ID,
             email="user@test.com",
             hashed_password=hash_password("secret123"),
             is_active=True,
@@ -93,7 +96,7 @@ class TestLogin:
     def test_login_wrong_password(self, mock_get_repo, client):
         from app.core.security import hash_password
         user = MagicMock(
-            id=1, email="user@test.com",
+            id=USER_ID, email="user@test.com",
             hashed_password=hash_password("correct"),
             is_active=True,
         )
@@ -130,7 +133,7 @@ class TestRefresh:
         self, mock_create_rt, mock_get_repo, mock_revoke, mock_validate, mock_get_sf, client,
     ):
         mock_validate.return_value = 1
-        user = MagicMock(id=1, email="user@test.com", is_active=True)
+        user = MagicMock(id=USER_ID, email="user@test.com", is_active=True)
         mock_get_repo.return_value.get_by_id = AsyncMock(return_value=user)
         mock_create_rt.return_value = "new_refresh"
 

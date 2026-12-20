@@ -12,7 +12,7 @@ class ProjectRepository(BaseRepository[Project]):
 
     async def get_filtered(
         self,
-        user_id: int,
+        user_id: str,
         model_name: str | None = None,
         dataset_name: str | None = None,
         skip: int = 0,
@@ -27,18 +27,35 @@ class ProjectRepository(BaseRepository[Project]):
             result = await session.execute(query.offset(skip).limit(limit))
             return list(result.scalars().all())
 
-    async def delete_empty_projects(self, user_id: int) -> int:
+    async def delete_owned(self, ids: list[str], user_id: str) -> list[str]:
+        """Delete the given projects the user owns; returns the ids actually deleted."""
+        async with self.session_factory() as session:
+            result = await session.execute(
+                delete(Project)
+                .where(Project.id.in_(ids), Project.user_id == user_id)
+                .returning(Project.id)
+            )
+            deleted = list(result.scalars().all())
+            await session.commit()
+            return deleted
+
+    async def delete_empty_projects(self, user_id: str) -> list[str]:
+        """Delete the user's projects that have no nodes; returns their ids."""
         async with self.session_factory() as session:
             from app.db.sql.models.node import Node
 
             subq = select(Node.project_id).where(Node.project_id.is_not(None))
-            statement = delete(Project).where(Project.user_id == user_id, Project.id.notin_(subq))
+            statement = (
+                delete(Project)
+                .where(Project.user_id == user_id, Project.id.notin_(subq))
+                .returning(Project.id)
+            )
             result = await session.execute(statement)
+            deleted = list(result.scalars().all())
             await session.commit()
+            return deleted
 
-            return result.rowcount
-
-    async def get_distinct_models(self, user_id: int) -> list[str]:
+    async def get_distinct_models(self, user_id: str) -> list[str]:
         async with self.session_factory() as session:
             query = (
                 select(Project.model)
@@ -49,7 +66,7 @@ class ProjectRepository(BaseRepository[Project]):
             result = await session.execute(query)
             return list(result.scalars().all())
 
-    async def get_distinct_datasets(self, user_id: int) -> list[str]:
+    async def get_distinct_datasets(self, user_id: str) -> list[str]:
         async with self.session_factory() as session:
             query = (
                 select(Project.dataset)

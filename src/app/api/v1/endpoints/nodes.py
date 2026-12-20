@@ -1,9 +1,16 @@
 """Node CRUD + I/O endpoints."""
 
+import asyncio
+import os
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.auth import get_current_user
+from app.core.ids import Id, parse_id
+from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
+from app.db.sql.repositories.node_template import NodeTemplateRepository
+from app.db.sql.repositories.workflow import WorkflowStepRepository
 
 from ...schemas.request import (
     NodeCreate,
@@ -13,7 +20,13 @@ from ...schemas.request import (
     NodeTemplateSaveRequest,
     NodeUpdate,
 )
-from ...schemas.response import MessageResponse, NodeResponse
+from ...schemas.response import (
+    MessageResponse,
+    NodeResponse,
+    NodeResultResponse,
+    NodeTemplateResponse,
+)
+from ._helpers import create_pending_node, node_response
 
 nodes_router = APIRouter(prefix="/nodes", tags=["nodes"])
 
@@ -22,23 +35,17 @@ def _get_repo(request: Request) -> NodeRepository:
     return NodeRepository(request.app.state.db_client)
 
 
-def _to_response(node) -> NodeResponse:
-    gui_meta = node.gui_meta or {}
-    return NodeResponse(
-        id=node.id,
-        node_name=node.node_name,
-        message=gui_meta.get("message", "Done"),
-        payload=node.payload,
-        params=node.params,
-        task=node.task,
-        type=node.type,
-        project_id=node.project_id,
-        workflow_id=node.workflow_id,
-        component_id=node.component_id,
-        gui_meta=gui_meta,
-        in_ports=node.in_ports or {},
-        out_ports=node.out_ports or {},
-    )
+async def _check_workflow(request: Request, workflow_id: Id | None, project_id: Id) -> None:
+    if workflow_id and not await _get_repo(request).workflow_in_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+
+def _artifact_path(project_id: Id, node_path: str) -> str:
+    """Resolve a caller-named artifact file inside the project's artifact dir."""
+    from app.core.paths import safe_join
+    from app.engine.configs.const_ import SAVING_DIR
+
+    return safe_join(SAVING_DIR, str(project_id), node_path)
 
 
 # ── CRUD ─────────────────────────────────────────────────────────────────
@@ -47,34 +54,33 @@ def _to_response(node) -> NodeResponse:
 @nodes_router.get("/", response_model=list[NodeResponse])
 async def list_nodes(
     request: Request,
-    user: dict = Depends(get_current_user),
-    project_id: int | None = None,
-    workflow_id: int | None = None,
+    project_id: Id,
+    workflow_id: Id | None = None,
     skip: int = 0,
     limit: int = 1000,
+    _project=Depends(require_project),
 ):
     repo = _get_repo(request)
     if workflow_id is not None:
         nodes = await repo.get_by_workflow(
             workflow_id=workflow_id, project_id=project_id, skip=skip, limit=limit
         )
-    elif project_id is not None:
-        nodes = await repo.get_by_project(project_id=project_id, skip=skip, limit=limit)
     else:
-        nodes = await repo.get_all(skip=skip, limit=limit)
-    return [_to_response(n) for n in nodes]
+        nodes = await repo.get_by_project(project_id=project_id, skip=skip, limit=limit)
+    return [node_response(n) for n in nodes]
 
 
 @nodes_router.post("/", response_model=NodeResponse, status_code=status.HTTP_201_CREATED)
 async def create_node(
     request: Request,
     body: NodeCreate,
-    project_id: int | None = None,
-    workflow_id: int | None = None,
-    user: dict = Depends(get_current_user),
+    project_id: Id,
+    workflow_id: Id | None = None,
+    _project=Depends(require_project),
 ):
     """Unified node creation — resolves type/defaults/metadata from registry."""
-    from ._helpers import create_pending_node
+    workflow_id = workflow_id or body.workflow_id
+    await _check_workflow(request, workflow_id, project_id)
 
     result = await create_pending_node(
         request, body.node_name, body.model_dump(), project_id=project_id, workflow_id=workflow_id
@@ -85,24 +91,12 @@ async def create_node(
 # ── Static paths BEFORE /{node_pk} to avoid route shadowing ──
 
 
-@nodes_router.delete("/clear-all", response_model=MessageResponse)
-async def clear_all_nodes(
-    request: Request, with_files: bool = False, user: dict = Depends(get_current_user)
-):
-    repo = _get_repo(request)
-    if with_files:
-        count = await repo.clear_all_with_files()
-    else:
-        count = await repo.clear_all()
-    return MessageResponse(message=f"Cleared {count} nodes")
-
-
 @nodes_router.delete("/clear-project/", response_model=MessageResponse)
 async def clear_project_nodes(
     request: Request,
-    project_id: int,
+    project_id: Id,
     with_files: bool = False,
-    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
 ):
     repo = _get_repo(request)
     if with_files:
@@ -115,10 +109,10 @@ async def clear_project_nodes(
 @nodes_router.delete("/clear-workflow/", response_model=MessageResponse)
 async def clear_workflow_nodes(
     request: Request,
-    workflow_id: int,
-    project_id: int | None = None,
+    project_id: Id,
+    workflow_id: Id,
     with_files: bool = False,
-    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
 ):
     repo = _get_repo(request)
     if with_files:
@@ -133,103 +127,181 @@ async def clear_workflow_nodes(
 
 @nodes_router.post("/save")
 async def save_node(
-    request: Request, body: NodeSaveRequest, user: dict = Depends(get_current_user)
+    request: Request,
+    body: NodeSaveRequest,
+    project_id: Id,
+    _project=Depends(require_project),
 ):
-    """Save a node payload to disk."""
-    import asyncio
-
+    """Save a node payload to disk (inside the project's artifact directory)."""
     from app.engine.repositories.execution import EnginePersistence
 
     payload = body.node
-    path = body.params.get("node_path", "")
-    project_id = request.query_params.get("project_id")
-
-    if not path:
+    raw_path = body.params.get("node_path", "")
+    if not raw_path:
         return {"message": "Path is required", "error": True}
+    path = _artifact_path(project_id, raw_path)
 
-    if isinstance(payload, int):
+    if isinstance(payload, str):
         success, payload = await asyncio.to_thread(
             EnginePersistence.load_node_data, node_id=payload, project_id=project_id
         )
         if not success:
             return {"message": payload, "error": True}
+        if payload.get("node_data") is None:
+            return {"message": "This node has no result yet. Run it first.", "error": True}
+    elif not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="node must be a node id or an object")
 
-    saved = await asyncio.to_thread(EnginePersistence.save_result, payload, path=path)
-    return saved
+    # Only a file is written. The payload may come from the caller, so it must
+    # never reach the nodes table, where its ids could name someone else's node.
+    return await asyncio.to_thread(
+        EnginePersistence.save_result,
+        {**payload, "project_id": project_id},
+        path=path,
+        to_db=False,
+    )
 
 
 @nodes_router.post("/load")
 async def load_node(
-    request: Request, body: NodeLoadRequest, user: dict = Depends(get_current_user)
+    request: Request,
+    body: NodeLoadRequest,
+    project_id: Id,
+    _project=Depends(require_project),
 ):
-    """Load a node from disk and create a DB record."""
-    import asyncio
-
-    from app.engine.repositories.execution import EnginePersistence
-
-    path = body.params.get("node_path", "")
-    project_id = request.query_params.get("project_id")
-    return_serialized = request.query_params.get("return_serialized", "0") == "1"
-
-    if not path:
+    """Add a node that outputs a file previously written by ``/nodes/save``."""
+    await _check_workflow(request, body.workflow_id, project_id)
+    raw_path = body.params.get("node_path", "")
+    if not raw_path:
         return {"message": "Path is required", "error": True}
+    path = _artifact_path(project_id, raw_path)
 
-    success, result = await asyncio.to_thread(
-        EnginePersistence.load_node_data,
+    if not os.path.isfile(path):
+        return {"message": f"Saved node not found: {raw_path}", "error": True}
+
+    node = await create_pending_node(
+        request,
+        "node_loader",
+        {"params": {"node_path": raw_path}, "displayed_name": os.path.basename(raw_path)},
         project_id=project_id,
-        path=path,
-        return_serialized=return_serialized,
+        workflow_id=body.workflow_id,
     )
-    if not success:
-        return {"message": result, "error": True}
-
-    result["project_id"] = project_id
-    saved = await asyncio.to_thread(EnginePersistence.save_result, result)
-    return saved
+    return {**node.model_dump(), "node_id": node.id}
 
 
-@nodes_router.post("/save-template")
+# ── Templates ──
+
+
+@nodes_router.get("/templates", response_model=list[NodeTemplateResponse])
+async def list_templates(
+    request: Request, skip: int = 0, limit: int = 100, user: dict = Depends(get_current_user)
+):
+    """List the caller's own templates."""
+    repo = NodeTemplateRepository(request.app.state.db_client)
+    return await repo.get_all(user_id=user["id"], skip=skip, limit=limit)
+
+
+@nodes_router.delete("/templates/{template_id}", response_model=MessageResponse)
+async def delete_template(
+    request: Request, template_id: Id, user: dict = Depends(get_current_user)
+):
+    from app.engine.repositories.templates import delete_template_file
+
+    repo = NodeTemplateRepository(request.app.state.db_client)
+    if not await repo.delete(template_id, user_id=user["id"]):
+        raise HTTPException(status_code=404, detail="Template not found")
+    delete_template_file(template_id)
+    return MessageResponse(message="Template deleted")
+
+
+@nodes_router.post("/save-template", response_model=NodeTemplateResponse)
 async def save_template(
     request: Request,
     body: NodeTemplateSaveRequest,
     user: dict = Depends(get_current_user),
 ):
-    """Save a node as a reusable template."""
-    from app.services.node_service import NodeService
+    """Save a node that has run as a reusable template.
 
-    service = NodeService()
-    return await service.async_execute_node("save_template", body.model_dump())
+    ``node`` is the node's id; ``params`` takes ``name`` and ``description``.
+    Saving under an existing name replaces that template.
+    """
+    from app.engine.exceptions import EngineError
+    from app.engine.repositories.templates import save_template as save
+
+    if body.project_id is None:
+        raise HTTPException(status_code=400, detail="project_id is required")
+    await get_owned_project(request, body.project_id, user)
+
+    try:
+        template_id = await asyncio.to_thread(
+            save,
+            body.project_id,
+            str(body.node),
+            body.params.get("name"),
+            body.params.get("description"),
+        )
+    except EngineError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return await NodeTemplateRepository(request.app.state.db_client).get_by_id(template_id)
 
 
-@nodes_router.post("/load-template")
+@nodes_router.post("/load-template", response_model=NodeResponse)
 async def load_template(
     request: Request,
     body: NodeTemplateLoadRequest,
     user: dict = Depends(get_current_user),
 ):
-    """Load a reusable template."""
-    from app.services.node_service import NodeService
+    """Add a node to a project that outputs a template's saved result."""
+    if body.project_id is None:
+        raise HTTPException(status_code=400, detail="project_id is required")
+    await get_owned_project(request, body.project_id, user)
+    await _check_workflow(request, body.workflow_id, body.project_id)
 
-    service = NodeService()
-    return await service.async_execute_node("load_template", body.model_dump())
+    template_id = parse_id(body.params.get("template_id"))
+    if not template_id:
+        raise HTTPException(status_code=400, detail="params.template_id is required")
+    repo = NodeTemplateRepository(request.app.state.db_client)
+    template = await repo.get_by_id(template_id, user_id=user["id"])
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return await create_pending_node(
+        request,
+        "node_loader",
+        {"params": {"template_id": template.id}, "displayed_name": template.name},
+        project_id=body.project_id,
+        workflow_id=body.workflow_id,
+    )
 
 
 # ── Dynamic paths AFTER static paths ──
 
 
 @nodes_router.get("/{node_pk}", response_model=NodeResponse)
-async def get_node(request: Request, node_pk: int, user: dict = Depends(get_current_user)):
-    repo = _get_repo(request)
-    node = await repo.get_by_id(node_pk)
-    if not node:
-        raise HTTPException(status_code=404, detail="Node not found")
-    return _to_response(node)
+async def get_node(request: Request, node_pk: Id, node=Depends(require_node)):
+    return node_response(node)
+
+
+@nodes_router.get("/{node_pk}/result", response_model=NodeResultResponse)
+async def get_node_result(request: Request, node_pk: Id, node=Depends(require_node)):
+    """What the node last produced: a bounded preview per output port, never the full data."""
+    payload = node.payload or {}
+    error = None
+    if node.status in ("failed", "skipped"):
+        step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
+        error = step.error if step else None
+    outputs = payload.get("preview") or []
+    return NodeResultResponse(
+        node_id=node.id,
+        status=node.status,
+        message=payload.get("message") or "",
+        error=error,
+        stale=bool(outputs) and node.status != "completed",
+        outputs=outputs,
+    )
 
 
 @nodes_router.put("/{node_pk}", response_model=NodeResponse)
-async def update_node(
-    request: Request, node_pk: int, body: NodeUpdate, user: dict = Depends(get_current_user)
-):
+async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depends(require_node)):
     repo = _get_repo(request)
     kwargs = body.model_dump(exclude_unset=True)
 
@@ -238,9 +310,6 @@ async def update_node(
     selected_output = kwargs.pop("selected_output", None)
 
     if gui_updates or selected_output is not None:
-        node = await repo.get_by_id(node_pk)
-        if not node:
-            raise HTTPException(status_code=404, detail="Node not found")
         if gui_updates:
             current_gui = dict(node.gui_meta or {})
             current_gui.update(gui_updates)
@@ -250,15 +319,19 @@ async def update_node(
             current_params["selected_output"] = selected_output
             kwargs["params"] = current_params
 
+    # A node whose inputs changed has to run again before anything can use it.
+    if any(k in kwargs and kwargs[k] != getattr(node, k) for k in ("params", "in_ports")):
+        kwargs["status"] = "pending"
+
     result = await repo.update(node_pk, **kwargs)
     if not result:
         raise HTTPException(status_code=404, detail="Node not found")
-    return _to_response(result)
+    return node_response(result)
 
 
 @nodes_router.delete("/{node_pk}", response_model=MessageResponse)
 async def delete_node(
-    request: Request, node_pk: int, with_files: bool = False, user: dict = Depends(get_current_user)
+    request: Request, node_pk: Id, with_files: bool = False, node=Depends(require_node)
 ):
     repo = _get_repo(request)
     if with_files:

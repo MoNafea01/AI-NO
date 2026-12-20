@@ -15,6 +15,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from celery import Celery
+from celery.signals import worker_init
 
 from app.core.config import get_settings
 
@@ -38,8 +39,9 @@ celery_app.conf.update(
     accept_content=settings.CELERY_ACCEPT_CONTENT,
     task_acks_late=settings.CELERY_ACKS_LATE,
     task_time_limit=settings.CELERY_TASK_TIME_LIMIT,
-    task_ignore_result=False,
-    result_expires=3600,
+    # Run and node status live in the database; nothing reads Celery's own results,
+    # and storing them would make every dispatch depend on Redis being up.
+    task_ignore_result=True,
     worker_concurrency=settings.CELERY_WORKER_CONCURRENCY,
     broker_connection_retry_on_startup=True,
     broker_connection_retry=True,
@@ -52,3 +54,9 @@ celery_app.conf.update(
 )
 
 celery_app.conf.default_queue = "default"
+
+
+@worker_init.connect
+def _load_engine(**_kwargs) -> None:
+    """Load TensorFlow once, before the worker processes are forked."""
+    import app.services.node_service  # noqa: F401

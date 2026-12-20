@@ -1,7 +1,10 @@
 """User SQLAlchemy model."""
 
-from sqlalchemy import Boolean, Column, Integer, String
+from sqlalchemy import Boolean, Column, String, false
 from sqlalchemy.orm import relationship
+
+from app.core.ids import new_id
+from app.db.sql.column_types import IdType
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -11,10 +14,11 @@ class User(SQLAlchemyBase, TimestampMixin):
 
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(IdType, primary_key=True, default=new_id)
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
+    is_admin = Column(Boolean, nullable=False, default=False, server_default=false())
 
     projects = relationship("Project", back_populates="user", cascade="all, delete-orphan")
     refresh_tokens = relationship(

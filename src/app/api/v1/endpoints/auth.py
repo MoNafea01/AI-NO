@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import create_access_token
 from app.core.config import settings
-from app.core.security import hash_password, verify_password
+from app.core.ids import Id
+from app.core.security import RATE_LIMIT_STRICT, hash_password, limiter, verify_password
 from app.db.sql.models.refresh_token import RefreshToken
 from app.db.sql.repositories.user import UserRepository
 
@@ -33,7 +34,7 @@ def _get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
 
 async def _create_refresh_token(
     sf: async_sessionmaker[AsyncSession],
-    user_id: int,
+    user_id: Id,
 ) -> str:
     token_str = secrets.token_urlsafe(64)
     expires_at = datetime.now(timezone.utc) + timedelta(
@@ -76,7 +77,7 @@ async def _revoke_refresh_token(
 async def _validate_refresh_token(
     sf: async_sessionmaker[AsyncSession],
     token_str: str,
-) -> int:
+) -> str:
     async with sf() as session:
         result = await session.execute(select(RefreshToken).where(RefreshToken.token == token_str))
         rt = result.scalar_one_or_none()
@@ -102,6 +103,7 @@ async def _validate_refresh_token(
 
 
 @auth_router.post("/register", response_model=RegisterResponse, status_code=201)
+@limiter.limit(RATE_LIMIT_STRICT)
 async def register(body: RegisterRequest, request: Request):
     """Register a new user account."""
     repo = _get_user_repo(request)
@@ -121,7 +123,8 @@ async def register(body: RegisterRequest, request: Request):
 
 
 @auth_router.post("/login", response_model=TokenPairResponse)
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None):
+@limiter.limit(RATE_LIMIT_STRICT)
+async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
     """Authenticate and return an access + refresh token pair."""
     repo = _get_user_repo(request)
 
@@ -148,6 +151,7 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Reque
 
 
 @auth_router.post("/refresh", response_model=TokenPairResponse)
+@limiter.limit(RATE_LIMIT_STRICT)
 async def refresh(body: RefreshRequest, request: Request):
     """Exchange a valid refresh token for a new token pair (rotation)."""
     sf = _get_session_factory(request)

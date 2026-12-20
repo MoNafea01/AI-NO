@@ -23,7 +23,7 @@ class BaseRepository(Generic[T]):
         mapper = inspect(self.model)
         return "user_id" in mapper.attrs
 
-    async def get_by_id(self, id: int, user_id: int | None = None) -> T | None:
+    async def get_by_id(self, id: int | str, user_id: str | None = None) -> T | None:
         async with self.session_factory() as session:
             query = select(self.model).where(self.model.id == id)
             if user_id is not None and self._has_user_id():
@@ -31,7 +31,7 @@ class BaseRepository(Generic[T]):
             result = await session.execute(query)
             return result.scalars().first()
 
-    async def get_all(self, user_id: int | None = None, skip: int = 0, limit: int = 100) -> list[T]:
+    async def get_all(self, user_id: str | None = None, skip: int = 0, limit: int = 100) -> list[T]:
         async with self.session_factory() as session:
             query = select(self.model).offset(skip).limit(limit)
             if user_id is not None and self._has_user_id():
@@ -47,18 +47,22 @@ class BaseRepository(Generic[T]):
             await session.refresh(instance)
             return instance
 
-    async def update(self, id: int, **kwargs) -> T | None:
+    async def update(self, id: int | str, user_id: str | None = None, **kwargs) -> T | None:
+        """Update a row; ``user_id`` restricts it to that owner and is never written."""
         async with self.session_factory() as session:
             instance = await session.get(self.model, id)
             if not instance:
                 return None
+            if user_id is not None and self._has_user_id():
+                if getattr(instance, "user_id") != user_id:
+                    return None
             for key, value in kwargs.items():
                 setattr(instance, key, value)
             await session.commit()
             await session.refresh(instance)
             return instance
 
-    async def delete(self, id: int, user_id: int | None = None) -> bool:
+    async def delete(self, id: int | str, user_id: str | None = None) -> bool:
         async with self.session_factory() as session:
             instance = await session.get(self.model, id)
             if not instance:
@@ -70,7 +74,7 @@ class BaseRepository(Generic[T]):
             await session.commit()
             return True
 
-    async def delete_many(self, ids: list[int], user_id: int | None = None) -> int:
+    async def delete_many(self, ids: list[str], user_id: str | None = None) -> int:
         async with self.session_factory() as session:
             query = delete(self.model).where(self.model.id.in_(ids))
 

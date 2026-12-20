@@ -394,7 +394,7 @@ NODE_REGISTRY = {
         "node_type": "create_input",
         "category": "layer",
         "task": "nn",
-        "defaults": {"input_shape": [None]},
+        "defaults": {"shape": [None]},
         "metadata": {},
     },
     "dense_layer": {
@@ -525,6 +525,13 @@ NODE_REGISTRY = {
         "node_type": "load_template",
         "category": "loader",
         "task": "load_node",
+        "defaults": {},
+        "metadata": {},
+    },
+    "node_saver": {
+        "node_type": "save_node",
+        "category": "saver",
+        "task": "save",
         "defaults": {},
         "metadata": {},
     },
