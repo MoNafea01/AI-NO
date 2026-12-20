@@ -2167,20 +2167,41 @@
       ],
       "outputs": [
         {
-          "name": "Splits",
+          "name": "Dataset x2",
           "ports": [
             {
-              "name": "train_data",
+              "name": "1",
               "type": "data"
             },
             {
-              "name": "test_data",
+              "name": "2",
               "type": "data"
             }
           ]
         },
         {
-          "name": "Split 1",
+          "name": "Dataset x4",
+          "ports": [
+            {
+              "name": "1",
+              "type": "data"
+            },
+            {
+              "name": "2",
+              "type": "data"
+            },
+            {
+              "name": "3",
+              "type": "data"
+            },
+            {
+              "name": "4",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 1 Only",
           "ports": [
             {
               "name": "data",
@@ -2189,7 +2210,25 @@
           ]
         },
         {
-          "name": "Split 2",
+          "name": "Data 2 Only",
+          "ports": [
+            {
+              "name": "data",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 3 Only",
+          "ports": [
+            {
+              "name": "data",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 4 Only",
           "ports": [
             {
               "name": "data",

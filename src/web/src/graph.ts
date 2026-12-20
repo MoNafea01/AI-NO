@@ -34,17 +34,16 @@ export function nodeTitle(node: ApiNode): string {
  * "X and y", "X only" or "y only". A node shows one set at a time, called its layout.
  */
 export function layouts(component: Component | undefined, side: "inputs" | "outputs"): PortGroup[] {
-  const groups = component?.[side] ?? [];
-  // The catalog offers a four-way join, but the engine joins two datasets.
-  return side === "inputs" && component?.name === "joiner"
-    ? groups.filter((g) => g.ports.length === 2)
-    : groups;
+  return component?.[side] ?? [];
 }
 
 /** Two output ports with the same key give the same value, whatever set they are in. */
 function outputKey(component: Component | undefined, g: number, p: number): string {
-  // The splitter's "Split 1" and "Split 2" both call their only port "data".
-  if (component?.name === "splitter" && g > 0) return ["train data", "test data"][g - 1] ?? "";
+  // Splitter layouts refer to the same two or four values, together or one at a time.
+  if (component?.name === "splitter") {
+    const index = g === 0 || g === 1 ? p : g - 2;
+    return ["data 1", "data 2", "data 3", "data 4"][index] ?? "";
+  }
   return plain(component?.outputs?.[g]?.ports[p]?.name ?? "");
 }
 
@@ -84,6 +83,13 @@ export function inputLayout(node: ApiNode, component: Component | undefined): nu
   const chosen = node.gui_meta?.input_group;
   if (chosen != null && all[chosen]) return chosen;
   const used = Object.keys(node.in_ports ?? {});
+  if (component?.name === "joiner") {
+    const wanted = used.length > 2 ? 4 : 2;
+    const matching = all.findIndex(
+      (group) => group.ports.length === wanted && used.every((name) => group.ports.some((p) => p.name === name)),
+    );
+    if (matching >= 0) return matching;
+  }
   return Math.max(0, all.findIndex((g) => used.every((name) => g.ports.some((p) => p.name === name))));
 }
 
