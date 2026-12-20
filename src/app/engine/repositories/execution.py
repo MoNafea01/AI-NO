@@ -28,6 +28,18 @@ from .db import NodeModel, get_sync_session
 
 logger = logging.getLogger(__name__)
 
+OLD_NETWORK = (
+    "This network was made by an older version of AI-NO, with TensorFlow. "
+    "Run the whole workflow again to build it with PyTorch"
+)
+
+
+def _load_problem(error: Exception) -> str:
+    missing = (getattr(error, "name", None) or "").split(".")[0]
+    if missing in ("keras", "tensorflow"):
+        return OLD_NETWORK
+    return f"Error loading node data: {error}"
+
 
 def write_pickle(data, path: str) -> None:
     """Write-then-rename, so a crash never leaves a half-written artifact."""
@@ -312,7 +324,7 @@ class EnginePersistence:
                     if node_path and os.path.exists(node_path):
                         node_data = joblib.load(node_path)
                 except Exception as e:
-                    return False, f"Error loading node data: {e}"
+                    return False, _load_problem(e)
 
                 payload = {
                     "node_id": entry.id,
