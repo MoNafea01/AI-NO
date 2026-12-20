@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { api, type ApiNode, type Component, type Workflow } from "../api";
 import { nodeTitle } from "../graph";
+import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
@@ -127,6 +128,9 @@ function Bench(props: {
         displayed_name: `${nodeTitle(original)} copy`,
         location_x: (original.gui_meta?.location_x ?? 0) + 40,
         location_y: (original.gui_meta?.location_y ?? 0) + 60,
+        input_group: original.gui_meta?.input_group,
+        output_group: original.gui_meta?.output_group,
+        direction: original.gui_meta?.direction,
       }),
     );
   }
@@ -162,6 +166,7 @@ function Bench(props: {
         <button className="button quiet" onClick={() => setShowHistory(true)}>
           History
         </button>
+        <Settings />
         {running ? (
           <button className="button danger" onClick={() => void store.cancel()}>
             {store.run?.status === "cancelling" ? "Stop now" : "Stop"}

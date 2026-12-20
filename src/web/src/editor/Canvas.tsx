@@ -6,21 +6,25 @@ import {
   type Edge,
   ReactFlow,
   useEdgesState,
+  useNodesInitialized,
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { type DragEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
+import { useAppearance } from "../appearance";
 import type { Component } from "../api";
 import {
-  canConnect, type Connection, connections, describe, findOutput, inputPorts, missingInputs, outdated,
-  outputAt, outputPorts,
+  canConnect, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
+  needsData, outdated, outputAt, outputLayout, outputPorts, sameOutput, type Turn, turned,
 } from "../graph";
 import { DRAG_TYPE } from "./dnd";
 import { type CardNode, NodeCard } from "./NodeCard";
 import type { NewNode } from "./Palette";
+import { useTurnKeys } from "./Turning";
 import type { WorkflowStore } from "./useWorkflow";
 import { Wire, type WireEdge } from "./Wire";
 
+const FIT = { maxZoom: 1, padding: "48px" } as const;
 const nodeTypes = { card: NodeCard };
 const edgeTypes = { wire: Wire };
 
@@ -38,29 +42,50 @@ export function Canvas(props: {
   onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
 }) {
   const { store, components, onSelect, onDropNew } = props;
+  const { theme } = useAppearance();
   const { connect, disconnect, patch, remove, results } = store;
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
   const flow = useReactFlow();
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
+  // first card, and on an empty canvas would move that card away from where it was dropped.
+  const measured = useNodesInitialized();
+  const fitted = useRef(nodes.length === 0);
+  useEffect(() => {
+    if (!measured || fitted.current) return;
+    fitted.current = true;
+    void flow.fitView(FIT);
+  }, [flow, measured]);
   const [cards, setCards, onCardsChange] = useNodesState<CardNode>([]);
   const [wires, setWires, onWiresChange] = useEdgesState<WireEdge>([]);
 
-  const onMore = useCallback((id: string) => setExpanded((all) => new Set(all).add(id)), []);
+  const turn = useCallback(
+    (ids: string[], how: Turn) => {
+      for (const node of nodes.filter((n) => ids.includes(n.id))) {
+        const direction = turned(directionOf(node), how);
+        if (direction !== directionOf(node)) patch(node.id, { direction });
+      }
+    },
+    [nodes, patch],
+  );
+  useTurnKeys(
+    useCallback((how) => turn(flow.getNodes().filter((n) => n.selected).map((n) => n.id), how), [flow, turn]),
+  );
 
   useEffect(() => {
     const links = connections(nodes);
     const old = outdated(nodes);
+    const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
+    for (const c of links) used.get(c.source)!.add(c.sourcePort);
+    const shownLayout = new Map(
+      nodes.map((n) => [n.id, outputLayout(n, components.get(n.node_name), used.get(n.id)!)]),
+    );
     setCards((previous) => {
       const before = new Map(previous.map((c) => [c.id, c]));
       return nodes.map((node) => {
         const component = components.get(node.node_name);
-        const all = outputPorts(component);
-        const used = new Set(links.filter((c) => c.source === node.id).map((c) => c.sourcePort));
-        const outputs = all.filter((p) => !p.extra || used.has(p.ref) || expanded.has(node.id));
-        for (const ref of used) {
-          const port = !outputs.some((p) => p.ref === ref) && findOutput(component, ref);
-          if (port) outputs.push(port);
-        }
+        const inLayout = inputLayout(node, component);
+        const outLayout = shownLayout.get(node.id)!;
+        const missing = missingInputs(node, component);
         const known = before.get(node.id);
         const saved = { x: node.gui_meta?.location_x ?? 0, y: node.gui_meta?.location_y ?? 0 };
         const kind = component?.displayed_name || node.node_name;
@@ -74,13 +99,15 @@ export function Canvas(props: {
             node,
             title: !name || name === node.node_name ? kind : name,
             kind,
-            inputs: inputPorts(component),
-            outputs,
-            hidden: all.filter((p) => p.extra).length && !expanded.has(node.id) ? all.length - outputs.length : 0,
+            carries: outputPorts(component)[0]?.carries ?? "done",
+            inputs: inputPorts(component, inLayout, Object.keys(node.in_ports ?? {})),
+            outputs: outputPorts(component, outLayout, used.get(node.id)),
+            inputLayout: inLayout,
+            outputLayout: outLayout,
             result: results.get(node.id),
-            missing: missingInputs(node, component),
+            todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
             outdated: old.has(node.id),
-            onMore,
+            onTurn: turn,
           },
         };
       });
@@ -99,7 +126,7 @@ export function Canvas(props: {
           id,
           type: "wire" as const,
           source: c.source,
-          sourceHandle: c.sourcePort,
+          sourceHandle: sameOutput(component, shownLayout.get(c.source)!, c.sourcePort) ?? c.sourcePort,
           target: c.target,
           targetHandle: c.input,
           data: {
@@ -111,7 +138,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, expanded, nodes, onMore, results, setCards, setWires]);
+  }, [components, nodes, results, setCards, setWires, turn]);
 
   return (
     <ReactFlow
@@ -148,11 +175,16 @@ export function Canvas(props: {
       connectionRadius={28}
       minZoom={0.2}
       maxZoom={1.6}
-      fitView
-      fitViewOptions={{ maxZoom: 1, padding: "48px" }}
+      fitViewOptions={FIT}
       proOptions={{ hideAttribution: false }}
     >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--dots)" />
+      {theme === "metro" ? (
+        <Background variant={BackgroundVariant.Cross} gap={44} size={5} color="var(--grid)" />
+      ) : theme === "circuit" ? (
+        <Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} color="var(--grid)" />
+      ) : (
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
+      )}
       <Controls showInteractive={false} position="bottom-right" />
     </ReactFlow>
   );

@@ -1,20 +1,32 @@
-import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import type { ApiNode, NodeResult } from "../api";
-import { describe, type InPort, type OutPort, portLabel } from "../graph";
+import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { useEffect } from "react";
+import type { ApiNode, Direction, NodeResult } from "../api";
+import { type Carries, describe, directionOf, type InPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
+import { TurnButtons } from "./Turning";
 
 export type CardData = {
   node: ApiNode;
   title: string;
   kind: string;
+  carries: Carries;
   inputs: InPort[];
   outputs: OutPort[];
-  hidden: number;
+  inputLayout: number;
+  outputLayout: number;
   result: NodeResult | undefined;
-  missing: string[];
+  todo: string;
   outdated: boolean;
-  onMore: (id: string) => void;
+  onTurn: (ids: string[], turn: Turn) => void;
 };
 export type CardNode = Node<CardData, "card">;
+
+/** Where the outputs are, then where the inputs are. */
+const SIDES: Record<Direction, [Position, Position]> = {
+  right: [Position.Right, Position.Left],
+  down: [Position.Bottom, Position.Top],
+  left: [Position.Left, Position.Right],
+  up: [Position.Top, Position.Bottom],
+};
 
 const WORDS: Record<ApiNode["status"], string> = {
   pending: "Not run yet",
@@ -25,10 +37,10 @@ const WORDS: Record<ApiNode["status"], string> = {
   cancelled: "Stopped",
 };
 
-function reading({ node, result, missing, outdated }: CardData): string {
+function reading({ node, result, todo, outdated }: CardData): string {
   if (node.status === "running") return WORDS.running;
   if (node.status === "failed" || node.status === "skipped") return WORDS[node.status];
-  if (missing.length) return `Connect ${missing.join(", ")}`;
+  if (todo) return todo;
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
   if (ran && (outdated || node.status === "pending")) return "Changed, run again";
   if (!ran) return WORDS[node.status];
@@ -38,40 +50,39 @@ function reading({ node, result, missing, outdated }: CardData): string {
 }
 
 export function NodeCard({ data, selected }: NodeProps<CardNode>) {
-  const { node, title, kind, inputs, outputs, hidden, outdated, missing } = data;
+  const { node, title, kind, inputs, outputs, outdated, todo } = data;
+  // Another set of ports can leave the card as tall as it was, which React Flow would not notice.
+  const measure = useUpdateNodeInternals();
+  const direction = directionOf(node);
+  const [outSide, inSide] = SIDES[direction];
+  useEffect(() => measure(node.id), [measure, node.id, direction, data.inputLayout, data.outputLayout]);
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   return (
-    <div className={`card ${state}${selected ? " selected" : ""}`}>
-      <div className="card-head">
+    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}`}>
+      <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
+        <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
+      </NodeToolbar>
+      <div className={`card-head ${data.carries}`}>
         <strong dir="auto">{title}</strong>
         {title !== kind && <span>{kind}</span>}
       </div>
-      <div className="card-ports">
-        <ul>
-          {inputs.map((port) => (
-            <li key={port.name} className={port.carries}>
-              <Handle type="target" position={Position.Left} id={port.name} aria-label={`Input ${portLabel(port.name)}`} />
-              {portLabel(port.name)}
-            </li>
-          ))}
-        </ul>
-        <ul className="out">
-          {outputs.map((port) => (
-            <li key={port.ref} className={port.carries}>
-              {portLabel(port.name)}
-              <Handle type="source" position={Position.Right} id={port.ref} aria-label={`Output ${portLabel(port.name)}`} />
-            </li>
-          ))}
-          {hidden > 0 && (
-            <li>
-              <button className="more nodrag" onClick={() => data.onMore(node.id)}>
-                {hidden} more
-              </button>
-            </li>
-          )}
-        </ul>
-      </div>
-      <output className={missing.length && node.status === "pending" ? "reading todo" : "reading"}>
+      <ul className="ports in">
+        {inputs.map((port) => (
+          <li key={port.name} className={port.carries}>
+            <Handle type="target" position={inSide} id={port.name} aria-label={`Input ${portLabel(port.name)}`} />
+            {portLabel(port.name)}
+          </li>
+        ))}
+      </ul>
+      <ul className="ports out">
+        {outputs.map((port) => (
+          <li key={port.ref} className={port.carries}>
+            {portLabel(port.name)}
+            <Handle type="source" position={outSide} id={port.ref} aria-label={`Output ${portLabel(port.name)}`} />
+          </li>
+        ))}
+      </ul>
+      <output className={todo && node.status === "pending" ? "reading todo" : "reading"}>
         {reading(data)}
       </output>
     </div>

@@ -1,15 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type ApiNode, followRun, isActive, type NodePatch, type Run } from "../api";
-import { type Connection, connections, nodeTitle, withoutRefs } from "../graph";
+import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
+import {
+  type Connection, connections, inputLayout, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs,
+} from "../graph";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
 
 function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
-  const { displayed_name, location_x, location_y, ...rest } = patch;
+  const { displayed_name, location_x, location_y, input_group, output_group, direction, ...rest } = patch;
   const gui = Object.fromEntries(
-    Object.entries({ displayed_name, location_x, location_y }).filter(([, v]) => v !== undefined),
+    Object.entries({ displayed_name, location_x, location_y, input_group, output_group, direction }).filter(
+      ([, v]) => v !== undefined,
+    ),
   );
   const rerun = rest.params !== undefined || rest.in_ports !== undefined;
   return {
@@ -47,24 +51,39 @@ export function useWorkflow(pid: string, wid: string) {
   // ── Saving ──
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
+  const refused = useRef(false); // the screen shows an edit that the server does not have
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
   const save = useCallback(
-    <T,>(request: () => Promise<T>): Promise<T | undefined> => {
+    <T,>(request: () => Promise<T>, adding = false): Promise<T | undefined> => {
       waiting.current += 1;
       setSaveState("saving");
       const result = queue.current.then(request).then(
         (value) => {
-          if (--waiting.current === 0) setSaveState("saved");
+          if (--waiting.current === 0) setSaveState(refused.current ? "failed" : "saved");
           return value;
         },
         (error) => {
           waiting.current -= 1;
+          if (adding) {
+            // Nothing was put on the screen yet, so there is nothing left unsaved.
+            if (!waiting.current) setSaveState(refused.current ? "failed" : "saved");
+            toast(`Couldn't add the node: ${errorText(error)}`, { tone: "bad" });
+            return undefined;
+          }
+          refused.current = true;
           setSaveState("failed");
           toast(`Not saved: ${errorText(error)}`, {
             tone: "bad",
             // What the server has is the truth once an edit has been refused.
-            action: { label: "Reload", run: () => void queryClient.invalidateQueries({ queryKey: key }).then(() => setSaveState("saved")) },
+            action: {
+              label: "Reload",
+              run: () =>
+                void queryClient.invalidateQueries({ queryKey: key }).then(() => {
+                  refused.current = false;
+                  setSaveState("saved");
+                }),
+            },
           });
           return undefined;
         },
@@ -94,7 +113,7 @@ export function useWorkflow(pid: string, wid: string) {
 
   const add = useCallback(
     async (create: () => Promise<ApiNode>) => {
-      const node = await save(create);
+      const node = await save(create, true);
       if (node) change((nodes) => [...nodes, node]);
       return node;
     },
@@ -131,6 +150,47 @@ export function useWorkflow(pid: string, wid: string) {
     [current, patch],
   );
 
+  /** Show another set of ports. Cables move to the port with the same value, or are cut if there is none. */
+  const setLayout = useCallback(
+    (id: string, component: Component | undefined, side: "inputs" | "outputs", layout: number) => {
+      const node = current().find((n) => n.id === id);
+      if (!node) return;
+      const all = connections(current());
+      const used = all.filter((c) => c.source === id);
+      const before = {
+        input_group: inputLayout(node, component),
+        output_group: outputLayout(node, component, used.map((c) => c.sourcePort)),
+      };
+      const after = { ...before, [side === "inputs" ? "input_group" : "output_group"]: layout };
+      if (side === "inputs") {
+        // Splitting only X gives only X, so the outputs follow the inputs.
+        const named = (g: number) => layouts(component, "inputs")[g]?.name;
+        const outputs = layouts(component, "outputs");
+        const matching = outputs.findIndex((g) => g.name === named(layout));
+        if (matching >= 0) after.output_group = matching;
+        else if (outputs[before.output_group]?.name === named(before.input_group)) after.output_group = 0;
+      }
+      const inputs = new Set(layouts(component, "inputs")[after.input_group]?.ports.map((p) => p.name));
+      const cut = [
+        ...all.filter((c) => c.target === id && !inputs.has(c.input)),
+        ...used.filter((c) => !sameOutput(component, after.output_group, c.sourcePort)),
+      ];
+      patch(id, after);
+      if (!cut.length) return;
+      disconnect(cut);
+      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} that had no matching port`, {
+        action: {
+          label: "Undo",
+          run: () => {
+            patch(id, before);
+            cut.forEach(connect);
+          },
+        },
+      });
+    },
+    [connect, current, disconnect, patch, toast],
+  );
+
   const remove = useCallback(
     (ids: string[]) => {
       const gone = new Set(ids);
@@ -158,6 +218,9 @@ export function useWorkflow(pid: string, wid: string) {
               displayed_name: node.gui_meta?.displayed_name ?? node.node_name,
               location_x: node.gui_meta?.location_x ?? 0,
               location_y: node.gui_meta?.location_y ?? 0,
+              input_group: node.gui_meta?.input_group,
+              output_group: node.gui_meta?.output_group,
+              direction: node.gui_meta?.direction,
             }),
           );
           if (copy) renamed.set(node.id, copy.id);
@@ -271,7 +334,7 @@ export function useWorkflow(pid: string, wid: string) {
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
     settled: () => queue.current,
-    patch, add, connect, disconnect, remove, start, cancel,
+    patch, add, connect, disconnect, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();

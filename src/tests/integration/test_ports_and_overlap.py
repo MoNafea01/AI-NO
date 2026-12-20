@@ -216,3 +216,42 @@ async def test_node_outliving_its_run_changes_nothing(make_flow, monkeypatch):
     node = await flow.get("m")
     assert node["status"] == "running"
     assert not (node["payload"] or {}).get("node_data")
+
+
+# ── The editor's choices ──────────────────────────────────────────────────
+
+
+async def test_a_loader_can_be_placed_before_its_data_is_chosen(make_flow):
+    flow = await make_flow()
+    await flow.add("load", "data_loader")
+    status, steps = await flow.run()
+    assert status == "completed_with_errors"
+    assert "Choose a built-in dataset" in steps["load"][1]
+
+
+async def test_chosen_ports_and_direction_are_kept_and_need_no_new_run(make_flow):
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.run()
+    url = f"/api/v1/nodes/{flow.ids['load']}"
+
+    async def call(method, path=url, **kwargs):
+        return await flow.c.request(method, path, headers=flow.h, **kwargs)
+
+    r = await call("PUT", json={"output_group": 1, "direction": "down"})
+    assert r.status_code == 200, r.text
+    assert (await call("PUT", json={"output_group": -1})).status_code == 422
+    assert (await call("PUT", json={"direction": "sideways"})).status_code == 422
+    node = (await call("GET")).json()
+    assert node["gui_meta"]["direction"] == "down"
+    assert node["gui_meta"]["output_group"] == 1
+    assert node["status"] == "completed"
+
+    await flow.run()
+    assert (await call("GET")).json()["gui_meta"]["output_group"] == 1
+
+    r = await call("POST", f"/api/v1/workflows/{flow.pid}/{flow.wid}/clone", json={"name": "Copy"})
+    copy = r.json()["id"]
+    path = f"/api/v1/nodes/?project_id={flow.pid}&workflow_id={copy}"
+    copied = (await call("GET", path)).json()[0]["gui_meta"]
+    assert (copied["output_group"], copied["direction"]) == (1, "down")

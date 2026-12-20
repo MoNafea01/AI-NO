@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -39,6 +39,10 @@ class ComponentUpdate(BaseSchema):
 
 
 # ── Node Schemas ──
+# The side of the node its outputs are on; the inputs are always on the opposite side.
+Direction = Literal["right", "down", "left", "up"]
+
+
 class NodeCreate(BaseSchema):
     node_name: str = Field(..., max_length=255)
     params: dict[str, Any] | None = None
@@ -50,6 +54,10 @@ class NodeCreate(BaseSchema):
     location_x: float = 0.0
     location_y: float = 0.0
     displayed_name: str | None = None
+    # Which of the catalog's input / output groups the editor shows on the node.
+    input_group: int | None = Field(None, ge=0)
+    output_group: int | None = Field(None, ge=0)
+    direction: Direction | None = None
     message: str = "Done"
 
 
@@ -62,6 +70,9 @@ class NodeUpdate(BaseSchema):
     location_x: float | None = None
     location_y: float | None = None
     displayed_name: str | None = None
+    input_group: int | None = Field(None, ge=0)
+    output_group: int | None = Field(None, ge=0)
+    direction: Direction | None = None
     message: str | None = None
     gui_meta: dict[str, Any] | None = None
 

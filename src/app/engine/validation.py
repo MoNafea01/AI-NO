@@ -101,10 +101,8 @@ def _validate_preprocessor(data: dict) -> list[str]:
 
 
 def _validate_data_loader(data: dict) -> list[str]:
-    errors = []
-    if not data.get("dataset_name") and not data.get("dataset_path"):
-        errors.append("data_loader requires 'dataset_name' or 'dataset_path' in params")
-    return errors
+    # A loader may be added before its data is chosen; running it without any fails.
+    return []
 
 
 def _validate_train_test_split(data: dict) -> list[str]:

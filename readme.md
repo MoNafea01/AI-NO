@@ -333,7 +333,7 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 - **`component_id`** is resolved from DB first, falls back to `components.json` directly
 - **`type`** in the API payload maps to `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)
-- **`gui_meta`** stores `location_x`, `location_y`, `displayed_name` (no `children`/`parent`)
+- **`gui_meta`** stores `location_x`, `location_y`, `displayed_name`, and the port set shown on the node (`input_group`, `output_group`), and `direction`, the side its outputs are on (no `children`/`parent`)
 - **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints
 - **`self.params`** contains remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
 - **Refresh tokens**: login/refresh revokes ALL previous non-revoked tokens (one active token per user)

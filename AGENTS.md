@@ -55,6 +55,9 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
   so reconnecting is always enough to catch up.
+- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings and
+  kept in the browser by `appearance.ts`. Themes differ only by the tokens in `themes.css`:
+  `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
 - `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
   Dockerfile builds it.
 
@@ -145,6 +148,10 @@ src/app/
 - `engine/configs/ports.py` says what each output port in `components.json` returns. Add an
   entry there with every new output group; a port without one is an error, never the whole
   result. Load a single output with `EnginePersistence.load_port` / `load_output`.
+- `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
+  editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
+  `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
+- A data loader may be created without a dataset; running it without one is the error.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's

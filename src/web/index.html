@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/favicon.svg" />
+    <script>
+      // Before the first paint, so that a dark page never flashes light. See src/appearance.ts.
+      try {
+        Object.assign(document.documentElement.dataset, JSON.parse(localStorage.getItem("aino.appearance")));
+      } catch {}
+    </script>
     <title>AI-NO</title>
   </head>
   <body>

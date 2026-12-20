@@ -4,6 +4,9 @@ export type Ports = Record<string, string>;
 export type Params = Record<string, unknown>;
 export type NodeStatus = "pending" | "running" | "completed" | "failed" | "skipped" | "cancelled";
 
+/** The side of a node its outputs are on. The inputs are always opposite. */
+export type Direction = "right" | "down" | "left" | "up";
+
 export interface Project {
   id: string;
   name: string;
@@ -23,7 +26,14 @@ export interface ApiNode {
   params: Params | null;
   type: string;
   workflow_id: string | null;
-  gui_meta: { displayed_name?: string; location_x?: number; location_y?: number } | null;
+  gui_meta: {
+    displayed_name?: string;
+    location_x?: number;
+    location_y?: number;
+    input_group?: number;
+    output_group?: number;
+    direction?: Direction;
+  } | null;
   in_ports: Ports | null;
   out_ports: Ports | null;
   status: NodeStatus;
@@ -36,6 +46,9 @@ export interface NodePatch {
   displayed_name?: string;
   location_x?: number;
   location_y?: number;
+  input_group?: number;
+  output_group?: number;
+  direction?: Direction;
 }
 
 export interface Output {

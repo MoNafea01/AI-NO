@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents } from "./api";
 import {
-  canConnect, connections, downstream, inputPorts, missingInputs, outdated, outputAt, outputPorts,
-  parseParam, withoutRefs,
+  canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
+  outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs,
 } from "./graph";
 
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
@@ -30,12 +30,36 @@ const nodes = [
   node("f", "model_fitter", { X: "l:0:0", Model: "m:0:0", y: "gone:0:1" }),
 ];
 
-test("ports of alternative groups appear once", () => {
-  expect(outputPorts(loader).map((p) => p.ref)).toEqual(["0:0", "0:1"]);
-  expect(outputPorts(fit).map((p) => [p.ref, p.extra])).toEqual([
-    ["0:0", false], ["1:1", true], ["1:2", true],
-  ]);
-  expect(inputPorts(component("s", [["X/data", "y/data"], ["X/data"]], []))).toHaveLength(2);
+test("a node shows one layout, plus ports that still have a cable", () => {
+  const refs = (layout: number, used: string[] = []) => outputPorts(loader, layout, used).map((p) => p.ref);
+  expect(refs(0)).toEqual(["0:0", "0:1"]);
+  expect(refs(2)).toEqual(["2:0"]);
+  expect(refs(2, ["0:1"])).toEqual(["2:0"]); // the same y
+  expect(refs(2, ["0:0"])).toEqual(["2:0", "0:0"]);
+  const splitting = component("s", [["X/data", "y/data"], ["X/data"], ["y/data"]], []);
+  const names = (layout: number, used: string[] = []) => inputPorts(splitting, layout, used).map((p) => p.name);
+  expect(names(0)).toEqual(["X", "y"]);
+  expect(names(1)).toEqual(["X"]);
+  expect(names(1, ["y"])).toEqual(["X", "y"]);
+});
+
+test("a cable keeps its value in another layout, or has no port there", () => {
+  expect(sameOutput(loader, 1, "0:0")).toBe("1:0");
+  expect(sameOutput(loader, 1, "0:1")).toBeUndefined();
+  expect(sameOutput(fit, 1, "0:0")).toBe("1:0"); // "fitted_model" and "Fitted Model"
+  const splitter = component("splitter", [], [["train_data/data", "test_data/data"], ["data/data"], ["data/data"]]);
+  expect(sameOutput(splitter, 2, "0:1")).toBe("2:0");
+  expect(sameOutput(splitter, 2, "1:0")).toBeUndefined();
+  const full = component("train_test_splitter", [], [["X Train/data"], ["train_data/data"]]);
+  expect(sameOutput(full, 1, "0:0")).toBeUndefined();
+});
+
+test("the layout is the chosen one, or the first that fits the cables", () => {
+  const plainNode = node("l", "data_loader");
+  expect(outputLayout(plainNode, loader, [])).toBe(0);
+  expect(outputLayout(node("f", "model_fitter"), fit, ["1:1"])).toBe(1);
+  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 2 } }, loader, ["0:0"])).toBe(2);
+  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 9 } }, loader, [])).toBe(0);
 });
 
 test("connections skip nodes that no longer exist", () => {
@@ -57,6 +81,8 @@ test("only matching ports connect, and never in a circle", () => {
 });
 
 test("state derived from the graph", () => {
+  expect(needsData(node("l", "data_loader"))).toBe(true);
+  expect(needsData({ ...node("l", "data_loader"), params: { dataset_name: "iris" } })).toBe(false);
   expect(missingInputs(node("x", "model_fitter", { X: "l:0:0" }), fit)).toEqual(["Model", "y"]);
   expect([...outdated([node("l", "data_loader", {}, "pending"), ...nodes.slice(1)])]).toEqual(["f"]);
 });
@@ -65,6 +91,24 @@ test("an alias port shows the output it stands for", () => {
   const result = { outputs: [{ port: "0:0", kind: "array" }, { port: "0:1", kind: "scalar" }] } as never;
   expect(outputAt(result, loader, "2:0")?.port).toBe("0:1");
   expect(outputAt(result, fit, "1:1")).toBeUndefined();
+});
+
+test("nodes turn and flip", () => {
+  expect(turned("right", "flipX")).toBe("left");
+  expect(turned("right", "flipY")).toBe("right");
+  expect(turned("right", "rotateRight")).toBe("down");
+  expect(turned("right", "rotateLeft")).toBe("up");
+  expect(turned("up", "flipY")).toBe("down");
+  expect(turned("up", "flipX")).toBe("up");
+  expect(turned("up", "rotateRight")).toBe("right");
+});
+
+test("metro lines cut their corners at 45 degrees", () => {
+  // Enough room: the two corners meet in one slope.
+  expect(slanted([[0, 0], [100, 0], [100, 40], [200, 40]])).toBe("M0 0L80 0L100 20L100 20L120 40L200 40");
+  // Little room: a vertical piece stays between them.
+  expect(slanted([[0, 0], [20, 0], [20, 100], [40, 100]])).toBe("M0 0L12 0L20 8L20 92L28 100L40 100");
+  expect(slanted([[0, 0], [50, 0]])).toBe("M0 0L50 0");
 });
 
 test("typed parameters", () => {

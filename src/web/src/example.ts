@@ -18,12 +18,12 @@ export async function createExample(): Promise<{ pid: string; wid: string }> {
   const split = await add(
     "train_test_splitter",
     "Split",
-    [300, 40],
+    [320, 40],
     { X: `${data}:0:0`, y: `${data}:0:1` },
     { test_size: 0.3, random_state: 42 },
   );
-  const model = await add("logistic_regression", "Logistic regression", [300, 300], {}, { max_iter: 500 });
-  const fit = await add("model_fitter", "Train", [620, 180], {
+  const model = await add("logistic_regression", "Logistic regression", [320, 330], {}, { max_iter: 500 });
+  const fit = await add("model_fitter", "Train", [660, 300], {
     Model: `${model}:0:0`,
     X: `${split}:0:0`,
     y: `${split}:0:2`,
@@ -31,7 +31,7 @@ export async function createExample(): Promise<{ pid: string; wid: string }> {
   await add(
     "evaluator",
     "Accuracy",
-    [940, 60],
+    [1000, 40],
     { Model: `${fit}:0:0`, X: `${split}:0:1`, y: `${split}:0:3` },
     { metric: "accuracy" },
   );

@@ -1,4 +1,5 @@
 import { createContext, type FormEvent, type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useAppearance } from "./appearance";
 
 // ── Toasts ──────────────────────────────────────────────────────────
 
@@ -189,10 +190,17 @@ export function timeAgo(iso: string | null): string {
   return relative.format(-Math.round(minutes / 60 / 24), "day");
 }
 
+const MARKS = {
+  bench: "M6 15C16 15 15 5 26 5",
+  circuit: "M6 15H16V5H26",
+  metro: "M6 15H11L21 5H26",
+};
+
 export function Mark() {
+  const { theme } = useAppearance();
   return (
     <svg className="mark" viewBox="0 0 32 20" aria-hidden="true">
-      <path d="M6 15C16 15 15 5 26 5" />
+      <path d={MARKS[theme]} />
       <circle cx="6" cy="15" r="3.6" />
       <circle cx="26" cy="5" r="3.6" />
     </svg>

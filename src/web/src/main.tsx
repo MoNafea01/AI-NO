@@ -1,6 +1,10 @@
+import "@fontsource-variable/alexandria";
 import "@fontsource-variable/martian-mono";
+import "@fontsource-variable/readex-pro";
 import "@fontsource-variable/schibsted-grotesk";
+import "@fontsource-variable/spline-sans-mono";
 import "@xyflow/react/dist/base.css";
+import "./themes.css";
 import "./styles.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +13,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { ApiError } from "./api";
 import { App } from "./App";
+import { startAppearance } from "./appearance";
 import { Toasts } from "./ui";
+
+startAppearance();
 
 const queryClient = new QueryClient({
   defaultOptions: {

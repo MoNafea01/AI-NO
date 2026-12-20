@@ -82,7 +82,7 @@ class UnSupportedDataLoader(BaseDataLoader):
         self.dataset_name = dataset_name
 
     def load(self):
-        return f"Unsupported dataset: {self.dataset_name}", None
+        return "Choose a built-in dataset or one of your files first", None
 
 
 class DataLoaderFactory:

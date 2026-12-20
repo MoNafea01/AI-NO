@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ApiNode, type Component, type Output, type ParamDef } from "../api";
 import {
-  changedParams, describe, formatValue, isInternalParam, missingInputs, parseParam, portLabel, showParam,
+  changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
 } from "../graph";
 import { FormDialog, useToast } from "../ui";
+import { Layouts } from "./Layouts";
+import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
 export function Inspector(props: {
@@ -57,17 +59,20 @@ export function Inspector(props: {
         </p>
       )}
 
+      {needsData(node) && <p className="todo-text">Choose a built-in dataset or one of your files.</p>}
+
       <Params node={node} component={component} store={store} />
+      <Layouts node={node} component={component} store={store} />
 
       {!!result?.outputs.length && (
-        <section>
-          <h3>{stale ? "Result before your changes" : "Result"}</h3>
+        <Section title="Result">
+          {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {result.outputs.map((o) => (
               <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
       <footer>
@@ -142,8 +147,7 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
     store.patch(node.id, { params: changedParams(node, name, value) });
 
   return (
-    <section>
-      <h3>Settings</h3>
+    <Section title="Parameters" note={String(params.length)}>
       {params.map((p) => {
         const value = values[p.name];
         if (p.type === "path") {
@@ -153,7 +157,7 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
         if (p.name === "dataset_name" && values.dataset_path) return null;
         return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
       })}
-    </section>
+    </Section>
   );
 }
 

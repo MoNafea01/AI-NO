@@ -8,8 +8,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/alexandria": "^5.3.1",
     "@fontsource-variable/martian-mono": "^5.3.1",
+    "@fontsource-variable/readex-pro": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource-variable/spline-sans-mono": "^5.3.1",
     "@tanstack/react-query": "^5.108.9",
     "@xyflow/react": "^13.1.0",
     "react": "^19.3.1",

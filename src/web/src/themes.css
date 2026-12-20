@@ -1,0 +1,150 @@
+/* Every difference between the themes is a token here; styles.css only uses the tokens.
+   A theme can be put on any element, which is how the settings show a live sample of each.
+   Colours follow `color-scheme`, so light and dark work the same in every theme. */
+
+/* Patch bench, the default: quiet surfaces, and colour only where something flows.
+   Teal is data, plum is a model, ochre is a plain "done" signal. */
+:root, [data-theme="bench"] {
+  --canvas: light-dark(#e8ecea, #121a17);
+  --surface: light-dark(#ffffff, #1b2521);
+  --sunken: light-dark(#f3f6f4, #151e1a);
+  --line: light-dark(#cfd7d3, #33403a);
+  --grid: light-dark(#c3cdc8, #2b3832);
+  --ink: light-dark(#17231f, #e4ebe7);
+  --muted: light-dark(#55645e, #9dada6);
+  --data: light-dark(#097081, #43b8cb);
+  --model: light-dark(#8a3b8f, #d08ad5);
+  --done: light-dark(#875508, #d9a748);
+  --ok: light-dark(#2b774a, #5cbf86);
+  --busy: light-dark(#9a5800, #f0ac3e);
+  --bad: light-dark(#b83232, #f08080);
+  --on-strong: light-dark(#ffffff, #101714);
+  --accent: var(--data);
+  --primary: var(--ink);
+  --on-primary: var(--canvas);
+
+  --bar: var(--surface);
+  --bar-line: var(--line);
+  --on-bar: var(--ink);
+  --on-bar-muted: var(--muted);
+  --bar-hover: var(--sunken);
+  --bar-current: var(--canvas);
+  --bar-accent: var(--data);
+  --bar-ok: var(--ok);
+  --bar-busy: var(--busy);
+  --bar-bad: var(--bad);
+
+  --head-fill: 0%; /* how much of a card's head takes the colour of what the node gives */
+  --head-ink: var(--ink);
+  --head-note: var(--muted);
+  --page: none;
+  --radius-s: 11px;
+  --radius-m: 16px;
+  --radius-l: 22px;
+  --shadow: 0 1px 2px rgb(10 25 20 / 0.1), 0 6px 18px rgb(10 25 20 / 0.08);
+  --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif; /* Alexandria for Arabic */
+  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  --text-size: 15px;
+  --card-text-size: 13px;
+  --cable: 2.5px;
+}
+
+/* Circuit drawing: a ruled sheet, solid parts and square-cornered traces.
+   Blue is data, magenta is a model, amber is a plain "done" signal. */
+[data-theme="circuit"] {
+  --canvas: light-dark(#e7ecf8, #10162d);
+  --surface: light-dark(#ffffff, #1a2242);
+  --sunken: light-dark(#f2f5fc, #141b36);
+  --line: light-dark(#c5cee6, #35416d);
+  --grid: light-dark(#d8e0f2, #182040);
+  --ink: light-dark(#131a35, #e9edfc);
+  --muted: light-dark(#525d80, #a5afd2);
+  --data: light-dark(#2350e0, #7e9dff);
+  --model: light-dark(#b01a70, #ff80bf);
+  --done: light-dark(#8d5600, #f2b64e);
+  --ok: light-dark(#0f7a57, #4fd1a0);
+  --busy: light-dark(#a85400, #ffb454);
+  --bad: light-dark(#c0282e, #ff8a8a);
+  --on-strong: light-dark(#ffffff, #0d1329);
+  --accent: var(--data);
+  --primary: var(--data);
+  --on-primary: var(--on-strong);
+
+  --bar: light-dark(#17204a, #0a0f22);
+  --bar-line: transparent;
+  --on-bar: #eef1ff;
+  --on-bar-muted: #b3bde6;
+  --bar-hover: rgb(255 255 255 / 0.12);
+  --bar-current: rgb(255 255 255 / 0.16);
+  --bar-accent: #7e9dff;
+  --bar-ok: #6fe0b4;
+  --bar-busy: #ffc478;
+  --bar-bad: #ff9c9c;
+
+  --head-fill: 100%;
+  --head-ink: var(--on-strong);
+  --head-note: var(--on-strong);
+  --page:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 -1px / 28px 28px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) -1px 0 / 28px 28px;
+  --radius-s: 9px;
+  --radius-m: 13px;
+  --radius-l: 18px;
+  --shadow: 0 2px 0 rgb(19 26 53 / 0.07), 0 8px 22px rgb(19 26 53 / 0.1);
+  --sans: "Alexandria Variable", system-ui, sans-serif;
+  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --text-size: 14px;
+  --card-text-size: 12.5px;
+  --cable: 2.5px;
+}
+
+/* Metro map: a yellow sign on top, thick lines that turn at 45 degrees, stations in between.
+   Violet is data, orange is a model, blue is a plain "done" signal. */
+[data-theme="metro"] {
+  --canvas: light-dark(#f4f5f7, #101115);
+  --surface: light-dark(#ffffff, #1c1e24);
+  --sunken: light-dark(#eef0f3, #15171c);
+  --line: light-dark(#d3d6dd, #383c47);
+  --grid: light-dark(#d5d8e0, #2a2d36);
+  --ink: light-dark(#15171c, #f1f2f5);
+  --muted: light-dark(#595f6c, #a6acb9);
+  --data: light-dark(#6234d5, #ab90ff);
+  --model: light-dark(#b34300, #ff9a5c);
+  --done: light-dark(#006a8a, #58c4e6);
+  --ok: light-dark(#167544, #54cf8d);
+  --busy: light-dark(#8a5a00, #ffcb3d);
+  --bad: light-dark(#c01f3a, #ff8797);
+  --on-strong: light-dark(#ffffff, #101115);
+  --accent: var(--data);
+  --primary: light-dark(#15171c, #ffd02e);
+  --on-primary: light-dark(#ffffff, #15171c);
+
+  --bar: light-dark(#ffd02e, #1c1e24);
+  --bar-line: light-dark(#e3b50e, #ffd02e);
+  --on-bar: var(--ink);
+  --on-bar-muted: light-dark(#4d4325, #a6acb9);
+  --bar-hover: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.1));
+  --bar-current: light-dark(#ffffff, #383c47);
+  --bar-accent: light-dark(#6234d5, #ffd02e);
+  --bar-ok: light-dark(#0b5530, #54cf8d);
+  --bar-busy: light-dark(#6b3400, #ffcb3d);
+  --bar-bad: light-dark(#9c0f29, #ff8797);
+
+  --head-fill: 13%;
+  --head-ink: var(--ink);
+  --head-note: var(--muted);
+  --page: none;
+  --radius-s: 12px;
+  --radius-m: 18px;
+  --radius-l: 24px;
+  --shadow: 0 1px 2px rgb(15 17 25 / 0.1), 0 8px 24px rgb(15 17 25 / 0.09);
+  --sans: "Readex Pro Variable", system-ui, sans-serif;
+  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --text-size: 14px;
+  --card-text-size: 12.5px;
+  --cable: 4px;
+}
+
+:root { color-scheme: light dark; }
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }

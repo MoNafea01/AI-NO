@@ -291,7 +291,15 @@ async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depe
     repo = _get_repo(request)
     kwargs = body.model_dump(exclude_unset=True)
 
-    gui_keys = {"location_x", "location_y", "displayed_name", "message"}
+    gui_keys = {
+        "location_x",
+        "location_y",
+        "displayed_name",
+        "message",
+        "input_group",
+        "output_group",
+        "direction",
+    }
     gui_updates = {k: kwargs.pop(k) for k in list(kwargs) if k in gui_keys}
     selected_output = kwargs.pop("selected_output", None)
 

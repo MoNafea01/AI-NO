@@ -106,6 +106,9 @@ async def create_pending_node(
         "location_x": float(location_x),
         "location_y": float(location_y),
     }
+    for key in ("input_group", "output_group", "direction"):
+        if body_data.get(key) is not None:
+            gui_meta[key] = body_data[key]
 
     # Resolve component_id from the components table (NULL until the catalog is synced)
     component_id = None
