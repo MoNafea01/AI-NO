@@ -82,12 +82,39 @@ class NodeTemplateResponse(BaseSchema):
     updated_at: datetime | None = None
 
 
+class SavedResponse(BaseSchema):
+    """A file a Node Saver wrote: ``kind`` is ``data`` or ``model``."""
+
+    path: str
+    kind: str
+    name: str
+    node_name: str = ""
+    saved_at: str | None = None
+
+
+class FolderResponse(BaseSchema):
+    """A folder of the computer the local edition runs on."""
+
+    path: str
+    parent: str | None = None
+    folders: list[str] = []
+    files: list[str] = []
+    places: list[str] = []
+
+
 # ── File ──
 
 
 class FileResponse(BaseSchema):
     name: str
     size: int
+
+
+class ComputeResponse(BaseSchema):
+    """The GPU that training can use; otherwise why there is none, if that is known."""
+
+    gpu: str | None = None
+    reason: str | None = None
 
 
 # ── Component ──

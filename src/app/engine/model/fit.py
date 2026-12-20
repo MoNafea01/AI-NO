@@ -3,7 +3,7 @@ import numpy as np
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder
+from ..utils import PayloadBuilder, as_rows
 
 
 class ModelFitter:
@@ -18,7 +18,7 @@ class ModelFitter:
         """Fits the model with the provided data."""
         try:
             self.y = np.array(self.y).ravel()
-            self.model.fit(self.X, self.y)
+            self.model.fit(as_rows(self.X), self.y)
         except Exception as e:
             return f"Error fitting model: {e}"
         return self.model

@@ -1,6 +1,7 @@
-from tensorflow.keras.layers import Flatten
+from functools import partial
 
 from .base_layer import BaseLayer
+from .network import Layer
 
 
 class FlattenLayer(BaseLayer):
@@ -17,7 +18,7 @@ class FlattenLayer(BaseLayer):
 
     @property
     def layer_class(self):
-        return Flatten
+        return partial(Layer, "Flatten")
 
     @property
     def layer_name(self):

@@ -210,6 +210,7 @@ NETS = {
     "flatten_layer": {"node": "Flatten", "params": {}},
     "dense_layer": {"node": "Dense", "params": {"units": 128, "activation": "relu"}},
     "dropout_layer": {"node": "Dropout", "params": {"rate": 0.5}},
+    "batchnorm_layer": {"node": "BatchNormalization", "params": {}},
     "sequential_model": {"node": "Sequential", "params": {}},
     "model_compiler": {
         "node": "compile",
@@ -221,7 +222,7 @@ NETS = {
     },
     "nn_fitter": {
         "node": "fit",
-        "params": {"batch_size": 32, "epochs": 10, "validation_split": 0.2},
+        "params": {"batch_size": 32, "epochs": 10, "validation_split": 0.2, "device": "auto"},
     },
 }
 

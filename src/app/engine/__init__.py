@@ -1,5 +1,5 @@
 """The ML engine.
 
-Node classes are imported by ``app.services.node_service`` only: they load TensorFlow,
+Node classes are imported by ``app.services.node_service`` only: they load PyTorch,
 which takes seconds, and the API never runs nodes.
 """

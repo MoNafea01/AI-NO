@@ -47,18 +47,14 @@ def raise_if_run_over() -> None:
             raise RunCancelled(run_id)
 
 
-def training_callback(interval: float = 1.0):
-    """Keras callback that stops training soon after the run is cancelled."""
-    from tensorflow.keras.callbacks import Callback
+def cancel_check(interval: float = 1.0):
+    """A function to call after every step of a long loop: it stops a cancelled run soon."""
+    next_check = 0.0
 
-    class _StopOnCancel(Callback):
-        def __init__(self):
-            super().__init__()
-            self._next_check = 0.0
+    def check() -> None:
+        nonlocal next_check
+        if time.monotonic() >= next_check:
+            raise_if_cancelled()
+            next_check = time.monotonic() + interval
 
-        def on_train_batch_end(self, batch, logs=None):
-            if time.monotonic() >= self._next_check:
-                raise_if_cancelled()
-                self._next_check = time.monotonic() + interval
-
-    return _StopOnCancel()
+    return check

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type ApiNode, type Component, type Output, type ParamDef } from "../api";
+import { api, type ApiNode, type Component, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
 } from "../graph";
@@ -68,6 +68,7 @@ export function Inspector(props: {
         <Section title="Result">
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
+            {usesImages(node.params) && <p className="hint">{result.message}</p>}
             {result.outputs.map((o) => (
               <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
             ))}
@@ -118,6 +119,9 @@ export function Inspector(props: {
   );
 }
 
+const usesImages = (params: ApiNode["params"]) =>
+  String(params?.dataset_path ?? "").toLowerCase().endsWith(".zip");
+
 function outputName(output: Output, component: Component | undefined): string {
   const [g = 0, p = 0] = output.port.split(":").map(Number);
   const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? "Result");
@@ -149,15 +153,41 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
   return (
     <Section title="Parameters" note={String(params.length)}>
       {params.map((p) => {
-        const value = values[p.name];
+        // Nodes made before these settings existed do not have them, and use the default.
+        const value = values[p.name] ?? (NEWER.has(p.name) ? p.default : undefined);
         if (p.type === "path") {
           return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
         }
         // A file replaces the built-in dataset, so this choice would have no effect.
         if (p.name === "dataset_name" && values.dataset_path) return null;
+        if (p.name.startsWith("image") && !usesImages(values)) return null;
+        if (p.name === "device") {
+          return <DevicePicker key={p.name} value={String(value)} onChange={(v) => set(p.name, v)} />;
+        }
         return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
       })}
     </Section>
+  );
+}
+
+const NEWER = new Set(["device", "layer", "image_size", "images_per_class"]);
+
+/** Where this network is trained. */
+function DevicePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { data, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const none = data?.reason;
+  return (
+    <label className="field">
+      Train on
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="auto">Automatic: the GPU if there is one</option>
+        <option value="gpu" disabled={!!none && value !== "gpu"}>
+          {data?.gpu ? `GPU: ${data.gpu}` : none ? "GPU (not available)" : "GPU"}
+        </option>
+        <option value="cpu">CPU</option>
+      </select>
+      {isLoading ? <small>Looking for a GPU…</small> : none && <small>{none}. Training uses the CPU.</small>}
+    </label>
   );
 }
 
@@ -191,11 +221,20 @@ const HINTS: Record<string, string> = {
   list_str: "Names separated by commas",
 };
 
+/** What a number means where its name does not say it. */
+const EXPLAINED: Record<string, string> = {
+  image_size: "Every image is resized to this width and height",
+  images_per_class: "0 uses all of them; fewer makes a quick trial",
+  epochs: "How many times the network goes through the data",
+  validation_split: "Share of the rows kept aside to check the network while it learns",
+};
+
 function Param({ param, value, onChange }: { param: ParamDef; value: unknown; onChange: (v: unknown) => void }) {
   const [error, setError] = useState("");
   const label = portLabel(param.name);
   const shown = showParam(value);
   const isNumber = param.type === "int" || param.type === "float";
+  const hint = EXPLAINED[param.name] ?? HINTS[param.type];
 
   if (param.type === "bool") {
     return (
@@ -246,7 +285,7 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
       {error ? (
         <small className="error">{error}</small>
       ) : (
-        HINTS[param.type] && <small>{HINTS[param.type]}</small>
+        hint && <small>{hint}</small>
       )}
     </label>
   );
@@ -270,6 +309,7 @@ function OutputView({ output, name }: { output: Output; name: string }) {
         {name} <span>{describe(output)}</span>
       </h4>
       {!!output.rows?.length && <Rows output={output} />}
+      {output.training && <TrainingView training={output.training} />}
       {!!output.layers?.length && (
         <ol className="layers">
           {output.layers.map((l) => (
@@ -293,6 +333,40 @@ function OutputView({ output, name }: { output: Output; name: string }) {
         </details>
       )}
     </div>
+  );
+}
+
+function TrainingView({ training }: { training: Training }) {
+  const names = Object.keys(training.epochs[0] ?? {});
+  return (
+    <>
+      <p className="hint">
+        {training.rows.toLocaleString("en")} rows, {training.epochs.length} epochs in {training.seconds} s on{" "}
+        {training.device}
+      </p>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
+        <table>
+          <thead>
+            <tr>
+              <th>Epoch</th>
+              {names.map((n) => (
+                <th key={n}>{n.startsWith("val_") ? `${n.slice(4)} (check)` : n}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {training.epochs.map((scores, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                {names.map((n) => (
+                  <td key={n}>{formatValue(scores[n])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

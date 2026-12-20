@@ -1,13 +1,12 @@
-from tensorflow.keras.models import Sequential
-
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
+from .network import as_network
 
 
 class CompileModel(BaseNode, ActionMixin):
-    """Compile layer for Keras models using port-based connections."""
+    """Chooses how a network is trained, using port-based connections."""
 
     def __init__(self, **kwargs):
         self.loss = kwargs.pop("loss", None)
@@ -32,11 +31,12 @@ class CompileModel(BaseNode, ActionMixin):
         self.payload = self._compile_handler(model_obj)
         return self.payload
 
-    def _compile_handler(self, model: Sequential):
+    def _compile_handler(self, model):
         try:
             if not all([self.loss, self.optimizer, self.metrics]):
                 return "Loss, optimizer, and metrics must be provided for compilation."
 
+            model = as_network(model)
             model.compile(loss=self.loss, optimizer=self.optimizer, metrics=self.metrics)
             payload = PayloadBuilder.build_payload(
                 "Model Compiled",
@@ -66,4 +66,4 @@ class CompileModel(BaseNode, ActionMixin):
             return payload
 
         except Exception as e:
-            return f"Error creating compile layer payload: {e}"
+            return f"Could not compile the network: {e}"

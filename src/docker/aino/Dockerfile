@@ -26,7 +26,9 @@ RUN apt-get update && apt-get install -y \
 
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
+# The CPU build of PyTorch first: the default one brings gigabytes of GPU libraries.
 RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu --system && \
     uv pip install -r requirements.txt --system
 
 # Copy application code and the built web UI

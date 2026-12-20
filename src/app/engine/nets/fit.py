@@ -1,8 +1,9 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
-from ..cancellation import training_callback
+from ..cancellation import cancel_check
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
+from .network import as_network
 
 
 class Fit(BaseNode, ActionMixin):
@@ -11,6 +12,8 @@ class Fit(BaseNode, ActionMixin):
     def __init__(self, **kwargs):
         self.batch_size = kwargs.pop("batch_size", 32)
         self.epochs = kwargs.pop("epochs", 10)
+        self.validation_split = kwargs.pop("validation_split", 0.2)
+        self.device = kwargs.pop("device", None) or "auto"
         super().__init__(**kwargs)
 
     def execute(self):
@@ -43,24 +46,32 @@ class Fit(BaseNode, ActionMixin):
 
     def _fit_handler(self, model):
         try:
+            if self.X is None or self.y is None:
+                return "Training needs X and y. Please check that both are connected."
+            model = as_network(model)
             model.fit(
                 self.X,
                 self.y,
                 batch_size=self.batch_size,
                 epochs=self.epochs,
-                callbacks=[training_callback()],
+                validation_split=self.validation_split,
+                device=self.device,
+                on_batch=cancel_check(),
             )
-            if isinstance(model, str):
-                return f"Model fitting failed. {model}"
 
             payload = PayloadBuilder.build_payload(
-                "NN fitted",
+                f"Trained on {model.training['device']}",
                 model,
                 "nn_fitter",
                 node_type="fitter",
                 task="fit_model",
                 node_id=self.node_id,
-                params={"batch_size": self.batch_size, "epochs": self.epochs},
+                params={
+                    "batch_size": self.batch_size,
+                    "epochs": self.epochs,
+                    "validation_split": self.validation_split,
+                    "device": self.device,
+                },
                 component_id=self.component_id,
                 out_ports=self.out_ports,
                 in_ports=self.in_ports,
@@ -76,4 +87,4 @@ class Fit(BaseNode, ActionMixin):
             payload.pop("node_data", None)
             return payload
         except Exception as e:
-            return f"Error creating nn fitter payload: {e}"
+            return f"Could not train the network: {e}"

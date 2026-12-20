@@ -1,12 +1,7 @@
 """Main FastAPI application."""
 
-import os
-
-# Suppress TensorFlow warnings before any TF import
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
-os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
-
 import asyncio
+import os
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager

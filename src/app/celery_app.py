@@ -1,10 +1,5 @@
 """Celery application configuration for AI-NO."""
 
-import os
-
-# Suppress TensorFlow warnings before any TF import
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
-
 import logging
 import sys
 from pathlib import Path
@@ -58,5 +53,5 @@ celery_app.conf.default_queue = "default"
 
 @worker_init.connect
 def _load_engine(**_kwargs) -> None:
-    """Load TensorFlow once, before the worker processes are forked."""
+    """Load PyTorch once, before the worker processes are forked."""
     import app.services.node_service  # noqa: F401

@@ -155,7 +155,7 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
         ref={input}
         type="file"
         hidden
-        accept=".csv,.tsv,.xlsx"
+        accept=".csv,.tsv,.xlsx,.zip"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) void upload(file);
@@ -166,6 +166,7 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
         CSV, TSV or Excel, with column names in the first row. The last column is what the model
         learns to predict.
       </p>
+      <p className="hint">For images, a zip file with one folder per class.</p>
       {files.error && <p className="error">{errorText(files.error)}</p>}
       {files.data?.map((f) => (
         <div className="palette-row" key={f.name}>

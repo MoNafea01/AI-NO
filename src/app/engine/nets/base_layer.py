@@ -37,7 +37,7 @@ class BaseLayer(BaseNode):
                 return "Failed to create layer. Please check the provided parameters."
             return self.load_handler(layer)
         except Exception as e:
-            return f"Error creating layer from json: {e}"
+            return f"Could not create it: {e}"
 
     def _load_from_path(self):
         try:

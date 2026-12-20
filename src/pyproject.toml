@@ -23,7 +23,8 @@ dependencies = [
     "numpy>=1.26.0",
     "pandas>=2.2.0",
     "openpyxl>=3.1.0",
-    "tensorflow>=2.19.0",
+    "torch>=2.6.0",
+    "pillow>=10.0",
     "joblib>=1.4.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
@@ -75,7 +76,6 @@ ignore = ["E501"]
 "app/engine/preprocessing/preprocessor.py" = ["N811"]
 "app/engine/other/dataLoader.py" = ["N806", "N803", "N811", "N999"]
 "app/engine/other/train_test_split.py" = ["N806", "N803"]
-"app/engine/nets/sequential.py" = ["N806"]
 "app/engine/nets/fit.py" = ["N806"]
 "app/tasks/workflow.py" = ["N806"]
 

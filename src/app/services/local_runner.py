@@ -59,7 +59,7 @@ def _worker_main(connection) -> None:
 
 class _Worker:
     def __init__(self):
-        # Spawned, not forked: TensorFlow does not survive a fork.
+        # Spawned, not forked: a used GPU does not survive a fork.
         context = multiprocessing.get_context("spawn")
         self.connection, child = context.Pipe()
         self.process = context.Process(

@@ -188,7 +188,7 @@ async def test_only_admins_change_the_catalog(client, db_client, user_a):
     ]
     for method, url, body in requests:
         assert (await client.request(method, url, json=body, headers=h)).status_code == 403
-    assert len((await client.get("/api/v1/components/", headers=h)).json()) == 59
+    assert len((await client.get("/api/v1/components/", headers=h)).json()) == 61
 
     async with db_client() as session:
         await session.execute(

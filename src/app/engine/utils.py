@@ -1,7 +1,3 @@
-import os
-
-import numpy as np
-
 from app.core.ids import new_id
 
 
@@ -33,37 +29,11 @@ class PayloadBuilder:
         return payload
 
 
-def load_data(path: str) -> tuple[np.array, np.array, dict[str, int]]:
-    """Load images, resize, normalize, and encode labels."""
-    try:
-        import cv2
-    except ImportError:
-        raise ImportError("opencv-python (cv2) is required for image loading.")
+def as_rows(data):
+    """Flatten each row of images and the like: scikit-learn only reads tables."""
+    return data.reshape(len(data), -1) if getattr(data, "ndim", 0) > 2 else data
 
-    def _load_imgs(img_path: str) -> list[str]:
-        dirs = os.listdir(img_path)
-        imgs = []
-        labels = []
-        for folder in dirs:
-            for img in os.listdir(os.path.join(img_path, folder)):
-                img_path_full = os.path.join(img_path, folder, img)
-                imgs.append(img_path_full)
-                labels.append(folder)
-        return imgs, labels
 
-    def _label_encoding(labels: list[str]) -> tuple[list[int], dict[str, int]]:
-        label_dict = {k: v for v, k in enumerate(np.unique(labels))}
-        encoded_labels = [label_dict[label] for label in labels]
-        return encoded_labels, label_dict
-
-    imgs, labels = _load_imgs(path)
-    encoded_labels, label_dict = _label_encoding(labels)
-    img_arr = []
-    for img in imgs:
-        img = cv2.imread(img)
-        img = cv2.resize(img, (150, 150))
-        img = img / 255
-        img_arr.append(img)
-    img_arr = np.array(img_arr)
-    encoded_labels = np.array(encoded_labels)
-    return img_arr, encoded_labels, label_dict
+def model_input(model, data):
+    """The data in the form ``model`` reads; only networks take images as they are."""
+    return data if hasattr(model, "layers") else as_rows(data)

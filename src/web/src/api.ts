@@ -63,6 +63,21 @@ export interface Output {
   params?: Params;
   parameters?: number;
   layers?: { name: string; class: string }[];
+  training?: Training;
+}
+
+/** How a network was trained. Scores are named like "loss", "accuracy" and "val_accuracy". */
+export interface Training {
+  device: string;
+  seconds: number;
+  rows: number;
+  epochs: Record<string, number>[];
+}
+
+/** The GPU training can use; otherwise the reason there is none, if the server knows it. */
+export interface Compute {
+  gpu: string | null;
+  reason: string | null;
 }
 
 export interface NodeResult {
@@ -252,6 +267,7 @@ async function json<T>(method: string, path: string, body?: unknown): Promise<T>
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
 
 export const api = {
+  compute: () => json<Compute>("GET", "/compute/"),
   health: () => json<{ mode: "local" | "cloud" }>("GET", "/health"),
 
   async login(email: string, password: string) {

@@ -9,10 +9,12 @@ from typing import Any
 from app.engine.model import Evaluator as Evaluate
 from app.engine.model import FitModel, Model, Predict
 from app.engine.nets import (
+    BatchNormLayer,
     CompileModel,
     Conv2DLayer,
     DenseLayer,
     DropoutLayer,
+    FeatureExtractor,
     FitNet,
     FlattenLayer,
     InputLayer,
@@ -54,9 +56,11 @@ NODE_CLASS_REGISTRY = {
     "maxpool2d": MaxPool2DLayer,
     "flatten": FlattenLayer,
     "dropout": DropoutLayer,
+    "batchnorm": BatchNormLayer,
     "sequential": SequentialNet,
     "compile": CompileModel,
     "fit_net": FitNet,
+    "extract_features": FeatureExtractor,
     "save_node": NodeSaver,
     "save_template": NodeTemplateSaver,
     "load_template": NodeTemplateLoader,
