@@ -4,8 +4,7 @@ AI-NO is a machine learning workflow platform that lets users build, manage, and
 
 ## Overview
 
-- **Frontend**: React web UI with a visual node editor, served by the API (`src/web`). The
-  older Flutter app in `ai_gen/` is being replaced by it
+- **Frontend**: React web UI with a visual node editor, served by the API (`src/web`)
 - **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL (or SQLite, see [Run Locally](#run-locally))
 - **Engine**: Synchronous ML execution layer (scikit-learn, TensorFlow/Keras)
 - **Task Queue**: Celery + RabbitMQ + Redis for background workflow execution

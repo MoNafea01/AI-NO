@@ -34,7 +34,7 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Projects, node editor, parameters, run / cancel, results, datasets, templates, snapshots
 - [x] Live run updates over SSE (see *Progress*)
 - [x] The server serves the built UI
-- [ ] Delete the Flutter app (`ai_gen/`)
+- [x] Delete the Flutter app (`ai_gen/`)
 
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
