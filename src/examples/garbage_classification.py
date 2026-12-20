@@ -1,0 +1,260 @@
+"""Create the "Garbage classification" example project in a running local AI-NO.
+
+    python examples/garbage_classification.py <folder or zip of class folders>
+
+It makes one project with three workflows over the same images, to compare them:
+
+1. Neural network  - a small convolutional network takes the decision.
+2. SVC             - a support vector classifier looks at the raw pixels.
+3. Hybrid          - the network learns to see, the classifier takes the decision.
+
+A folder is only read: a random sample of it is shrunk and packed into a zip file that
+is uploaded to the project.
+"""
+
+import argparse
+import io
+import os
+import random
+import sys
+import zipfile
+
+import httpx
+
+IMAGE_SIZE = 128
+FILE_NAME = "garbage_images.zip"
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+
+
+def pack(folder: str, per_class: int) -> tuple[bytes, int]:
+    """A zip with at most ``per_class`` images of each subfolder, and the number of classes."""
+    from PIL import Image
+
+    pick = random.Random(42)
+    buffer = io.BytesIO()
+    classes = 0
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for label in sorted(os.listdir(folder)):
+            path = os.path.join(folder, label)
+            if not os.path.isdir(path):
+                continue
+            files = sorted(f for f in os.listdir(path) if f.lower().endswith(EXTENSIONS))
+            pick.shuffle(files)
+            count = 0
+            for file in files:
+                if count == per_class:
+                    break
+                try:
+                    with Image.open(os.path.join(path, file)) as opened:
+                        image = opened.convert("RGB")
+                except OSError:
+                    continue
+                image.thumbnail((256, 256))
+                content = io.BytesIO()
+                image.save(content, "JPEG", quality=88)
+                count += 1
+                archive.writestr(f"{label}/{label}_{count:04}.jpg", content.getvalue())
+            if count:
+                classes += 1
+                print(f"  {label}: {count} images")
+    return buffer.getvalue(), classes
+
+
+def count_classes(content: bytes) -> int:
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        names = [n.split("/") for n in archive.namelist() if n.lower().endswith(EXTENSIONS)]
+    return len({parts[-2] for parts in names if len(parts) > 1 and "__MACOSX" not in parts})
+
+
+class Workflow:
+    """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:group:port"``."""
+
+    def __init__(self, api: httpx.Client, project_id: str, name: str):
+        self.api, self.project_id = api, project_id
+        self.id = self._post(f"workflows/{project_id}/", {"name": name})["id"]
+
+    def _post(self, path: str, body: dict) -> dict:
+        response = self.api.post(path, json=body)
+        response.raise_for_status()
+        return response.json()
+
+    def add(self, name, title, column, row, inputs=None, params=None, direction="right") -> str:
+        body = {
+            "node_name": name,
+            "displayed_name": title,
+            "location_x": column * 250,
+            "location_y": row * 190,
+            "in_ports": inputs or {},
+            "params": params or {},
+            "direction": direction,
+        }
+        query = f"?project_id={self.project_id}&workflow_id={self.id}"
+        return self._post(f"nodes/{query}", body)["id"]
+
+    # ── Parts that the workflows share ──
+
+    def data(self, row: float, size: int = IMAGE_SIZE) -> str:
+        """The images, split into training and test rows; returns the splitter."""
+        images = self.add(
+            "data_loader",
+            "Images",
+            0,
+            row,
+            params={"dataset_path": FILE_NAME, "image_size": size, "images_per_class": 0},
+        )
+        return self.add(
+            "train_test_splitter",
+            "Train and test",
+            1,
+            row,
+            {"X": f"{images}:0:0", "y": f"{images}:0:1"},
+            {"test_size": 0.2, "random_state": 42},
+        )
+
+    def network(self, split: str, classes: int, epochs: int) -> str:
+        """The network of the notebook, with a smaller end; returns the fitter."""
+        relu = {"activation": "relu"}
+        chain = [
+            ("input_layer", f"Image {IMAGE_SIZE} × {IMAGE_SIZE}", {"shape": [IMAGE_SIZE] * 2 + [3]})
+        ]
+        for number, filters in enumerate((32, 64, 128, 128), start=1):
+            chain += [
+                ("conv2d_layer", f"Conv {number}", {"filters": filters, **relu}),
+                ("batchnorm_layer", f"Normalize {number}", {}),
+                ("maxpool2d_layer", f"Pool {number}", {}),
+            ]
+        chain += [
+            ("flatten_layer", "Flatten", {}),
+            ("dropout_layer", "Dropout", {"rate": 0.3}),
+            ("dense_layer", "Dense 128", {"units": 128, **relu}),
+            ("batchnorm_layer", "Normalize 5", {}),
+            ("dropout_layer", "Dropout 2", {"rate": 0.3}),
+            ("dense_layer", "Classes", {"units": classes, "activation": "softmax"}),
+            ("sequential_model", "Network", {}),
+        ]
+        # The chain goes back and forth like lines of a snake, so cables stay short.
+        previous, per_row = None, 7
+        for i, (name, title, params) in enumerate(chain):
+            row, column = divmod(i, per_row)
+            back = row % 2 == 1
+            previous = self.add(
+                name,
+                title,
+                per_row - 1 - column if back else column,
+                row,
+                {"layer": f"{previous}:0:0"} if previous else {},
+                params,
+                "left" if back else "right",
+            )
+        compiled = self.add(
+            "model_compiler",
+            "Compile",
+            7,
+            2,
+            {"model": f"{previous}:0:0"},
+            {"optimizer": "adam", "loss": "sparse_categorical_crossentropy"},
+        )
+        return self.add(
+            "nn_fitter",
+            "Train the network",
+            2,
+            3.6,
+            {"model": f"{compiled}:0:0", "X": f"{split}:0:0", "y": f"{split}:0:2"},
+            {"epochs": epochs, "batch_size": 32, "validation_split": 0.1, "device": "auto"},
+        )
+
+    def score(self, model: str, test: str, split: str, column: float, row: float) -> None:
+        inputs = {"Model": f"{model}:0:0", "X": test, "y": f"{split}:0:3"}
+        for i, (metric, title) in enumerate((("accuracy", "Accuracy"), ("f1", "F1 score"))):
+            self.add("evaluator", title, column, row + i, inputs, {"metric": metric})
+
+
+def build(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
+    response = api.post(
+        "projects/",
+        json={
+            "name": "Garbage classification",
+            "description": "One set of images, three ways to recognise them",
+        },
+    )
+    response.raise_for_status()
+    project_id = response.json()["id"]
+    upload = api.post(
+        f"files/?project_id={project_id}",
+        files={"file": (FILE_NAME, content, "application/zip")},
+    )
+    upload.raise_for_status()
+
+    flow = Workflow(api, project_id, "1. Neural network")
+    split = flow.data(3.6)
+    fitted = flow.network(split, classes, epochs)
+    flow.score(fitted, f"{split}:0:1", split, 3, 3.6)
+
+    flow = Workflow(api, project_id, "2. SVC")
+    # It compares every pixel with every training image, so smaller images save minutes.
+    split = flow.data(0, size=64)
+    model = flow.add("svc", "SVC", 1, 1.2, params={"kernel": "rbf", "C": 1.0})
+    fitted = flow.add(
+        "model_fitter",
+        "Train the SVC",
+        2,
+        0,
+        {"Model": f"{model}:0:0", "X": f"{split}:0:0", "y": f"{split}:0:2"},
+    )
+    flow.score(fitted, f"{split}:0:1", split, 3, 0)
+
+    flow = Workflow(api, project_id, "3. Hybrid")
+    split = flow.data(3.6)
+    network = flow.network(split, classes, epochs)
+    features = [
+        flow.add(
+            "feature_extractor",
+            title,
+            3,
+            row,
+            {"Fitted Model": f"{network}:0:0", "X": f"{split}:0:{port}"},
+            {"layer": "last_hidden"},
+        )
+        for title, port, row in (("Training features", 0, 3.6), ("Test features", 1, 4.8))
+    ]
+    model = flow.add("svc", "SVC", 3, 6, params={"kernel": "rbf", "C": 1.0})
+    fitted = flow.add(
+        "model_fitter",
+        "Train the SVC",
+        4,
+        3.6,
+        {"Model": f"{model}:0:0", "X": f"{features[0]}:0:0", "y": f"{split}:0:2"},
+    )
+    flow.score(fitted, f"{features[1]}:0:0", split, 5, 3.6)
+    return project_id
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("images", help="folder or zip file with one folder of images per class")
+    parser.add_argument("--per-class", type=int, default=200, help="images taken of each class")
+    parser.add_argument("--epochs", type=int, default=8)
+    parser.add_argument("--url", default="http://127.0.0.1:8900", help="address of AI-NO")
+    args = parser.parse_args()
+
+    if os.path.isdir(args.images):
+        print(f"Packing up to {args.per_class} images of each class:")
+        content, classes = pack(args.images, args.per_class)
+    else:
+        with open(args.images, "rb") as f:
+            content = f.read()
+        classes = count_classes(content)
+    if classes < 2:
+        sys.exit("Found fewer than two folders with images")
+
+    with httpx.Client(base_url=f"{args.url}/api/v1/", timeout=120) as api:
+        try:
+            api.get("health").raise_for_status()
+        except httpx.HTTPError:
+            sys.exit(f"AI-NO is not running at {args.url}. Start it with: python -m app.local")
+        project_id = build(api, content, classes, args.epochs)
+    print(f"Done: {args.url}/projects/{project_id}")
+
+
+if __name__ == "__main__":
+    main()

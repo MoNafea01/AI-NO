@@ -262,9 +262,10 @@ Phases 1 (free-tier limits) and 3 (cloud execution) were replaced by the section
 ### Deep Learning Extensions
 - [ ] Recurrent layers: `LSTM`, `GRU`, `SimpleRNN`
 - [ ] Attention: `MultiHeadAttention`, `TransformerBlock`
-- [ ] Batch normalization: `BatchNormalization`, `LayerNormalization`
-- [ ] Optimizers: expose more Keras optimizers (SGD, RMSprop, Adagrad)
-- [ ] Loss functions: expose more Keras losses
+- [x] Batch normalization
+- [ ] Layer normalization
+- [ ] Optimizers: expose the learning rate, and more optimizers (Adagrad)
+- [ ] Loss functions: expose more PyTorch losses
 - [ ] Callbacks: EarlyStopping, ModelCheckpoint, TensorBoard
 - [ ] Transfer learning: pretrained model loader (ResNet, BERT)
 
@@ -272,7 +273,8 @@ Phases 1 (free-tier limits) and 3 (cloud execution) were replaced by the section
 - [ ] Feature engineering: `PolynomialFeatures`, `InteractionOnlyFeatures`
 - [ ] Text preprocessing: `TfidfVectorizer`, `CountVectorizer`, `HashingVectorizer`
 - [ ] Time series: `TimeSeriesSplit`, lag features, rolling stats
-- [ ] Image loading: `image_dataset_from_directory`, data augmentation layers
+- [x] Image loading: a zip file with one folder per class
+- [ ] Image augmentation layers
 
 ---
 

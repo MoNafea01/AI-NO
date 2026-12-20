@@ -41,7 +41,7 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   so that other websites cannot use it. Never bind it to anything but 127.0.0.1.
 - The local runner executes one run at a time (`LOCAL_WORKERS`), kills a worker that outlives
   a cancelled or timed-out run, and fails leftover runs at start-up.
-- `import app.main` must not load TensorFlow or scikit-learn (it would triple the start-up
+- `import app.main` must not load PyTorch or scikit-learn (it would triple the start-up
   time): only `services/node_service.py` imports node classes, and only workers import it.
 
 ## Web UI (`src/web`, React + TypeScript + React Flow)
@@ -92,7 +92,9 @@ src/app/
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
     workflow_executor.py  # Creates a run and hands it to Celery or the local runner
     runner.py          # run_workflow_job(): executes one run, whatever started it
-    cancellation.py    # Cooperative cancel checks (between nodes, Keras callback)
+    cancellation.py    # Cooperative cancel checks (between nodes and training batches)
+    compute.py         # CPU or GPU: what this computer has, what a node asked for
+    images.py          # Image datasets: zip or folder with one folder per class
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/
@@ -182,7 +184,16 @@ src/app/
   always finishes first. A second cancel releases a run whose worker died.
 - If the broker is unreachable, `run` marks the run failed and returns 503. Nothing reads
   Celery results (`task_ignore_result=True`).
-- Keras is pinned in `requirements.txt`: newer releases can't pickle built models with numpy 1.26.
+- `engine/nets/network.py` is the only file that builds and trains networks (PyTorch). Layer
+  nodes store a description (`Layer`); a `Network` artifact holds layers plus NumPy weights,
+  never a torch object, so it opens on any computer. Shapes are height, width, channels.
+- `nn_fitter` has a `device` param (`auto` / `cpu` / `gpu`); predictions use the same device,
+  or the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
+  a separate process, because the server never loads PyTorch.
+- Raise `_ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
+  inputs, or old cached results keep being served. Networks saved with TensorFlow cannot
+  be opened; running the workflow again rebuilds them.
+- scikit-learn nodes get images flattened to rows (`utils.as_rows` / `model_input`).
 
 ## Filesystem & config safety
 
@@ -192,7 +203,7 @@ src/app/
 - Any caller-supplied path fragment (`/nodes/save|load` `node_path`, `io` paths) must go
   through `core.paths.safe_join(base, *parts)` — it rejects absolute paths and `..` and
   returns HTTP 400. `dataset_path` goes through `core.storage.resolve_dataset_path`.
-- Uploads (`/files`, csv/tsv/xlsx only) live in `FILE_STORAGE_PATH/projects/<project_id>/`
+- Uploads (`/files`, csv/tsv/xlsx and zips of images, which are never unpacked to disk) live in `FILE_STORAGE_PATH/projects/<project_id>/`
   and are readable by that project only; files directly in `FILE_STORAGE_PATH` are shared.
   API and worker must see the same `FILE_STORAGE_PATH` and `ARTIFACT_DIR`.
 - `Settings` defaults: `debug=False`; CORS methods/headers are explicit lists, not `*`.

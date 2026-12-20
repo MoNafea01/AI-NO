@@ -1,0 +1,207 @@
+"""Image datasets, where networks are trained, and networks combined with classic models."""
+
+import io
+import zipfile
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from app.core.storage import uploads_dir
+
+
+def _images_zip(per_class=12) -> bytes:
+    """Three classes that differ in colour, with some noise."""
+    rng = np.random.default_rng(0)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for channel, label in enumerate(("red", "green", "blue")):
+            for i in range(per_class):
+                pixels = rng.integers(0, 120, (20, 20, 3), dtype=np.uint8)
+                pixels[..., channel] += 120
+                content = io.BytesIO()
+                Image.fromarray(pixels).save(content, "PNG")
+                archive.writestr(f"{label}/{i}.png", content.getvalue())
+    return buffer.getvalue()
+
+
+async def _with_images(client, flow, **params):
+    response = await client.post(
+        f"/api/v1/files/?project_id={flow.pid}",
+        files={"file": ("shots.zip", _images_zip(), "application/zip")},
+        headers=flow.h,
+    )
+    assert response.status_code == 201, response.text
+    await flow.add(
+        "load", "data_loader", params={"dataset_path": "shots.zip", "image_size": 16, **params}
+    )
+
+
+async def _network(flow):
+    """conv → pool → flatten → dense → dense, trained on the loaded images."""
+    layers = [
+        ("input", "input_layer", {"shape": [16, 16, 3]}),
+        ("conv", "conv2d_layer", {"filters": 8}),
+        ("norm", "batchnorm_layer", {}),
+        ("pool", "maxpool2d_layer", {}),
+        ("flat", "flatten_layer", {}),
+        ("hidden", "dense_layer", {"units": 10}),
+        ("out", "dense_layer", {"units": 3, "activation": "softmax"}),
+    ]
+    for key, name, params in layers:
+        await flow.add(key, name, params=params)
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 15, "batch_size": 8, "device": "cpu"})
+    keys = [key for key, *_ in layers] + ["net"]
+    return [(a, "0:0", b, "layer") for a, b in zip(keys, keys[1:])] + [
+        ("net", "0:0", "compile", "model"),
+        ("compile", "0:0", "fit", "model"),
+        ("load", "0:0", "fit", "X"),
+        ("load", "0:1", "fit", "y"),
+    ]
+
+
+async def test_hybrid_of_a_network_and_a_support_vector_classifier(client, make_flow):
+    flow = await make_flow()
+    await _with_images(client, flow)
+    edges = await _network(flow)
+    await flow.add("features", "feature_extractor")
+    await flow.add("wide", "feature_extractor", params={"layer": "flatten"})
+    await flow.add("svc", "svc")
+    await flow.add("fit svc", "model_fitter")
+    await flow.add("eval", "evaluator")
+    await flow.add("eval net", "evaluator")
+    await flow.wire(
+        *edges,
+        ("fit", "0:0", "features", "Fitted Model"),
+        ("load", "0:0", "features", "X"),
+        ("fit", "1:0", "wide", "Fitted Model"),
+        ("fit", "1:1", "wide", "X"),
+        ("svc", "0:0", "fit svc", "Model"),
+        ("features", "0:0", "fit svc", "X"),
+        ("load", "0:1", "fit svc", "y"),
+        ("fit svc", "0:0", "eval", "Model"),
+        ("features", "0:0", "eval", "X"),
+        ("load", "0:1", "eval", "y"),
+        ("fit", "0:0", "eval net", "Model"),
+        ("load", "0:0", "eval net", "X"),
+        ("load", "0:1", "eval net", "y"),
+    )
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    assert flow.data("features").shape == (36, 10)
+    assert flow.data("wide").shape == (36, 7 * 7 * 8)
+    assert flow.data("eval") > 0.9 and flow.data("eval net") > 0.9
+
+    loaded = await flow.result("load")
+    assert loaded["message"] == "36 images: 0 = blue, 1 = green, 2 = red"
+    assert loaded["outputs"][0]["shape"] == [36, 16, 16, 3]
+    trained = (await flow.result("fit"))["outputs"][0]
+    assert trained["kind"] == "network" and trained["parameters"] > 0
+    assert [x["class"] for x in trained["layers"]][:2] == ["Conv2D", "BatchNormalization"]
+    assert trained["training"]["device"] == "CPU"
+    assert len(trained["training"]["epochs"]) == 15
+    assert trained["training"]["rows"] == 29  # a fifth is kept aside
+
+
+async def test_classic_models_and_scalers_accept_images(client, make_flow):
+    flow = await make_flow()
+    await _with_images(client, flow, images_per_class=10)
+    for key, name in [
+        ("svc", "svc"),
+        ("fit", "model_fitter"),
+        ("predict", "predictor"),
+        ("eval", "evaluator"),
+        ("scaler", "standard_scaler"),
+        ("scale", "fit_transform_preprocessor"),
+    ]:
+        await flow.add(key, name)
+    await flow.wire(
+        ("svc", "0:0", "fit", "Model"),
+        ("load", "0:0", "fit", "X"),
+        ("load", "0:1", "fit", "y"),
+        ("fit", "0:0", "predict", "Fitted Model"),
+        ("load", "0:0", "predict", "X"),
+        ("fit", "0:0", "eval", "Model"),
+        ("load", "0:0", "eval", "X"),
+        ("load", "0:1", "eval", "y"),
+        ("scaler", "0:0", "scale", "Fitted Preprocessor"),
+        ("load", "0:0", "scale", "Data"),
+    )
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    assert flow.data("eval") > 0.9 and len(flow.data("predict")) == 30
+    assert flow.data("scale")["0:1"].shape == (30, 16 * 16 * 3)
+
+
+async def test_a_broken_zip_is_explained(client, make_flow):
+    flow = await make_flow()
+    await client.post(
+        f"/api/v1/files/?project_id={flow.pid}",
+        files={"file": ("bad.zip", b"not a zip", "application/zip")},
+        headers=flow.h,
+    )
+    await flow.add("load", "data_loader", params={"dataset_path": "bad.zip"})
+    _, steps = await flow.run()
+    assert steps["load"][0] == "failed" and "zip" in steps["load"][1].lower()
+
+
+async def test_files_in_a_zip_cannot_leave_their_folder(client, make_flow):
+    """Archives are read in memory, so a name like ../../x is only a name."""
+    import os
+
+    flow = await make_flow()
+    picture = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(picture, "PNG")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("../../evil/a.png", picture.getvalue())
+    await client.post(
+        f"/api/v1/files/?project_id={flow.pid}",
+        files={"file": ("slip.zip", buffer.getvalue(), "application/zip")},
+        headers=flow.h,
+    )
+    await flow.add("load", "data_loader", params={"dataset_path": "slip.zip", "image_size": 8})
+    assert (await flow.run())[0] == "completed"
+    assert os.listdir(uploads_dir(flow.pid)) == ["slip.zip"]
+
+
+async def test_a_network_from_the_tensorflow_days_is_explained(make_flow, monkeypatch):
+    import app.engine.repositories.execution as execution
+
+    flow = await make_flow()
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("d", "dense_layer")
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler")
+    await flow.wire(
+        ("input", "0:0", "d", "layer"),
+        ("d", "0:0", "net", "layer"),
+        ("net", "0:0", "compile", "model"),
+    )
+    assert (await flow.run())[0] == "completed"
+
+    def no_keras(path):
+        raise ModuleNotFoundError("No module named 'keras'", name="keras.src.models")
+
+    monkeypatch.setattr(execution.joblib, "load", no_keras)
+    await flow.put(
+        "compile", params={"loss": "mean_squared_error", "optimizer": "sgd", "metrics": ["mse"]}
+    )
+    _, steps = await flow.run("compile")
+    assert steps["compile"][0] == "failed"
+    assert "older version" in steps["compile"][1]
+
+
+@pytest.mark.parametrize("mode", ["cloud", "local"])
+async def test_compute_tells_what_training_can_use(client, user_a, monkeypatch, mode):
+    from app.api.v1.endpoints import compute
+
+    found = {"gpu": "Some GPU", "reason": None}
+    monkeypatch.setattr(compute, "gpu_of_this_computer", lambda: found)
+    monkeypatch.setattr(compute, "settings", SimpleNamespace(is_local=mode == "local"))
+    response = await client.get("/api/v1/compute/", headers=user_a["headers"])
+    assert response.status_code == 200, response.text
+    assert response.json() == (found if mode == "local" else {"gpu": None, "reason": None})

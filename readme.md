@@ -6,7 +6,7 @@ AI-NO is a machine learning workflow platform that lets users build, manage, and
 
 - **Frontend**: React web UI with a visual node editor, served by the API (`src/web`)
 - **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL (or SQLite, see [Run Locally](#run-locally))
-- **Engine**: Synchronous ML execution layer (scikit-learn, TensorFlow/Keras)
+- **Engine**: Synchronous ML execution layer (scikit-learn, PyTorch)
 - **Task Queue**: Celery + RabbitMQ + Redis for background workflow execution
 - **Infrastructure**: Docker Compose (FastAPI, Celery worker, Celery beat, Flower, PostgreSQL, RabbitMQ, Redis, Qdrant, Nginx)
 
@@ -28,6 +28,18 @@ cd src
 pip install -r requirements.txt
 python -m app.local
 ```
+
+**Training on an NVIDIA GPU.** On Windows the command above installs a PyTorch that only
+uses the CPU. Replace it once with the GPU build (a download of about 2.5 GB), then choose
+GPU under "Train on" in a Network Fitter node:
+
+```bash
+pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --force-reinstall --no-deps
+```
+
+**Example project.** `python examples/garbage_classification.py <folder of class folders>`
+adds a project with three workflows over the same images: a neural network, a support
+vector classifier, and a hybrid of both. AI-NO must be running.
 
 This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
 `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
@@ -97,14 +109,16 @@ src/app/
 │   │   ├── transform.py      # Transform
 │   │   └── fit_transform.py  # FitTransform (multi-output)
 │   ├── nets/                 # Neural network nodes
-│   │   ├── base_layer.py     # BaseLayer (Keras layer base)
+│   │   ├── base_layer.py     # BaseLayer (shared by layer nodes)
 │   │   ├── sequential.py     # SequentialNet (chain builder)
 │   │   ├── compile.py        # CompileModel
-│   │   ├── fit.py            # FitNet (Keras .fit())
-│   │   ├── dnn_layers.py     # Dense, Dropout
+│   │   ├── fit.py            # FitNet (training)
+│   │   ├── network.py        # Network: layers, training and prediction in PyTorch
+│   │   ├── features.py       # FeatureExtractor (network → features for a classic model)
+│   │   ├── dnn_layers.py     # Dense, Dropout, BatchNormalization
 │   │   └── cnn_layers.py     # Conv2D, MaxPooling2D
 │   ├── other/
-│   │   ├── dataLoader.py     # DataLoader (datasets, CSV, pkl)
+│   │   ├── dataLoader.py     # DataLoader (datasets, CSV, images, pkl)
 │   │   ├── train_test_split.py
 │   │   └── custom.py         # Joiner, Splitter, Template nodes
 │   └── repositories/
