@@ -1,8 +1,9 @@
 """Workflow snapshot repository — CRUD for undo/redo checkpoints."""
 
 import logging
+from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.models.workflow_snapshot import WorkflowSnapshot
@@ -10,6 +11,13 @@ from app.db.sql.models.workflow_snapshot import WorkflowSnapshot
 from .base import BaseRepository
 
 logger = logging.getLogger(__name__)
+MAX_SNAPSHOTS_PER_WORKFLOW = 10
+
+
+class SnapshotCapacityReachedError(Exception):
+    def __init__(self, candidate: WorkflowSnapshot):
+        super().__init__("Saving this version requires removing the least recently used version")
+        self.candidate = candidate
 
 
 class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
@@ -20,7 +28,7 @@ class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
             result = await session.execute(
                 select(WorkflowSnapshot)
                 .filter_by(workflow_id=workflow_id)
-                .order_by(WorkflowSnapshot.version)
+                .order_by(WorkflowSnapshot.last_used_at.desc(), WorkflowSnapshot.created_at.desc())
             )
             return list(result.scalars().all())
 
@@ -41,74 +49,90 @@ class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
             )
             return result.scalar_one_or_none()
 
+    async def get_previous(self, workflow_id: str, version: int) -> WorkflowSnapshot | None:
+        async with self.session_factory() as session:
+            result = await session.execute(
+                select(WorkflowSnapshot)
+                .where(
+                    WorkflowSnapshot.workflow_id == workflow_id,
+                    WorkflowSnapshot.version < version,
+                )
+                .order_by(WorkflowSnapshot.version.desc())
+                .limit(1)
+            )
+            return result.scalar_one_or_none()
+
+    async def get_next(self, workflow_id: str, version: int) -> WorkflowSnapshot | None:
+        async with self.session_factory() as session:
+            result = await session.execute(
+                select(WorkflowSnapshot)
+                .where(
+                    WorkflowSnapshot.workflow_id == workflow_id,
+                    WorkflowSnapshot.version > version,
+                )
+                .order_by(WorkflowSnapshot.version)
+                .limit(1)
+            )
+            return result.scalar_one_or_none()
+
     async def get_by_id(self, snapshot_id: str) -> WorkflowSnapshot | None:
         async with self.session_factory() as session:
             return await session.get(WorkflowSnapshot, snapshot_id)
+
+    async def delete_snapshot(self, workflow_id: str, snapshot_id: str) -> bool:
+        async with self.session_factory() as session:
+            snapshot = await session.get(WorkflowSnapshot, snapshot_id)
+            if not snapshot or snapshot.workflow_id != workflow_id:
+                return False
+            workflow = await session.get(Workflow, workflow_id)
+            if workflow and workflow.current_version == snapshot.version:
+                workflow.current_version = None
+            await session.delete(snapshot)
+            await session.commit()
+            return True
+
+    async def mark_used(self, snapshot_id: str) -> None:
+        async with self.session_factory() as session:
+            snapshot = await session.get(WorkflowSnapshot, snapshot_id)
+            if snapshot:
+                snapshot.last_used_at = datetime.now(timezone.utc)
+                await session.commit()
 
     async def create_snapshot(
         self,
         workflow_id: str,
         snapshot: list[dict],
         label: str = None,
-        current_version: int | None = None,
+        evict_snapshot_id: str | None = None,
     ) -> WorkflowSnapshot:
-        """Create a new snapshot with auto-incremented version.
-
-        If *current_version* is set and less than the latest version,
-        all snapshots with version > current_version are deleted first
-        (standard undo/redo truncation).
-
-        Enforces max 10 versions per workflow (deletes oldest).
-        """
+        """Append a saved version, asking before evicting the least used one."""
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowSnapshot)
                 .filter_by(workflow_id=workflow_id)
-                .order_by(WorkflowSnapshot.version.desc())
-                .limit(1)
+                .order_by(WorkflowSnapshot.last_used_at, WorkflowSnapshot.created_at)
             )
-            latest = result.scalar_one_or_none()
+            existing = list(result.scalars().all())
+            if len(existing) >= MAX_SNAPSHOTS_PER_WORKFLOW:
+                candidate = existing[0]
+                if evict_snapshot_id != candidate.id:
+                    raise SnapshotCapacityReachedError(candidate)
+                workflow = await session.get(Workflow, workflow_id)
+                if workflow and workflow.current_version == candidate.version:
+                    workflow.current_version = None
+                await session.delete(candidate)
 
-            # Truncate forward history if creating from a non-latest position
-            if current_version is not None and latest and current_version < latest.version:
-                await session.execute(
-                    delete(WorkflowSnapshot).where(
-                        WorkflowSnapshot.workflow_id == workflow_id,
-                        WorkflowSnapshot.version > current_version,
-                    )
-                )
-                # Re-fetch latest after truncation
-                result = await session.execute(
-                    select(WorkflowSnapshot)
-                    .filter_by(workflow_id=workflow_id)
-                    .order_by(WorkflowSnapshot.version.desc())
-                    .limit(1)
-                )
-                latest = result.scalar_one_or_none()
-
-            next_version = (latest.version + 1) if latest else 1
+            next_version = max((entry.version for entry in existing), default=0) + 1
 
             entry = WorkflowSnapshot(
                 workflow_id=workflow_id,
                 version=next_version,
                 snapshot=snapshot,
                 label=label,
+                last_used_at=datetime.now(timezone.utc),
             )
             session.add(entry)
             await session.flush()
-
-            # LRU eviction: keep only the latest 10
-            all_versions = await session.execute(
-                select(WorkflowSnapshot.id)
-                .filter_by(workflow_id=workflow_id)
-                .order_by(WorkflowSnapshot.version.desc())
-            )
-            ids = [r[0] for r in all_versions.all()]
-            if len(ids) > 10:
-                ids_to_delete = ids[10:]
-                await session.execute(
-                    delete(WorkflowSnapshot).where(WorkflowSnapshot.id.in_(ids_to_delete))
-                )
 
             # Update workflow.current_version
             wf = await session.get(Workflow, workflow_id)

@@ -149,6 +149,7 @@ export interface Snapshot {
   is_current: boolean;
   node_count: number;
   created_at: string | null;
+  last_used_at: string;
 }
 export interface Template {
   id: string;
@@ -193,6 +194,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly detail?: unknown,
   ) {
     super(message);
   }
@@ -200,9 +202,13 @@ export class ApiError extends Error {
 
 async function readError(response: Response): Promise<ApiError> {
   let message = `The server answered with error ${response.status}`;
+  let detail: unknown;
   try {
-    const { detail } = await response.json();
+    ({ detail } = await response.json());
     if (typeof detail === "string") message = detail;
+    else if (detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string") {
+      message = detail.message;
+    }
     else if (Array.isArray(detail) && detail[0]?.msg) {
       message = `${detail[0].loc?.at(-1) ?? "Input"}: ${detail[0].msg}`;
     }
@@ -210,7 +216,7 @@ async function readError(response: Response): Promise<ApiError> {
     // not JSON: keep the general message
   }
   if (response.status === 429) message = "Too many requests. Wait a minute and try again.";
-  return new ApiError(response.status, message);
+  return new ApiError(response.status, message, detail);
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -335,10 +341,15 @@ export const api = {
 
   snapshots: (pid: string, wid: string) =>
     json<Snapshot[]>("GET", `/workflows/${pid}/${wid}/snapshots`),
-  saveSnapshot: (pid: string, wid: string, label: string) =>
-    json<Snapshot>("POST", `/workflows/${pid}/${wid}/snapshots${query({ label })}`),
+  saveSnapshot: (pid: string, wid: string, label: string, evictId?: string) =>
+    json<Snapshot>(
+      "POST",
+      `/workflows/${pid}/${wid}/snapshots${query({ label, ...(evictId ? { evict_id: evictId } : {}) })}`,
+    ),
   restoreSnapshot: (pid: string, wid: string, id: string) =>
     json("POST", `/workflows/${pid}/${wid}/snapshots/${id}/restore`),
+  deleteSnapshot: (pid: string, wid: string, id: string) =>
+    json("DELETE", `/workflows/${pid}/${wid}/snapshots/${id}`),
 
   templates: () => json<Template[]>("GET", "/nodes/templates"),
   saveTemplate: (pid: string, nodeId: string, name: string, description: string) =>

@@ -80,6 +80,7 @@ textarea { resize: vertical; }
 .inline-form { display: flex; gap: 8px; margin-bottom: 12px; }
 .history-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .history-list li > div > * { display: block; overflow-wrap: anywhere; }
+.snapshot-actions { display: flex; flex: none; gap: 6px; }
 
 .toasts { position: fixed; z-index: 60; bottom: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
 .toast { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; border-radius: var(--radius-m); background: var(--ink); color: var(--canvas); box-shadow: var(--shadow); }

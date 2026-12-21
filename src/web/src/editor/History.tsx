@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type RunStatus, type Snapshot } from "../api";
+import { api, ApiError, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, timeAgo } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -21,6 +21,11 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [restoring, setRestoring] = useState<Snapshot | null>(null);
+  const [deleting, setDeleting] = useState<Snapshot | null>(null);
+  const [pendingSave, setPendingSave] = useState<{
+    label: string;
+    candidate: Pick<Snapshot, "id" | "version" | "label" | "last_used_at">;
+  } | null>(null);
   const [label, setLabel] = useState("");
   const snapshots = useQuery({ queryKey: ["snapshots", wid], queryFn: () => api.snapshots(pid, wid) });
   const runs = useQuery({ queryKey: ["runs", wid], queryFn: () => api.runs(pid, wid) });
@@ -31,12 +36,43 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
     setError("");
     try {
       await store.settled();
+      const existing = await api.snapshots(pid, wid);
+      if (existing.length >= 10) {
+        const candidate = existing[existing.length - 1]!;
+        setPendingSave({
+          label: label.trim(),
+          candidate: {
+            id: candidate.id,
+            version: candidate.version,
+            label: candidate.label,
+            last_used_at: candidate.last_used_at,
+          },
+        });
+        return;
+      }
       await api.saveSnapshot(pid, wid, label.trim());
       setLabel("");
       await refresh();
     } catch (e) {
-      setError(errorText(e));
+      const candidate = evictionCandidate(e);
+      if (candidate) setPendingSave({ label: label.trim(), candidate });
+      else setError(errorText(e));
     }
+  }
+
+  async function saveWithEviction() {
+    if (!pendingSave) return;
+    await store.settled();
+    try {
+      await api.saveSnapshot(pid, wid, pendingSave.label, pendingSave.candidate.id);
+    } catch (e) {
+      const candidate = evictionCandidate(e);
+      if (candidate) setPendingSave({ ...pendingSave, candidate });
+      throw e;
+    }
+    setPendingSave(null);
+    setLabel("");
+    await refresh();
   }
 
   return (
@@ -77,18 +113,26 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
           )}
           <ul className="history-list">
             {[...(snapshots.data ?? [])]
-              .sort((a, b) => b.version - a.version)
+              .sort((a, b) => Date.parse(b.last_used_at) - Date.parse(a.last_used_at))
               .map((s) => (
                 <li key={s.id}>
                   <div>
-                    <span dir="auto">{s.label || `Version ${s.version}`}</span>
+                    <span dir="auto">
+                      {s.label || `Version ${s.version}`}
+                      {s.is_current ? " · Current" : ""}
+                    </span>
                     <small>
-                      {s.node_count} {s.node_count === 1 ? "node" : "nodes"}, {timeAgo(s.created_at)}
+                      {s.node_count} {s.node_count === 1 ? "node" : "nodes"} · last used {timeAgo(s.last_used_at)}
                     </small>
                   </div>
-                  <button className="button quiet" disabled={store.running} onClick={() => setRestoring(s)}>
-                    Restore
-                  </button>
+                  <div className="snapshot-actions">
+                    <button className="button quiet" disabled={store.running} onClick={() => setRestoring(s)}>
+                      Restore
+                    </button>
+                    <button className="button danger" disabled={store.running} onClick={() => setDeleting(s)}>
+                      Delete
+                    </button>
+                  </div>
                 </li>
               ))}
           </ul>
@@ -125,10 +169,66 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
         >
           <p>
             The workflow on the canvas is replaced, and its results are removed until you run it again.
-            Save a version first if you want to keep it.
+            Other saved versions stay available.
+          </p>
+        </FormDialog>
+      )}
+      {deleting && (
+        <FormDialog
+          title={`Delete ${deleting.label || `version ${deleting.version}`}?`}
+          submit="Delete version"
+          danger
+          onClose={() => setDeleting(null)}
+          onSubmit={async () => {
+            await api.deleteSnapshot(pid, wid, deleting.id);
+            setDeleting(null);
+            await refresh();
+          }}
+        >
+          <p>This saved version will be permanently removed. Other saved versions will stay available.</p>
+        </FormDialog>
+      )}
+      {pendingSave && (
+        <FormDialog
+          title="Saved version limit reached"
+          submit="Save and delete version"
+          danger
+          onClose={() => setPendingSave(null)}
+          onSubmit={saveWithEviction}
+        >
+          <p>
+            This workflow already has 10 saved versions. Saving will remove the least recently used version:
+          </p>
+          <p>
+            <strong dir="auto">{pendingSave.candidate.label || `Version ${pendingSave.candidate.version}`}</strong>
+            <br />
+            Last used {timeAgo(pendingSave.candidate.last_used_at)}
           </p>
         </FormDialog>
       )}
     </>
   );
+}
+
+function evictionCandidate(error: unknown): Pick<Snapshot, "id" | "version" | "label" | "last_used_at"> | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || !error.detail || typeof error.detail !== "object") {
+    return null;
+  }
+  const candidate = (error.detail as { candidate?: unknown }).candidate;
+  if (!candidate || typeof candidate !== "object") return null;
+  const value = candidate as Record<string, unknown>;
+  if (
+    typeof value.id !== "string" ||
+    typeof value.version !== "number" ||
+    typeof value.last_used_at !== "string" ||
+    (value.label !== null && typeof value.label !== "string")
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    version: value.version,
+    label: value.label,
+    last_used_at: value.last_used_at,
+  };
 }

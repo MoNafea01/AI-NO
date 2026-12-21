@@ -18,7 +18,10 @@ from app.core.ports import remap_port_refs
 from app.core.security import RATE_LIMIT_DEFAULT, limiter
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
-from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
+from app.db.sql.repositories.snapshot import (
+    SnapshotCapacityReachedError,
+    WorkflowSnapshotRepository,
+)
 from app.db.sql.repositories.workflow import (
     RunInProgressError,
     WorkflowRepository,
@@ -363,12 +366,10 @@ async def save_snapshot(
     project_id: Id,
     workflow_id: Id,
     label: str = None,
+    evict_id: Id = None,
     _project=Depends(require_project),
 ):
-    """Save current workflow architecture as a checkpoint.
-
-    Truncates any forward history if the current position is not the latest.
-    """
+    """Save current workflow architecture without removing earlier versions."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
     wf = await wf_repo.get_for_project(workflow_id, project_id)
     if not wf:
@@ -381,18 +382,37 @@ async def save_snapshot(
     snapshot_data = [_build_snapshot(n) for n in workflow_nodes]
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    entry = await snap_repo.create_snapshot(
-        workflow_id=workflow_id,
-        snapshot=snapshot_data,
-        label=label,
-        current_version=wf.current_version,
-    )
+    try:
+        entry = await snap_repo.create_snapshot(
+            workflow_id=workflow_id,
+            snapshot=snapshot_data,
+            label=label,
+            evict_snapshot_id=evict_id,
+        )
+    except SnapshotCapacityReachedError as exc:
+        candidate = exc.candidate
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "snapshot_limit",
+                "message": "This workflow already has 10 saved versions.",
+                "candidate": {
+                    "id": candidate.id,
+                    "version": candidate.version,
+                    "label": candidate.label,
+                    "last_used_at": candidate.last_used_at.isoformat()
+                    if candidate.last_used_at
+                    else None,
+                },
+            },
+        ) from exc
     return {
         "id": entry.id,
         "version": entry.version,
         "label": entry.label,
         "node_count": len(snapshot_data),
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
+        "last_used_at": entry.last_used_at.isoformat() if entry.last_used_at else None,
     }
 
 
@@ -420,9 +440,29 @@ async def list_snapshots(
             "is_current": s.version == current,
             "node_count": len(s.snapshot) if s.snapshot else 0,
             "created_at": s.created_at.isoformat() if s.created_at else None,
+            "last_used_at": s.last_used_at.isoformat() if s.last_used_at else None,
         }
         for s in snapshots
     ]
+
+
+@workflow_router.delete("/{project_id}/{workflow_id}/snapshots/{snapshot_id}")
+async def delete_snapshot(
+    request: Request,
+    project_id: Id,
+    workflow_id: Id,
+    snapshot_id: Id,
+    _project=Depends(require_project),
+):
+    """Delete one saved workflow version."""
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    if not await wf_repo.get_for_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
+    if not await snap_repo.delete_snapshot(workflow_id, snapshot_id):
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    return {"message": "Saved version deleted"}
 
 
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots/{snapshot_id}/restore")
@@ -463,7 +503,7 @@ async def undo_snapshot(
         raise HTTPException(status_code=400, detail="Nothing to undo")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_by_version(workflow_id, wf.current_version - 1)
+    snap = await snap_repo.get_previous(workflow_id, wf.current_version)
     if not snap:
         raise HTTPException(status_code=404, detail="Previous snapshot not found")
 
@@ -486,7 +526,7 @@ async def redo_snapshot(
         raise HTTPException(status_code=400, detail="Nothing to redo")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_by_version(workflow_id, wf.current_version + 1)
+    snap = await snap_repo.get_next(workflow_id, wf.current_version)
     if not snap:
         raise HTTPException(status_code=400, detail="Nothing to redo")
 
@@ -527,6 +567,7 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
 
     await wf_repo.update(workflow_id, current_version=snap.version)
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
+    await WorkflowSnapshotRepository(request.app.state.db_client).mark_used(snap.id)
 
     return {
         "message": f"Restored from version {snap.version}",
