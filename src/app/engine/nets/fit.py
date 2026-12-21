@@ -72,7 +72,6 @@ class Fit(BaseNode, ActionMixin):
                     "validation_split": self.validation_split,
                     "device": self.device,
                 },
-                component_id=self.component_id,
                 out_ports=self.out_ports,
                 in_ports=self.in_ports,
                 project_id=self.project_id,

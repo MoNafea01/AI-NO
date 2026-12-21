@@ -811,28 +811,6 @@
       "name": "3. Components (node catalog)",
       "item": [
         {
-          "name": "Sync catalog",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": "{{base_url}}/api/v1/components/sync-catalog",
-            "description": "Loads components.json into the database. Any signed-in user may call it; repeat after an update that changes the catalog."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const parse = () => pm.response.json();",
-                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
-                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "List components",
           "request": {
             "method": "GET",
@@ -1673,106 +1651,6 @@
         }
       ],
       "description": "Restoring, undo and redo recreate the workflow's nodes with NEW ids, so the node_... variables of folder 1 no longer match afterwards."
-    },
-    {
-      "name": "9. Admin only",
-      "item": [
-        {
-          "name": "Create component",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/api/v1/components/",
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": 9001,\n  \"name\": \"demo\",\n  \"displayed_name\": \"Demo\",\n  \"api_call\": \"demo\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const parse = () => pm.response.json();",
-                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
-                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([201, 403, 409]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update component",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/api/v1/components/9001",
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"description\": \"changed\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const parse = () => pm.response.json();",
-                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
-                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Delete component",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{base_url}}/api/v1/components/9001",
-            "description": ""
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const parse = () => pm.response.json();",
-                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
-                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]));"
-                ]
-              }
-            }
-          ]
-        }
-      ],
-      "description": "403 unless `users.is_admin` is set for your account in the database."
     },
     {
       "name": "10. Delete (cannot be undone)",

@@ -174,33 +174,33 @@ async def test_templates_check_project_ownership(client, user_a, user_b):
         assert r.status_code == 404
 
 
-async def test_only_admins_change_the_catalog(client, db_client, user_a):
+async def test_the_catalog_comes_with_the_code_and_cannot_be_changed(client, user_a):
     h = user_a["headers"]
-    for _ in range(2):  # syncing is open to everyone and repeatable
-        r = await client.post("/api/v1/components/sync-catalog", headers=h)
-        assert r.status_code == 200, r.text
-    new = {"id": 900, "name": "x", "api_call": "/x"}
-    requests = [
-        ("POST", "/api/v1/components/", new),
-        ("PUT", "/api/v1/components/13", {"description": "d"}),
-        ("DELETE", "/api/v1/components/13", None),
-        ("DELETE", "/api/v1/components/clear-all", None),
-    ]
-    for method, url, body in requests:
-        assert (await client.request(method, url, json=body, headers=h)).status_code == 403
-    assert len((await client.get("/api/v1/components/", headers=h)).json()) == 61
+    listed = (await client.get("/api/v1/components/", headers=h)).json()
+    assert len(listed) == 61
+    assert [c["order"] for c in listed] == sorted(c["order"] for c in listed)
+    sections = {"inputs", "preprocessors", "core", "models", "networks", "custom", "outputs"}
+    assert {c["category_name"] for c in listed} == sections  # the palette's sections
+    saver = next(c for c in listed if c["name"] == "node_saver")
+    assert saver["outputs"] is None
+    one = (await client.get(f"/api/v1/components/{saver['id']}", headers=h)).json()
+    assert one == saver
+    assert (await client.get("/api/v1/components/99999", headers=h)).status_code == 404
+    models = (await client.get("/api/v1/components/category/Models", headers=h)).json()
+    assert models and {c["category_name"] for c in models} == {"models"}
 
-    async with db_client() as session:
-        await session.execute(
-            update(User).where(User.email == user_a["email"]).values(is_admin=True)
-        )
-        await session.commit()
-    for method, url, body in requests:
-        r = await client.request(method, url, json=body, headers=h)
-        assert r.status_code in (200, 201), f"{method} {url}: {r.text}"
+    for method, url in [
+        ("POST", "/api/v1/components/sync-catalog"),
+        ("POST", "/api/v1/components/"),
+        ("PUT", f"/api/v1/components/{saver['id']}"),
+        ("DELETE", f"/api/v1/components/{saver['id']}"),
+        ("DELETE", "/api/v1/components/clear-all"),
+    ]:
+        assert (await client.request(method, url, json={}, headers=h)).status_code == 405, url
+    assert (await client.get("/api/v1/components/")).status_code == 401
 
 
-async def test_node_can_be_created_before_the_catalog_is_synced(client, user_a):
+async def test_a_node_is_created_from_its_name_alone(client, user_a):
     pid, wid = await _project(client, user_a)
     r = await client.post(
         f"/api/v1/nodes/?project_id={pid}&workflow_id={wid}",
@@ -210,22 +210,3 @@ async def test_node_can_be_created_before_the_catalog_is_synced(client, user_a):
     assert r.status_code == 201, r.text
 
 
-async def test_catalog_sync_reuses_categories_whatever_their_case(client, user_a, db_client):
-    from sqlalchemy import delete, func, select
-
-    from app.db.sql.models.component import Category, Component
-
-    async with db_client() as session:
-        await session.execute(delete(Component))
-        await session.execute(delete(Category))
-        session.add(Category(name="Models", display_name="Models", order=2))  # older databases
-        await session.commit()
-    for _ in range(2):
-        r = await client.post("/api/v1/components/sync-catalog", headers=user_a["headers"])
-        assert r.status_code == 200, r.text
-    assert r.json()["data"]["created_categories"] == 0
-    async with db_client() as session:
-        names = (await session.execute(select(Category.name))).scalars().all()
-        assert "Models" in names and "models" not in names
-        orphaned = select(func.count()).where(Component.category_id.is_(None))
-        assert await session.scalar(orphaned) == 0

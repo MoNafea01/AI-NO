@@ -1,5 +1,4 @@
 from .base import SQLAlchemyBase, TimestampMixin
-from .component import Category, Component
 from .execution_cache import ExecutionCache
 from .node import Node
 from .node_template import NodeTemplate
@@ -15,8 +14,6 @@ __all__ = [
     "Project",
     "Node",
     "NodeTemplate",
-    "Category",
-    "Component",
     "Workflow",
     "WorkflowRun",
     "WorkflowStep",

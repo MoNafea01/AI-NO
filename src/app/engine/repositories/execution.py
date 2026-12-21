@@ -90,7 +90,6 @@ class EnginePersistence:
         task = payload.get("task", "general")
         node_type = payload.get("node_type", "general")
         workflow_id = payload.get("workflow_id")
-        component_id = payload.get("component_id")
         project_id = payload.get("project_id")
         location_x = payload.get("location_x", 0.0)
         location_y = payload.get("location_y", 0.0)
@@ -141,7 +140,6 @@ class EnginePersistence:
                         type=node_type,
                         project_id=project_id,
                         workflow_id=workflow_id,
-                        component_id=component_id,
                         out_ports=out_ports,
                         in_ports=in_ports,
                         gui_meta=gui_meta,
@@ -158,7 +156,6 @@ class EnginePersistence:
             "task": "save",
             "node_type": "saver",
             "project_id": project_id,
-            "component_id": component_id,
             "location_x": location_x,
             "location_y": location_y,
             "in_ports": in_ports,
@@ -264,7 +261,6 @@ class EnginePersistence:
                     "node_type": entry.type or "general",
                     "project_id": entry.project_id,
                     "message": pld.get("message", ""),
-                    "component_id": gui.get("component_id"),
                     "location_x": gui.get("location_x", 0.0),
                     "location_y": gui.get("location_y", 0.0),
                     "displayed_name": gui.get("displayed_name", ""),
@@ -334,7 +330,6 @@ class EnginePersistence:
                     "node_type": entry.type or "general",
                     "project_id": entry.project_id,
                     "message": pld.get("message", ""),
-                    "component_id": gui.get("component_id"),
                     "location_x": gui.get("location_x", 0.0),
                     "location_y": gui.get("location_y", 0.0),
                     "displayed_name": gui.get("displayed_name", ""),

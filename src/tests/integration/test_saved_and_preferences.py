@@ -127,9 +127,22 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
     file = tmp_path / "aino.db"
     url = f"sqlite:///{file.as_posix()}"
     prepare_local_database(url)
-    with sqlite3.connect(file) as db:  # as it was before preferences and "last used"
+    with sqlite3.connect(file) as db:  # before preferences, "last used" and the catalog file
         db.execute("ALTER TABLE users DROP COLUMN preferences")
         db.execute("ALTER TABLE workflow_snapshots DROP COLUMN last_used_at")
+        db.execute("CREATE TABLE categories (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL)")
+        db.execute(
+            "CREATE TABLE components (id BIGINT PRIMARY KEY, name VARCHAR(255) NOT NULL,"
+            " api_call VARCHAR(100) NOT NULL,"
+            " category_id INTEGER REFERENCES categories (id) ON DELETE SET NULL)"
+        )
+        db.execute(
+            "ALTER TABLE nodes ADD COLUMN component_id BIGINT"
+            " REFERENCES components (id) ON DELETE SET NULL"
+        )
+        db.execute("CREATE INDEX ix_nodes_component_id ON nodes (component_id)")
+        db.execute("INSERT INTO categories VALUES (1, 'models')")
+        db.execute("INSERT INTO components VALUES (13, 'svc', '/x', 1)")
         db.execute("UPDATE alembic_version SET version_num = 'd9e0f1a2b3c4'")
         now = "2026-12-20 10:00:00"
         db.execute(
@@ -152,6 +165,16 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
             " updated_at) VALUES ('s', 'w', 1, '[]', ?, ?)",
             (now, now),
         )
+        db.execute(
+            "INSERT INTO nodes (id, node_name, project_id, workflow_id, component_id, status,"
+            " created_at, updated_at) VALUES ('n', 'svc', 'p', 'w', 13, 'completed', ?, ?)",
+            (now, now),
+        )
+        db.execute(  # deleted in cascade with its node
+            "INSERT INTO execution_cache (project_id, workflow_id, node_id, hash, created_at,"
+            " updated_at) VALUES ('p', 'w', 'n', 'h', ?, ?)",
+            (now, now),
+        )
     db.close()
     prepare_local_database(url)
     with sqlite3.connect(file) as db:
@@ -160,4 +183,9 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
             ("s", now)
         ]
         assert db.execute("SELECT count(*) FROM projects").fetchone() == (1,)
+        # Rebuilding "nodes" without its catalog column keeps what refers to it.
+        assert db.execute("SELECT id, node_name FROM nodes").fetchall() == [("n", "svc")]
+        assert db.execute("SELECT node_id FROM execution_cache").fetchall() == [("n",)]
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert not {"components", "categories"} & tables
     db.close()

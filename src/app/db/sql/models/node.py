@@ -2,7 +2,6 @@
 
 from sqlalchemy import (
     JSON,
-    BigInteger,
     Column,
     ForeignKey,
     String,
@@ -29,12 +28,6 @@ class Node(SQLAlchemyBase, TimestampMixin):
 
     # Foreign key
     project_id = Column(IdType, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
-    component_id = Column(
-        BigInteger,
-        ForeignKey("components.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
     workflow_id = Column(
         IdType,
         ForeignKey("workflows.id", ondelete="SET NULL"),
@@ -54,7 +47,6 @@ class Node(SQLAlchemyBase, TimestampMixin):
 
     # Relationships
     project = relationship("Project", back_populates="nodes")
-    component = relationship("Component", back_populates="nodes")
     workflow = relationship("Workflow", back_populates="nodes")
 
     def __repr__(self) -> str:

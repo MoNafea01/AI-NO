@@ -70,16 +70,6 @@ class NodeRepository(BaseRepository[Node]):
             result = await session.execute(query)
             return result.scalar_one_or_none()
 
-    async def get_by_component(
-        self, component_id: int, project_id: str | None = None
-    ) -> list[Node]:
-        async with self.session_factory() as session:
-            query = select(Node).where(Node.component_id == component_id)
-            if project_id is not None:
-                query = query.where(Node.project_id == project_id)
-            result = await session.execute(query)
-            return list(result.scalars().all())
-
     async def get_by_node_name(self, node_name: str, project_id: str | None = None) -> Node | None:
         async with self.session_factory() as session:
             query = select(Node).where(Node.node_name == node_name)
@@ -132,7 +122,6 @@ class NodeRepository(BaseRepository[Node]):
         task = data.get("task", "general")
         params = data.get("params", {})
         workflow_id = data.get("workflow_id")
-        component_id = data.get("component_id")
         in_ports = data.get("in_ports") or {}
         out_ports = data.get("out_ports") or {}
         gui_meta = data.get("gui_meta") or {}
@@ -154,7 +143,6 @@ class NodeRepository(BaseRepository[Node]):
                 type=node_type,
                 task=task,
                 params=params,
-                component_id=component_id,
                 workflow_id=workflow_id,
                 in_ports=in_ports,
                 out_ports=out_ports,
@@ -170,7 +158,6 @@ class NodeRepository(BaseRepository[Node]):
                 task=task,
                 params=params,
                 project_id=project_id,
-                component_id=component_id,
                 workflow_id=workflow_id,
                 in_ports=in_ports,
                 out_ports=out_ports,

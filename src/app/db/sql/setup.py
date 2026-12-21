@@ -58,13 +58,23 @@ def prepare_local_database(url: str) -> None:
     config.set_main_option("script_location", str(folder / "alembic").replace("%", "%%"))
     engine = make_engine(url)
     try:
-        with engine.begin() as connection:
-            config.attributes["connection"] = connection
-            if inspect(connection).has_table("alembic_version"):
-                command.upgrade(config, "head")
-            else:
-                SQLAlchemyBase.metadata.create_all(connection)
-                command.stamp(config, "head")
-                logger.info("Created the local database")
+        with engine.connect() as connection:
+            # A migration that rebuilds a table drops the old one, and SQLite would run the
+            # cascades of every row that refers to it.  The keys are checked once, after.
+            connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+            connection.commit()
+            with connection.begin():
+                config.attributes["connection"] = connection
+                if inspect(connection).has_table("alembic_version"):
+                    command.upgrade(config, "head")
+                else:
+                    SQLAlchemyBase.metadata.create_all(connection)
+                    command.stamp(config, "head")
+                    logger.info("Created the local database")
+            broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+            connection.commit()
+            if broken:
+                raise RuntimeError(f"The database refers to rows that do not exist: {broken[:5]}")
     finally:
         engine.dispose()

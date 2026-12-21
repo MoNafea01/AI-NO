@@ -279,8 +279,9 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 |--------|----------|-------------|
 | GET | `/api/v1/components/` | List components |
 | GET | `/api/v1/components/{id}` | Get component |
-| POST | `/api/v1/components/sync-catalog` | Sync from `components.json` |
-| PUT | `/api/v1/components/{id}` | Update component |
+| GET | `/api/v1/components/category/{category}` | Components of one palette section |
+
+The catalog is `src/app/core/components.json`, read only: it comes with each version.
 
 ### Projects & I/O
 | Method | Endpoint | Description |

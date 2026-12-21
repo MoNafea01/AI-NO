@@ -6,38 +6,6 @@ from app.core.ids import Id
 
 from .base import BaseSchema, EmailStr, JSONOrId
 
-# ── Component Schemas ──
-
-
-class ComponentCreate(BaseSchema):
-    id: int
-    name: str = Field(..., max_length=255)
-    displayed_name: str = ""
-    description: str = ""
-    order: int = 0
-    category_id: int | None = None
-    type: str = "general"
-    task: str = "general"
-    params: Any | None = None
-    inputs: list | None = None
-    outputs: list | None = None
-    api_call: str = Field(..., max_length=100)
-
-
-class ComponentUpdate(BaseSchema):
-    displayed_name: str | None = None
-    description: str | None = None
-    order: int | None = None
-    category_id: int | None = None
-    name: str | None = None
-    type: str | None = None
-    task: str | None = None
-    params: Any | None = None
-    inputs: list | None = None
-    outputs: list | None = None
-    api_call: str | None = None
-
-
 # ── Node Schemas ──
 # The side of the node its outputs are on; the inputs are always on the opposite side.
 Direction = Literal["right", "down", "left", "up"]

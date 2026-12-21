@@ -8,11 +8,8 @@ new ids, inside one transaction: it either succeeds completely or changes nothin
 import datetime
 from typing import Any
 
-from sqlalchemy import select
-
 from app.core.ids import new_id, parse_id
 from app.core.ports import remap_port_refs
-from app.db.sql.models.component import Component
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
@@ -164,12 +161,6 @@ async def import_project(
         session.add_all(rows.values())
         await session.flush()
 
-        names = {n["node_name"] for n in nodes}
-        found = await session.execute(
-            select(Component.name, Component.id).where(Component.name.in_(names))
-        )
-        components = {name: component_id for name, component_id in found}
-
         new_ids = [new_id() for _ in nodes]
         mapping = {n["old_id"]: i for n, i in zip(nodes, new_ids) if n["old_id"] is not None}
         for node, node_id in zip(nodes, new_ids):
@@ -185,7 +176,6 @@ async def import_project(
                     out_ports=remap_port_refs(node["out_ports"], mapping),
                     project_id=project.id,
                     workflow_id=rows[node["workflow_id"]].id,
-                    component_id=components.get(node["node_name"]),
                     status="pending",
                 )
             )

@@ -72,7 +72,6 @@ class FitTransform(BaseNode, ActionMixin):
                 task="fit_transform",
                 node_id=self.node_id,
                 project_id=self.project_id,
-                component_id=self.component_id,
                 location_x=self.location_x,
                 location_y=self.location_y,
                 in_ports=self.in_ports,

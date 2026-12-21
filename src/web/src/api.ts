@@ -311,14 +311,7 @@ export const api = {
     session.set(null);
   },
 
-  async components() {
-    const list = () => json<Component[]>("GET", "/components/");
-    const catalog = await list();
-    if (catalog.length) return catalog;
-    // A new server starts without a catalog; any signed-in user may load it.
-    await json("POST", "/components/sync-catalog");
-    return list();
-  },
+  components: () => json<Component[]>("GET", "/components/"),
 
   projects: () => json<Project[]>("GET", "/projects/?limit=1000"),
   project: (id: string) => json<Project>("GET", `/projects/${id}`),

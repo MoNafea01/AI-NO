@@ -76,8 +76,7 @@
           "type": "int",
           "default": 0
         }
-      ],
-      "api_call": "/load_data"
+      ]
     },
     {
       "component_id": 1,
@@ -116,8 +115,7 @@
             "pkl"
           ]
         }
-      ],
-      "api_call": "/load_node"
+      ]
     }
   ],
   "Outputs": [
@@ -160,8 +158,7 @@
           "type": "str",
           "default": ""
         }
-      ],
-      "api_call": "/save_node"
+      ]
     }
   ],
   "Models": [
@@ -184,8 +181,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 4,
@@ -212,8 +208,7 @@
           "type": "float",
           "default": 1.0
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 5,
@@ -240,8 +235,7 @@
           "type": "float",
           "default": 1.0
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 6,
@@ -273,8 +267,7 @@
           "type": "float",
           "default": 0.5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 7,
@@ -305,8 +298,7 @@
             "l2"
           ]
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 8,
@@ -342,8 +334,7 @@
           "type": "float",
           "default": 1.0
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 9,
@@ -370,8 +361,7 @@
           "type": "float",
           "default": 1.0
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 10,
@@ -402,8 +392,7 @@
             "l2"
           ]
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 11,
@@ -441,8 +430,7 @@
             "sigmoid"
           ]
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 12,
@@ -480,8 +468,7 @@
             "sigmoid"
           ]
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 13,
@@ -508,8 +495,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 14,
@@ -536,8 +522,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 15,
@@ -569,8 +554,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 16,
@@ -602,8 +586,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 17,
@@ -624,8 +607,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 18,
@@ -646,8 +628,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 19,
@@ -668,8 +649,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 20,
@@ -690,8 +670,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 21,
@@ -712,8 +691,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 22,
@@ -734,8 +712,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 23,
@@ -756,8 +733,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 24,
@@ -778,8 +754,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 25,
@@ -800,8 +775,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/model"
+      "parameters": null
     },
     {
       "component_id": 26,
@@ -828,8 +802,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     },
     {
       "component_id": 27,
@@ -856,8 +829,7 @@
           "type": "int",
           "default": 5
         }
-      ],
-      "api_call": "/model"
+      ]
     }
   ],
   "Preprocessors": [
@@ -880,8 +852,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 29,
@@ -908,8 +879,7 @@
           "type": "bool",
           "default": true
         }
-      ],
-      "api_call": "/preprocessor"
+      ]
     },
     {
       "component_id": 30,
@@ -939,8 +909,7 @@
             75.0
           ]
         }
-      ],
-      "api_call": "/preprocessor"
+      ]
     },
     {
       "component_id": 31,
@@ -961,8 +930,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 32,
@@ -994,8 +962,7 @@
             "max"
           ]
         }
-      ],
-      "api_call": "/preprocessor"
+      ]
     },
     {
       "component_id": 33,
@@ -1016,8 +983,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 34,
@@ -1038,8 +1004,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 35,
@@ -1060,8 +1025,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 36,
@@ -1082,8 +1046,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 37,
@@ -1104,8 +1067,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 38,
@@ -1126,8 +1088,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     },
     {
       "component_id": 39,
@@ -1148,8 +1109,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/preprocessor"
+      "parameters": null
     }
   ],
   "Core": [
@@ -1207,8 +1167,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/fit_model"
+      "parameters": null
     },
     {
       "component_id": 41,
@@ -1260,8 +1219,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/predict"
+      "parameters": null
     },
     {
       "component_id": 42,
@@ -1309,8 +1267,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/fit_preprocessor"
+      "parameters": null
     },
     {
       "component_id": 43,
@@ -1358,8 +1315,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/transform"
+      "parameters": null
     },
     {
       "component_id": 44,
@@ -1398,8 +1354,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/fit_transform"
+      "parameters": null
     },
     {
       "component_id": 45,
@@ -1468,8 +1423,7 @@
             "rmse"
           ]
         }
-      ],
-      "api_call": "/evaluate"
+      ]
     },
     {
       "component_id": 46,
@@ -1584,8 +1538,7 @@
           "type": "int",
           "default": 42
         }
-      ],
-      "api_call": "/train_test_split"
+      ]
     }
   ],
   "Networks": [
@@ -1617,8 +1570,7 @@
             1
           ]
         }
-      ],
-      "api_call": "/input_layer"
+      ]
     },
     {
       "component_id": 48,
@@ -1692,8 +1644,7 @@
             "tanh"
           ]
         }
-      ],
-      "api_call": "/conv2d"
+      ]
     },
     {
       "component_id": 49,
@@ -1743,8 +1694,7 @@
             "softmax"
           ]
         }
-      ],
-      "api_call": "/dense"
+      ]
     },
     {
       "component_id": 50,
@@ -1801,8 +1751,7 @@
             "valid"
           ]
         }
-      ],
-      "api_call": "/maxpooling2d"
+      ]
     },
     {
       "component_id": 51,
@@ -1839,8 +1788,7 @@
           "type": "float",
           "default": 0.5
         }
-      ],
-      "api_call": "/dropout"
+      ]
     },
     {
       "component_id": 52,
@@ -1871,8 +1819,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/flatten"
+      "parameters": null
     },
     {
       "component_id": 59,
@@ -1903,8 +1850,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/batchnorm"
+      "parameters": null
     },
     {
       "component_id": 53,
@@ -1935,8 +1881,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/sequential"
+      "parameters": null
     },
     {
       "component_id": 54,
@@ -2003,8 +1948,7 @@
             "mae"
           ]
         }
-      ],
-      "api_call": "/compile"
+      ]
     },
     {
       "component_id": 55,
@@ -2086,8 +2030,7 @@
           "type": "float",
           "default": 0.2
         }
-      ],
-      "api_call": "/fit_net"
+      ]
     },
     {
       "component_id": 60,
@@ -2132,8 +2075,7 @@
             "flatten"
           ]
         }
-      ],
-      "api_call": "/extract_features"
+      ]
     }
   ],
   "Custom": [
@@ -2227,8 +2169,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/split"
+      "parameters": null
     },
     {
       "component_id": 57,
@@ -2284,8 +2225,7 @@
           ]
         }
       ],
-      "parameters": null,
-      "api_call": "/join"
+      "parameters": null
     },
     {
       "component_id": 58,
@@ -2335,8 +2275,7 @@
           "type": "str",
           "default": "Custom Architecture Description"
         }
-      ],
-      "api_call": "/save_template"
+      ]
     }
   ]
 }

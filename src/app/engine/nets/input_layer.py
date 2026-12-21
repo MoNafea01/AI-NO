@@ -32,7 +32,6 @@ class InputLayer(BaseLayer):
         return {
             "message": "Input layer created",
             "node_name": "input_layer",
-            "component_id": self.component_id,
             "node_type": "layer",
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,

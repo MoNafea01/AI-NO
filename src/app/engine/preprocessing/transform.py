@@ -68,7 +68,6 @@ class Transform(BaseNode, ActionMixin):
                 node_type="transformer",
                 node_id=self.node_id,
                 project_id=self.project_id,
-                component_id=self.component_id,
                 in_ports=self.in_ports,
                 out_ports=self.out_ports,
                 displayed_name=self.displayed_name,

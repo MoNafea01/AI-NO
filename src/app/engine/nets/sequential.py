@@ -100,7 +100,6 @@ class SequentialNet(BaseLayer):
             "message": "Sequential model created",
             "node_name": "sequential_model",
             "node_type": "nn_model",
-            "component_id": self.component_id,
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,
             "location_x": self.location_x,

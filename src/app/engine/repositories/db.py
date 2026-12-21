@@ -18,7 +18,6 @@ from contextlib import contextmanager
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
-from app.db.sql.models.component import Component as ComponentModel
 from app.db.sql.models.node import Node as NodeModel
 from app.db.sql.setup import make_engine
 
@@ -37,4 +36,4 @@ def get_sync_session() -> Generator[Session, None, None]:
         session.close()
 
 
-__all__ = ["get_sync_session", "NodeModel", "ComponentModel"]
+__all__ = ["get_sync_session", "NodeModel"]
