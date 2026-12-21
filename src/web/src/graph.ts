@@ -1,6 +1,9 @@
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
-import type { ApiNode, Component, Direction, NodeResult, Output, Params, PortDef, PortGroup, Ports } from "./api";
+import {
+  type ApiNode, type Component, type Direction, isActive, type NodeResult, type Output, type Params, type PortDef,
+  type PortGroup, type Ports, type Run,
+} from "./api";
 
 export type Carries = "data" | "model" | "done";
 
@@ -208,6 +211,24 @@ export function outdated(nodes: ApiNode[]): Set<string> {
     for (const id of downstream(nodes, node.id)) if (id !== node.id) result.add(id);
   }
   return result;
+}
+
+/**
+ * The nodes as a run's state shows them. A step is recorded as "pending" when its
+ * node starts and keeps that until the node ends; once the run is over, nothing is
+ * still running.
+ */
+export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
+  const steps = new Map(run.steps.map((s) => [s.node_id, s]));
+  const active = isActive(run.status);
+  return nodes.map((n) => {
+    const step = steps.get(n.id);
+    let status = n.status;
+    if (step && step.status !== "pending") status = step.status;
+    else if (step && active) status = "running";
+    else if (!active && status === "running") status = "pending";
+    return status === n.status ? n : { ...n, status };
+  });
 }
 
 // ── Turning a node ──────────────────────────────────────────────────

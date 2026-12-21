@@ -35,6 +35,23 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Live run updates over SSE (see *Progress*)
 - [x] The server serves the built UI
 - [x] Delete the Flutter app (`ai_gen/`)
+- [x] Bug: after a run ends, a node can keep its "running" animation until the page is reloaded,
+  although every node finished. Find whether the last update is lost on the server side (SSE) or
+  in the UI, and add a test that follows a run to its end
+- [ ] Advanced parameters: mark the less common ones (such as `random_state`) as advanced in
+  `components.json`, and show them in a closed section under the main ones. Which ones are
+  advanced is still to be decided
+
+### Clean-up of the node catalog
+- [x] 1. The catalog is served from `components.json`; no tables, no `sync-catalog`, no
+  `component_id`, no `api_call`
+- [ ] 2. Drop `nodes.type` and `nodes.task`; take them from the registry by `node_name`
+- [ ] 3. One description per node: merge `registry.py` into `components.json`, with a test that
+  every node is complete
+- [ ] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names
+- [ ] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
+  `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,
+  `delete_node_files`): waiting for the user's review
 
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import {
-  type Connection, connections, inputLayout, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs,
+  type Connection, connections, inputLayout, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
@@ -252,17 +252,7 @@ export function useWorkflow(pid: string, wid: string) {
           runId,
           (state) => {
             setRun(state);
-            const steps = new Map(state.steps.map((s) => [s.node_id, s]));
-            change((nodes) =>
-              nodes.map((n) => {
-                const step = steps.get(n.id);
-                if (!step) return n;
-                // A step is recorded when its node starts, as "pending" until it ends.
-                const status =
-                  step.status !== "pending" ? step.status : isActive(state.status) ? "running" : n.status;
-                return status === n.status ? n : { ...n, status };
-              }),
-            );
+            change((nodes) => withRun(nodes, state));
             const done = state.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
             if (done !== finishedSteps) {
               finishedSteps = done;
@@ -274,7 +264,13 @@ export function useWorkflow(pid: string, wid: string) {
       } catch (e) {
         toast(errorText(e), { tone: "bad" });
       }
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        // Left before the run ended (another workflow, the project list): what is
+        // kept of this workflow is out of date, so coming back must fetch it again.
+        void queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
+        void queryClient.invalidateQueries({ queryKey: ["results", wid], refetchType: "none" });
+        return;
+      }
       await queue.current;
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["runs", wid] });
