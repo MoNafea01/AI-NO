@@ -158,6 +158,12 @@ src/app/
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
   `params` / `in_ports` resets it to `pending`.
+- Snapshot saves append a new version even after restoring an older one; saving never
+  truncates later versions. Workflows keep at most 10 snapshots. At capacity, the API
+  returns 409 with the least-recently-used candidate until the UI confirms its `evict_id`.
+  `last_used_at` is set on save and updated on restore; History lists most recently used
+  first and supports explicitly deleting one snapshot. Undo/redo navigate to the nearest
+  existing version, since deletions and LRU eviction can leave version-number gaps.
 - Cache: `payload.exec_hash` records which execution produced the `.pkl`. A cache hit needs
   that hash to match *and* the file to exist, because each execution overwrites the file.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
@@ -276,3 +282,5 @@ src/app/
   with "Unknown node type"; recreate them
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
+- Snapshot LRU tracking uses `workflow_snapshots.last_used_at`; migration
+  `f2a3b4c5d6e7_snapshot_lru` backfills existing rows from `created_at`.
