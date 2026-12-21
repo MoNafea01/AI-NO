@@ -5,8 +5,9 @@ import logging
 from fastapi import HTTPException, Request
 
 from app.core.ids import Id
+from app.db.sql.repositories.workflow import WorkflowStepRepository
 
-from ...schemas.response import NodeResponse
+from ...schemas.response import NodeResponse, NodeResultResponse
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,23 @@ def node_response(node) -> NodeResponse:
         status=node.status,
         created_at=node.created_at,
         updated_at=node.updated_at,
+    )
+
+
+async def node_result(request: Request, node) -> NodeResultResponse:
+    payload = node.payload or {}
+    error = None
+    if node.status in ("failed", "skipped"):
+        step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
+        error = step.error if step else None
+    outputs = payload.get("preview") or []
+    return NodeResultResponse(
+        node_id=node.id,
+        status=node.status,
+        message=payload.get("message") or "",
+        error=error,
+        stale=bool(outputs) and node.status != "completed",
+        outputs=outputs,
     )
 
 
@@ -88,6 +106,9 @@ async def create_pending_node(
         "location_x": float(location_x),
         "location_y": float(location_y),
     }
+    for key in ("input_group", "output_group", "direction"):
+        if body_data.get(key) is not None:
+            gui_meta[key] = body_data[key]
 
     # Resolve component_id from the components table (NULL until the catalog is synced)
     component_id = None

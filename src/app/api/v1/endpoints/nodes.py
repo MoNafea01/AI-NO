@@ -10,7 +10,6 @@ from app.core.ids import Id, parse_id
 from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.node_template import NodeTemplateRepository
-from app.db.sql.repositories.workflow import WorkflowStepRepository
 
 from ...schemas.request import (
     NodeCreate,
@@ -25,8 +24,9 @@ from ...schemas.response import (
     NodeResponse,
     NodeResultResponse,
     NodeTemplateResponse,
+    SavedResponse,
 )
-from ._helpers import create_pending_node, node_response
+from ._helpers import create_pending_node, node_response, node_result
 
 nodes_router = APIRouter(prefix="/nodes", tags=["nodes"])
 
@@ -189,6 +189,46 @@ async def load_node(
     return {**node.model_dump(), "node_id": node.id}
 
 
+# ── What Node Savers wrote ──
+
+
+def _saved_file(project_id: Id, path: str) -> str | None:
+    """The file behind an entry of the saved list, or None if it cannot be reached."""
+    from app.core.config import settings
+
+    if os.path.isabs(path):  # only the local edition saves outside the project
+        return path if settings.is_local else None
+    try:
+        return _artifact_path(project_id, path)
+    except HTTPException:
+        return None
+
+
+@nodes_router.get("/saved", response_model=list[SavedResponse])
+async def list_saved(project_id: Id, _project=Depends(require_project)):
+    """What this project's Node Savers wrote, newest first."""
+    from app.engine.repositories import saved
+
+    def exists(path: str) -> bool:
+        file = _saved_file(project_id, path)
+        return bool(file) and os.path.isfile(file)
+
+    return await asyncio.to_thread(saved.listing, project_id, exists=exists)
+
+
+@nodes_router.delete("/saved", response_model=MessageResponse)
+async def forget_saved(project_id: Id, path: str, _project=Depends(require_project)):
+    """Take a file off the list. A file inside the project is deleted too; one elsewhere is kept."""
+    from app.engine.repositories import saved
+
+    if not await asyncio.to_thread(saved.forget, project_id, path):
+        raise HTTPException(status_code=404, detail="Not in the saved list")
+    file = _saved_file(project_id, path)
+    if file and not os.path.isabs(path) and os.path.isfile(file):
+        await asyncio.to_thread(os.remove, file)
+    return MessageResponse(message=f"Removed {path}")
+
+
 # ── Templates ──
 
 
@@ -284,20 +324,7 @@ async def get_node(request: Request, node_pk: Id, node=Depends(require_node)):
 @nodes_router.get("/{node_pk}/result", response_model=NodeResultResponse)
 async def get_node_result(request: Request, node_pk: Id, node=Depends(require_node)):
     """What the node last produced: a bounded preview per output port, never the full data."""
-    payload = node.payload or {}
-    error = None
-    if node.status in ("failed", "skipped"):
-        step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
-        error = step.error if step else None
-    outputs = payload.get("preview") or []
-    return NodeResultResponse(
-        node_id=node.id,
-        status=node.status,
-        message=payload.get("message") or "",
-        error=error,
-        stale=bool(outputs) and node.status != "completed",
-        outputs=outputs,
-    )
+    return await node_result(request, node)
 
 
 @nodes_router.put("/{node_pk}", response_model=NodeResponse)
@@ -305,7 +332,15 @@ async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depe
     repo = _get_repo(request)
     kwargs = body.model_dump(exclude_unset=True)
 
-    gui_keys = {"location_x", "location_y", "displayed_name", "message"}
+    gui_keys = {
+        "location_x",
+        "location_y",
+        "displayed_name",
+        "message",
+        "input_group",
+        "output_group",
+        "direction",
+    }
     gui_updates = {k: kwargs.pop(k) for k in list(kwargs) if k in gui_keys}
     selected_output = kwargs.pop("selected_output", None)
 

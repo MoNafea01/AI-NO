@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # Set it as an environment variable (not in .env), or start ``python -m app.local``.
     APP_MODE: Literal["cloud", "local"] = "cloud"
     LOCAL_DATA_DIR: str = "~/.aino"
-    LOCAL_WORKERS: int = Field(default=1, ge=1)  # each one is a process holding TensorFlow
+    LOCAL_WORKERS: int = Field(default=1, ge=1)  # each one is a process holding PyTorch
 
     FILE_MAX_SIZE_MB: int = 50
     FILE_ALLOWED_TYPES: list[str] = ["application/json", "text/csv"]
@@ -157,6 +157,7 @@ class Settings(BaseSettings):
             defaults = {
                 "ARTIFACT_DIR": os.path.join(self.local_data_dir, "artifacts"),
                 "FILE_STORAGE_PATH": os.path.join(self.local_data_dir, "files"),
+                "FILE_MAX_SIZE_MB": 4096,  # it only moves from one folder to another
                 # Nobody else is waiting for this computer.
                 "CELERY_TASK_TIME_LIMIT": 24 * 60 * 60,
             }

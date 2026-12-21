@@ -11,6 +11,11 @@ pytest                        # Unit tests; tests/integration/ needs a database 
                               # and run both before merging; without a DB they are skipped)
 python -m app.local           # Local edition: SQLite, no login, no Docker (http://127.0.0.1:8900)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  # Dev server
+# web UI, from src/web/ (Node.js):
+npm ci && npm run build       # Type-check and build into src/app/web, which the API serves
+npm run dev                   # http://localhost:3000, forwards /api to the local edition
+npm test                      # Tests of the graph logic
+# back in src/
 alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 ```
 
@@ -36,8 +41,25 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   so that other websites cannot use it. Never bind it to anything but 127.0.0.1.
 - The local runner executes one run at a time (`LOCAL_WORKERS`), kills a worker that outlives
   a cancelled or timed-out run, and fails leftover runs at start-up.
-- `import app.main` must not load TensorFlow or scikit-learn (it would triple the start-up
+- `import app.main` must not load PyTorch or scikit-learn (it would triple the start-up
   time): only `services/node_service.py` imports node classes, and only workers import it.
+
+## Web UI (`src/web`, React + TypeScript + React Flow)
+
+- One UI for both editions: `/health` → `mode` decides whether to show the login page.
+- `api.ts` is the only file that talks to the API; `graph.ts` holds the pure graph logic
+  (tested). `editor/useWorkflow.ts` owns one workflow: edits apply at once and are saved in
+  order; the React Query cache is the only copy of the nodes.
+- A connection is written to the target's `in_ports` only. Older projects also have it in the
+  source's `out_ports`, and the engine reads both, so deleting one must clean both.
+- `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
+- Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
+  so reconnecting is always enough to catch up.
+- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings and
+  kept in the browser by `appearance.ts`. Themes differ only by the tokens in `themes.css`:
+  `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
+- `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
+  Dockerfile builds it.
 
 ## Architecture
 
@@ -51,6 +73,7 @@ src/app/
     paths.py           # safe_join() — filesystem path containment
     ids.py             # new_id() / parse_id() / the Id type of API ids
     ports.py           # remap_port_refs() — pure "node_id:group:port" rewriting
+    web.py             # Serves the built web UI
     storage.py         # Per-project upload dirs, resolve_dataset_path(), remove_project_files()
   local.py             # Launcher of the local edition
   engine/              # Node execution engine
@@ -69,7 +92,9 @@ src/app/
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
     workflow_executor.py  # Creates a run and hands it to Celery or the local runner
     runner.py          # run_workflow_job(): executes one run, whatever started it
-    cancellation.py    # Cooperative cancel checks (between nodes, Keras callback)
+    cancellation.py    # Cooperative cancel checks (between nodes and training batches)
+    compute.py         # CPU or GPU: what this computer has, what a node asked for
+    images.py          # Image datasets: zip or folder with one folder per class
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/
@@ -125,10 +150,20 @@ src/app/
 - `engine/configs/ports.py` says what each output port in `components.json` returns. Add an
   entry there with every new output group; a port without one is an error, never the whole
   result. Load a single output with `EnginePersistence.load_port` / `load_output`.
+- `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
+  editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
+  `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
+- A data loader may be created without a dataset; running it without one is the error.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
   `params` / `in_ports` resets it to `pending`.
+- Snapshot saves append a new version even after restoring an older one; saving never
+  truncates later versions. Workflows keep at most 10 snapshots. At capacity, the API
+  returns 409 with the least-recently-used candidate until the UI confirms its `evict_id`.
+  `last_used_at` is set on save and updated on restore; History lists most recently used
+  first and supports explicitly deleting one snapshot. Undo/redo navigate to the nearest
+  existing version, since deletions and LRU eviction can leave version-number gaps.
 - Cache: `payload.exec_hash` records which execution produced the `.pkl`. A cache hit needs
   that hash to match *and* the file to exist, because each execution overwrites the file.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
@@ -155,7 +190,16 @@ src/app/
   always finishes first. A second cancel releases a run whose worker died.
 - If the broker is unreachable, `run` marks the run failed and returns 503. Nothing reads
   Celery results (`task_ignore_result=True`).
-- Keras is pinned in `requirements.txt`: newer releases can't pickle built models with numpy 1.26.
+- `engine/nets/network.py` is the only file that builds and trains networks (PyTorch). Layer
+  nodes store a description (`Layer`); a `Network` artifact holds layers plus NumPy weights,
+  never a torch object, so it opens on any computer. Shapes are height, width, channels.
+- `nn_fitter` has a `device` param (`auto` / `cpu` / `gpu`); predictions use the same device,
+  or the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
+  a separate process, because the server never loads PyTorch.
+- Raise `_ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
+  inputs, or old cached results keep being served. Networks saved with TensorFlow cannot
+  be opened; running the workflow again rebuilds them.
+- scikit-learn nodes get images flattened to rows (`utils.as_rows` / `model_input`).
 
 ## Filesystem & config safety
 
@@ -165,7 +209,7 @@ src/app/
 - Any caller-supplied path fragment (`/nodes/save|load` `node_path`, `io` paths) must go
   through `core.paths.safe_join(base, *parts)` — it rejects absolute paths and `..` and
   returns HTTP 400. `dataset_path` goes through `core.storage.resolve_dataset_path`.
-- Uploads (`/files`, csv/tsv/xlsx only) live in `FILE_STORAGE_PATH/projects/<project_id>/`
+- Uploads (`/files`, csv/tsv/xlsx and zips of images, which are never unpacked to disk) live in `FILE_STORAGE_PATH/projects/<project_id>/`
   and are readable by that project only; files directly in `FILE_STORAGE_PATH` are shared.
   API and worker must see the same `FILE_STORAGE_PATH` and `ARTIFACT_DIR`.
 - `Settings` defaults: `debug=False`; CORS methods/headers are explicit lists, not `*`.
@@ -238,3 +282,5 @@ src/app/
   with "Unknown node type"; recreate them
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
+- Snapshot LRU tracking uses `workflow_snapshots.last_used_at`; migration
+  `f2a3b4c5d6e7_snapshot_lru` backfills existing rows from `created_at`.

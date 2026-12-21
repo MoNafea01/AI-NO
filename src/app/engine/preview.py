@@ -63,17 +63,18 @@ def _describe(data: Any) -> dict:
 
     name = type(data).__name__
     if hasattr(data, "layers") and hasattr(data, "count_params"):
-        layers = [{"name": x.name, "class": type(x).__name__} for x in data.layers[:MAX_ITEMS]]
+        layers = [{"name": x.name, "class": x.kind} for x in data.layers[:MAX_ITEMS]]
         out = {"kind": "network", "class": name, "layers": layers}
-        if getattr(data, "built", False):
-            out["parameters"] = int(data.count_params())
+        out["parameters"] = int(data.count_params())
+        if data.training:
+            out["training"] = {**data.training, "epochs": data.training["epochs"][-MAX_ITEMS:]}
         return out
     if hasattr(data, "get_params"):
         params = list(data.get_params(deep=False).items())[:MAX_ITEMS]
         return {"kind": "model", "class": name, "params": {str(k): _cell(v) for k, v in params}}
     if isinstance(data, list):
         return _table(np.asarray(data, dtype=object))
-    return {"kind": "object", "class": name}
+    return {"kind": "object", "class": getattr(data, "kind", name)}
 
 
 def _describe_safely(data: Any) -> dict:

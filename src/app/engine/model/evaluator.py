@@ -4,7 +4,7 @@ from sklearn.metrics import log_loss
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..configs.defaults import METRICS as metrics
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder
+from ..utils import PayloadBuilder, model_input
 
 _CLASS_METRICS = {"accuracy", "f1", "precision", "recall"}
 
@@ -86,6 +86,7 @@ class Evaluator(BaseNode):
 
         try:
             labels = None
+            self.X = model_input(model, self.X)
             if self.metric == "log_loss" and hasattr(model, "predict_proba"):
                 y_pred, labels = model.predict_proba(self.X), model.classes_
             else:

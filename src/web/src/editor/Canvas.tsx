@@ -1,0 +1,191 @@
+import {
+  Background,
+  BackgroundVariant,
+  type Connection as FlowConnection,
+  Controls,
+  type Edge,
+  ReactFlow,
+  useEdgesState,
+  useNodesInitialized,
+  useNodesState,
+  useReactFlow,
+} from "@xyflow/react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
+import { useAppearance } from "../appearance";
+import type { Component } from "../api";
+import {
+  canConnect, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
+  needsData, outdated, outputAt, outputLayout, outputPorts, sameOutput, type Turn, turned,
+} from "../graph";
+import { DRAG_TYPE } from "./dnd";
+import { type CardNode, NodeCard } from "./NodeCard";
+import type { NewNode } from "./Palette";
+import { useTurnKeys } from "./Turning";
+import type { WorkflowStore } from "./useWorkflow";
+import { Wire, type WireEdge } from "./Wire";
+
+const FIT = { maxZoom: 1, padding: "48px" } as const;
+const nodeTypes = { card: NodeCard };
+const edgeTypes = { wire: Wire };
+
+const toConnection = (c: FlowConnection | Edge): Connection => ({
+  source: c.source,
+  sourcePort: c.sourceHandle ?? "0:0",
+  target: c.target,
+  input: c.targetHandle ?? "",
+});
+
+export function Canvas(props: {
+  store: WorkflowStore;
+  components: Map<string, Component>;
+  onSelect: (id: string | null) => void;
+  onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
+}) {
+  const { store, components, onSelect, onDropNew } = props;
+  const { theme } = useAppearance();
+  const { connect, disconnect, patch, remove, results } = store;
+  const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
+  const flow = useReactFlow();
+  // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
+  // first card, and on an empty canvas would move that card away from where it was dropped.
+  const measured = useNodesInitialized();
+  const fitted = useRef(nodes.length === 0);
+  useEffect(() => {
+    if (!measured || fitted.current) return;
+    fitted.current = true;
+    void flow.fitView(FIT);
+  }, [flow, measured]);
+  const [cards, setCards, onCardsChange] = useNodesState<CardNode>([]);
+  const [wires, setWires, onWiresChange] = useEdgesState<WireEdge>([]);
+
+  const turn = useCallback(
+    (ids: string[], how: Turn) => {
+      for (const node of nodes.filter((n) => ids.includes(n.id))) {
+        const direction = turned(directionOf(node), how);
+        if (direction !== directionOf(node)) patch(node.id, { direction });
+      }
+    },
+    [nodes, patch],
+  );
+  useTurnKeys(
+    useCallback((how) => turn(flow.getNodes().filter((n) => n.selected).map((n) => n.id), how), [flow, turn]),
+  );
+
+  useEffect(() => {
+    const links = connections(nodes);
+    const old = outdated(nodes);
+    const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
+    for (const c of links) used.get(c.source)!.add(c.sourcePort);
+    const shownLayout = new Map(
+      nodes.map((n) => [n.id, outputLayout(n, components.get(n.node_name), used.get(n.id)!)]),
+    );
+    setCards((previous) => {
+      const before = new Map(previous.map((c) => [c.id, c]));
+      return nodes.map((node) => {
+        const component = components.get(node.node_name);
+        const inLayout = inputLayout(node, component);
+        const outLayout = shownLayout.get(node.id)!;
+        const missing = missingInputs(node, component);
+        const known = before.get(node.id);
+        const saved = { x: node.gui_meta?.location_x ?? 0, y: node.gui_meta?.location_y ?? 0 };
+        const kind = component?.displayed_name || node.node_name;
+        const name = node.gui_meta?.displayed_name;
+        return {
+          ...known,
+          id: node.id,
+          type: "card" as const,
+          position: known?.dragging ? known.position : saved,
+          data: {
+            node,
+            title: !name || name === node.node_name ? kind : name,
+            kind,
+            carries: outputPorts(component)[0]?.carries ?? "done",
+            inputs: inputPorts(component, inLayout, Object.keys(node.in_ports ?? {})),
+            outputs: outputPorts(component, outLayout, used.get(node.id)),
+            inputLayout: inLayout,
+            outputLayout: outLayout,
+            result: results.get(node.id),
+            todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
+            outdated: old.has(node.id),
+            onTurn: turn,
+          },
+        };
+      });
+    });
+    setWires((previous) => {
+      const before = new Map(previous.map((w) => [w.id, w]));
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      return links.map((c) => {
+        const id = `${c.target}:${c.input}`;
+        const source = byId.get(c.source)!;
+        const component = components.get(source.node_name);
+        const carries = findOutput(component, c.sourcePort)?.carries ?? "data";
+        const output = outputAt(results.get(c.source), component, c.sourcePort);
+        return {
+          ...before.get(id),
+          id,
+          type: "wire" as const,
+          source: c.source,
+          sourceHandle: sameOutput(component, shownLayout.get(c.source)!, c.sourcePort) ?? c.sourcePort,
+          target: c.target,
+          targetHandle: c.input,
+          data: {
+            carries,
+            reading: output && carries === "data" ? describe(output) : "",
+            flowing: byId.get(c.target)!.status === "running",
+            old: source.status !== "completed" || old.has(source.id),
+          },
+        };
+      });
+    });
+  }, [components, nodes, results, setCards, setWires, turn]);
+
+  return (
+    <ReactFlow
+      className="canvas"
+      nodes={cards}
+      edges={wires}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      onNodesChange={onCardsChange}
+      onEdgesChange={onWiresChange}
+      onSelectionChange={({ nodes: chosen }) => onSelect(chosen.length === 1 ? chosen[0]!.id : null)}
+      onNodeDragStop={(_event, _node, moved) =>
+        moved.forEach((m) => patch(m.id, { location_x: Math.round(m.position.x), location_y: Math.round(m.position.y) }))
+      }
+      isValidConnection={(c) => canConnect(nodes, components, toConnection(c))}
+      onConnect={(c) => connect(toConnection(c))}
+      onDelete={({ nodes: chosen, edges }) => {
+        const gone = new Set(chosen.map((n) => n.id));
+        const cut = edges.filter((e) => !gone.has(e.source) && !gone.has(e.target));
+        if (cut.length) disconnect(cut.map(toConnection));
+        remove([...gone]);
+      }}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes(DRAG_TYPE)) event.preventDefault();
+      }}
+      onDrop={(event: DragEvent) => {
+        const item = event.dataTransfer.getData(DRAG_TYPE);
+        if (!item) return;
+        event.preventDefault();
+        onDropNew(JSON.parse(item), flow.screenToFlowPosition({ x: event.clientX - 100, y: event.clientY - 20 }));
+      }}
+      deleteKeyCode={["Delete", "Backspace"]}
+      elevateEdgesOnSelect={false} // a raised cable would cover the readings
+      connectionRadius={28}
+      minZoom={0.2}
+      maxZoom={1.6}
+      fitViewOptions={FIT}
+      proOptions={{ hideAttribution: false }}
+    >
+      {theme === "metro" ? (
+        <Background variant={BackgroundVariant.Cross} gap={44} size={5} color="var(--grid)" />
+      ) : theme === "circuit" ? (
+        <Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} color="var(--grid)" />
+      ) : (
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
+      )}
+      <Controls showInteractive={false} position="bottom-right" />
+    </ReactFlow>
+  );
+}

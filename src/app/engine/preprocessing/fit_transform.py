@@ -1,7 +1,7 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder
+from ..utils import PayloadBuilder, as_rows
 
 
 class PreprocessorFitterTransformer:
@@ -9,7 +9,7 @@ class PreprocessorFitterTransformer:
 
     def __init__(self, preprocessor, data):
         self.preprocessor = preprocessor
-        self.data = data
+        self.data = as_rows(data)
 
     def fit_transform_preprocessor(self):
         """Fits and transforms the preprocessor with the provided data."""

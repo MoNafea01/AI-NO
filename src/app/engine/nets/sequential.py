@@ -1,18 +1,8 @@
-from tensorflow.keras.models import Sequential
-
 from app.core.ports import ref_node_id
 
 from ..repositories.execution import EnginePersistence
 from .base_layer import BaseLayer
-
-_VALID_LAYER_NAMES = {
-    "input_layer",
-    "dense_layer",
-    "dropout_layer",
-    "conv2d_layer",
-    "maxpool2d_layer",
-    "flatten_layer",
-}
+from .network import Layer, Network
 
 
 class SequentialNet(BaseLayer):
@@ -50,41 +40,16 @@ class SequentialNet(BaseLayer):
         return super().execute()
 
     def _validate_network(self):
-        """Validate the network chain: must start with InputLayer, all layers must be valid types."""
-        from tensorflow.keras.layers import (
-            Conv2D,
-            Dense,
-            Dropout,
-            Flatten,
-            InputLayer,
-            MaxPooling2D,
-        )
-
-        _LAYER_TYPE_MAP = {
-            InputLayer: "input_layer",
-            Dense: "dense_layer",
-            Dropout: "dropout_layer",
-            Conv2D: "conv2d_layer",
-            MaxPooling2D: "maxpool2d_layer",
-            Flatten: "flatten_layer",
-        }
-
-        first_layer = self.layers[0]
-        first_type_name = _LAYER_TYPE_MAP.get(type(first_layer))
-        if first_type_name != "input_layer":
-            self._err = (
-                f"Network must start with an Input layer, "
-                f"got {type(first_layer).__name__} ({first_type_name})"
-            )
-            return
-
-        for i, layer in enumerate(self.layers):
-            type_name = _LAYER_TYPE_MAP.get(type(layer))
-            if type_name not in _VALID_LAYER_NAMES:
+        """Every part must be a layer, and the first one the Input layer."""
+        for position, layer in enumerate(self.layers, start=1):
+            if not isinstance(layer, Layer):
                 self._err = (
-                    f"Layer at position {i} ({type(layer).__name__}) is not a valid network layer"
+                    f"Layer {position} of the network has no usable result. "
+                    "Run the whole workflow again"
                 )
                 return
+        if self.layers[0].kind != "Input":
+            self._err = f"Network must start with an Input layer, got {self.layers[0].kind}"
 
     def get_layers(self, project_id):
         cur_id = self.layer
@@ -110,12 +75,12 @@ class SequentialNet(BaseLayer):
         layers = [
             EnginePersistence.load_data(layer_id, project_id=project_id) for layer_id in layers_ids
         ][::-1]
-        layers_names = list(map(lambda x: x.name, layers))
+        layers_names = [getattr(layer, "name", "") for layer in layers]
         return layers, layers_names, layers_ids[0]
 
     @property
     def layer_class(self):
-        return Sequential
+        return Network
 
     @property
     def layer_name(self):

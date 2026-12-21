@@ -11,6 +11,10 @@ split, authorization rules, and known pitfalls. Read it first.
   everything below is checked transitively. Cross-account access → 404.
 - **Workflow endpoints fixed**: `WorkflowRepository.get_for_project()` replaced a
   missing `.get()` that was 500-ing update / delete / clone / all snapshot routes.
+- **Snapshot history**: saving after restoring an older version preserves later
+  versions. History is ordered by `last_used_at`; at 10 versions the API asks the UI
+  to confirm eviction of the least recently used one. Users can delete a single
+  snapshot, and undo/redo skip version-number gaps.
 - **Destructive endpoint removed**: `DELETE /api/v1/nodes/clear-all` (wiped all
   users' data) and its repo methods are gone.
 - **Path containment**: `app/core/paths.py::safe_join` guards `/nodes/save`,

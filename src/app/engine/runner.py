@@ -70,10 +70,6 @@ def run_workflow_job(
     limit = settings.CELERY_TASK_TIME_LIMIT
     deadline = time.monotonic() + limit - min(30, limit * 0.1)
 
-    import tensorflow as tf
-
-    tf.get_logger().setLevel("ERROR")
-
     from app.services.node_service import NODE_CLASS_REGISTRY
 
     try:

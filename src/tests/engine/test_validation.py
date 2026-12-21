@@ -78,9 +78,8 @@ class TestValidateDataLoader:
         errors = validate_params("data_loader", {"dataset_path": "/path/to/data.csv"})
         assert errors == []
 
-    def test_missing_both(self):
-        errors = validate_params("data_loader", {})
-        assert len(errors) == 1
+    def test_data_may_be_chosen_after_creation(self):
+        assert validate_params("data_loader", {}) == []
 
 
 class TestValidateNoOp:

@@ -438,6 +438,13 @@ NODE_REGISTRY = {
         "defaults": {"rate": 0.5},
         "metadata": {},
     },
+    "batchnorm_layer": {
+        "node_type": "batchnorm",
+        "category": "layer",
+        "task": "nn",
+        "defaults": {},
+        "metadata": {},
+    },
     "sequential_model": {
         "node_type": "sequential",
         "category": "nn_model",
@@ -460,7 +467,14 @@ NODE_REGISTRY = {
         "node_type": "fit_net",
         "category": "fitter",
         "task": "fit_net",
-        "defaults": {"batch_size": 32, "epochs": 10, "validation_split": 0.2},
+        "defaults": {"batch_size": 32, "epochs": 10, "validation_split": 0.2, "device": "auto"},
+        "metadata": {},
+    },
+    "feature_extractor": {
+        "node_type": "extract_features",
+        "category": "transformer",
+        "task": "extract_features",
+        "defaults": {"layer": "last_hidden"},
         "metadata": {},
     },
     # ── Core Action Nodes ──

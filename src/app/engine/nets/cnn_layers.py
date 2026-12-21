@@ -1,6 +1,7 @@
-from tensorflow.keras.layers import Conv2D, MaxPooling2D
+from functools import partial
 
 from .base_layer import BaseLayer
+from .network import Layer
 
 
 class Conv2DLayer(BaseLayer):
@@ -33,7 +34,7 @@ class Conv2DLayer(BaseLayer):
 
     @property
     def layer_class(self):
-        return Conv2D
+        return partial(Layer, "Conv2D")
 
     @property
     def layer_name(self):
@@ -91,7 +92,7 @@ class MaxPool2DLayer(BaseLayer):
 
     @property
     def layer_class(self):
-        return MaxPooling2D
+        return partial(Layer, "MaxPooling2D")
 
     @property
     def layer_name(self):

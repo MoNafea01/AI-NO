@@ -1,0 +1,267 @@
+import { useQuery } from "@tanstack/react-query";
+import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useParams } from "react-router";
+import { api, type ApiNode, type Component, type Workflow } from "../api";
+import { nodeTitle } from "../graph";
+import { Settings } from "../Settings";
+import { errorText, Mark } from "../ui";
+import { Canvas } from "./Canvas";
+import { History, RUN_WORDS } from "./History";
+import { Inspector } from "./Inspector";
+import { type NewNode, Palette } from "./Palette";
+import { useWorkflow, type WorkflowStore } from "./useWorkflow";
+import { WorkflowTabs } from "./WorkflowTabs";
+
+export default function Editor() {
+  const { projectId = "", workflowId } = useParams();
+  const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
+  const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(projectId) });
+  const components = useQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
+  useEffect(() => {
+    if (project.data) document.title = `${project.data.name} – AI-NO`;
+    return () => {
+      document.title = "AI-NO";
+    };
+  }, [project.data]);
+
+  const error = project.error ?? workflows.error ?? components.error;
+  if (error) {
+    return (
+      <div className="notice">
+        <p>{errorText(error)}</p>
+        <Link to="/">Back to projects</Link>
+      </div>
+    );
+  }
+  if (!project.data || !workflows.data || !components.data) return <p className="notice">Opening…</p>;
+  const workflow = workflows.data.find((w) => w.id === workflowId);
+  if (!workflow) return <Navigate to={`/projects/${projectId}/${workflows.data[0]!.id}`} replace />;
+
+  return (
+    <ReactFlowProvider key={workflow.id}>
+      <Bench
+        projectName={project.data.name}
+        workflow={workflow}
+        workflows={workflows.data}
+        catalog={components.data}
+      />
+    </ReactFlowProvider>
+  );
+}
+
+const opening = new Map<string, Promise<Workflow[]>>();
+
+/** A project always has a workflow to show. */
+function openWorkflows(pid: string): Promise<Workflow[]> {
+  const open = async () => {
+    const all = await api.workflows(pid);
+    return all.length ? all : [await api.createWorkflow(pid, "Workflow 1")];
+  };
+  // Shared, so that two simultaneous requests cannot create two workflows.
+  const result = opening.get(pid) ?? open().finally(() => opening.delete(pid));
+  opening.set(pid, result);
+  return result;
+}
+
+function Bench(props: {
+  projectName: string;
+  workflow: Workflow;
+  workflows: Workflow[];
+  catalog: Component[];
+}) {
+  const { workflow, catalog } = props;
+  const pid = workflow.project_id;
+  const wid = workflow.id;
+  const store = useWorkflow(pid, wid);
+  const { add, nodes, patch, running, start } = store;
+  const flow = useReactFlow();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showPalette, setShowPalette] = useState(() => window.innerWidth > 900);
+  const components = useMemo(() => new Map(catalog.map((c) => [c.name, c])), [catalog]);
+  const node = nodes?.find((n) => n.id === selected);
+
+  // Opening the inspector narrows the canvas: keep the selected node in sight.
+  useEffect(() => {
+    if (!selected) return;
+    const frame = requestAnimationFrame(() => {
+      const area = document.querySelector(".stage")?.getBoundingClientRect();
+      const card = document.querySelector(`.react-flow__node[data-id="${selected}"]`)?.getBoundingClientRect();
+      const panel = document.querySelector(".inspector")?.getBoundingClientRect();
+      if (!area || !card) return;
+      const bottom = Math.min(area.bottom, panel && panel.left < area.right ? panel.top : Infinity);
+      const x = Math.min(0, area.right - card.right - 24);
+      const y = Math.min(0, bottom - card.bottom - 24);
+      const view = flow.getViewport();
+      if (x || y) void flow.setViewport({ ...view, x: view.x + x, y: view.y + y }, { duration: 200 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flow, selected]);
+
+  async function addNode(item: NewNode, at?: { x: number; y: number }) {
+    const place = at ?? freePlace(flow, nodes ?? []);
+    const location = { location_x: Math.round(place.x), location_y: Math.round(place.y) };
+    if (item.kind === "template") {
+      const made = await add(() => api.loadTemplate(pid, wid, item.id));
+      if (made) patch(made.id, location);
+      return;
+    }
+    const isFile = item.kind === "file";
+    const name = isFile ? "data_loader" : item.name;
+    await add(() =>
+      api.createNode(pid, wid, {
+        node_name: name,
+        displayed_name: isFile ? item.name : (components.get(name)?.displayed_name ?? name),
+        params: isFile ? { dataset_path: item.name } : {},
+        ...location,
+      }),
+    );
+  }
+
+  async function duplicate(original: ApiNode) {
+    await add(() =>
+      api.createNode(pid, wid, {
+        node_name: original.node_name,
+        params: original.params ?? {},
+        in_ports: original.in_ports ?? {},
+        displayed_name: `${nodeTitle(original)} copy`,
+        location_x: (original.gui_meta?.location_x ?? 0) + 40,
+        location_y: (original.gui_meta?.location_y ?? 0) + 60,
+        input_group: original.gui_meta?.input_group,
+        output_group: original.gui_meta?.output_group,
+        direction: original.gui_meta?.direction,
+      }),
+    );
+  }
+
+  const runNow = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur(); // saves the field being edited
+    void start();
+  }, [start]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running) return;
+      event.preventDefault();
+      runNow();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [running, runNow]);
+
+  return (
+    <div className="bench">
+      <header className="topbar">
+        <Link to="/" className="brand" aria-label="All projects" title="All projects">
+          <Mark />
+        </Link>
+        <strong className="project-name" dir="auto">
+          {props.projectName}
+        </strong>
+        <WorkflowTabs workflow={workflow} workflows={props.workflows} />
+        <span className={`save-state ${store.saveState}`} role="status">
+          {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
+        </span>
+        <RunState store={store} />
+        <button className="button quiet" onClick={() => setShowHistory(true)}>
+          History
+        </button>
+        <Settings />
+        {running ? (
+          <button className="button danger" onClick={() => void store.cancel()}>
+            {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
+          </button>
+        ) : (
+          <button
+            className="button primary"
+            disabled={!nodes?.length}
+            title="Runs everything that is new or has changed (Ctrl+Enter)"
+            onClick={runNow}
+          >
+            Run
+          </button>
+        )}
+      </header>
+      <div className={`work${showPalette ? " with-palette" : ""}${node ? " with-inspector" : ""}`}>
+        {showPalette && <Palette pid={pid} components={catalog} onAdd={(item) => void addNode(item)} />}
+        <main className="stage">
+          <button
+            className="palette-toggle button"
+            aria-expanded={showPalette}
+            onClick={() => setShowPalette(!showPalette)}
+          >
+            {showPalette ? "Hide nodes" : "Add nodes"}
+          </button>
+          {store.error ? (
+            <p className="notice">{errorText(store.error)}</p>
+          ) : nodes ? (
+            <Canvas
+              store={store}
+              components={components}
+              onSelect={setSelected}
+              onDropNew={(item, at) => void addNode(item, at)}
+            />
+          ) : (
+            <p className="notice">Opening…</p>
+          )}
+          {nodes?.length === 0 && (
+            <div className="empty-canvas">
+              <h2>Start with data</h2>
+              <p>Add a data loader, then connect it to the nodes that should use it.</p>
+              <button
+                className="button primary"
+                onClick={() => void addNode({ kind: "component", name: "data_loader" })}
+              >
+                Add a data loader
+              </button>
+            </div>
+          )}
+        </main>
+        {node && (
+          <Inspector
+            key={node.id}
+            node={node}
+            component={components.get(node.node_name)}
+            store={store}
+            onDuplicate={() => void duplicate(node)}
+          />
+        )}
+      </div>
+      {showHistory && <History store={store} onClose={() => setShowHistory(false)} />}
+    </div>
+  );
+}
+
+/** The middle of the visible canvas, moved down past nodes that are already there. */
+function freePlace(flow: ReturnType<typeof useReactFlow>, nodes: ApiNode[]) {
+  const area = document.querySelector(".canvas")?.getBoundingClientRect();
+  if (!area) return { x: 0, y: 0 };
+  const place = flow.screenToFlowPosition({ x: area.x + area.width / 2 - 100, y: area.y + area.height / 3 });
+  const taken = () =>
+    nodes.some(
+      ({ gui_meta }) =>
+        Math.abs((gui_meta?.location_x ?? 0) - place.x) < 210 &&
+        Math.abs((gui_meta?.location_y ?? 0) - place.y) < 200,
+    );
+  while (taken()) place.y += 40;
+  return place;
+}
+
+function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
+  if (!run) return null;
+  const names = run.steps
+    .filter((s) => s.status === "pending" || s.status === "running")
+    .flatMap((s) => nodes?.find((n) => n.id === s.node_id) ?? [])
+    .map(nodeTitle);
+  const failed = run.steps.filter((s) => s.status === "failed").length;
+  let text = RUN_WORDS[run.status];
+  if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;
+  if (run.status === "completed_with_errors" && failed) {
+    text = `${failed} ${failed === 1 ? "node" : "nodes"} failed`;
+  }
+  return (
+    <span className={`run-word ${run.status}`} role="status" title={run.error ?? undefined}>
+      {text}
+    </span>
+  );
+}

@@ -1,32 +1,36 @@
 import os
 
+import joblib
+
+from app.core.config import settings
 from app.core.paths import safe_join
+from app.core.utils import get_clean_file_name
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..exceptions import DataLoadError, ValidationError
+from ..repositories import saved
 from ..repositories.execution import EnginePersistence, write_pickle
 from ..utils import PayloadBuilder
 
 
 class Joiner(BaseNode):
-    """Joins two datasets using port-based connections."""
+    """Joins two or four datasets using port-based connections."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
     def execute(self):
         in_ports = self.in_ports or {}
-        ref_1 = in_ports.get("1") or in_ports.get("data_1")
-        ref_2 = in_ports.get("2") or in_ports.get("data_2")
-
-        self.data_1 = EnginePersistence.load_port(ref_1, self.project_id) if ref_1 else None
-        self.data_2 = EnginePersistence.load_port(ref_2, self.project_id) if ref_2 else None
+        refs = [in_ports.get(str(i)) or in_ports.get(f"data_{i}") for i in range(1, 5)]
+        positions = [index for index, ref in enumerate(refs, start=1) if ref]
+        selected = [refs[index - 1] for index in positions]
+        self.data = [EnginePersistence.load_port(ref, self.project_id) for ref in selected]
 
         err = None
-        if self.data_1 is None or self.data_2 is None:
-            err = "Failed to load data. Please check the provided port refs."
-        elif any(isinstance(i, str) for i in [self.data_1, self.data_2]):
-            err = "Failed to load Nodes (data_1, data_2) at least one of them."
+        if positions not in ([1, 2], [1, 2, 3, 4]):
+            err = "Connect either two or four datasets to the Joiner."
+        elif any(isinstance(item, str) or item is None for item in self.data):
+            err = "Failed to load joined data. Please check the connected port refs."
 
         self.payload = self.join(err)
         return self.payload
@@ -35,7 +39,7 @@ class Joiner(BaseNode):
         if err:
             return err
         try:
-            joined_data = (self.data_1, self.data_2)
+            joined_data = tuple(self.data)
             payload = PayloadBuilder.build_payload(
                 "joined_data",
                 joined_data,
@@ -62,9 +66,9 @@ class Joiner(BaseNode):
 
 
 class Splitter(BaseNode):
-    """Splits data into two parts.
+    """Splits a two- or four-part joined value into individual outputs.
 
-    Stores port-keyed results: {"0:0": part1, "0:1": part2}.
+    Stores port-keyed results as ``0:0`` through ``0:3`` when available.
     """
 
     def __init__(self, **kwargs):
@@ -88,9 +92,9 @@ class Splitter(BaseNode):
         if err:
             return err
         try:
-            out1, out2 = self.data
-
-            port_data = {"0:0": out1, "0:1": out2}
+            if not isinstance(self.data, tuple | list) or len(self.data) not in (2, 4):
+                return "Splitter needs a joined result containing either two or four datasets."
+            port_data = {f"0:{index}": part for index, part in enumerate(self.data)}
 
             payload = PayloadBuilder.build_payload(
                 "data",
@@ -167,11 +171,27 @@ class NodeTemplateSaver(_SourceNode):
         return self._finish(f"Saved as template '{name}'", template_id)
 
 
-class NodeSaver(_SourceNode):
-    """Saves a copy of the connected node's result inside the project's directory.
+def _on_this_computer(path: str) -> bool:
+    """A full path chosen by the user of the local edition, whose computer this is.
 
-    The output is the file's path relative to that directory, which is what a
-    ``node_loader`` takes as ``node_path``.
+    The server edition only ever uses paths inside the project's own directory.
+    """
+    return settings.is_local and os.path.isabs(path)
+
+
+def _file_name(wanted: str, node: dict) -> str:
+    title = wanted or node.get("displayed_name") or node["node_name"]
+    name = get_clean_file_name(os.path.splitext(str(title))[0]).strip("._")[:120]
+    return f"{name or node['node_name']}.pkl"
+
+
+class NodeSaver(_SourceNode):
+    """Saves a copy of the connected node's result, to be loaded again by a ``node_loader``.
+
+    ``node_path`` is a folder: in the local edition any folder of the computer, otherwise
+    (and by default) one inside the project's directory.  The output is the file's path,
+    which is what a ``node_loader`` takes as ``node_path``: full on this computer, and
+    relative to the project's directory otherwise.
     """
 
     source_ports = ("Node", "Data")
@@ -181,13 +201,24 @@ class NodeSaver(_SourceNode):
         from ..repositories.templates import load_source
 
         node, data = load_source(self._source_ref(), self.project_id)
-        base = os.path.join(SAVING_DIR, str(self.project_id))
-        os.makedirs(base, exist_ok=True)
-        folder = str(self.params.get("node_path") or "saved")
-        path = safe_join(base, folder, f"{node['node_name']}_{self.node_id}.pkl")
+        folder = str(self.params.get("node_path") or "saved").strip()
+        name = _file_name(str(self.params.get("file_name") or "").strip(), node)
+        if _on_this_computer(folder):
+            where = path = os.path.join(folder, name)
+        else:
+            base = os.path.join(SAVING_DIR, str(self.project_id))
+            os.makedirs(base, exist_ok=True)
+            path = safe_join(base, folder, name)
+            where = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
         write_pickle(data, path)
-        relative = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
-        return self._finish(f"Saved to {relative}", relative)
+        saved.record(
+            self.project_id,
+            path=where,
+            kind="model" if self.in_ports.get("Node") else "data",
+            name=os.path.splitext(name)[0],
+            node_name=node["node_name"],
+        )
+        return self._finish(f"Saved to {where}", where)
 
 
 class NodeTemplateLoader(_SourceNode):
@@ -204,6 +235,11 @@ class NodeTemplateLoader(_SourceNode):
             return self._finish("Template loaded", load_template(self.project_id, template_id))
         if not node_path:
             raise ValidationError(["Choose a template or a saved node first"])
+        if _on_this_computer(str(node_path)):
+            if not os.path.isfile(node_path):
+                raise DataLoadError(f"File not found: {node_path}")
+            # Opening a pickle runs the code in it: the user picked a file of their own.
+            return self._finish(f"Loaded from {node_path}", joblib.load(node_path))
         path = safe_join(os.path.join(SAVING_DIR, str(self.project_id)), str(node_path))
         data = EnginePersistence._load_data_by_path(path, self.project_id)
         if data is None:

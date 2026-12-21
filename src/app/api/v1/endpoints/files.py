@@ -20,7 +20,7 @@ from ...schemas.response import FileResponse, MessageResponse
 files_router = APIRouter(prefix="/files", tags=["files"])
 
 # Never .pkl: opening one runs whatever code it contains.
-ALLOWED_EXTENSIONS = {".csv", ".tsv", ".xlsx"}
+ALLOWED_EXTENSIONS = {".csv", ".tsv", ".xlsx", ".zip"}
 
 
 def _clean_name(filename: str | None) -> str:
@@ -65,7 +65,7 @@ async def upload_file(
     overwrite: bool = False,
     _project=Depends(require_project),
 ):
-    """Upload a dataset (csv, tsv or xlsx) to a project."""
+    """Upload a dataset (csv, tsv, xlsx, or a zip of class folders with images)."""
     name = _clean_name(file.filename)
     folder = uploads_dir(project_id)
     if not overwrite and os.path.exists(os.path.join(folder, name)):

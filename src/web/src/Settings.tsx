@@ -1,0 +1,116 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { type Appearance, MODES, setAppearance, THEMES, useAppearance } from "./appearance";
+
+/** The gear and the dialog it opens. */
+export function Settings() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="icon-button" aria-label="Settings" title="Settings" onClick={() => setOpen(true)}>
+        <svg className="gear" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 6h7M15 6h2M3 14h2M10 14h7" />
+          <circle cx="12.5" cy="6" r="2.4" />
+          <circle cx="7.5" cy="14" r="2.4" />
+        </svg>
+      </button>
+      {open && <SettingsDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const { theme, mode } = useAppearance();
+  useEffect(() => ref.current?.showModal(), []);
+
+  return (
+    <dialog ref={ref} className="dialog settings" aria-labelledby={titleId} onClose={onClose}>
+      <h2 id={titleId}>Settings</h2>
+      <fieldset>
+        <legend>Theme</legend>
+        <div className="theme-choices">
+          {THEMES.map((t) => (
+            <label key={t.id} className="theme-choice">
+              <input
+                type="radio"
+                name="theme"
+                checked={theme === t.id}
+                onChange={() => setAppearance({ theme: t.id })}
+              />
+              <Sample theme={t.id} />
+              <strong>{t.label}</strong>
+              <small>{t.note}</small>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Light or dark</legend>
+        <div className="segments">
+          {MODES.map((m) => (
+            <label key={m.id}>
+              <input type="radio" name="mode" checked={mode === m.id} onChange={() => setAppearance({ mode: m.id })} />
+              {m.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="hint">Saved in this browser.</p>
+      <div className="dialog-actions">
+        <button className="button primary" onClick={() => ref.current?.close()}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+const CABLES = {
+  bench: "M90 68C112 68 108 100 130 100",
+  circuit: "M90 68H106Q110 68 110 72V96Q110 100 114 100H130",
+  metro: "M90 68H94L126 100H130",
+};
+
+/** A small editor drawn with the theme's own tokens, in the light or dark that is on now. */
+function Sample({ theme }: { theme: Appearance["theme"] }) {
+  const grid = useId();
+  const nodes = [
+    { x: 16, y: 40, name: "Iris", carries: "data" },
+    { x: 130, y: 72, name: "Train", carries: "model" },
+  ];
+  return (
+    <svg className="sample" data-theme={theme} viewBox="0 0 220 132" aria-hidden="true">
+      <pattern id={grid} width="14" height="14" patternUnits="userSpaceOnUse">
+        {theme === "circuit" ? (
+          <path className="rule" d="M14 0H0V14" />
+        ) : theme === "metro" ? (
+          <path className="rule" d="M7 5.5V8.5M5.5 7H8.5" />
+        ) : (
+          <circle className="dot" cx="7" cy="7" r="0.9" />
+        )}
+      </pattern>
+      <rect className="sheet" width="220" height="132" />
+      <rect width="220" height="132" fill={`url(#${grid})`} />
+      <rect className="bar" width="220" height="22" />
+      <path className="bar-line" d="M0 22H220" />
+      <text className="bar-name" x="12" y="15">
+        AI-NO
+      </text>
+      <rect className="run" x="184" y="5" width="26" height="12" />
+      <path className="cable" d={CABLES[theme]} />
+      {nodes.map(({ x, y, name, carries }) => (
+        <g key={name} className={carries} transform={`translate(${x} ${y})`}>
+          <rect className="node" width="74" height="42" />
+          <path className="head" d="M0 18V9A9 9 0 0 1 9 0H65A9 9 0 0 1 74 9V18z" />
+          <text className="name" x="8" y="13">
+            {name}
+          </text>
+          <rect className="node-line" width="74" height="42" />
+        </g>
+      ))}
+      <circle className="port data" cx="90" cy="68" r="3.4" />
+      <circle className="port data" cx="130" cy="100" r="3.4" />
+    </svg>
+  );
+}

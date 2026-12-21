@@ -1,0 +1,316 @@
+/** Pure functions over the catalog and the graph: ports, connections, derived state. */
+
+import type { ApiNode, Component, Direction, NodeResult, Output, Params, PortDef, PortGroup, Ports } from "./api";
+
+export type Carries = "data" | "model" | "done";
+
+export interface OutPort {
+  ref: string; // "group:port", as used in connections
+  name: string;
+  carries: Carries;
+}
+export interface InPort {
+  name: string;
+  carries: Carries;
+}
+
+export const carries = (type: string): Carries =>
+  type === "data" ? "data" : type === "trigger" ? "done" : "model";
+
+const plain = (name: string) => name.toLowerCase().replaceAll("_", " ").trim();
+export const portLabel = (name: string) => {
+  const text = name.replaceAll("_", " ").trim();
+  return /^\w(\s|$)/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1); // "y train" stays
+};
+
+/** What to call a node in a sentence; one without a name of its own is called after its type. */
+export function nodeTitle(node: ApiNode): string {
+  const name = node.gui_meta?.displayed_name;
+  return !name || name === node.node_name ? portLabel(node.node_name) : name;
+}
+
+/**
+ * The catalog lists alternative sets of ports for many nodes: a data loader can give
+ * "X and y", "X only" or "y only". A node shows one set at a time, called its layout.
+ */
+export function layouts(component: Component | undefined, side: "inputs" | "outputs"): PortGroup[] {
+  return component?.[side] ?? [];
+}
+
+/** Two output ports with the same key give the same value, whatever set they are in. */
+function outputKey(component: Component | undefined, g: number, p: number): string {
+  // Splitter layouts refer to the same two or four values, together or one at a time.
+  if (component?.name === "splitter") {
+    const index = g === 0 || g === 1 ? p : g - 2;
+    return ["data 1", "data 2", "data 3", "data 4"][index] ?? "";
+  }
+  return plain(component?.outputs?.[g]?.ports[p]?.name ?? "");
+}
+
+const split = (ref: string) => {
+  const [g = -1, p = -1] = ref.split(":").map(Number);
+  return [g, p] as const;
+};
+
+export function findOutput(component: Component | undefined, ref: string): OutPort | undefined {
+  const [g, p] = split(ref);
+  const port = component?.outputs?.[g]?.ports[p];
+  return port && { ref, name: port.name, carries: carries(port.type) };
+}
+
+/** The port of a layout that gives the same value as `ref`, if the layout has one. */
+export function sameOutput(component: Component | undefined, layout: number, ref: string): string | undefined {
+  const [g, p] = split(ref);
+  if (g === layout) return ref;
+  const key = outputKey(component, g, p);
+  const at = (component?.outputs?.[layout]?.ports ?? []).findIndex(
+    (port, i) => key && outputKey(component, layout, i) === key && port.type === component?.outputs?.[g]?.ports[p]?.type,
+  );
+  return at < 0 ? undefined : `${layout}:${at}`;
+}
+
+/** The layout chosen for a node, or else the first one that has every port in use. */
+export function outputLayout(node: ApiNode, component: Component | undefined, used: Iterable<string>): number {
+  const all = layouts(component, "outputs");
+  const chosen = node.gui_meta?.output_group;
+  if (chosen != null && all[chosen]) return chosen;
+  const refs = [...used];
+  return Math.max(0, all.findIndex((_, g) => refs.every((ref) => sameOutput(component, g, ref))));
+}
+
+export function inputLayout(node: ApiNode, component: Component | undefined): number {
+  const all = layouts(component, "inputs");
+  const chosen = node.gui_meta?.input_group;
+  if (chosen != null && all[chosen]) return chosen;
+  const used = Object.keys(node.in_ports ?? {});
+  if (component?.name === "joiner") {
+    const wanted = used.length > 2 ? 4 : 2;
+    const matching = all.findIndex(
+      (group) => group.ports.length === wanted && used.every((name) => group.ports.some((p) => p.name === name)),
+    );
+    if (matching >= 0) return matching;
+  }
+  return Math.max(0, all.findIndex((g) => used.every((name) => g.ports.some((p) => p.name === name))));
+}
+
+/** The ports of a layout, then any other port that still has a cable. */
+export function outputPorts(component: Component | undefined, layout = 0, used: Iterable<string> = []): OutPort[] {
+  const refs = (component?.outputs?.[layout]?.ports ?? []).map((_, p) => `${layout}:${p}`);
+  const others = [...used].filter((ref) => !sameOutput(component, layout, ref));
+  return [...new Set([...refs, ...others])].flatMap((ref) => findOutput(component, ref) ?? []);
+}
+
+export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): InPort[] {
+  const all = layouts(component, "inputs");
+  const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.name, p]));
+  for (const port of all.flatMap((g) => g.ports)) {
+    if (used.includes(port.name) && !ports.has(port.name)) ports.set(port.name, port);
+  }
+  return [...ports.values()].map((p) => ({ name: p.name, carries: carries(p.type) }));
+}
+
+export interface Connection {
+  source: string;
+  sourcePort: string;
+  target: string;
+  input: string;
+}
+
+export function connections(nodes: ApiNode[]): Connection[] {
+  const ids = new Set(nodes.map((n) => n.id));
+  return nodes.flatMap((node) =>
+    Object.entries(node.in_ports ?? {}).flatMap(([input, ref]) => {
+      const [source = "", ...port] = ref.split(":");
+      return ids.has(source)
+        ? [{ source, sourcePort: port.join(":") || "0:0", target: node.id, input }]
+        : [];
+    }),
+  );
+}
+
+/** Ids of the node and everything that depends on it. */
+export function downstream(nodes: ApiNode[], start: string): Set<string> {
+  const edges = connections(nodes);
+  const found = new Set([start]);
+  const queue = [start];
+  while (queue.length) {
+    const id = queue.pop()!;
+    for (const edge of edges) {
+      if (edge.source === id && !found.has(edge.target)) {
+        found.add(edge.target);
+        queue.push(edge.target);
+      }
+    }
+  }
+  return found;
+}
+
+export function canConnect(
+  nodes: ApiNode[],
+  components: Map<string, Component>,
+  edge: Connection,
+): boolean {
+  const source = nodes.find((n) => n.id === edge.source);
+  const target = nodes.find((n) => n.id === edge.target);
+  if (!source || !target || source === target) return false;
+  const from = findOutput(components.get(source.node_name), edge.sourcePort);
+  const to = layouts(components.get(target.node_name), "inputs")
+    .flatMap((g) => g.ports)
+    .find((p) => p.name === edge.input);
+  if (!from || !to || from.carries !== carries(to.type)) return false;
+  return !downstream(nodes, target.id).has(source.id); // no cycles
+}
+
+/** Ports without any reference to the given nodes; the same object if there is none. */
+export function withoutRefs(ports: Ports | null, ids: Set<string>): Ports {
+  const entries = Object.entries(ports ?? {});
+  const kept = entries.filter(([, ref]) => !ids.has(ref.split(":")[0]!));
+  return kept.length === entries.length ? (ports ?? {}) : Object.fromEntries(kept);
+}
+
+/** Inputs that still need a cable. */
+export function missingInputs(node: ApiNode, component: Component | undefined): string[] {
+  const connected = node.in_ports ?? {};
+  // Without a chosen layout, one cable is enough for nodes that can work with part of their inputs.
+  const anyOne = ["node_saver", "node_template_saver", "train_test_splitter"];
+  if (node.gui_meta?.input_group == null && anyOne.includes(node.node_name) && Object.keys(connected).length) {
+    return [];
+  }
+  return inputPorts(component, inputLayout(node, component))
+    .filter((p) => !connected[p.name])
+    .map((p) => portLabel(p.name));
+}
+
+/** A loader can be placed first and given its data later. */
+export const needsData = (node: ApiNode) =>
+  node.node_name === "data_loader" && !node.params?.dataset_name && !node.params?.dataset_path;
+
+/** Nodes whose own result is complete but based on something that has changed since. */
+export function outdated(nodes: ApiNode[]): Set<string> {
+  const result = new Set<string>();
+  for (const node of nodes) {
+    if (node.status === "completed") continue;
+    for (const id of downstream(nodes, node.id)) if (id !== node.id) result.add(id);
+  }
+  return result;
+}
+
+// ── Turning a node ──────────────────────────────────────────────────
+
+const CLOCKWISE: Direction[] = ["right", "down", "left", "up"];
+
+export type Turn = "flipX" | "flipY" | "rotateRight" | "rotateLeft";
+
+export const directionOf = (node: ApiNode): Direction => node.gui_meta?.direction ?? "right";
+export const isVertical = (direction: Direction) => direction === "down" || direction === "up";
+
+/** A flip only does something along the line the ports are on. */
+export const canTurn = (direction: Direction, turn: Turn) =>
+  turn === "flipX" ? !isVertical(direction) : turn === "flipY" ? isVertical(direction) : true;
+
+export function turned(direction: Direction, turn: Turn): Direction {
+  if (!canTurn(direction, turn)) return direction;
+  const steps = turn === "rotateRight" ? 1 : turn === "rotateLeft" ? 3 : 2;
+  return CLOCKWISE[(CLOCKWISE.indexOf(direction) + steps) % 4]!;
+}
+
+// ── Describing results ──────────────────────────────────────────────
+
+const number = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 });
+
+export function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return "–";
+  if (typeof value === "number") return number.format(value);
+  return String(value);
+}
+
+export function describe(output: Output): string {
+  switch (output.kind) {
+    case "array":
+      return output.shape?.join(" × ") || "empty";
+    case "scalar":
+      return formatValue(output.value);
+    case "network":
+      return output.parameters
+        ? `${number.format(output.parameters)} weights`
+        : `${output.layers?.length ?? 0} layers`;
+    case "model":
+    case "object":
+      return output.class ?? "Object";
+    default:
+      return "empty";
+  }
+}
+
+/** The stored output behind a port. Results are stored under the first layout. */
+export function outputAt(
+  result: NodeResult | undefined,
+  component: Component | undefined,
+  ref: string,
+): Output | undefined {
+  const direct = result?.outputs.find((o) => o.port === ref);
+  if (direct || !result) return direct;
+  const same = sameOutput(component, 0, ref);
+  return result.outputs.find((o) => o.port === same);
+}
+
+// ── Parameters ──────────────────────────────────────────────────────
+
+/** Parameters the engine keeps for itself; the user never edits them. */
+const INTERNAL = new Set(["model_name", "model_type", "preprocessor_name", "preprocessor_type", "task"]);
+
+export const isInternalParam = (name: string) => INTERNAL.has(name);
+
+export function showParam(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+/** Turn what was typed into a value, or throw with a message that says what is expected. */
+export function parseParam(type: string, text: string): unknown {
+  const value = text.trim();
+  if (value === "") return type === "str" || type.startsWith("path") ? "" : null;
+  const toNumber = (part: string) => {
+    const n = Number(part);
+    if (part === "" || !Number.isFinite(n)) throw new Error("Enter a number");
+    return n;
+  };
+  const toInteger = (part: string) => {
+    const n = toNumber(part);
+    if (!Number.isInteger(n)) throw new Error("Enter a whole number");
+    return n;
+  };
+  const parts = () => value.replace(/^[[(]|[\])]$/g, "").split(",").map((p) => p.trim()).filter(Boolean);
+  if (type === "int") return toInteger(value);
+  if (type === "float") return toNumber(value);
+  if (type === "tuple") return parts().map(toNumber);
+  if (type === "list_int") return parts().map(toInteger);
+  if (type === "list_str") return parts();
+  return value;
+}
+
+export const changedParams = (node: ApiNode, name: string, value: unknown): Params => ({
+  // The server replaces the whole object, so everything else has to be sent along.
+  ...(node.params ?? {}),
+  [name]: value,
+});
+
+/** A line through the points that cuts its corners at 45 degrees; short steps become one slope. */
+export function slanted(points: readonly (readonly [number, number])[]): string {
+  const last = points.length - 1;
+  let path = `M${points[0]!.join(" ")}`;
+  for (let i = 1; i < last; i++) {
+    const [x, y] = points[i]!;
+    const arm = (to: number) => {
+      const [tx, ty] = points[to]!;
+      const length = Math.hypot(tx - x, ty - y);
+      // Two corners share the piece between them; at an end, a short straight piece stays.
+      const room = to === 0 || to === last ? Math.max(0, length - 12) : length / 2;
+      return { room, dx: (tx - x) / (length || 1), dy: (ty - y) / (length || 1) };
+    };
+    const [a, b] = [arm(i - 1), arm(i + 1)];
+    const cut = Math.min(a.room, b.room);
+    path += `L${x + a.dx * cut} ${y + a.dy * cut}L${x + b.dx * cut} ${y + b.dy * cut}`;
+  }
+  return `${path}L${points[last]!.join(" ")}`;
+}

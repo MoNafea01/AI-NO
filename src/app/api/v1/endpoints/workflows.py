@@ -6,8 +6,10 @@ every workflow, node, run and snapshot beneath it — belongs to the caller.
 """
 
 import asyncio
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from app.core.auth import get_current_user
 from app.core.ids import Id, new_id
@@ -16,7 +18,10 @@ from app.core.ports import remap_port_refs
 from app.core.security import RATE_LIMIT_DEFAULT, limiter
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
-from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
+from app.db.sql.repositories.snapshot import (
+    SnapshotCapacityReachedError,
+    WorkflowSnapshotRepository,
+)
 from app.db.sql.repositories.workflow import (
     RunInProgressError,
     WorkflowRepository,
@@ -26,10 +31,18 @@ from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
-from ...schemas.response import MessageResponse, WorkflowDetailResponse, WorkflowResponse
-from ._helpers import node_response
+from ...schemas.response import (
+    MessageResponse,
+    NodeResultResponse,
+    WorkflowDetailResponse,
+    WorkflowResponse,
+)
+from ._helpers import node_response, node_result
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
+
+_STREAM_INTERVAL_SECONDS = 0.3
+_STREAM_HEARTBEAT_SECONDS = 15
 
 
 def _build_snapshot(node) -> dict:
@@ -65,14 +78,7 @@ async def _require_run_owner(request: Request, run_id: Id, user: dict):
     return run
 
 
-@workflow_router.get("/runs/{run_id}")
-async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
-    """Get the current status of a workflow run."""
-    run = await _require_run_owner(request, run_id, user)
-    if run.status in ("running", "cancelling"):
-        run_repo = WorkflowRunRepository(request.app.state.db_client)
-        await run_repo.expire_stale(run.workflow_id)
-        run = await run_repo.get_with_steps(run_id)
+def _run_state(run) -> dict:
     return {
         "id": run.id,
         "workflow_id": run.workflow_id,
@@ -92,6 +98,58 @@ async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_
         "created_at": run.created_at.isoformat() if run.created_at else None,
         "updated_at": run.updated_at.isoformat() if run.updated_at else None,
     }
+
+
+async def _current_run(repo: WorkflowRunRepository, run):
+    """The run itself, marked as failed first if its worker must be gone."""
+    if run.status in ("running", "cancelling"):
+        await repo.expire_stale(run.workflow_id)
+        return await repo.get_with_steps(run.id)
+    return run
+
+
+@workflow_router.get("/runs/{run_id}")
+async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Get the current status of a workflow run."""
+    run = await _require_run_owner(request, run_id, user)
+    repo = WorkflowRunRepository(request.app.state.db_client)
+    return _run_state(await _current_run(repo, run))
+
+
+async def _run_updates(repo: WorkflowRunRepository, run):
+    """Server-sent events: the whole state now, and again after every change.
+
+    Sending state rather than individual events means a client that reconnects
+    has missed nothing.
+    """
+    run = await _current_run(repo, run)
+    last, silent = None, 0.0
+    while run is not None:
+        state = json.dumps(_run_state(run))
+        if state != last:
+            yield f"data: {state}\n\n"
+            last, silent = state, 0.0
+        elif silent >= _STREAM_HEARTBEAT_SECONDS:
+            yield ": still here\n\n"  # keeps proxies from closing an idle connection
+            run, silent = await _current_run(repo, run), 0.0
+            continue
+        if run.status not in ("pending", "running", "cancelling"):
+            return
+        await asyncio.sleep(_STREAM_INTERVAL_SECONDS)
+        silent += _STREAM_INTERVAL_SECONDS
+        run = await repo.get_with_steps(run.id)
+
+
+@workflow_router.get("/runs/{run_id}/stream")
+async def stream_run(request: Request, run_id: Id, user: dict = Depends(get_current_user)):
+    """Follow a run live (``text/event-stream``); ends when the run does."""
+    run = await _require_run_owner(request, run_id, user)
+    return StreamingResponse(
+        _run_updates(WorkflowRunRepository(request.app.state.db_client), run),
+        media_type="text/event-stream",
+        # The second header tells nginx to pass each event on immediately.
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @workflow_router.post("/runs/{run_id}/cancel")
@@ -215,6 +273,17 @@ async def clone_workflow(
     }
 
 
+@workflow_router.get("/{project_id}/{workflow_id}/results", response_model=list[NodeResultResponse])
+async def list_results(
+    request: Request, project_id: Id, workflow_id: Id, _project=Depends(require_project)
+):
+    """What every node of the workflow last produced, as in ``GET /nodes/{id}/result``."""
+    nodes = await NodeRepository(request.app.state.db_client).get_by_workflow(
+        workflow_id=workflow_id, project_id=project_id
+    )
+    return [await node_result(request, n) for n in nodes]
+
+
 # ── Execution ──────────────────────────────────────────────────────────────
 
 
@@ -232,7 +301,8 @@ async def run_workflow(
     * Empty ``changed_node_ids`` → runs every node that has not completed
       (pending, failed or skipped) and its dependents, in DAG order.
     * Specific node IDs → re-runs those nodes + their downstream dependents.
-    Returns the ``run_id`` immediately.  Poll ``GET /workflows/runs/{run_id}``.
+    Returns the ``run_id`` immediately.  Follow it with
+    ``GET /workflows/runs/{run_id}/stream`` or poll ``GET /workflows/runs/{run_id}``.
     Returns 409 while another run of this workflow is active.
     """
     wf_repo = WorkflowRepository(request.app.state.db_client)
@@ -296,12 +366,10 @@ async def save_snapshot(
     project_id: Id,
     workflow_id: Id,
     label: str = None,
+    evict_id: Id = None,
     _project=Depends(require_project),
 ):
-    """Save current workflow architecture as a checkpoint.
-
-    Truncates any forward history if the current position is not the latest.
-    """
+    """Save current workflow architecture without removing earlier versions."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
     wf = await wf_repo.get_for_project(workflow_id, project_id)
     if not wf:
@@ -314,18 +382,37 @@ async def save_snapshot(
     snapshot_data = [_build_snapshot(n) for n in workflow_nodes]
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    entry = await snap_repo.create_snapshot(
-        workflow_id=workflow_id,
-        snapshot=snapshot_data,
-        label=label,
-        current_version=wf.current_version,
-    )
+    try:
+        entry = await snap_repo.create_snapshot(
+            workflow_id=workflow_id,
+            snapshot=snapshot_data,
+            label=label,
+            evict_snapshot_id=evict_id,
+        )
+    except SnapshotCapacityReachedError as exc:
+        candidate = exc.candidate
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "snapshot_limit",
+                "message": "This workflow already has 10 saved versions.",
+                "candidate": {
+                    "id": candidate.id,
+                    "version": candidate.version,
+                    "label": candidate.label,
+                    "last_used_at": candidate.last_used_at.isoformat()
+                    if candidate.last_used_at
+                    else None,
+                },
+            },
+        ) from exc
     return {
         "id": entry.id,
         "version": entry.version,
         "label": entry.label,
         "node_count": len(snapshot_data),
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
+        "last_used_at": entry.last_used_at.isoformat() if entry.last_used_at else None,
     }
 
 
@@ -353,9 +440,29 @@ async def list_snapshots(
             "is_current": s.version == current,
             "node_count": len(s.snapshot) if s.snapshot else 0,
             "created_at": s.created_at.isoformat() if s.created_at else None,
+            "last_used_at": s.last_used_at.isoformat() if s.last_used_at else None,
         }
         for s in snapshots
     ]
+
+
+@workflow_router.delete("/{project_id}/{workflow_id}/snapshots/{snapshot_id}")
+async def delete_snapshot(
+    request: Request,
+    project_id: Id,
+    workflow_id: Id,
+    snapshot_id: Id,
+    _project=Depends(require_project),
+):
+    """Delete one saved workflow version."""
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    if not await wf_repo.get_for_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
+    if not await snap_repo.delete_snapshot(workflow_id, snapshot_id):
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    return {"message": "Saved version deleted"}
 
 
 @workflow_router.post("/{project_id}/{workflow_id}/snapshots/{snapshot_id}/restore")
@@ -396,7 +503,7 @@ async def undo_snapshot(
         raise HTTPException(status_code=400, detail="Nothing to undo")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_by_version(workflow_id, wf.current_version - 1)
+    snap = await snap_repo.get_previous(workflow_id, wf.current_version)
     if not snap:
         raise HTTPException(status_code=404, detail="Previous snapshot not found")
 
@@ -419,7 +526,7 @@ async def redo_snapshot(
         raise HTTPException(status_code=400, detail="Nothing to redo")
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_by_version(workflow_id, wf.current_version + 1)
+    snap = await snap_repo.get_next(workflow_id, wf.current_version)
     if not snap:
         raise HTTPException(status_code=400, detail="Nothing to redo")
 
@@ -460,6 +567,7 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
 
     await wf_repo.update(workflow_id, current_version=snap.version)
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
+    await WorkflowSnapshotRepository(request.app.state.db_client).mark_used(snap.id)
 
     return {
         "message": f"Restored from version {snap.version}",

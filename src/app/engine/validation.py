@@ -101,10 +101,8 @@ def _validate_preprocessor(data: dict) -> list[str]:
 
 
 def _validate_data_loader(data: dict) -> list[str]:
-    errors = []
-    if not data.get("dataset_name") and not data.get("dataset_path"):
-        errors.append("data_loader requires 'dataset_name' or 'dataset_path' in params")
-    return errors
+    # A loader may be added before its data is chosen; running it without any fails.
+    return []
 
 
 def _validate_train_test_split(data: dict) -> list[str]:
@@ -167,6 +165,14 @@ def _validate_dropout(data: dict) -> list[str]:
     return []
 
 
+def _validate_batchnorm(data: dict) -> list[str]:
+    return []
+
+
+def _validate_extract_features(data: dict) -> list[str]:
+    return []
+
+
 def _validate_sequential(data: dict) -> list[str]:
     return []
 
@@ -210,9 +216,11 @@ VALIDATION_REGISTRY: dict[str, callable] = {
     "maxpool2d": _validate_maxpool2d,
     "flatten": _validate_flatten,
     "dropout": _validate_dropout,
+    "batchnorm": _validate_batchnorm,
     "sequential": _validate_sequential,
     "compile": _validate_compile,
     "fit_net": _validate_fit_net,
+    "extract_features": _validate_extract_features,
     "save_node": _validate_save_node,
     "save_template": _validate_save_template,
     "load_template": _validate_load_template,

@@ -3,7 +3,7 @@
     {
       "component_id": 0,
       "display_name": "Data Loader",
-      "description": "Loads data from various sources (CSV, database, API, etc.) for use in machine learning models.",
+      "description": "Loads a built-in dataset, a table (CSV, TSV, Excel) or a zip file with one folder of images per class.",
       "name": "data_loader",
       "type": "loader",
       "task": "load_data",
@@ -61,8 +61,20 @@
           "extensions": [
             "pkl",
             "csv",
-            "xlsx"
+            "tsv",
+            "xlsx",
+            "zip"
           ]
+        },
+        {
+          "name": "image_size",
+          "type": "int",
+          "default": 128
+        },
+        {
+          "name": "images_per_class",
+          "type": "int",
+          "default": 0
         }
       ],
       "api_call": "/load_data"
@@ -112,7 +124,7 @@
     {
       "component_id": 2,
       "display_name": "Node Saver",
-      "description": "Saves processed data or model states into a structured format (e.g., JSON, database, file system).",
+      "description": "Keeps the result of the connected node, to be used again with a Node Loader. Saved results are listed in the Data tab (data) and under Saved nodes (models).",
       "name": "node_saver",
       "type": "saver",
       "task": "save_node",
@@ -151,6 +163,11 @@
         {
           "name": "node_path",
           "type": "path_folder",
+          "default": ""
+        },
+        {
+          "name": "file_name",
+          "type": "str",
           "default": ""
         }
       ],
@@ -1868,6 +1885,38 @@
       "api_call": "/flatten"
     },
     {
+      "component_id": 59,
+      "display_name": "Batch Normalization Layer",
+      "description": "Keeps the numbers inside the network in a steady range, so it learns faster",
+      "name": "batchnorm_layer",
+      "type": "layer",
+      "task": "nn",
+      "inputs": [
+        {
+          "name": "Layer",
+          "ports": [
+            {
+              "name": "layer",
+              "type": "node"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Layer",
+          "ports": [
+            {
+              "name": "layer",
+              "type": "node"
+            }
+          ]
+        }
+      ],
+      "parameters": null,
+      "api_call": "/batchnorm"
+    },
+    {
       "component_id": 53,
       "display_name": "Network Builder",
       "description": "Neural Network Model that allows you to stack layers sequentially",
@@ -1969,8 +2018,8 @@
     },
     {
       "component_id": 55,
-      "display_name": "FNN Fitter",
-      "description": "Fits a Fully Connected Neural Network",
+      "display_name": "Network Fitter",
+      "description": "Trains a compiled neural network, on the CPU or on the GPU",
       "name": "nn_fitter",
       "type": "fitter",
       "task": "fit_net",
@@ -2023,17 +2072,78 @@
       ],
       "parameters": [
         {
+          "name": "device",
+          "type": "str",
+          "default": "auto",
+          "choices": [
+            "auto",
+            "gpu",
+            "cpu"
+          ]
+        },
+        {
           "name": "batch_size",
           "type": "int",
-          "default": 10
+          "default": 32
         },
         {
           "name": "epochs",
           "type": "int",
           "default": 10
+        },
+        {
+          "name": "validation_split",
+          "type": "float",
+          "default": 0.2
         }
       ],
       "api_call": "/fit_net"
+    },
+    {
+      "component_id": 60,
+      "display_name": "Feature Extractor",
+      "description": "Gives what a trained network sees in the data, so another model can decide. Use it to combine a network with a classic model.",
+      "name": "feature_extractor",
+      "type": "transformer",
+      "task": "extract_features",
+      "inputs": [
+        {
+          "name": "Model and Data",
+          "ports": [
+            {
+              "name": "Fitted Model",
+              "type": "node"
+            },
+            {
+              "name": "X",
+              "type": "data"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Features",
+          "ports": [
+            {
+              "name": "Features",
+              "type": "data"
+            }
+          ]
+        }
+      ],
+      "parameters": [
+        {
+          "name": "layer",
+          "type": "str",
+          "default": "last_hidden",
+          "choices": [
+            "last_hidden",
+            "flatten"
+          ]
+        }
+      ],
+      "api_call": "/extract_features"
     }
   ],
   "Custom": [
@@ -2057,20 +2167,41 @@
       ],
       "outputs": [
         {
-          "name": "Splits",
+          "name": "Dataset x2",
           "ports": [
             {
-              "name": "train_data",
+              "name": "1",
               "type": "data"
             },
             {
-              "name": "test_data",
+              "name": "2",
               "type": "data"
             }
           ]
         },
         {
-          "name": "Split 1",
+          "name": "Dataset x4",
+          "ports": [
+            {
+              "name": "1",
+              "type": "data"
+            },
+            {
+              "name": "2",
+              "type": "data"
+            },
+            {
+              "name": "3",
+              "type": "data"
+            },
+            {
+              "name": "4",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 1 Only",
           "ports": [
             {
               "name": "data",
@@ -2079,7 +2210,25 @@
           ]
         },
         {
-          "name": "Split 2",
+          "name": "Data 2 Only",
+          "ports": [
+            {
+              "name": "data",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 3 Only",
+          "ports": [
+            {
+              "name": "data",
+              "type": "data"
+            }
+          ]
+        },
+        {
+          "name": "Data 4 Only",
           "ports": [
             {
               "name": "data",

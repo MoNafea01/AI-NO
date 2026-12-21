@@ -1,6 +1,7 @@
-from tensorflow.keras.layers import InputLayer as KerasInputLayer
+from functools import partial
 
 from .base_layer import BaseLayer
+from .network import Layer
 
 
 class InputLayer(BaseLayer):
@@ -15,7 +16,7 @@ class InputLayer(BaseLayer):
 
     @property
     def layer_class(self):
-        return KerasInputLayer
+        return partial(Layer, "Input")
 
     @property
     def layer_name(self):

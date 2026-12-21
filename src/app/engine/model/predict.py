@@ -1,7 +1,7 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder
+from ..utils import PayloadBuilder, model_input
 
 
 class ModelPredictor:
@@ -14,7 +14,7 @@ class ModelPredictor:
     def predict_model(self):
         """predict the output with the provided data."""
         try:
-            predictions = self.model.predict(self.X)
+            predictions = self.model.predict(model_input(self.model, self.X))
         except Exception as e:
             return f"Error predicting data: {e}"
         return predictions

@@ -1,36 +1,152 @@
 # AI-NO — Development Roadmap
 
-## Current State
+## Current State (2026-12-20)
 
-- **44 node types**: 24 sklearn models, 12 preprocessors, 9 NN layers, 7 action nodes, 4 data/IO, 2 custom
-- **Local-only execution**: Celery + RabbitMQ + Redis, no cloud support
-- **No limits**: unlimited projects, workflows, snapshots, caches per user
-- **No billing**: zero payment infrastructure
-- **No marketplace**: no schema selling or sharing
-- **GenAI config exists** (Groq/Cohere/OpenAI/Qdrant) but zero GenAI nodes implemented
-- **Docker Compose**: 8 services (FastAPI, Celery, Postgres, Qdrant, RabbitMQ, Redis, Nginx, Flower)
+- **61 catalog components**: sklearn models, preprocessors, NN layers, actions, data/IO, custom
+- **Two editions, one codebase**: local (`python -m app.local`: SQLite, no login, runs on the
+  user's computer) and cloud (PostgreSQL, accounts, Celery). They do not talk to each other yet
+- **Done towards sync**: UUID ids, dataset uploads, project export/import, result previews
+- **Web UI**: React, one UI for both editions, served by the API itself
+- **Missing**: installer, accounts inside the local app, sync, quota, billing, deployment
+
+## How the Product Works
+
+The user installs one application. It starts a local server and opens the UI in the browser.
+
+| | Guest | Signed in, no quota left | Signed in, with quota |
+|---|---|---|---|
+| Build and run workflows on this computer | yes | yes | yes |
+| Sync projects to the cloud | no | yes, up to the storage limit | yes, up to the storage limit |
+| Run on our servers | no | no, offers to buy | yes |
+
+- **No user types.** What an account may do follows from its balance, never from a `tier`
+  column. A subscription or a purchase only adds to the balance.
+- **Running locally is free and unlimited for everyone**, including guests and offline use.
+- **Two separate quotas**: compute (seconds of server time) and storage (bytes synced).
+- The server enforces quota. The UI only reflects it, since a local app can be modified.
+- Signing in keeps the guest's projects. They are synced only if the user chooses to.
+- Every run picks its runtime: *this computer* or *server*. The choice applies to the whole run.
+
+## Delivery Order
+
+### 1. Web UI (React)
+- [x] One UI for both editions; `/health` → `mode` decides whether to show the login page
+- [x] Projects, node editor, parameters, run / cancel, results, datasets, templates, snapshots
+- [x] Live run updates over SSE (see *Progress*)
+- [x] The server serves the built UI
+- [x] Delete the Flutter app (`ai_gen/`)
+
+### 2. Installer — next
+- [ ] Windows application that needs no Python; data stays in `~/.aino`
+
+### 3. Cloud deployment
+- [ ] Domain, HTTPS, automated backups of database and files
+- [ ] Object storage for artifacts and datasets instead of a local volume
+- [ ] Isolate runs from each other: memory / CPU limits, no access to other users' files
+
+### 4. Accounts in the local app, and sync
+- [ ] "Continue as guest" or sign in; tokens kept in the OS credential store
+- [ ] Email verification and password reset
+- [ ] Per-project switch: *this computer only* / *synced*. Datasets are asked about separately
+- [ ] Sync keeps the same ids (import creates new ones, so it cannot be reused as is)
+- [ ] Each workflow has a revision number; a write based on an old revision is refused. On a
+      conflict keep both copies and let the user choose; never overwrite silently
+- [ ] Deletions are synced as markers, otherwise the other side restores the project
+
+### 5. Run on the server, and quota
+- [ ] Runtime picker; hidden until this works end to end
+- [ ] Upload the design and the datasets it needs (skip files the server already has, by hash)
+- [ ] A cloud run executes a frozen copy of the design, so later edits do not affect it
+- [ ] Balance, reservations and the out-of-quota state (see *Quota*)
+- [ ] Template blueprints (see *Templates on the Server*)
+
+### 6. Payments
+- [ ] See Phase 4 below. A payment adds one ledger entry, keyed by the provider's event id
+
+## Design: Messages Between App and Server
+
+Three hops with different needs, so no single tool for all of them:
+
+| Hop | How | Why |
+|---|---|---|
+| App → server (start, cancel, sync) | HTTPS + outbox | survives being offline and crashes |
+| Server API → workers | RabbitMQ + outbox | already in use |
+| Progress → app and UI | SSE | pushed, works behind home routers |
+
+Kafka is not needed: the volume is a few events per node, and it cannot be exposed to desktop
+applications. Reconsider only if several services have to replay the same large event stream.
+
+**Outbox.** Write the change and a row in `outbox` in the same transaction. A background task
+sends the rows and marks them delivered, retrying with growing delays. On the server this
+replaces publishing right after `create_run`: today a crash between the two leaves a
+`pending` run that blocks its workflow until someone cancels it.
+
+**At least once + idempotent.** A message may arrive twice, so every command has an id made by
+the sender. The run id is generated by the app; receiving it again returns the existing run
+and charges nothing.
+
+**Progress.** `GET /workflows/runs/{id}/stream` is an SSE stream of the run's *current state*
+(status of the run and of every step), sent when the client connects and again after every
+change. There is no event log to replay: a client that was offline gets the newest state on
+reconnecting, so a lost message can only delay an update, never falsify it.
+
+**Trust.** Never send `.pkl` files between app and server for loading: unpickling runs code.
+The server computes every node itself from the design and datasets, and the app receives
+previews. Downloading a trained model is an explicit export.
+
+## Design: Templates on the Server
+
+A template is stored as a `.pkl`, which may not leave the computer. What syncs instead is its
+**blueprint**: the workflow that produced it.
+
+- Saving a template records its blueprint automatically: the chosen node, and a frozen copy of
+  every node it depends on. Frozen, so that editing the workflow later does not silently change
+  everything that uses the template. A link to the original workflow is kept for display.
+- On this computer nothing changes: the template loads its `.pkl` directly.
+- On the server, a workflow that uses a template runs the blueprint first, then itself. The
+  result is stored there and reused, so each version of a template is computed and charged once.
+- A blueprint may contain other templates; they are resolved the same way.
+- Datasets used by the blueprint must be synced too, and the user is told which ones.
+- Templates without a blueprint (saved before this exists, or built from a loaded `.pkl`): the
+  user is asked to pick the workflow and node that produce it. Until then the workflow runs on
+  this computer only, and the runtime picker says why.
+- A trained template is trained again on the server, so its weights may differ slightly unless
+  the models have a `random_state`. Templates of untrained architectures are identical.
+
+## Design: Quota
+
+- Append-only ledger: `credit_entries(user_id, amount, reason, reference)` with a unique
+  `(reason, reference)`. The balance is its sum; entries are never edited.
+- Starting a run **reserves** credit; finishing it charges the actual time and releases the rest.
+  This keeps two simultaneous runs from spending the same balance.
+- The reservation also limits the run's duration, so the balance cannot go far below zero.
+- Charged: worker seconds × rate of the machine (CPU / GPU). Not charged: waiting in the
+  queue, cached nodes, and runs that failed because of us.
+- When the reservation is used up, the run becomes `out_of_quota`: the current node stops and
+  returns to `pending`; completed nodes keep their results. After buying, `run` with `[]`
+  continues from there. The user can also continue on their own computer, where every node is
+  computed again.
+- The continuation relies on each node's saved result, which exists today. *Snapshots* are
+  something else: saved versions of the design.
+- A node interrupted half-way starts over. Checkpoints inside neural network training can
+  follow later.
+- New accounts get free compute once, set by the `FREE_COMPUTE_SECONDS` environment variable:
+  a small amount while testing, `0` to switch it off in production.
+- Free storage is `FREE_STORAGE_MB` (100 by default). Above it, syncing more is refused;
+  nothing already stored is deleted.
+- Purchased credit does not expire.
+
+## Later Ideas
+
+- [ ] Pro subscriptions with more credit that expires each period
+- [ ] Free credit once per verified person or payment card, to prevent abuse
+- [ ] Price per second, and GPU machines
 
 ---
 
-## Phase 1 — Free Tier Limits (Self-Hosted Baseline)
+# Later Phases
 
-### User Model Changes
-- [ ] Add `tier` enum column to User (`free`, `pro`, `enterprise`)
-- [ ] Add `max_projects` (default 5), `max_workflows_per_project` (default 1), `max_snapshots_per_workflow` (default 5), `max_cache_per_workflow` (default 50)
-- [ ] Create Alembic migration for new columns
-
-### Quota Enforcement
-- [ ] Create `app/core/quota.py` — `check_quota(user_id, resource)` helper
-- [ ] Add project count check before `POST /projects/` (max 5 for free tier)
-- [ ] Add workflow count check before `POST /projects/{id}/workflows/` (max 1 per project for free tier)
-- [ ] Update snapshot `create_snapshot()` limit from hardcoded 10 → configurable via user tier (5 for free)
-- [ ] Update cache eviction from hardcoded 10 → configurable per workflow (50 for free, evict oldest 5)
-- [ ] Add `QuotaExceeded` exception + API error response
-
-### Quota Response Headers
-- [ ] Add `X-Quota-Limit`, `X-Quota-Remaining`, `X-Quota-Reset` headers to relevant endpoints
-
----
+Phases 1 (free-tier limits) and 3 (cloud execution) were replaced by the sections above.
 
 ## Phase 2 — GenAI Nodes
 
@@ -65,38 +181,10 @@
 
 ---
 
-## Phase 3 — Cloud Execution (Pay-as-You-Go)
-
-### Worker Infrastructure
-- [ ] Create `Worker` model (id, user_id, name, type [cpu/gpu], specs JSON, status, last_heartbeat)
-- [ ] Worker registration endpoint (`POST /workers/register`)
-- [ ] Worker heartbeat endpoint (`PUT /workers/heartbeat`)
-- [ ] Worker discovery — scheduler matches jobs to available workers
-
-### Remote Execution
-- [ ] Create `CloudExecutionQueue` — route jobs to remote workers via Redis Streams or NATS
-- [ ] Remote worker authentication (token-based)
-- [ ] File transfer for remote workers (shared S3-compatible storage or .pkl upload)
-- [ ] Result streaming via WebSocket or SSE (replace polling for cloud runs)
-- [ ] Worker health monitoring + auto-failover
-
-### Compute Billing
-- [ ] Track compute seconds per execution (start_time → end_time in WorkflowRun)
-- [ ] Map worker type (cpu/gpu) to per-second pricing
-- [ ] Create `ComputeInvoice` model (user_id, run_id, compute_seconds, rate, total_usd)
-- [ ] Usage dashboard endpoint (`GET /billing/usage`)
-
-### Execution Mode Toggle
-- [ ] Add `execution_mode` field to WorkflowRun (`local` | `cloud`)
-- [ ] API endpoint to choose execution mode at run time
-- [ ] Fallback: if no cloud workers available, queue locally
-
----
-
 ## Phase 4 — Payment & Billing (Stripe Integration)
 
 ### DB Models
-- [ ] `Plan` — name, price, max_projects, max_workflows, max_executions, features JSON
+- [ ] `Plan` — name, price, compute credit per period, storage limit
 - [ ] `Subscription` — user_id, plan_id, status, stripe_subscription_id, current_period_end
 - [ ] `PaymentMethod` — user_id, stripe_payment_method_id, is_default
 - [ ] `Invoice` — user_id, amount, status, stripe_invoice_id, line_items JSON
@@ -119,9 +207,9 @@
 - [ ] `GET /billing/invoices` — invoice history
 - [ ] `GET /billing/usage` — usage breakdown
 
-### Free Tier vs Paid
-- [ ] Free tier: 5 projects, 1 workflow/project, 5 snapshots, 50 caches/workflow, local execution only
-- [ ] Pro tier: unlimited projects/workflows, 50 snapshots, 1000 caches, cloud execution included
+### What a Payment Does
+- [ ] Subscription: adds credit every period. One-time purchase: adds credit once
+- [ ] Both write to the credit ledger; nothing else changes about the account
 - [ ] Enterprise: custom limits, priority support, on-premise deployment
 
 ---
@@ -174,9 +262,10 @@
 ### Deep Learning Extensions
 - [ ] Recurrent layers: `LSTM`, `GRU`, `SimpleRNN`
 - [ ] Attention: `MultiHeadAttention`, `TransformerBlock`
-- [ ] Batch normalization: `BatchNormalization`, `LayerNormalization`
-- [ ] Optimizers: expose more Keras optimizers (SGD, RMSprop, Adagrad)
-- [ ] Loss functions: expose more Keras losses
+- [x] Batch normalization
+- [ ] Layer normalization
+- [ ] Optimizers: expose the learning rate, and more optimizers (Adagrad)
+- [ ] Loss functions: expose more PyTorch losses
 - [ ] Callbacks: EarlyStopping, ModelCheckpoint, TensorBoard
 - [ ] Transfer learning: pretrained model loader (ResNet, BERT)
 
@@ -184,7 +273,8 @@
 - [ ] Feature engineering: `PolynomialFeatures`, `InteractionOnlyFeatures`
 - [ ] Text preprocessing: `TfidfVectorizer`, `CountVectorizer`, `HashingVectorizer`
 - [ ] Time series: `TimeSeriesSplit`, lag features, rolling stats
-- [ ] Image loading: `image_dataset_from_directory`, data augmentation layers
+- [x] Image loading: a zip file with one folder per class
+- [ ] Image augmentation layers
 
 ---
 
@@ -195,7 +285,7 @@
 - [ ] Prompt injection protection for GenAI nodes
 - [ ] Input sanitization on all user-provided params
 - [ ] CORS configuration for production
-- [ ] Rate limiting applied to all endpoints (currently defined but unused)
+- [ ] Rate limiting applied to all endpoints (currently auth and run only)
 - [ ] Audit logging for sensitive operations
 
 ### Observability
@@ -208,9 +298,7 @@
 - [ ] TLS termination in Nginx
 - [ ] Horizontal auto-scaling for Celery workers
 - [ ] Database connection pooling tuning
-- [ ] S3-compatible object storage for .pkl files (instead of local volume)
 - [ ] Health check endpoints for all services
-- [ ] Backup strategy for PostgreSQL
 
 ### Developer Experience
 - [ ] Swagger/OpenAPI docs auto-generation (FastAPI built-in, enable in production)

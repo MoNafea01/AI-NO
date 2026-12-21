@@ -5,9 +5,11 @@ import pandas as pd
 from app.core.storage import resolve_dataset_path
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..cancellation import cancel_check
 from ..configs.defaults import DATASETS as datasets
+from ..images import is_image_set, load_images
 from ..repositories.execution import EnginePersistence
-from ..utils import NodeNameHandler, PayloadBuilder, load_data
+from ..utils import NodeNameHandler, PayloadBuilder
 
 
 class BaseDataLoader:
@@ -38,17 +40,26 @@ class PredefinedDataLoader(BaseDataLoader):
 
 
 class CustomDataLoader:
-    def __init__(self, dataset_path, project_id):
+    def __init__(self, dataset_path, project_id, image_size=128, images_per_class=0):
         self.dataset_path = dataset_path
         self.project_id = project_id
+        self.image_size = image_size
+        self.images_per_class = images_per_class
+        self.note = ""
 
     def load(self):
         try:
             path = resolve_dataset_path(str(self.dataset_path), self.project_id)
             extension = os.path.splitext(path)[1].lower()
 
-            if os.path.isdir(path):
-                X, y, _ = load_data(path)
+            if is_image_set(path):
+                found = load_images(path, self.image_size, self.images_per_class, cancel_check())
+                X, y = found.images, found.labels
+                self.note = f"{len(X)} images: " + ", ".join(
+                    f"{i} = {name}" for i, name in enumerate(found.classes)
+                )
+                if found.unreadable:
+                    self.note += f" ({found.unreadable} could not be read)"
 
             elif extension == ".pkl":
                 data = EnginePersistence.load_data(path, project_id=self.project_id)
@@ -82,16 +93,16 @@ class UnSupportedDataLoader(BaseDataLoader):
         self.dataset_name = dataset_name
 
     def load(self):
-        return f"Unsupported dataset: {self.dataset_name}", None
+        return "Choose a built-in dataset or one of your files first", None
 
 
 class DataLoaderFactory:
     """Factory class for creating data loaders."""
 
     @staticmethod
-    def create(dataset_name=None, dataset_path=None, project_id=None):
+    def create(dataset_name=None, dataset_path=None, project_id=None, **images):
         if dataset_path:
-            return CustomDataLoader(dataset_path, project_id)
+            return CustomDataLoader(dataset_path, project_id, **images)
         elif dataset_name:
             return PredefinedDataLoader(dataset_name, project_id)
         else:
@@ -104,14 +115,22 @@ class DataLoader(BaseNode):
     Stores port-keyed results: {"0:0": X, "0:1": y} for "X and y" output group.
     """
 
-    def __init__(self, dataset_name=None, dataset_path=None, **kwargs):
+    def __init__(
+        self,
+        dataset_name=None,
+        dataset_path=None,
+        image_size=128,
+        images_per_class=0,
+        **kwargs,
+    ):
         self.dataset_name = dataset_name
         self.dataset_path = dataset_path
+        self.images = {"image_size": image_size, "images_per_class": images_per_class}
         super().__init__(**kwargs)
 
     def execute(self):
         self.loader = DataLoaderFactory.create(
-            self.dataset_name, self.dataset_path, self.project_id
+            self.dataset_name, self.dataset_path, self.project_id, **self.images
         )
 
         X, y = self.loader.load()
@@ -130,7 +149,7 @@ class DataLoader(BaseNode):
             port_data = {"0:0": X, "0:1": y}
 
             payload = PayloadBuilder.build_payload(
-                f"data loaded: {dataset_name}",
+                getattr(self.loader, "note", "") or f"data loaded: {dataset_name}",
                 port_data,
                 "data_loader",
                 node_type="loader",

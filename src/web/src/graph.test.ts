@@ -1,0 +1,136 @@
+import { expect, test } from "vitest";
+import { type ApiNode, type Component, readEvents } from "./api";
+import {
+  canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
+  outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs,
+} from "./graph";
+
+const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
+  const groups = (all: string[][]) =>
+    all.map((ports) => ({
+      name: "",
+      ports: ports.map((p) => ({ name: p.split("/")[0]!, type: p.split("/")[1]! })),
+    }));
+  return {
+    id: 0, name, displayed_name: name, description: "", category_name: "", order: 0, params: null,
+    inputs: groups(inputs), outputs: groups(outputs),
+  };
+};
+const node = (id: string, node_name: string, in_ports = {}, status = "completed") =>
+  ({ id, node_name, in_ports, out_ports: {}, status, params: {} }) as unknown as ApiNode;
+
+const loader = component("data_loader", [], [["X/data", "y/data"], ["X/data"], ["y/data"]]);
+const model = component("ridge", [], [["model/node"]]);
+const fit = component("model_fitter", [["Model/node", "X/data", "y/data"]],
+  [["fitted_model/node"], ["Fitted Model/node", "X/data", "y/data"]]);
+const catalog = new Map([loader, model, fit].map((c) => [c.name, c]));
+const nodes = [
+  node("l", "data_loader"),
+  node("m", "ridge"),
+  node("f", "model_fitter", { X: "l:0:0", Model: "m:0:0", y: "gone:0:1" }),
+];
+
+test("a node shows one layout, plus ports that still have a cable", () => {
+  const refs = (layout: number, used: string[] = []) => outputPorts(loader, layout, used).map((p) => p.ref);
+  expect(refs(0)).toEqual(["0:0", "0:1"]);
+  expect(refs(2)).toEqual(["2:0"]);
+  expect(refs(2, ["0:1"])).toEqual(["2:0"]); // the same y
+  expect(refs(2, ["0:0"])).toEqual(["2:0", "0:0"]);
+  const splitting = component("s", [["X/data", "y/data"], ["X/data"], ["y/data"]], []);
+  const names = (layout: number, used: string[] = []) => inputPorts(splitting, layout, used).map((p) => p.name);
+  expect(names(0)).toEqual(["X", "y"]);
+  expect(names(1)).toEqual(["X"]);
+  expect(names(1, ["y"])).toEqual(["X", "y"]);
+});
+
+test("a cable keeps its value in another layout, or has no port there", () => {
+  expect(sameOutput(loader, 1, "0:0")).toBe("1:0");
+  expect(sameOutput(loader, 1, "0:1")).toBeUndefined();
+  expect(sameOutput(fit, 1, "0:0")).toBe("1:0"); // "fitted_model" and "Fitted Model"
+  const splitter = component("splitter", [], [
+    ["1/data", "2/data"],
+    ["1/data", "2/data", "3/data", "4/data"],
+    ["data/data"],
+    ["data/data"],
+    ["data/data"],
+    ["data/data"],
+  ]);
+  expect(sameOutput(splitter, 3, "0:1")).toBe("3:0"); // second half of Dataset x2
+  expect(sameOutput(splitter, 2, "1:0")).toBe("2:0"); // first quarter of Dataset x4
+  expect(sameOutput(splitter, 4, "1:2")).toBe("4:0"); // third quarter of Dataset x4
+  const full = component("train_test_splitter", [], [["X Train/data"], ["train_data/data"]]);
+  expect(sameOutput(full, 1, "0:0")).toBeUndefined();
+});
+
+test("the layout is the chosen one, or the first that fits the cables", () => {
+  const plainNode = node("l", "data_loader");
+  expect(outputLayout(plainNode, loader, [])).toBe(0);
+  expect(outputLayout(node("f", "model_fitter"), fit, ["1:1"])).toBe(1);
+  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 2 } }, loader, ["0:0"])).toBe(2);
+  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 9 } }, loader, [])).toBe(0);
+});
+
+test("connections skip nodes that no longer exist", () => {
+  expect(connections(nodes).map((e) => `${e.source}:${e.sourcePort}>${e.input}`)).toEqual([
+    "l:0:0>X", "m:0:0>Model",
+  ]);
+  expect(withoutRefs(nodes[2]!.in_ports, new Set(["l", "gone"]))).toEqual({ Model: "m:0:0" });
+  expect([...downstream(nodes, "m")]).toEqual(["m", "f"]);
+});
+
+test("only matching ports connect, and never in a circle", () => {
+  const edge = (source: string, sourcePort: string, target: string, input: string) =>
+    canConnect(nodes, catalog, { source, sourcePort, target, input });
+  expect(edge("l", "0:1", "f", "y")).toBe(true);
+  expect(edge("m", "0:0", "f", "y")).toBe(false);
+  expect(edge("f", "1:1", "f", "X")).toBe(false);
+  const circle = [node("a", "model_fitter", { X: "b:1:1" }), node("b", "model_fitter")];
+  expect(canConnect(circle, catalog, { source: "a", sourcePort: "1:1", target: "b", input: "X" })).toBe(false);
+});
+
+test("state derived from the graph", () => {
+  expect(needsData(node("l", "data_loader"))).toBe(true);
+  expect(needsData({ ...node("l", "data_loader"), params: { dataset_name: "iris" } })).toBe(false);
+  expect(missingInputs(node("x", "model_fitter", { X: "l:0:0" }), fit)).toEqual(["Model", "y"]);
+  expect([...outdated([node("l", "data_loader", {}, "pending"), ...nodes.slice(1)])]).toEqual(["f"]);
+});
+
+test("an alias port shows the output it stands for", () => {
+  const result = { outputs: [{ port: "0:0", kind: "array" }, { port: "0:1", kind: "scalar" }] } as never;
+  expect(outputAt(result, loader, "2:0")?.port).toBe("0:1");
+  expect(outputAt(result, fit, "1:1")).toBeUndefined();
+});
+
+test("nodes turn and flip", () => {
+  expect(turned("right", "flipX")).toBe("left");
+  expect(turned("right", "flipY")).toBe("right");
+  expect(turned("right", "rotateRight")).toBe("down");
+  expect(turned("right", "rotateLeft")).toBe("up");
+  expect(turned("up", "flipY")).toBe("down");
+  expect(turned("up", "flipX")).toBe("up");
+  expect(turned("up", "rotateRight")).toBe("right");
+});
+
+test("metro lines cut their corners at 45 degrees", () => {
+  // Enough room: the two corners meet in one slope.
+  expect(slanted([[0, 0], [100, 0], [100, 40], [200, 40]])).toBe("M0 0L80 0L100 20L100 20L120 40L200 40");
+  // Little room: a vertical piece stays between them.
+  expect(slanted([[0, 0], [20, 0], [20, 100], [40, 100]])).toBe("M0 0L12 0L20 8L20 92L28 100L40 100");
+  expect(slanted([[0, 0], [50, 0]])).toBe("M0 0L50 0");
+});
+
+test("typed parameters", () => {
+  expect(parseParam("int", " 5 ")).toBe(5);
+  expect(parseParam("int", "")).toBeNull();
+  expect(parseParam("list_int", "[28, 28, 1]")).toEqual([28, 28, 1]);
+  expect(parseParam("tuple", "(25.0, 75)")).toEqual([25, 75]);
+  expect(() => parseParam("int", "1.5")).toThrow("whole number");
+  expect(() => parseParam("float", "abc")).toThrow("number");
+});
+
+test("events may arrive in pieces", () => {
+  const seen: string[] = [];
+  const rest = readEvents('data: {"a":1}\n\n: still here\n\ndata: {"b"', (d) => seen.push(d));
+  readEvents(`${rest}:2}\n\n`, (d) => seen.push(d));
+  expect(seen).toEqual(['{"a":1}', '{"b":2}']);
+});
