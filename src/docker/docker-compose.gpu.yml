@@ -1,0 +1,13 @@
+# Lets the worker train on an NVIDIA GPU. The first build downloads a few gigabytes.
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build celery-worker
+services:
+  celery-worker:
+    build:
+      args: { TORCH_BUILD: cu126 }
+    # Few runs at a time, because they share the memory of one GPU.
+    command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info", "-Q", "default,workflow_queue", "--concurrency=2" ]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - { driver: nvidia, count: 1, capabilities: [ gpu ] }

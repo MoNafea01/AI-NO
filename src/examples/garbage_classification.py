@@ -1,6 +1,8 @@
-"""Create the "Garbage classification" example project in a running local AI-NO.
+"""Create the "Garbage classification" example project in a running AI-NO.
 
     python examples/garbage_classification.py <folder or zip of class folders>
+
+For one that runs in Docker, add ``--url http://127.0.0.1:8080``; it asks for your account.
 
 It makes one project with three workflows over the same images, to compare them:
 
@@ -13,6 +15,7 @@ is uploaded to the project.
 """
 
 import argparse
+import getpass
 import io
 import os
 import random
@@ -229,12 +232,26 @@ def build(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
     return project_id
 
 
+def sign_in(api: httpx.Client, email: str | None) -> None:
+    """Use an account, on a server that has accounts; the local edition does not."""
+    if api.get("projects/").status_code != 401:
+        return
+    email = email or input("Email of your AI-NO account: ")
+    form = {"username": email, "password": getpass.getpass("Password (not shown): ")}
+    response = api.post("auth/login", data=form)
+    if response.status_code == 401:
+        sys.exit("Incorrect email or password")
+    response.raise_for_status()
+    api.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("images", help="folder or zip file with one folder of images per class")
     parser.add_argument("--per-class", type=int, default=200, help="images taken of each class")
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--url", default="http://127.0.0.1:8900", help="address of AI-NO")
+    parser.add_argument("--email", help="your account, on a server that has accounts")
     args = parser.parse_args()
 
     if os.path.isdir(args.images):
@@ -251,7 +268,10 @@ def main() -> None:
         try:
             api.get("health").raise_for_status()
         except httpx.HTTPError:
-            sys.exit(f"AI-NO is not running at {args.url}. Start it with: python -m app.local")
+            sys.exit(
+                f"AI-NO is not running at {args.url}. Start it, or give its address with --url"
+            )
+        sign_in(api, args.email)
         project_id = build(api, content, classes, args.epochs)
     print(f"Done: {args.url}/projects/{project_id}")
 

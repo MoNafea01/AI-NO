@@ -39,7 +39,8 @@ pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --f
 
 **Example project.** `python examples/garbage_classification.py <folder of class folders>`
 adds a project with three workflows over the same images: a neural network, a support
-vector classifier, and a hybrid of both. AI-NO must be running.
+vector classifier, and a hybrid of both. AI-NO must be running. For the Docker edition add
+`--url http://127.0.0.1:8080`; the script then asks for your account.
 
 This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
 `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
@@ -294,6 +295,20 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 ```bash
 cd src/docker
 docker compose up -d
+```
+
+To let the worker train on an NVIDIA GPU (the first build downloads a few gigabytes):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build celery-worker
+```
+
+To have plain `docker compose up` do this every time on a computer with a GPU, put this in
+`src/docker/.env`:
+
+```
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml
 ```
 
 **Services:**
