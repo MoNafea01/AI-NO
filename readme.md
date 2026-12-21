@@ -172,7 +172,8 @@ POST /api/v1/nodes/?project_id={id}&workflow_id={id}
 - `in_ports` / `out_ports`: Port connections (dict)
 - `gui_node_data`: Frontend metadata (position, display name, selected output)
 
-The `type` field is resolved against `NODE_REGISTRY` which maps to the correct engine class.
+A node's `type` and `task` are not stored: they follow from its `node_name` through `NODE_REGISTRY`,
+which maps it to the correct engine class. A `type` sent with a node is ignored.
 
 ### Node Registry
 
@@ -360,8 +361,7 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 
 - **`in_ports`/`out_ports`**: `dict[str, str]` — keys are port names from `components.json`, values are `"node_id:group_idx:port_idx"`
 - **Port names** are PascalCase with spaces (`"Model"`, `"Fitted Model"`, `"Data"`, `"X"`, `"y"`)
-- **`component_id`** is resolved from DB first, falls back to `components.json` directly
-- **`type`** in the API payload maps to `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`
+- **`type`** in API responses comes from `node_name` → `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`; it is not stored
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)
 - **`gui_meta`** stores `location_x`, `location_y`, `displayed_name`, and the port set shown on the node (`input_group`, `output_group`), and `direction`, the side its outputs are on (no `children`/`parent`)
 - **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints

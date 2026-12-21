@@ -89,8 +89,6 @@ class WorkflowRepository(BaseRepository[Workflow]):
                     id=copy_id,
                     node_name=node.node_name,
                     params=node.params,
-                    task=node.task,
-                    type=node.type,
                     project_id=node.project_id,
                     workflow_id=new_wf.id,
                     out_ports=remap_port_refs(node.out_ports, old_to_new),

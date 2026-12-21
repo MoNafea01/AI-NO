@@ -287,9 +287,12 @@ src/app/
 - Migration `a3b4c5d6e7f8` drops the catalog tables and `nodes.component_id`; its downgrade brings the
   tables back empty. The local edition migrates with SQLite's foreign keys off (a table rebuild would
   otherwise run cascades) and checks them all afterwards.
+- Migration `b4c5d6e7f8a9` drops `nodes.type` and `nodes.task`: `Node.type` / `Node.task` are
+  properties that look the `node_name` up in `NODE_REGISTRY` (`"general"` for an unknown name). Do not
+  pass them to `Node(...)`. Its downgrade fills the columns back from a copy of the registry.
 - `.ainoprj` import/export returns **400** (the `jsonAinoConverter.py` helper is not in the repo); only JSON works
-- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB and now fail
-  with "Unknown node type"; recreate them
+- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB. A wrong `type`
+  no longer matters; a wrong `node_name` fails with "Unknown node"; recreate those
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
 - Snapshot LRU tracking uses `workflow_snapshots.last_used_at`; migration

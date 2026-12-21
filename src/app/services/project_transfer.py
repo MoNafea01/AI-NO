@@ -92,8 +92,6 @@ def _parse_nodes(items: Any) -> list[dict]:
                 "old_id": old_id,
                 "workflow_id": workflow_id,
                 "node_name": name,
-                "type": entry["node_type"],
-                "task": entry["task"],
                 "params": {**_dict(node, "params", index), **entry["metadata"]},
                 "gui_meta": _dict(node, "gui_meta", index),
                 "in_ports": _ports(node, "in_ports", index),
@@ -168,8 +166,6 @@ async def import_project(
                 Node(
                     id=node_id,
                     node_name=node["node_name"],
-                    type=node["type"],
-                    task=node["task"],
                     params=node["params"],
                     gui_meta=node["gui_meta"],
                     in_ports=remap_port_refs(node["in_ports"], mapping),

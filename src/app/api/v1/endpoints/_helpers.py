@@ -72,7 +72,6 @@ async def create_pending_node(
         raise HTTPException(status_code=404, detail=f"Unknown node: '{node_name}'")
 
     node_type = entry["node_type"]
-    task = entry["task"]
     defaults = entry["defaults"]
     metadata = entry["metadata"]
 
@@ -113,8 +112,6 @@ async def create_pending_node(
 
     repo = NodeRepository(request.app.state.db_client)
     node = await repo.create(
-        type=node_type,
-        task=task,
         params=params,
         project_id=project_id,
         workflow_id=workflow_id,

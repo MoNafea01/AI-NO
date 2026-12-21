@@ -50,8 +50,6 @@ def _build_snapshot(node) -> dict:
     return {
         "id": node.id,
         "node_name": node.node_name,
-        "type": node.type,
-        "task": node.task,
         "params": node.params or {},
         "in_ports": node.in_ports or {},
         "out_ports": node.out_ports or {},
@@ -552,8 +550,6 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
         await node_repo.create(
             id=old_to_new[entry["id"]],
             node_name=entry["node_name"],
-            type=entry["type"],
-            task=entry.get("task", "general"),
             params=entry.get("params", {}),
             project_id=project_id,
             workflow_id=workflow_id,

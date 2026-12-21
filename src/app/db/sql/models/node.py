@@ -10,6 +10,7 @@ from sqlalchemy.orm import relationship
 
 from app.core.ids import new_id
 from app.db.sql.column_types import IdType
+from app.engine.configs.registry import resolve_node
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -23,8 +24,6 @@ class Node(SQLAlchemyBase, TimestampMixin):
     node_name = Column(String(255), nullable=False)
     payload = Column(JSON, default=dict)
     params = Column(JSON, default=dict)
-    task = Column(String(255), default="general")
-    type = Column(String(255), default="general")
 
     # Foreign key
     project_id = Column(IdType, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
@@ -48,6 +47,17 @@ class Node(SQLAlchemyBase, TimestampMixin):
     # Relationships
     project = relationship("Project", back_populates="nodes")
     workflow = relationship("Workflow", back_populates="nodes")
+
+    # What kind of node this is follows from its name, so the catalog decides it.
+    @property
+    def type(self) -> str:
+        entry = resolve_node(self.node_name)
+        return entry["node_type"] if entry else "general"
+
+    @property
+    def task(self) -> str:
+        entry = resolve_node(self.node_name)
+        return entry["task"] if entry else "general"
 
     def __repr__(self) -> str:
         return f"<Node(project_id={self.project_id}, id={self.id}, name='{self.node_name}')>"

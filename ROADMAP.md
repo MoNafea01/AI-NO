@@ -45,7 +45,7 @@ The user installs one application. It starts a local server and opens the UI in 
 ### Clean-up of the node catalog
 - [x] 1. The catalog is served from `components.json`; no tables, no `sync-catalog`, no
   `component_id`, no `api_call`
-- [ ] 2. Drop `nodes.type` and `nodes.task`; take them from the registry by `node_name`
+- [x] 2. Drop `nodes.type` and `nodes.task`; take them from the registry by `node_name`
 - [ ] 3. One description per node: merge `registry.py` into `components.json`, with a test that
   every node is complete
 - [ ] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names

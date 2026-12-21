@@ -117,7 +117,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
                     if node.type not in NODE_CLASS_REGISTRY:
-                        _record_not_run(run_id, node, "failed", f"Unknown node type '{node.type}'")
+                        _record_not_run(run_id, node, "failed", f"Unknown node '{node.node_name}'")
                         error_count += 1
                         continue
 

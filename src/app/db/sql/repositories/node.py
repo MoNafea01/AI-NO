@@ -118,8 +118,6 @@ class NodeRepository(BaseRepository[Node]):
 
         node_name = data.get("node_name", "")
         project_id = data.get("project_id")
-        node_type = data.get("type") or data.get("node_type", "general")
-        task = data.get("task", "general")
         params = data.get("params", {})
         workflow_id = data.get("workflow_id")
         in_ports = data.get("in_ports") or {}
@@ -140,8 +138,6 @@ class NodeRepository(BaseRepository[Node]):
         if existing:
             kwargs = dict(
                 node_name=node_name,
-                type=node_type,
-                task=task,
                 params=params,
                 workflow_id=workflow_id,
                 in_ports=in_ports,
@@ -154,8 +150,6 @@ class NodeRepository(BaseRepository[Node]):
             return await self.create(
                 id=node_id,
                 node_name=node_name,
-                type=node_type,
-                task=task,
                 params=params,
                 project_id=project_id,
                 workflow_id=workflow_id,

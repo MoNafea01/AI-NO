@@ -128,6 +128,8 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
     url = f"sqlite:///{file.as_posix()}"
     prepare_local_database(url)
     with sqlite3.connect(file) as db:  # before preferences, "last used" and the catalog file
+        db.execute("ALTER TABLE nodes ADD COLUMN task VARCHAR(255)")
+        db.execute("ALTER TABLE nodes ADD COLUMN type VARCHAR(255)")
         db.execute("ALTER TABLE users DROP COLUMN preferences")
         db.execute("ALTER TABLE workflow_snapshots DROP COLUMN last_used_at")
         db.execute("CREATE TABLE categories (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL)")
@@ -166,8 +168,9 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
             (now, now),
         )
         db.execute(
-            "INSERT INTO nodes (id, node_name, project_id, workflow_id, component_id, status,"
-            " created_at, updated_at) VALUES ('n', 'svc', 'p', 'w', 13, 'completed', ?, ?)",
+            "INSERT INTO nodes (id, node_name, project_id, workflow_id, component_id, type, task,"
+            " status, created_at, updated_at)"
+            " VALUES ('n', 'svc', 'p', 'w', 13, 'create_model', 'classification', 'completed', ?, ?)",
             (now, now),
         )
         db.execute(  # deleted in cascade with its node
@@ -188,4 +191,7 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         assert db.execute("SELECT node_id FROM execution_cache").fetchall() == [("n",)]
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert not {"components", "categories"} & tables
+        # A node's type and task now come from the catalog, by its name.
+        columns = {r[1] for r in db.execute("PRAGMA table_info(nodes)")}
+        assert not {"component_id", "type", "task"} & columns
     db.close()
