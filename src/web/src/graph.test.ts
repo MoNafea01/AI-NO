@@ -47,9 +47,17 @@ test("a cable keeps its value in another layout, or has no port there", () => {
   expect(sameOutput(loader, 1, "0:0")).toBe("1:0");
   expect(sameOutput(loader, 1, "0:1")).toBeUndefined();
   expect(sameOutput(fit, 1, "0:0")).toBe("1:0"); // "fitted_model" and "Fitted Model"
-  const splitter = component("splitter", [], [["train_data/data", "test_data/data"], ["data/data"], ["data/data"]]);
-  expect(sameOutput(splitter, 2, "0:1")).toBe("2:0");
-  expect(sameOutput(splitter, 2, "1:0")).toBeUndefined();
+  const splitter = component("splitter", [], [
+    ["1/data", "2/data"],
+    ["1/data", "2/data", "3/data", "4/data"],
+    ["data/data"],
+    ["data/data"],
+    ["data/data"],
+    ["data/data"],
+  ]);
+  expect(sameOutput(splitter, 3, "0:1")).toBe("3:0"); // second half of Dataset x2
+  expect(sameOutput(splitter, 2, "1:0")).toBe("2:0"); // first quarter of Dataset x4
+  expect(sameOutput(splitter, 4, "1:2")).toBe("4:0"); // third quarter of Dataset x4
   const full = component("train_test_splitter", [], [["X Train/data"], ["train_data/data"]]);
   expect(sameOutput(full, 1, "0:0")).toBeUndefined();
 });
