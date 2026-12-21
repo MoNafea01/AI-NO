@@ -162,6 +162,27 @@ export interface DataFile {
   size: number;
 }
 
+/** A result kept by a Node Saver. */
+export interface Saved {
+  path: string;
+  kind: "data" | "model";
+  name: string;
+  node_name: string;
+  saved_at: string | null;
+}
+/** A folder of this computer; only the local edition can show one. */
+export interface Folder {
+  path: string;
+  parent: string | null;
+  folders: string[];
+  files: string[];
+  places: string[];
+}
+export interface Preferences {
+  appearance: unknown;
+  updated_at: string | null;
+}
+
 export const isActive = (status: RunStatus) =>
   status === "pending" || status === "running" || status === "cancelling";
 
@@ -365,6 +386,18 @@ export const api = {
       params: { template_id: id },
     }),
   deleteTemplate: (id: string) => json("DELETE", `/nodes/templates/${id}`),
+
+  saved: (pid: string) => json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid })}`),
+  downloadSaved: async (pid: string, path: string) =>
+    (await send(`/nodes/saved/download${query({ project_id: pid, path })}`)).blob(),
+  forgetSaved: (pid: string, path: string) =>
+    json("DELETE", `/nodes/saved${query({ project_id: pid, path })}`),
+  folder: (path: string, extensions = "") =>
+    json<Folder>("GET", `/folders/${query({ path, extensions })}`),
+
+  preferences: () => json<Preferences>("GET", "/preferences/"),
+  savePreferences: (preferences: Preferences) =>
+    json<Preferences>("PUT", "/preferences/", preferences),
 
   files: (pid: string) => json<DataFile[]>("GET", `/files/${query({ project_id: pid })}`),
   async uploadFile(pid: string, file: File, overwrite: boolean) {

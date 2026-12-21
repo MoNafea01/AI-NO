@@ -176,13 +176,25 @@ def _on_this_computer(path: str) -> bool:
 
     The server edition only ever uses paths inside the project's own directory.
     """
-    return settings.is_local and os.path.isabs(path)
+    if not settings.is_local or not os.path.isabs(path):
+        return False
+    if path.startswith(("\\\\", "//")):
+        # An imported project could name a file on someone else's server, and opening
+        # a saved result runs the code in it.
+        raise ValidationError(["Choose a folder on this computer, not a network address"])
+    return True
 
 
-def _file_name(wanted: str, node: dict) -> str:
-    title = wanted or node.get("displayed_name") or node["node_name"]
-    name = get_clean_file_name(os.path.splitext(str(title))[0]).strip("._")[:120]
-    return f"{name or node['node_name']}.pkl"
+def _file_name(wanted: str, node: dict, saver_id: str) -> str:
+    """What the user called it, or the node's name and an ending of this saver's own.
+
+    Without that ending, two savers of one node ("X" and "y") would share a file.
+    """
+    name = get_clean_file_name(wanted.removesuffix(".pkl")).strip("._")[:120]
+    if not name:
+        title = str(node.get("displayed_name") or node["node_name"])
+        name = f"{get_clean_file_name(title).strip('._')[:110]}_{saver_id[-6:]}"
+    return f"{name}.pkl"
 
 
 class NodeSaver(_SourceNode):
@@ -202,7 +214,7 @@ class NodeSaver(_SourceNode):
 
         node, data = load_source(self._source_ref(), self.project_id)
         folder = str(self.params.get("node_path") or "saved").strip()
-        name = _file_name(str(self.params.get("file_name") or "").strip(), node)
+        name = _file_name(str(self.params.get("file_name") or "").strip(), node, self.node_id)
         if _on_this_computer(folder):
             where = path = os.path.join(folder, name)
         else:

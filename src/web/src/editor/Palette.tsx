@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useRef, useState } from "react";
-import { api, ApiError, type Component, type DataFile, type Template } from "../api";
-import { outputPorts, portLabel } from "../graph";
-import { errorText, FormDialog, Menu, useToast } from "../ui";
+import { api, ApiError, type Component, type DataFile, type Saved, type Template } from "../api";
+import { isFullPath, mainOutput, portLabel } from "../graph";
+import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "../ui";
 import { DRAG_TYPE } from "./dnd";
 
 export type NewNode =
   | { kind: "component"; name: string }
   | { kind: "file"; name: string }
+  | { kind: "saved"; path: string; name: string; carries: Saved["kind"] }
   | { kind: "template"; id: string };
 
 const SECTIONS = new Map([
@@ -52,14 +53,14 @@ export function Palette(props: {
           </button>
         ))}
       </div>
-      {tab === "nodes" && <Nodes components={props.components} onAdd={props.onAdd} />}
+      {tab === "nodes" && <Nodes pid={props.pid} components={props.components} onAdd={props.onAdd} />}
       {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
       {tab === "templates" && <Templates onAdd={props.onAdd} />}
     </aside>
   );
 }
 
-function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: NewNode) => void }) {
+function Nodes({ pid, components, onAdd }: { pid: string; components: Component[]; onAdd: (item: NewNode) => void }) {
   const [search, setSearch] = useState("");
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const found = components
@@ -93,7 +94,7 @@ function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: N
             {items.map((c) => (
               <button
                 key={c.name}
-                className={`palette-item ${outputPorts(c)[0]?.carries ?? "done"}`}
+                className={`palette-item ${mainOutput(c)}`}
                 title={c.description}
                 onClick={() => onAdd({ kind: "component", name: c.name })}
                 {...dragged({ kind: "component", name: c.name })}
@@ -104,7 +105,78 @@ function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: N
           </details>
         );
       })}
+      <SavedResults pid={pid} kind="model" title="Saved nodes" words={words} onAdd={onAdd} />
     </div>
+  );
+}
+
+/** What the project's Node Savers kept. Adding one makes a Node Loader that reads it. */
+function SavedResults(props: {
+  pid: string;
+  kind: Saved["kind"];
+  title: string;
+  words?: string[];
+  onAdd: (item: NewNode) => void;
+}) {
+  const { pid, kind, onAdd } = props;
+  const saved = useQuery({ queryKey: ["saved", pid], queryFn: () => api.saved(pid) });
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [removing, setRemoving] = useState<Saved | null>(null);
+  const items = (saved.data ?? []).filter(
+    (s) => s.kind === kind && (props.words ?? []).every((w) => `${s.name} ${s.node_name}`.toLowerCase().includes(w)),
+  );
+  if (!items.length) return null;
+
+  async function download(item: Saved) {
+    try {
+      saveBlob(await api.downloadSaved(pid, item.path), `${item.name}.pkl`);
+    } catch (e) {
+      toast(errorText(e), { tone: "bad" });
+    }
+  }
+
+  return (
+    <details open>
+      <summary>
+        {props.title} <small>{items.length}</small>
+      </summary>
+      {items.map((s) => {
+        const item: NewNode = { kind: "saved", path: s.path, name: s.name, carries: s.kind };
+        return (
+          <div className="palette-row" key={s.path}>
+            <button className={`palette-item ${kind}`} title={s.path} onClick={() => onAdd(item)} {...dragged(item)}>
+              <span dir="auto">{s.name}</span> <small>{timeAgo(s.saved_at)}</small>
+            </button>
+            <Menu
+              label={`Actions for ${s.name}`}
+              items={[
+                { label: "Download", run: () => void download(s) },
+                { label: isFullPath(s.path) ? "Remove from list" : "Delete", danger: true, run: () => setRemoving(s) },
+              ]}
+            />
+          </div>
+        );
+      })}
+      {removing && (
+        <FormDialog
+          title={isFullPath(removing.path) ? `Remove ${removing.name} from the list?` : `Delete ${removing.name}?`}
+          submit={isFullPath(removing.path) ? "Remove from list" : "Delete saved result"}
+          danger
+          onClose={() => setRemoving(null)}
+          onSubmit={async () => {
+            await api.forgetSaved(pid, removing.path);
+            await queryClient.invalidateQueries({ queryKey: ["saved", pid] });
+          }}
+        >
+          <p>
+            {isFullPath(removing.path)
+              ? `The file stays at ${removing.path}.`
+              : "Node Loaders that use it will fail the next time they run."}
+          </p>
+        </FormDialog>
+      )}
+    </details>
   );
 }
 
@@ -184,6 +256,7 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
           />
         </div>
       ))}
+      <SavedResults pid={pid} kind="data" title="Saved data" onAdd={onAdd} />
       {replacing && (
         <FormDialog
           title={`Replace ${replacing.name}?`}

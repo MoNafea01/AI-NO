@@ -5,6 +5,7 @@ import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
 } from "../graph";
 import { FormDialog, useToast } from "../ui";
+import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
@@ -69,9 +70,13 @@ export function Inspector(props: {
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
-            {result.outputs.map((o) => (
-              <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
-            ))}
+            {component && !component.outputs?.length ? (
+              <p className="saved-to">{result.message}</p>
+            ) : (
+              result.outputs.map((o) => (
+                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
+              ))
+            )}
           </div>
         </Section>
       )}
@@ -124,7 +129,7 @@ const usesImages = (params: ApiNode["params"]) =>
 
 function outputName(output: Output, component: Component | undefined): string {
   const [g = 0, p = 0] = output.port.split(":").map(Number);
-  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? "Result");
+  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? (p ? String(p + 1) : "Result"));
   return output.item === undefined ? name : `${name} ${output.item + 1}`;
 }
 
@@ -158,6 +163,13 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
         if (p.type === "path") {
           return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
         }
+        if (p.type === "path_folder") {
+          return <SavePlace key={p.name} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
+        }
+        if (p.type === "path_file") {
+          if (values.template_id) return null; // this loader reads a template instead
+          return <SavedPicker key={p.name} pid={store.pid} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
+        }
         // A file replaces the built-in dataset, so this choice would have no effect.
         if (p.name === "dataset_name" && values.dataset_path) return null;
         if (p.name.startsWith("image") && !usesImages(values)) return null;
@@ -170,7 +182,7 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
   );
 }
 
-const NEWER = new Set(["device", "layer", "image_size", "images_per_class"]);
+const NEWER = new Set(["file_name", "device", "layer", "image_size", "images_per_class"]);
 
 /** Where this network is trained. */
 function DevicePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -225,6 +237,7 @@ const HINTS: Record<string, string> = {
 const EXPLAINED: Record<string, string> = {
   image_size: "Every image is resized to this width and height",
   images_per_class: "0 uses all of them; fewer makes a quick trial",
+  file_name: "Leave empty to use the name of the connected node",
   epochs: "How many times the network goes through the data",
   validation_split: "Share of the rows kept aside to check the network while it learns",
 };

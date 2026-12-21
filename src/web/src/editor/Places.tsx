@@ -1,0 +1,171 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { api, type Folder } from "../api";
+import { useAccount } from "../App";
+import { isFullPath } from "../graph";
+import { errorText } from "../ui";
+
+const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.pkl$/i, "");
+const join = (folder: string, name: string) =>
+  folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name;
+
+/** Where a Node Saver writes. On a server there is one place, so there is nothing to choose. */
+export function SavePlace({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { isLocal } = useAccount();
+  const [browsing, setBrowsing] = useState(false);
+  if (!isLocal) {
+    return (
+      <p className="hint field">
+        Kept with the project. Data is listed in the Data tab, and models under Saved nodes. You can
+        download them from there.
+      </p>
+    );
+  }
+  return (
+    <div className="field">
+      Save in
+      <div className="place">
+        <input key={value} aria-label="Folder to save in" dir="ltr" defaultValue={value} placeholder="With the project"
+          onBlur={(e) => e.target.value.trim() !== value && onChange(e.target.value.trim())}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <button type="button" className="button" onClick={() => setBrowsing(true)}>
+          Browse…
+        </button>
+      </div>
+      <small>
+        {isFullPath(value) ? "A folder on this computer" : "Choose a folder on this computer, or leave empty"}
+      </small>
+      {browsing && (
+        <FolderDialog start={isFullPath(value) ? value : ""} onPick={onChange} onClose={() => setBrowsing(false)} />
+      )}
+    </div>
+  );
+}
+
+/** What a Node Loader reads: something this project saved, or in the local edition any saved file. */
+export function SavedPicker(props: { pid: string; value: string; onChange: (value: string) => void }) {
+  const { value, onChange } = props;
+  const { isLocal } = useAccount();
+  const [browsing, setBrowsing] = useState(false);
+  const saved = useQuery({ queryKey: ["saved", props.pid], queryFn: () => api.saved(props.pid) });
+  const items = saved.data ?? [];
+  return (
+    <div className="field">
+      Saved result
+      <div className="place">
+        <select aria-label="Saved result" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Choose…</option>
+          {value && !items.some((s) => s.path === value) && <option value={value}>{baseName(value)}</option>}
+          {items.map((s) => (
+            <option key={s.path} value={s.path}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        {isLocal && (
+          <button type="button" className="button" onClick={() => setBrowsing(true)}>
+            Browse…
+          </button>
+        )}
+      </div>
+      <small className="saved-to">{value || "Results appear here after a Node Saver has run"}</small>
+      {browsing && (
+        <FolderDialog
+          file
+          start={isFullPath(value) ? value.replace(/[\\/][^\\/]*$/, "") : ""}
+          onPick={onChange}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Walks through this computer's folders, to pick one of them or a saved file. */
+function FolderDialog(props: { file?: boolean; start: string; onPick: (path: string) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [path, setPath] = useState(props.start);
+  useEffect(() => ref.current?.showModal(), []);
+  const folder = useQuery({
+    queryKey: ["folder", path, props.file],
+    queryFn: () => api.folder(path, props.file ? "pkl" : ""),
+    retry: false,
+    staleTime: 0,
+  });
+  // After a wrong path, stay in the last folder that could be opened.
+  const [here, setHere] = useState<Folder>();
+  if (folder.data && folder.data !== here) setHere(folder.data);
+  const pick = (chosen: string) => {
+    props.onPick(chosen);
+    props.onClose();
+  };
+
+  return (
+    <dialog ref={ref} className="dialog folders" aria-labelledby={titleId} onClose={props.onClose}>
+      <h2 id={titleId}>{props.file ? "Choose a saved file" : "Choose a folder"}</h2>
+      <input
+        key={here?.path}
+        aria-label="Path"
+        dir="ltr"
+        defaultValue={here?.path ?? path}
+        onKeyDown={(e) => e.key === "Enter" && setPath(e.currentTarget.value.trim())}
+      />
+      <div className="folder-places">
+        {(here?.places ?? [""]).map((place, i) => (
+          <button type="button" className="button" key={place} onClick={() => setPath(place)}>
+            {i === 0 ? "Home" : place}
+          </button>
+        ))}
+      </div>
+      {folder.error && (
+        <p className="error" role="alert">
+          {errorText(folder.error)}
+        </p>
+      )}
+      <div className="folder-list" key={`list ${here?.path}`}>
+        {here?.parent && (
+          <button type="button" onClick={() => setPath(here.parent!)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 16V4M5 9l5-5 5 5" />
+            </svg>
+            Up one folder
+          </button>
+        )}
+        {here?.folders.map((name) => (
+          <button type="button" key={name} onClick={() => setPath(join(here.path, name))}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M2.5 5.5h5l2 2h8v8.500h-15z" />
+            </svg>
+            <span dir="auto">{name}</span>
+          </button>
+        ))}
+        {here?.files.map((name) => (
+          <button type="button" key={name} onClick={() => pick(join(here.path, name))}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5 2.500h7l3.500 3.500v11.500H5zM12 2.500V6h3.500" />
+            </svg>
+            <strong dir="auto">{name}</strong>
+          </button>
+        ))}
+        {props.file && here && !here.files.length && <p className="hint">No saved files (.pkl) in this folder.</p>}
+      </div>
+      <div className="dialog-actions">
+        <button type="button" className="button quiet" onClick={props.onClose}>
+          Cancel
+        </button>
+        {!props.file && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={!here || !!folder.error}
+            onClick={() => pick(here!.path)}
+          >
+            Save here
+          </button>
+        )}
+      </div>
+    </dialog>
+  );
+}

@@ -36,6 +36,8 @@
 
   --head-fill: 0%; /* how much of a card's head takes the colour of what the node gives */
   --head-ink: var(--ink);
+  --on-data: initial; /* set only when the user picks a colour, see colours.ts */
+  --on-model: initial;
   --head-note: var(--muted);
   --page: none;
   --radius-s: 11px;
@@ -83,6 +85,8 @@
 
   --head-fill: 100%;
   --head-ink: var(--on-strong);
+  --on-data: initial;
+  --on-model: initial;
   --head-note: var(--on-strong);
   --page:
     linear-gradient(var(--grid) 1px, transparent 1px) 0 -1px / 28px 28px,
@@ -132,6 +136,8 @@
 
   --head-fill: 13%;
   --head-ink: var(--ink);
+  --on-data: initial;
+  --on-model: initial;
   --head-note: var(--muted);
   --page: none;
   --radius-s: 12px;

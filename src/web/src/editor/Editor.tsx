@@ -3,7 +3,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { api, type ApiNode, type Component, type Workflow } from "../api";
-import { nodeTitle } from "../graph";
+import { loaderOutput, nodeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
@@ -105,6 +105,18 @@ function Bench(props: {
     if (item.kind === "template") {
       const made = await add(() => api.loadTemplate(pid, wid, item.id));
       if (made) patch(made.id, location);
+      return;
+    }
+    if (item.kind === "saved") {
+      await add(() =>
+        api.createNode(pid, wid, {
+          node_name: "node_loader",
+          displayed_name: item.name,
+          params: { node_path: item.path },
+          output_group: loaderOutput(components.get("node_loader"), item.carries),
+          ...location,
+        }),
+      );
       return;
     }
     const isFile = item.kind === "file";

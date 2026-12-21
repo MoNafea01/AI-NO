@@ -22,10 +22,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("users") as table:
-        table.add_column(sa.Column("preferences", sa.JSON(), nullable=True))
+    op.add_column("users", sa.Column("preferences", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("users") as table:
-        table.drop_column("preferences")
+    # Not a batch operation: rebuilding "users" on SQLite would cascade to every project.
+    op.drop_column("users", "preferences")

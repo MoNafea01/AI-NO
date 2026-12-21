@@ -157,6 +157,46 @@ def test_starting_it_twice_is_harmless(server):
         other.start()
 
 
+async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
+    folder = tmp_path / "My results"
+    folder.mkdir()
+    (folder / "notes.txt").write_text("x")
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    params = {"node_path": str(folder), "file_name": "iris x"}
+    await flow.add("save", "node_saver", params=params)
+    await flow.wire(("load", "0:0", "save", "Data"))
+    await _until(flow, (await flow.start())["run_id"], "completed")
+    file = folder / "iris_x.pkl"
+    assert file.is_file()
+    saved = (await flow.c.get("/api/v1/nodes/saved", params={"project_id": flow.pid})).json()
+    assert [(s["path"], s["kind"]) for s in saved] == [(str(file), "data")]
+
+    # The folder browser finds it, and a loader in another project can read it.
+    look = {"path": str(folder), "extensions": "pkl"}
+    seen = (await flow.c.get("/api/v1/folders/", params=look)).json()
+    assert seen["files"] == ["iris_x.pkl"] and seen["parent"] == str(tmp_path)
+    assert (
+        "My results"
+        in (await flow.c.get("/api/v1/folders/", params={"path": seen["parent"]})).json()["folders"]
+    )
+    home = (await flow.c.get("/api/v1/folders/")).json()
+    assert home["path"] == home["places"][0]
+    for bad in ("not/full", str(folder / "gone")):
+        assert (await flow.c.get("/api/v1/folders/", params={"path": bad})).status_code == 404
+
+    await flow.add("back", "node_loader", params={"node_path": str(file)})
+    await flow.add("far", "node_loader", params={"node_path": r"\\evil.example\share\x.pkl"})
+    steps = await _until(flow, (await flow.start())["run_id"], "completed_with_errors")
+    assert steps["back"][0] == "completed"
+    assert steps["far"][0] == "failed" and "network" in steps["far"][1]
+    assert (await flow.result("back"))["outputs"][0]["shape"] == [150, 4]
+
+    # Taking it off the list leaves the user's own file alone.
+    query = {"project_id": flow.pid, "path": str(file)}
+    assert (await flow.c.delete("/api/v1/nodes/saved", params=query)).is_success
+    assert file.is_file()
+
+
 async def test_stuck_run_can_be_released(flow):
     """Fitting this forest takes minutes and cannot be interrupted from Python."""
     run_id = await _train(flow, n_estimators=300_000)

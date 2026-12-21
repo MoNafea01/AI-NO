@@ -55,8 +55,10 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
   so reconnecting is always enough to catch up.
-- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings and
-  kept in the browser by `appearance.ts`. Themes differ only by the tokens in `themes.css`:
+- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings.
+  `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
+  (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
+  `colours.ts` turns the user's own colours into tokens, set on `<html>` over the theme's. Themes differ only by the tokens in `themes.css`:
   `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
 - `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
   Dockerfile builds it.
@@ -154,6 +156,11 @@ src/app/
   editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
   `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
 - A data loader may be created without a dataset; running it without one is the error.
+- A **Node Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
+  computer, picked with `GET /folders/` (which only exists there); on a server it is always inside the project's
+  artifacts. `repositories/saved.py` lists what was written (`GET /nodes/saved`), and the UI shows data in the Data
+  tab and models under "Saved nodes". A `node_loader` takes the listed path as its `node_path`.
+- Nodes that work for their side effect (`node_saver`, `node_template_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's

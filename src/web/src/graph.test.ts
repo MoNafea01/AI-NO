@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents } from "./api";
 import {
   canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs,
+  isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs,
 } from "./graph";
 
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
@@ -41,6 +41,17 @@ test("a node shows one layout, plus ports that still have a cable", () => {
   expect(names(0)).toEqual(["X", "y"]);
   expect(names(1)).toEqual(["X"]);
   expect(names(1, ["y"])).toEqual(["X", "y"]);
+});
+
+test("a node has the colour of what it gives", () => {
+  const loader = component("node_loader", [], [["Node/node"], ["Data/data"]]);
+  expect([mainOutput(loader, 0), mainOutput(loader, 1)]).toEqual(["model", "data"]);
+  expect(loaderOutput(loader, "data")).toBe(1);
+  const predictor = component("predictor", [], [["Predictions/data"], ["Fitted Model/node", "Predictions/data"]]);
+  expect(mainOutput(predictor, 1)).toBe("data");
+  expect(mainOutput(component("node_saver", [], []))).toBe("done");
+  expect(["C:\\x", "d:/x", "/home/x"].every(isFullPath)).toBe(true);
+  expect(["", "saved/x.pkl", "exports"].some(isFullPath)).toBe(false);
 });
 
 test("a cable keeps its value in another layout, or has no port there", () => {

@@ -148,17 +148,7 @@
           ]
         }
       ],
-      "outputs": [
-        {
-          "name": "Execute",
-          "ports": [
-            {
-              "name": "Execute",
-              "type": "trigger"
-            }
-          ]
-        }
-      ],
+      "outputs": null,
       "parameters": [
         {
           "name": "node_path",
@@ -2333,17 +2323,7 @@
           ]
         }
       ],
-      "outputs": [
-        {
-          "name": "Execute",
-          "ports": [
-            {
-              "name": "execute",
-              "type": "trigger"
-            }
-          ]
-        }
-      ],
+      "outputs": null,
       "parameters": [
         {
           "name": "name",

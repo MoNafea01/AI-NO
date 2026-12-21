@@ -84,3 +84,29 @@ async def test_snapshot_save_list_restore_undo_redo(client, user_a, project, wor
 async def test_run_status_unknown_run_is_404(client, user_a):
     r = await client.get("/api/v1/workflows/runs/0192f0c1-2b3a-7c4d-8e5f-000000000001", headers=user_a["headers"])
     assert r.status_code == 404
+
+
+async def test_ten_versions_are_kept_and_the_least_used_goes_first(
+    client, user_a, user_b, project, workflow
+):
+    h = user_a["headers"]
+    url = f"/api/v1/workflows/{project['id']}/{workflow['id']}/snapshots"
+    ids = [(await client.post(f"{url}?label=v{i}", headers=h)).json()["id"] for i in range(1, 11)]
+
+    # Going back to version 1 makes it the most recently used, and keeps the later ones.
+    assert (await client.post(f"{url}/{ids[0]}/restore", headers=h)).is_success
+    r = await client.post(f"{url}?label=v11", headers=h)
+    assert r.status_code == 409
+    assert r.json()["detail"]["candidate"]["id"] == ids[1]
+    assert (await client.post(f"{url}?evict_id={ids[5]}", headers=h)).status_code == 409
+    r = await client.post(f"{url}?label=v11&evict_id={ids[1]}", headers=h)
+    assert r.status_code == 200 and r.json()["version"] == 11
+    listed = (await client.get(url, headers=h)).json()
+    assert [s["label"] for s in listed][:2] == ["v11", "v1"]
+    assert len(listed) == 10 and ids[1] not in {s["id"] for s in listed}
+
+    # Undo and redo step over versions that were deleted.
+    assert (await client.delete(f"{url}/{ids[9]}", headers=user_b["headers"])).status_code == 404
+    assert (await client.delete(f"{url}/{ids[9]}", headers=h)).is_success
+    assert (await client.post(f"{url}/undo", headers=h)).json()["current_version"] == 9
+    assert (await client.post(f"{url}/redo", headers=h)).json()["current_version"] == 11

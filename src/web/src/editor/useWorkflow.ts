@@ -278,6 +278,7 @@ export function useWorkflow(pid: string, wid: string) {
       await queue.current;
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["runs", wid] });
+      void queryClient.invalidateQueries({ queryKey: ["saved", pid] });
       void refreshResults();
     },
     [change, key, queryClient, refreshResults, toast, wid],

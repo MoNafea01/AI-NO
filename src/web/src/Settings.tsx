@@ -1,5 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { type Appearance, MODES, setAppearance, THEMES, useAppearance } from "./appearance";
+import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type Appearance, isDark, MODES, setAppearance, setColour, setColours, THEMES, tokensOf, useAppearance, useUnsent,
+} from "./appearance";
+import { hardToSee, PARTS } from "./colours";
 
 /** The gear and the dialog it opens. */
 export function Settings() {
@@ -21,7 +24,9 @@ export function Settings() {
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const { theme, mode } = useAppearance();
+  const look = useAppearance();
+  const { theme, mode } = look;
+  const unsent = useUnsent();
   useEffect(() => ref.current?.showModal(), []);
 
   return (
@@ -38,7 +43,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
                 checked={theme === t.id}
                 onChange={() => setAppearance({ theme: t.id })}
               />
-              <Sample theme={t.id} />
+              <Sample theme={t.id} style={tokensOf(look, t.id)} />
               <strong>{t.label}</strong>
               <small>{t.note}</small>
             </label>
@@ -56,13 +61,79 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </fieldset>
-      <p className="hint">Saved in this browser.</p>
+      <ColourSettings look={look} />
+      <p className="hint" role="status">
+        {unsent
+          ? "AI-NO can't be reached. Your choices are kept in this browser and saved when it is back."
+          : "Saved automatically, and kept if you clear this browser."}
+      </p>
       <div className="dialog-actions">
         <button className="button primary" onClick={() => ref.current?.close()}>
           Done
         </button>
       </div>
     </dialog>
+  );
+}
+
+/** The colour a part has now, as the hex a colour input needs. Some follow another part. */
+function colourNow(theme: Appearance["theme"], style: Record<string, string>, part: string): string {
+  const probe = document.createElement("i");
+  probe.dataset.theme = theme;
+  for (const [name, value] of Object.entries(style)) probe.style.setProperty(name, value);
+  probe.style.color = `var(--${part})`;
+  document.body.append(probe);
+  const rgb = getComputedStyle(probe).color.match(/[\d.]+/g) ?? [];
+  probe.remove();
+  return `#${[0, 1, 2].map((i) => Math.round(Number(rgb[i] ?? 0)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function ColourSettings({ look }: { look: Appearance }) {
+  const { theme } = look;
+  const dark = isDark(look);
+  const now = useMemo(() => {
+    const style = tokensOf(look, theme, dark ? "dark" : "light");
+    return new Map(PARTS.map(({ id }) => [id, colourNow(theme, style, id)]));
+  }, [look, theme, dark]);
+  const own = look.colours[theme]?.[dark ? "dark" : "light"] ?? {};
+  const count = Object.keys(own).length;
+  return (
+    <details className="colours">
+      <summary>
+        Your own colours <small>{count ? `${count} changed` : "As in the theme"}</small>
+      </summary>
+      <div>
+        <p className="hint">
+          For {THEMES.find((t) => t.id === theme)!.label} in {dark ? "dark" : "light"}. Every theme keeps its own, with
+          light and dark apart.
+        </p>
+        {PARTS.map(({ id, label, note }) => {
+          const colour = own[id];
+          const warning = colour && hardToSee(id, colour, dark);
+          return (
+            <div className="colour-row" key={id}>
+              <label>
+                <input type="color" value={colour ?? now.get(id)} onChange={(e) => setColour(id, e.target.value)} />
+                <span>
+                  {label}
+                  <small className={warning ? "error" : undefined}>{warning || note}</small>
+                </span>
+              </label>
+              {colour && (
+                <button className="button quiet" aria-label={`Reset ${label}`} onClick={() => setColour(id, undefined)}>
+                  Reset
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {count > 1 && (
+          <button className="button" onClick={() => setColours({})}>
+            Reset all of them
+          </button>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -73,14 +144,14 @@ const CABLES = {
 };
 
 /** A small editor drawn with the theme's own tokens, in the light or dark that is on now. */
-function Sample({ theme }: { theme: Appearance["theme"] }) {
+function Sample({ theme, style }: { theme: Appearance["theme"]; style: CSSProperties }) {
   const grid = useId();
   const nodes = [
     { x: 16, y: 40, name: "Iris", carries: "data" },
     { x: 130, y: 72, name: "Train", carries: "model" },
   ];
   return (
-    <svg className="sample" data-theme={theme} viewBox="0 0 220 132" aria-hidden="true">
+    <svg className="sample" style={style} data-theme={theme} viewBox="0 0 220 132" aria-hidden="true">
       <pattern id={grid} width="14" height="14" patternUnits="userSpaceOnUse">
         {theme === "circuit" ? (
           <path className="rule" d="M14 0H0V14" />

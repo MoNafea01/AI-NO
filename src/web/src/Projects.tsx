@@ -7,7 +7,7 @@ import { createExample } from "./example";
 import { connections, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { Settings } from "./Settings";
-import { errorText, FormDialog, Mark, Menu, timeAgo, useToast } from "./ui";
+import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
 export function Projects() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
@@ -164,9 +164,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
 
   async function download() {
     try {
-      const url = URL.createObjectURL(await api.exportProject(project.id));
-      Object.assign(document.createElement("a"), { href: url, download: `${project.name}.json` }).click();
-      URL.revokeObjectURL(url);
+      saveBlob(await api.exportProject(project.id), `${project.name}.json`);
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
     }

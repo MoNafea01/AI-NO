@@ -100,6 +100,14 @@ export function outputPorts(component: Component | undefined, layout = 0, used: 
   return [...new Set([...refs, ...others])].flatMap((ref) => findOutput(component, ref) ?? []);
 }
 
+/** What a node is for, which gives it its colour: a node without outputs does something, such as saving. */
+export function mainOutput(component: Component | undefined, layout = 0): Carries {
+  const shown = new Set(outputPorts(component, layout).map((p) => p.carries));
+  const [only] = shown;
+  // A set that passes the inputs along as well does not change what the node is for.
+  return (shown.size === 1 ? only : outputPorts(component)[0]?.carries) ?? "done";
+}
+
 export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): InPort[] {
   const all = layouts(component, "inputs");
   const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.name, p]));
@@ -184,6 +192,13 @@ export function missingInputs(node: ApiNode, component: Component | undefined): 
 /** A loader can be placed first and given its data later. */
 export const needsData = (node: ApiNode) =>
   node.node_name === "data_loader" && !node.params?.dataset_name && !node.params?.dataset_path;
+
+/** A place on this computer, rather than inside the project. */
+export const isFullPath = (path: string) => /^([a-z]:[\\/]|\/)/i.test(path);
+
+/** The layout in which a node loader gives data, or a model. */
+export const loaderOutput = (loader: Component | undefined, kind: Carries) =>
+  Math.max(0, layouts(loader, "outputs").findIndex((g) => g.ports[0] && carries(g.ports[0].type) === kind));
 
 /** Nodes whose own result is complete but based on something that has changed since. */
 export function outdated(nodes: ApiNode[]): Set<string> {
