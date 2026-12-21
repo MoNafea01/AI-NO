@@ -92,7 +92,7 @@ class Splitter(BaseNode):
         if err:
             return err
         try:
-            if not isinstance(self.data, (tuple, list)) or len(self.data) not in (2, 4):
+            if not isinstance(self.data, tuple | list) or len(self.data) not in (2, 4):
                 return "Splitter needs a joined result containing either two or four datasets."
             port_data = {f"0:{index}": part for index, part in enumerate(self.data)}
 
