@@ -78,6 +78,8 @@ textarea { resize: vertical; }
 .dialog.side section { margin-bottom: 26px; }
 .dialog h3 { font-size: 15px; margin-bottom: 8px; }
 .inline-form { display: flex; gap: 8px; margin-bottom: 12px; }
+.upload-here { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 14px; }
+.upload-here small { flex: 1 1 140px; color: var(--muted); }
 .history-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .history-list li > div > * { display: block; overflow-wrap: anywhere; }
 .snapshot-actions { display: flex; flex: none; gap: 6px; }

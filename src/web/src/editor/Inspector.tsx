@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { api, type ApiNode, type Component, type Output, type ParamDef, type Training } from "../api";
+import { useRef, useState } from "react";
+import { api, ApiError, type ApiNode, type Component, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
 } from "../graph";
-import { FormDialog, useToast } from "../ui";
+import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { Section } from "./Section";
@@ -229,25 +229,75 @@ function DevicePicker({ value, onChange }: { value: string; onChange: (value: st
 
 function FilePicker(props: { pid: string; value: unknown; onChange: (value: string) => void }) {
   const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid) });
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const chooser = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [replacing, setReplacing] = useState<File | null>(null);
   const value = showParam(props.value);
   const names = (files.data ?? []).map((f) => f.name);
+
+  // The file goes to the project, as from the Data tab, and this node reads it.
+  async function upload(file: File, overwrite = false) {
+    setBusy(true);
+    try {
+      await api.uploadFile(props.pid, file, overwrite);
+      await queryClient.invalidateQueries({ queryKey: ["files", props.pid] });
+      props.onChange(file.name);
+    } catch (e) {
+      if (!overwrite && e instanceof ApiError && e.status === 409) setReplacing(file);
+      else if (overwrite) throw e;
+      else toast(errorText(e), { tone: "bad" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <label className="field">
-      Your file
-      <select value={value} onChange={(e) => props.onChange(e.target.value)}>
-        <option value="">None, use a built-in dataset</option>
-        {value && !names.includes(value) && (
-          <option value={value}>
-            {value}
-            {files.data ? " (missing)" : ""}
-          </option>
-        )}
-        {names.map((n) => (
-          <option key={n}>{n}</option>
-        ))}
-      </select>
-      {files.data?.length === 0 && <small>Upload files in the Data tab</small>}
-    </label>
+    <>
+      <label className="field">
+        Your file
+        <select value={value} onChange={(e) => props.onChange(e.target.value)}>
+          <option value="">None, use a built-in dataset</option>
+          {value && !names.includes(value) && (
+            <option value={value}>
+              {value}
+              {files.data ? " (missing)" : ""}
+            </option>
+          )}
+          {names.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <div className="upload-here">
+        <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
+          {busy ? "Uploading…" : "Upload a file…"}
+        </button>
+        <small>CSV, TSV, Excel, or a zip of images. It is added to the Data tab too.</small>
+        <input
+          ref={chooser}
+          type="file"
+          hidden
+          accept=".csv,.tsv,.xlsx,.zip"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void upload(file);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {replacing && (
+        <FormDialog
+          title={`Replace ${replacing.name}?`}
+          submit="Replace file"
+          onClose={() => setReplacing(null)}
+          onSubmit={() => upload(replacing, true)}
+        >
+          <p>This project already has a file with that name. Nodes that use it will read the new one.</p>
+        </FormDialog>
+      )}
+    </>
   );
 }
 
