@@ -261,6 +261,7 @@ function Bench(props: {
           )}
           {problemRun && (
             <ProblemsPopup
+              key={problemRun.id}
               run={problemRun}
               nodes={nodes ?? []}
               onShow={showNode}

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, type ApiNode, type Run } from "../api";
 import { type Problem, runProblems } from "../graph";
 import { errorText } from "../ui";
@@ -19,7 +20,10 @@ export function ProblemsPopup(props: {
   onClose: () => void;
 }) {
   const { failed, skipped } = runProblems(props.run, props.nodes);
-  const first = failed.find((p) => p.present);
+  // The button goes through the failed nodes in the order they ran, then starts again.
+  const shown = failed.filter((p) => p.present);
+  const [next, setNext] = useState(0);
+  const target = shown[next % Math.max(shown.length, 1)];
   return (
     <section className="problems-popup" role="alert" aria-label="Problems in the last run">
       <h3>
@@ -30,7 +34,14 @@ export function ProblemsPopup(props: {
         <p key={p.id} className="problem-line" dir="auto">
           {failed.length > 1 &&
             (p.present ? (
-              <button className="link" onClick={() => props.onShow(p.id)} title="Show it on the canvas">
+              <button
+                className="link"
+                title="Show it on the canvas"
+                onClick={() => {
+                  props.onShow(p.id);
+                  setNext((shown.indexOf(p) + 1) % shown.length);
+                }}
+              >
                 {p.name}:
               </button>
             ) : (
@@ -44,9 +55,15 @@ export function ProblemsPopup(props: {
         <button className="button quiet" onClick={props.onClose}>
           OK
         </button>
-        {first && (
-          <button className="button primary" onClick={() => props.onShow(first.id)}>
-            Show {failed.length > 1 ? first.name : "it"}
+        {target && (
+          <button
+            className="button primary"
+            onClick={() => {
+              props.onShow(target.id);
+              setNext((i) => (i + 1) % shown.length);
+            }}
+          >
+            Show {failed.length > 1 ? target.name : "it"}
           </button>
         )}
       </div>
