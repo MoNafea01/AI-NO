@@ -8,9 +8,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 
 from app.core.auth import get_current_user
+from app.core.catalog import FLOW_FRAME
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
+from app.services.flow_use import unpack
 
 from ...schemas.request import (
     NodeCreate,
@@ -359,3 +361,12 @@ async def delete_node(
     if not deleted:
         raise HTTPException(status_code=404, detail="Node not found")
     return MessageResponse(message="Node deleted")
+
+
+@nodes_router.post("/{node_pk}/unpack", response_model=MessageResponse)
+async def unpack_flow(request: Request, node_pk: Id, node=Depends(require_node)):
+    """Turn a flow used in a workflow into ordinary nodes, which no longer follow the flow."""
+    if node.node_name != FLOW_FRAME:
+        raise HTTPException(status_code=400, detail="This node is not a flow")
+    await unpack(request.app.state.db_client, node)
+    return MessageResponse(message="Its nodes are now part of the workflow")

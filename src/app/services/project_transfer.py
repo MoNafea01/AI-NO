@@ -8,6 +8,7 @@ new ids, inside one transaction: it either succeeds completely or changes nothin
 import datetime
 from typing import Any
 
+from app.core.catalog import FLOW_FRAME
 from app.core.ids import new_id, parse_id
 from app.core.ports import remap_port_refs
 from app.db.sql.models.node import Node
@@ -40,6 +41,8 @@ def build_export(project: Project, workflows: list[Workflow], nodes: list[Node])
                 "task": n.task,
                 "type": n.type,
                 "workflow_id": n.workflow_id,
+                "parent_id": n.parent_id,
+                "origin_id": n.origin_id,
                 "gui_meta": n.gui_meta or {},
                 "in_ports": n.in_ports or {},
                 "out_ports": n.out_ports or {},
@@ -77,7 +80,7 @@ def _parse_nodes(items: Any) -> list[dict]:
         name = node.get("node_name")
         # The registry decides the type: old exports may carry a wrong one.
         entry = resolve_node(name) if isinstance(name, str) else None
-        if not entry:
+        if not entry and name != FLOW_FRAME:
             raise ImportDataError(f"Node {index}: unknown node '{name}'")
         old_id = node.get("id", node.get("node_id"))
         old_id = _old_id(old_id, f"Node {index}: id") if old_id is not None else None
@@ -92,7 +95,11 @@ def _parse_nodes(items: Any) -> list[dict]:
                 "old_id": old_id,
                 "workflow_id": workflow_id,
                 "node_name": name,
-                "params": {**_dict(node, "params", index), **entry["metadata"]},
+                "parent_id": _old_id(node["parent_id"], f"Node {index}: parent_id")
+                if node.get("parent_id") is not None
+                else None,
+                "origin_id": parse_id(node.get("origin_id")),
+                "params": {**_dict(node, "params", index), **(entry["metadata"] if entry else {})},
                 "gui_meta": _dict(node, "gui_meta", index),
                 "in_ports": _ports(node, "in_ports", index),
                 "out_ports": _ports(node, "out_ports", index),
@@ -161,7 +168,17 @@ async def import_project(
 
         new_ids = [new_id() for _ in nodes]
         mapping = {n["old_id"]: i for n, i in zip(nodes, new_ids) if n["old_id"] is not None}
-        for node, node_id in zip(nodes, new_ids):
+        frames = {
+            n["old_id"]: n["workflow_id"]
+            for n in nodes
+            if n["node_name"] == FLOW_FRAME and n["old_id"] is not None
+        }
+        # A flow's frame goes first, as the nodes in it refer to it.
+        ordered = sorted(zip(nodes, new_ids), key=lambda pair: pair[0]["node_name"] != FLOW_FRAME)
+        for node, node_id in ordered:
+            frame_id = node["parent_id"]
+            inside = frame_id in frames and frames[frame_id] == node["workflow_id"]
+            inside = inside and node["node_name"] != FLOW_FRAME
             session.add(
                 Node(
                     id=node_id,
@@ -172,9 +189,13 @@ async def import_project(
                     out_ports=remap_port_refs(node["out_ports"], mapping),
                     project_id=project.id,
                     workflow_id=rows[node["workflow_id"]].id,
+                    parent_id=mapping[frame_id] if inside else None,
+                    origin_id=node["origin_id"] if inside else None,
                     status="pending",
                 )
             )
+            if node["node_name"] == FLOW_FRAME:
+                await session.flush()
         await session.commit()
         return {
             "project_id": project.id,

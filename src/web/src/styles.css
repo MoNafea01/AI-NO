@@ -202,6 +202,11 @@ textarea { resize: vertical; }
 .bench { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
 .flow-mark { flex: 1; opacity: 0.75; font-size: 14px; }
+.flow-steps { list-style: none; margin: 0; padding: 0; }
+.flow-steps li { padding: 7px 0; border-top: 1px solid var(--line); }
+.flow-steps li:first-child { border-top: 0; }
+.flow-steps li > div { display: flex; justify-content: space-between; gap: 10px; }
+.flow-steps small { color: var(--muted); }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .versions { margin-top: 14px; }
 .versions summary { cursor: pointer; font-weight: 550; }

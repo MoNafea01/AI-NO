@@ -55,7 +55,14 @@ def _build_snapshot(node) -> dict:
         "in_ports": node.in_ports or {},
         "out_ports": node.out_ports or {},
         "gui_meta": node.gui_meta or {},
+        "parent_id": node.parent_id,
+        "origin_id": node.origin_id,
     }
+
+
+def _count(snapshot: list[dict] | None) -> int:
+    """The nodes on the canvas: a flow counts as one."""
+    return sum(1 for entry in snapshot or [] if not entry.get("parent_id"))
 
 
 async def _require_run_owner(request: Request, run_id: Id, user: dict):
@@ -445,7 +452,7 @@ async def save_snapshot(
         "id": entry.id,
         "version": entry.version,
         "label": entry.label,
-        "node_count": len(snapshot_data),
+        "node_count": _count(snapshot_data),
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
         "last_used_at": entry.last_used_at.isoformat() if entry.last_used_at else None,
     }
@@ -473,7 +480,7 @@ async def list_snapshots(
             "version": s.version,
             "label": s.label,
             "is_current": s.version == current,
-            "node_count": len(s.snapshot) if s.snapshot else 0,
+            "node_count": _count(s.snapshot),
             "created_at": s.created_at.isoformat() if s.created_at else None,
             "last_used_at": s.last_used_at.isoformat() if s.last_used_at else None,
         }
@@ -584,7 +591,8 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
 
     old_to_new = {entry["id"]: new_id() for entry in snap.snapshot}
 
-    for entry in snap.snapshot:
+    # A flow's frame goes first, as the nodes in it refer to it.
+    for entry in sorted(snap.snapshot, key=lambda e: e.get("parent_id") is not None):
         await node_repo.create(
             id=old_to_new[entry["id"]],
             node_name=entry["node_name"],
@@ -594,6 +602,8 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
             in_ports=remap_port_refs(entry.get("in_ports", {}), old_to_new),
             out_ports=remap_port_refs(entry.get("out_ports", {}), old_to_new),
             gui_meta=entry.get("gui_meta", {}),
+            parent_id=old_to_new.get(entry.get("parent_id")),
+            origin_id=entry.get("origin_id"),
             status="pending",
         )
 
@@ -605,5 +615,5 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
         "message": f"Restored from version {snap.version}",
         "restored_from_version": snap.version,
         "current_version": snap.version,
-        "node_count": len(snap.snapshot),
+        "node_count": _count(snap.snapshot),
     }

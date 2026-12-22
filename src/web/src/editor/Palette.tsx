@@ -50,7 +50,7 @@ export function Palette(props: {
         />
       )}
       {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
-      {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} onAdd={props.onAdd} />}
+      {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} isFlow={props.isFlow} onAdd={props.onAdd} />}
     </aside>
   );
 }

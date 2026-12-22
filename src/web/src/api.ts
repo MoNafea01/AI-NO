@@ -60,6 +60,10 @@ export interface ApiNode {
   params: Params | null;
   type: string;
   workflow_id: string | null;
+  /** In a flow that is used here: its "flow" node, which is the card on the canvas. */
+  parent_id?: string | null;
+  /** The node of the flow it is a copy of. */
+  origin_id?: string | null;
   gui_meta: {
     displayed_name?: string;
     location_x?: number;
@@ -394,6 +398,11 @@ export const api = {
   flows: () => json<Flow[]>("GET", "/flows/"),
   flow: (id: string) => json<FlowDetails>("GET", `/flows/${id}`),
   createFlow: (name: string, description = "") => json<Flow>("POST", "/flows/", { name, description }),
+  /** Its "flow" node, then the nodes in it. */
+  useFlow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
+    json<ApiNode[]>("POST", `/flows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
+  /** Turn a flow in a workflow into ordinary nodes. */
+  unpackFlow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
   publishFlow: (id: string, note: string, untested: boolean) =>
     json<FlowVersion>("POST", `/flows/${id}/publish`, { note, untested }),
 

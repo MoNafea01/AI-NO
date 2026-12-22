@@ -14,6 +14,8 @@ editor does not let the user make them, but an import or the API can.
 from app.core import catalog
 from app.engine.repositories import saved
 
+_PORTS = (catalog.FLOW_INPUT, catalog.FLOW_OUTPUT)
+
 # Engine classes that need all their inputs.
 _CHECKED = {
     "fit_model", "predict", "evaluate", "fit_preprocessor", "transform", "fit_transform",
@@ -84,7 +86,7 @@ def wrong_inputs(node, nodes: dict, project_id: str) -> str | None:
         if source is None or wanted is None:
             continue
         seen = {node.id}
-        while source.node_name == "flow_input" and source.id not in seen:  # it hands on what it got
+        while source.node_name in _PORTS and source.id not in seen:  # it hands on what it got
             seen.add(source.id)
             before, _, port = str((source.in_ports or {}).get("Value") or "").partition(":")
             source = nodes.get(before, source)

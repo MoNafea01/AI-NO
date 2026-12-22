@@ -112,6 +112,12 @@ class FlowPublish(BaseSchema):
     untested: bool = False
 
 
+class FlowUse(BaseSchema):
+    version: int | None = None  # the latest
+    location_x: float = 0
+    location_y: float = 0
+
+
 class BulkProjectDelete(BaseSchema):
     ids: list[Id]
 

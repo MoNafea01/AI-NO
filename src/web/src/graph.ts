@@ -1,7 +1,7 @@
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
 import {
-  type ApiNode, type Component, type Direction, isActive, type NodeResult, type Output, type Params, type PortDef,
+  type ApiNode, type Component, type Direction, isActive, type NodeResult, type NodeStatus, type Output, type Params, type PortDef,
   type PortGroup, type Ports, type Run,
 } from "./api";
 
@@ -171,20 +171,97 @@ function usersOf(nodes: ApiNode[], components: Map<string, Component>, id: strin
 
 /** What goes through each input and output of a flow, as far as its connections tell. */
 export function flowKinds(nodes: ApiNode[], components: Map<string, Component>): Map<string, string> {
-  const given = (node: ApiNode) => {
-    const [id, ...port] = (node.in_ports?.Value ?? "").split(":");
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const found = new Map<string, string>();
+  const kindOf = (node: ApiNode, before: ApiNode[] = []): string | undefined => {
+    if (before.includes(node)) return;
+    const used = node.node_name === "flow_input" ? usersOf(nodes, components, node.id)[0]?.type : undefined;
+    if (used) return used;
+    const [id = "", ...port] = (node.in_ports?.Value ?? "").split(":");
+    const source = byId.get(id);
+    if (!source) return;
+    if (isFlowPort(source)) return kindOf(source, [...before, node]);
     const [g, p] = split(port.join(":"));
-    return components.get(nodes.find((n) => n.id === id)?.node_name ?? "")?.outputs?.[g]?.ports[p]?.type;
+    return components.get(source.node_name)?.outputs?.[g]?.ports[p]?.type;
   };
-  const inputs = new Map(
-    nodes
-      .filter((n) => n.node_name === "flow_input")
-      .map((n) => [n.id, usersOf(nodes, components, n.id)[0]?.type ?? given(n) ?? "any"]),
+  for (const node of nodes) if (isFlowPort(node)) found.set(node.id, kindOf(node) ?? "any");
+  return found;
+}
+
+// ── Flows in a workflow ─────────────────────────────────────────────
+// The canvas shows a flow as one card: its "flow" node. The nodes in it are ordinary nodes with
+// that card as `parent_id`, and cables really go to the flow's inputs and outputs among them.
+
+export const isFlow = (node: ApiNode) => node.node_name === "flow";
+
+/** The node to select and show on the canvas for this one. */
+export const cardOf = (nodes: ApiNode[], id: string) => nodes.find((n) => n.id === id)?.parent_id ?? id;
+
+/** What to call a node on the canvas, or in a flow on it. */
+export function placeTitle(nodes: ApiNode[], node: ApiNode): string {
+  const frame = node.parent_id ? nodes.find((n) => n.id === node.parent_id) : undefined;
+  return frame ? `${nodeTitle(frame)} › ${nodeTitle(node)}` : nodeTitle(node);
+}
+
+export interface FlowParts {
+  inputs: ApiNode[];
+  outputs: ApiNode[];
+  /** Those that do the work. */
+  steps: ApiNode[];
+  all: ApiNode[];
+}
+
+/** What is in each flow of a workflow, with its ports in the order they are drawn in the flow. */
+export function flowParts(nodes: ApiNode[]): Map<string, FlowParts> {
+  const place = (n: ApiNode) => [n.gui_meta?.location_y ?? 0, n.gui_meta?.location_x ?? 0] as const;
+  const parts = new Map(
+    nodes.filter(isFlow).map((n): [string, FlowParts] => [n.id, { inputs: [], outputs: [], steps: [], all: [] }]),
   );
-  const outputs = nodes
-    .filter((n) => n.node_name === "flow_output")
-    .map((n) => [n.id, inputs.get((n.in_ports?.Value ?? "").split(":")[0]!) ?? given(n) ?? "any"] as const);
-  return new Map([...inputs, ...outputs]);
+  const inside = nodes
+    .filter((n) => n.parent_id)
+    .sort((a, b) => place(a)[0] - place(b)[0] || place(a)[1] - place(b)[1]);
+  for (const node of inside) {
+    const flow = parts.get(node.parent_id!);
+    if (!flow) continue;
+    flow.all.push(node);
+    const kind = { flow_input: flow.inputs, flow_output: flow.outputs }[node.node_name] ?? flow.steps;
+    kind.push(node);
+  }
+  return parts;
+}
+
+/** A flow's own state, from the nodes in it. */
+export function flowStatus(inside: ApiNode[]): NodeStatus {
+  const has = (status: NodeStatus) => inside.some((n) => n.status === status);
+  if (inside.length && inside.every((n) => n.status === "completed")) return "completed";
+  return (["running", "failed", "skipped", "cancelled"] as const).find(has) ?? "pending";
+}
+
+/** The cables between cards. `real` is the connection each one stands for. */
+export function cables(nodes: ApiNode[]): (Connection & { real: Connection })[] {
+  const frames = new Map(nodes.flatMap((n) => (n.parent_id ? [[n.id, n.parent_id] as const] : [])));
+  return connections(nodes).flatMap((real) => {
+    const [from, to] = [frames.get(real.source), frames.get(real.target)];
+    if (from && from === to) return [];
+    return {
+      real,
+      ...(from ? { source: from, sourcePort: real.source } : { source: real.source, sourcePort: real.sourcePort }),
+      ...(to ? { target: to, input: real.target } : { target: real.target, input: real.input }),
+    };
+  });
+}
+
+/** The connection that a cable drawn between two cards stands for. */
+export function realConnection(nodes: ApiNode[], cable: Connection): Connection {
+  const flows = new Set(nodes.filter(isFlow).map((n) => n.id));
+  return {
+    ...(flows.has(cable.source)
+      ? { source: cable.sourcePort, sourcePort: "0:0" }
+      : { source: cable.source, sourcePort: cable.sourcePort }),
+    ...(flows.has(cable.target)
+      ? { target: cable.input, input: "Value" }
+      : { target: cable.target, input: cable.input }),
+  };
 }
 
 /** What a Node Loader reads: a saved node's id, or a file's path. */
@@ -206,7 +283,10 @@ export function whyNot(
   if (!source || !target) return "This port no longer exists";
   if (source === target) return "A node cannot be connected to itself";
   const [g, p] = split(edge.sourcePort);
-  const from = components.get(source.node_name)?.outputs?.[g]?.ports[p];
+  const from =
+    source.node_name === "flow_output"
+      ? { type: flowKinds(nodes, components).get(source.id)! }
+      : components.get(source.node_name)?.outputs?.[g]?.ports[p];
   const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
   const saved = from.type === "node" ? savedKinds.get(savedName(source.params)) : undefined;
@@ -224,7 +304,7 @@ export function whyNot(
       : undefined;
   if (clash) {
     const [needs, used] = [NEEDS[to.type] ?? to.type, NEEDS[clash.type] ?? clash.type];
-    return `'${nodeTitle(target)}' needs ${needs}, but '${nodeTitle(source)}' is already used as ${used}`;
+    return `'${nodeTitle(target)}' needs ${needs}, but '${placeTitle(nodes, source)}' is already used as ${used}`;
   }
   const asked =
     target.node_name === "flow_input"
@@ -232,7 +312,7 @@ export function whyNot(
       : to;
   if (!takes(asked, kind)) {
     const [needs, gives] = [NEEDS[asked.type] ?? asked.type, GIVES[kind] ?? kind];
-    return `'${nodeTitle(target)}' needs ${needs}, but '${nodeTitle(source)}' gives ${gives}`;
+    return `'${placeTitle(nodes, target)}' needs ${needs}, but '${placeTitle(nodes, source)}' gives ${gives}`;
   }
   return downstream(nodes, target.id).has(source.id) ? "This would make a circle" : null;
 }
@@ -312,7 +392,7 @@ export function runProblems(run: Run, nodes: ApiNode[]): { failed: Problem[]; sk
       .filter((s) => s.status === status)
       .map((s) => {
         const node = byId.get(s.node_id);
-        return { id: s.node_id, name: node ? nodeTitle(node) : "A deleted node", error: s.error ?? "", present: !!node };
+        return { id: s.node_id, name: node ? placeTitle(nodes, node) : "A deleted node", error: s.error ?? "", present: !!node };
       });
   return { failed: listed("failed"), skipped: listed("skipped") };
 }

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import {
-  type Connection, connections, inputLayout, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
+  cables, type Connection, connections, inputLayout, isFlow, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
@@ -111,13 +111,35 @@ export function useWorkflow(pid: string, wid: string) {
     [change, save],
   );
 
-  const add = useCallback(
-    async (create: () => Promise<ApiNode>) => {
-      const node = await save(create, true);
-      if (node) change((nodes) => [...nodes, node]);
-      return node;
+  const addAll = useCallback(
+    async (create: () => Promise<ApiNode[]>) => {
+      const added = await save(create, true);
+      if (added) change((nodes) => [...nodes, ...added]);
+      return added;
     },
     [change, save],
+  );
+  const add = useCallback(
+    async (create: () => Promise<ApiNode>) => (await addAll(async () => [await create()]))?.[0],
+    [addAll],
+  );
+
+  /** Put the same version of a flow in the workflow again; also gives the copy of each node in it. */
+  const addFlowAgain = useCallback(
+    async (flow: ApiNode, place: { location_x: number; location_y: number }, name = nodeTitle(flow), nodes = current()) => {
+      const { flow_id, version } = flow.params as { flow_id: string; version: number };
+      const old = nodes.filter((n) => n.parent_id === flow.id);
+      const added = await addAll(() => api.useFlow(flow_id, pid, wid, { version, ...place }));
+      if (!added) return null;
+      const [frame, ...inside] = added;
+      patch(frame!.id, { displayed_name: name, direction: flow.gui_meta?.direction });
+      const copies = new Map(old.flatMap((n) => {
+        const copy = inside.find((c) => c.origin_id === n.origin_id);
+        return copy ? [[n.id, copy.id] as const] : [];
+      }));
+      return { id: frame!.id, copies };
+    },
+    [addAll, current, patch, pid, wid],
   );
 
   const connect = useCallback(
@@ -193,7 +215,9 @@ export function useWorkflow(pid: string, wid: string) {
 
   const remove = useCallback(
     (ids: string[]) => {
-      const gone = new Set(ids);
+      const chosen = new Set(ids);
+      // A flow goes with everything in it.
+      const gone = new Set(current().flatMap((n) => (chosen.has(n.id) || chosen.has(n.parent_id ?? "") ? n.id : [])));
       const deleted = current().filter((n) => gone.has(n.id));
       if (!deleted.length) return;
       const cut = connections(current()).filter((c) => gone.has(c.source) !== gone.has(c.target));
@@ -211,6 +235,13 @@ export function useWorkflow(pid: string, wid: string) {
         // Deleted nodes cannot come back under their old id, so make equal ones.
         const renamed = new Map<string, string>();
         for (const node of deleted) {
+          if (node.parent_id && gone.has(node.parent_id)) continue; // comes back with its flow
+          if (isFlow(node)) {
+            const place = { location_x: node.gui_meta?.location_x ?? 0, location_y: node.gui_meta?.location_y ?? 0 };
+            const again = await addFlowAgain(node, place, nodeTitle(node), deleted);
+            again?.copies.forEach((copy, id) => renamed.set(id, copy));
+            continue;
+          }
           const copy = await add(() =>
             api.createNode(pid, wid, {
               node_name: node.node_name,
@@ -225,16 +256,16 @@ export function useWorkflow(pid: string, wid: string) {
           );
           if (copy) renamed.set(node.id, copy.id);
         }
-        const inner = connections(deleted);
+        const inner = cables(deleted).map((c) => c.real);
         for (const c of [...inner, ...cut]) {
           connect({ ...c, source: renamed.get(c.source) ?? c.source, target: renamed.get(c.target) ?? c.target });
         }
       }
-      toast(deleted.length === 1 ? `Deleted ${nodeTitle(deleted[0]!)}` : `Deleted ${deleted.length} nodes`, {
+      toast(ids.length === 1 ? `Deleted ${nodeTitle(deleted.find((n) => chosen.has(n.id))!)}` : `Deleted ${ids.length} nodes`, {
         action: { label: "Undo", run: () => void undo() },
       });
     },
-    [add, change, connect, current, patch, pid, save, toast, wid],
+    [add, addFlowAgain, change, connect, current, patch, pid, save, toast, wid],
   );
 
   // ── Running ──
@@ -339,7 +370,7 @@ export function useWorkflow(pid: string, wid: string) {
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
     settled: () => queue.current,
-    patch, add, connect, disconnect, setLayout, remove, start, cancel,
+    patch, add, addAll, addFlowAgain, connect, disconnect, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();
