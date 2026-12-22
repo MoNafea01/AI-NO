@@ -3,7 +3,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
-import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, nodeTitle, placeTitle } from "../graph";
+import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
@@ -204,9 +204,7 @@ function Bench(props: {
         in_ports: original.in_ports ?? {},
         displayed_name: `${nodeTitle(original)} copy`,
         ...beside,
-        input_group: original.gui_meta?.input_group,
-        output_group: original.gui_meta?.output_group,
-        direction: original.gui_meta?.direction,
+        ...lookOf(original),
       }),
     );
   }

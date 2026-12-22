@@ -180,8 +180,8 @@ export function Canvas(props: {
             title: !name || name === node.node_name ? kind : name,
             kind,
             carries: like(node.id, [{ carries: mainOutput(component, outLayout) }])[0]!.carries,
-            inputs: like(node.id, inputPorts(component, inLayout, Object.keys(node.in_ports ?? {}))),
-            outputs: like(node.id, outputPorts(component, outLayout, used.get(node.id))),
+            inputs: like(node.id, inputPorts(component, inLayout, Object.keys(node.in_ports ?? {}), node.gui_meta?.input_order)),
+            outputs: like(node.id, outputPorts(component, outLayout, used.get(node.id), node.gui_meta?.output_order)),
             inputLayout: inLayout,
             outputLayout: outLayout,
             result: results.get(node.id),
@@ -207,7 +207,7 @@ export function Canvas(props: {
         const carries = carriedBy(kind ?? findOutput(component, c.sourcePort)?.type ?? "data");
         const shown = source.parent_id
           ? subflows.get(source.parent_id)!.outputs.map((n) => n.id)
-          : outputPorts(component, shownLayout.get(c.source), used.get(c.source)).map((p) => p.key);
+          : outputPorts(component, shownLayout.get(c.source), used.get(c.source), source.gui_meta?.output_order).map((p) => p.key);
         const given = results.get(c.source)?.outputs;
         const output = kind ? given?.[0] : given?.find((o) => o.port === c.sourcePort);
         return {

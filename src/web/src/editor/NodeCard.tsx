@@ -59,11 +59,12 @@ function reading({ node, result, todo, outdated, progress, outputs: ports }: Car
 
 export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   const { node, title, kind, inputs, outputs, outdated, todo } = data;
-  // Another set of ports can leave the card as tall as it was, which React Flow would not notice.
+  // Other ports, or another order, can leave the card as tall as it was, which React Flow would not notice.
   const measure = useUpdateNodeInternals();
   const direction = directionOf(node);
   const [outSide, inSide] = SIDES[direction];
-  useEffect(() => measure(node.id), [measure, node.id, direction, data.inputLayout, data.outputLayout]);
+  const shown = [inputs, outputs].map((ports) => ports.map((p) => p.key).join()).join("/");
+  useEffect(() => measure(node.id), [measure, node.id, direction, shown]);
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   const reused = state === "completed" && data.reused;
   const look = `card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`;

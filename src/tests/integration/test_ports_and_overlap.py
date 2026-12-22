@@ -303,20 +303,27 @@ async def test_chosen_ports_and_direction_are_kept_and_need_no_new_run(make_flow
     async def call(method, path=url, **kwargs):
         return await flow.c.request(method, path, headers=flow.h, **kwargs)
 
-    r = await call("PUT", json={"output_group": 1, "direction": "down"})
+    r = await call("PUT", json={"output_group": 1, "direction": "down", "output_order": ["y", "X"]})
     assert r.status_code == 200, r.text
     assert (await call("PUT", json={"output_group": -1})).status_code == 422
     assert (await call("PUT", json={"direction": "sideways"})).status_code == 422
+    assert (await call("PUT", json={"output_order": "y"})).status_code == 422
     node = (await call("GET")).json()
     assert node["gui_meta"]["direction"] == "down"
     assert node["gui_meta"]["output_group"] == 1
     assert node["status"] == "completed"
 
     await flow.run()
-    assert (await call("GET")).json()["gui_meta"]["output_group"] == 1
+    gui = (await call("GET")).json()["gui_meta"]
+    assert (gui["output_group"], gui["output_order"]) == (1, ["y", "X"])
 
     r = await call("POST", f"/api/v1/workflows/{flow.pid}/{flow.wid}/clone", json={"name": "Copy"})
     copy = r.json()["id"]
     path = f"/api/v1/nodes/?project_id={flow.pid}&workflow_id={copy}"
     copied = (await call("GET", path)).json()[0]["gui_meta"]
     assert (copied["output_group"], copied["direction"]) == (1, "down")
+    assert copied["output_order"] == ["y", "X"]
+
+    await call("PUT", json={"output_order": []})
+    node = (await call("GET")).json()
+    assert (node["gui_meta"]["output_order"], node["status"]) == ([], "completed")

@@ -3,18 +3,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import { Edits } from "../edits";
 import {
-  cables, type Connection, connections, hasOutput, inputLayout, isSubflow, layouts, nodeTitle, outputLayout, withoutRefs, withRun,
+  cables, type Connection, connections, hasOutput, inputLayout, isSubflow, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
 
 function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
-  const { displayed_name, location_x, location_y, input_group, output_group, direction, ...rest } = patch;
+  const { displayed_name, location_x, location_y, input_group, output_group, direction, input_order, output_order, ...rest } = patch;
   const gui = Object.fromEntries(
-    Object.entries({ displayed_name, location_x, location_y, input_group, output_group, direction }).filter(
-      ([, v]) => v !== undefined,
-    ),
+    Object.entries({
+      displayed_name, location_x, location_y, input_group, output_group, direction, input_order, output_order,
+    }).filter(([, v]) => v !== undefined),
   );
   const rerun = rest.params !== undefined || rest.in_ports !== undefined;
   return {
@@ -293,9 +293,7 @@ export function useWorkflow(pid: string, wid: string) {
               displayed_name: node.gui_meta?.displayed_name ?? node.node_name,
               location_x: node.gui_meta?.location_x ?? 0,
               location_y: node.gui_meta?.location_y ?? 0,
-              input_group: node.gui_meta?.input_group,
-              output_group: node.gui_meta?.output_group,
-              direction: node.gui_meta?.direction,
+              ...lookOf(node),
             }),
           );
           if (copy) renamed.set(node.id, copy.id);

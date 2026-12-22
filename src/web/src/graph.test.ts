@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
-  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, missingInputs, needsData, outdated, outputLayout,
+  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, missingInputs, newOrder, needsData, outdated, outputLayout,
   familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
@@ -47,6 +47,18 @@ test("a node shows one layout, plus ports that still have a cable", () => {
   expect(names(0)).toEqual(["X", "y"]);
   expect(names(1)).toEqual(["X"]);
   expect(names(1, ["y"])).toEqual(["X", "y"]);
+});
+
+test("ports are shown in the order they were given, in every layout", () => {
+  const keys = (layout: number, order?: string[]) => outputPorts(fit, layout, [], order).map((p) => p.key);
+  expect(keys(1)).toEqual(["fitted_model", "X", "y"]);
+  expect(keys(1, [])).toEqual(["fitted_model", "X", "y"]);
+  expect(keys(1, ["y"])).toEqual(["y", "fitted_model", "X"]); // the others stay as they were
+  expect(keys(0, ["y", "gone"])).toEqual(["fitted_model"]);
+  expect(inputPorts(fit, 0, [], ["y", "X", "Model"]).map((p) => p.key)).toEqual(["y", "X", "Model"]);
+  // Changing it where only some ports are shown keeps the place of the rest.
+  expect(newOrder(["b", "a"], ["c", "a", "b"])).toEqual(["b", "a", "c"]);
+  expect(newOrder(["b", "a"])).toEqual(["b", "a"]);
 });
 
 test("a node has the colour of what it gives", () => {

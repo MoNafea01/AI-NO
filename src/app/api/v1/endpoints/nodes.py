@@ -258,6 +258,8 @@ _GUI_FIELDS = {
     "input_group",
     "output_group",
     "direction",
+    "input_order",
+    "output_order",
 }
 
 

@@ -109,6 +109,9 @@ export interface ApiNode {
     input_group?: number;
     output_group?: number;
     direction?: Direction;
+    /** Keys of its ports as they are shown; those not listed come after. */
+    input_order?: string[];
+    output_order?: string[];
   } | null;
   in_ports: Ports | null;
   status: NodeStatus;
@@ -123,6 +126,8 @@ export interface NodePatch {
   input_group?: number;
   output_group?: number;
   direction?: Direction;
+  input_order?: string[];
+  output_order?: string[];
 }
 
 export interface Output {
