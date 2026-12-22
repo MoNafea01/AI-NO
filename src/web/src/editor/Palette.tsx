@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useRef, useState } from "react";
 import { api, ApiError, type Component, type DataFile, type Saved, type Template } from "../api";
-import { isFullPath, mainOutput, portLabel } from "../graph";
+import { familyGroups, familyName, isFullPath, mainOutput, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "../ui";
 import { DRAG_TYPE } from "./dnd";
 
@@ -65,7 +65,8 @@ function Nodes({ pid, components, onAdd }: { pid: string; components: Component[
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const found = components
     .filter((c) => {
-      const text = `${c.displayed_name} ${c.name} ${c.category_name} ${c.description}`.toLowerCase();
+      const text =
+        `${c.displayed_name} ${c.name} ${c.category_name} ${familyName(c.family)} ${c.description}`.toLowerCase();
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => a.order - b.order);
@@ -91,17 +92,28 @@ function Nodes({ pid, components, onAdd }: { pid: string; components: Component[
             <summary>
               {SECTIONS.get(section) ?? portLabel(section)} <small>{items.length}</small>
             </summary>
-            {items.map((c) => (
-              <button
-                key={c.name}
-                className={`palette-item ${mainOutput(c)}`}
-                title={c.description}
-                onClick={() => onAdd({ kind: "component", name: c.name })}
-                {...dragged({ kind: "component", name: c.name })}
-              >
-                {c.displayed_name}
-              </button>
-            ))}
+            {familyGroups(section, items).map(({ family, items: members }) => {
+              const buttons = members.map((c) => (
+                <button
+                  key={c.name}
+                  className={`palette-item ${mainOutput(c)}`}
+                  title={c.description}
+                  onClick={() => onAdd({ kind: "component", name: c.name })}
+                  {...dragged({ kind: "component", name: c.name })}
+                >
+                  {c.displayed_name}
+                </button>
+              ));
+              if (family === null) return buttons;
+              return (
+                <details key={`${family}${searching}`} className="palette-family" open={searching}>
+                  <summary>
+                    {familyName(family)} <small>{members.length}</small>
+                  </summary>
+                  {buttons}
+                </details>
+              );
+            })}
           </details>
         );
       })}

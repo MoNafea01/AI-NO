@@ -110,6 +110,10 @@ export interface Component {
   displayed_name: string;
   description: string;
   category_name: string;
+  /** The engine class that runs it: "create_model", "fit_model", … */
+  type: string;
+  /** What kind of node it is, within its section: "linear_models", "scaler", … */
+  family: string;
   order: number;
   params: ParamDef[] | null;
   inputs: PortGroup[] | null;

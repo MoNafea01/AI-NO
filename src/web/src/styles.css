@@ -241,6 +241,9 @@ textarea { resize: vertical; }
 .palette-item.model { --c: var(--model); }
 .palette-item.done { --c: var(--done); }
 .palette-row { display: flex; align-items: center; gap: 2px; }
+.palette-family { margin-inline-start: 10px; }
+.palette-family > summary { font-weight: 550; font-size: 14px; color: var(--muted); }
+.palette-family[open] > summary { color: var(--ink); }
 
 /* ── Cards ── */
 .react-flow.canvas { --xy-background-color: var(--canvas); background: var(--canvas); }

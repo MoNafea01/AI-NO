@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
 import {
   canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs, withRun,
+  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs, withRun,
 } from "./graph";
 
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
@@ -12,7 +12,7 @@ const component = (name: string, inputs: string[][], outputs: string[][]): Compo
       ports: ports.map((p) => ({ name: p.split("/")[0]!, type: p.split("/")[1]! })),
     }));
   return {
-    id: 0, name, displayed_name: name, description: "", category_name: "", order: 0, params: null,
+    id: 0, name, displayed_name: name, description: "", category_name: "", type: "", family: "", order: 0, params: null,
     inputs: groups(inputs), outputs: groups(outputs),
   };
 };
@@ -171,4 +171,14 @@ test("following a run to its end leaves every node in its final state", () => {
   expect(statuses(stopped)).toBe("completed pending pending");
   // A node the run did not reach keeps what it had.
   expect(withRun([node("old", "z")], state("completed", []))[0]!.status).toBe("completed");
+});
+
+test("models and preprocessors are shown by family, in catalog order", () => {
+  const kind = (name: string, family: string) => ({ ...component(name, [], []), family });
+  const models = [kind("ridge", "linear_models"), kind("svc", "svm"), kind("lasso", "linear_models")];
+  expect(familyGroups("models", models).map((g) => [g.family, g.items.map((c) => c.name)])).toEqual([
+    ["linear_models", ["ridge", "lasso"]],
+    ["svm", ["svc"]],
+  ]);
+  expect(familyGroups("core", models)).toEqual([{ family: null, items: models }]);
 });

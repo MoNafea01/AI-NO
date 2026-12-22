@@ -32,6 +32,7 @@ def components() -> tuple[dict, ...]:
                     "order": int(item["component_id"]),
                     "category_name": category.lower().replace(" ", "_"),
                     "type": item.get("type", "general"),
+                    "family": item.get("family", "general"),
                     "task": item.get("task", "general"),
                     "params": item.get("parameters"),
                     "inputs": item.get("inputs"),

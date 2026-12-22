@@ -1,5 +1,6 @@
 """Shared helpers for endpoint rewrite — registry-aware node creation."""
 
+import copy
 import logging
 
 from fastapi import HTTPException, Request
@@ -72,7 +73,7 @@ async def create_pending_node(
         raise HTTPException(status_code=404, detail=f"Unknown node: '{node_name}'")
 
     node_type = entry["node_type"]
-    defaults = entry["defaults"]
+    defaults = copy.deepcopy(entry["defaults"])  # its lists belong to the catalog
     metadata = entry["metadata"]
 
     # Merge: defaults ← user params ← metadata

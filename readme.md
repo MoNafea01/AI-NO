@@ -96,7 +96,7 @@ src/app/
 │   ├── dag.py                # DAG builder, topological sort, hashing
 │   ├── utils.py              # NodeNameHandler, PayloadBuilder
 │   ├── configs/
-│   │   ├── registry.py       # NODE_REGISTRY — single source of truth
+│   │   ├── registry.py       # NODE_REGISTRY — the engine's view of components.json
 │   │   ├── defaults.py       # sklearn class refs + default params
 │   │   └── const_.py         # SAVING_DIR, base_dir
 │   ├── model/                # Model nodes
@@ -177,22 +177,31 @@ which maps it to the correct engine class. A `type` sent with a node is ignored.
 
 ### Node Registry
 
-`engine/configs/registry.py` is the single source of truth for all node types:
+`core/components.json` is the one description of every node. Each entry has:
 
-```python
-NODE_REGISTRY = {
-    "ridge": {
-        "node_type": "create_model",
-        "category": "linear_models",
-        "task": "regression",
-        "defaults": {"alpha": 1.0},
-        "metadata": {"model_name": "ridge", "model_type": "linear_models", "task": "regression"},
-    },
-    # ... 50+ node types
+```json
+{
+  "component_id": 4,
+  "display_name": "Ridge Regression",
+  "description": "...",
+  "name": "ridge",
+  "type": "create_model",
+  "family": "linear_models",
+  "task": "regression",
+  "inputs": null,
+  "outputs": [{"name": "Model", "ports": [{"name": "model", "type": "node"}]}],
+  "parameters": [{"name": "alpha", "type": "float", "default": 1.0}]
 }
 ```
 
-Each entry defines: `node_type` (dispatch key), `category`, `task`, `defaults` (hyperparams), `metadata` (DB persistence fields).
+- `type`: the engine class that runs it (a key of `NODE_CLASS_REGISTRY`); a node's `type` in the
+  API is the same value. Inside the engine it is called `node_type`
+- `family`: what kind of node it is; it groups the Models and Prepare data sections of the palette
+- `parameters[].default`: what a new node starts with
+
+`engine/configs/registry.py` builds `NODE_REGISTRY` from it (`node_type`, `category`, `task`,
+`defaults`, and the `metadata` a model or preprocessor keeps in its params). Nothing else lists
+nodes; `test_every_node_is_described_completely` checks that no field is missing.
 
 ### Execution Flow
 

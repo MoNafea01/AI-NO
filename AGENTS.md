@@ -143,6 +143,10 @@ src/app/
 - The node catalog is `core/components.json`, served read only by `/components/` through
   `core/catalog.py`. It is not in the database: a new version brings its nodes, with
   nothing to sync. A node refers to its entry by `node_name`.
+- It is the only description of a node: `engine/configs/registry.py` builds `NODE_REGISTRY`
+  (`node_type`, family, task, defaults, metadata) from it. To add a node, add one entry with
+  `type` (the engine class, `node_type` in the code), `family`, `task` and a `default` for every
+  parameter, plus its engine class and its `ports.py` entry; `test_every_node_is_described_completely` names what is missing.
 - `require_admin` (`users.is_admin`) is kept for admin-only routes; none uses it now.
   There is no endpoint to grant it: `UPDATE users SET is_admin = true WHERE email = '…';`
 

@@ -231,6 +231,30 @@ export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
   });
 }
 
+/** Sections of the palette whose nodes are shown by family. */
+const BY_FAMILY = new Set(["models", "preprocessors"]);
+const FAMILIES = new Map([
+  ["linear_models", "Linear models"],
+  ["svm", "SVM"],
+  ["tree", "Decision trees"],
+  ["ensemble", "Ensembles"],
+  ["naive_bayes", "Naive Bayes"],
+  ["knn", "Nearest neighbours"],
+  ["scaler", "Scalers"],
+  ["encoder", "Encoders"],
+  ["imputer", "Imputers"],
+  ["binarizer", "Binarizers"],
+]);
+export const familyName = (family: string) => FAMILIES.get(family) ?? portLabel(family);
+
+/** A palette section's nodes: one group per family where it has them, else a single group. */
+export function familyGroups(section: string, items: Component[]): { family: string | null; items: Component[] }[] {
+  if (!BY_FAMILY.has(section)) return [{ family: null, items }];
+  const groups = new Map<string, Component[]>();
+  for (const item of items) groups.set(item.family, [...(groups.get(item.family) ?? []), item]);
+  return [...groups].map(([family, members]) => ({ family, items: members }));
+}
+
 // ── Turning a node ──────────────────────────────────────────────────
 
 const CLOCKWISE: Direction[] = ["right", "down", "left", "up"];

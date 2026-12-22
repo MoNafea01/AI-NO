@@ -126,7 +126,8 @@ class ComponentResponse(BaseSchema):
     order: int = 0
     category_name: str = ""
     name: str
-    type: str = "general"
+    type: str = "general"  # the engine class that runs it
+    family: str = "general"  # what kind of node it is, for the palette
     task: str = "general"
     params: Any | None = None
     inputs: list | None = None
