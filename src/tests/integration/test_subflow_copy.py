@@ -44,7 +44,7 @@ async def test_a_version_becomes_a_subflow_of_its_own(drawn, make_flow):  # noqa
     # Used at once, and each goes its own way.
     project = await make_flow()
     frame, _ = await _use(project, copy.pid)
-    assert frame["params"] == {"subflow_id": copy.pid, "version": 1}
+    assert frame["params"] == {"subflow_id": copy.pid, "version": 1, "files": {}}
     await copy.put("Model", params={"C": 3.0})
     assert (await _subflow(copy))["changed"] and not (await _subflow(f))["changed"]
     assert (await f.c.delete(f"/api/v1/projects/{f.pid}", headers=f.h)).is_success

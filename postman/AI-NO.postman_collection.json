@@ -98,6 +98,10 @@
     {
       "key": "subflow_node",
       "value": ""
+    },
+    {
+      "key": "subflow_inner_node",
+      "value": ""
     }
   ],
   "item": [
@@ -1812,7 +1816,62 @@
                   "const parse = () => pm.response.json();",
                   "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
                   "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
-                  "save('subflow_node', parse()[0].id);"
+                  "save('subflow_node', parse()[0].id);",
+                  "if (pm.response.code === 201) { const inner = parse().find((n) => n.parent_id && Object.keys(n.params || {}).length); if (inner) save('subflow_inner_node', inner.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show a published version",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/versions/1",
+            "description": "The version with its nodes and their params."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Follow the subflow's settings again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/{{subflow_inner_node}}/reset-params",
+            "description": "In a used subflow: puts back the params of one node that were changed in this workflow.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"params\": [\"random_state\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
                 ]
               }
             }

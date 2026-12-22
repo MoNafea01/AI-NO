@@ -139,6 +139,10 @@ class SubflowFromNodes(SubflowCreate):
     replace: bool = True
 
 
+class ParamsReset(BaseSchema):
+    params: list[str] = Field(..., min_length=1)
+
+
 class SubflowUpdate(BaseSchema):
     version: int
 

@@ -18,7 +18,7 @@ from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
-from app.services.subflow_use import params_here
+from app.services.subflow_use import files_of, params_here
 from app.services.subflows import blueprint, title
 
 
@@ -190,7 +190,11 @@ async def make_subflow(
             frame = Node(
                 id=new_id(),
                 node_name=SUBFLOW_FRAME,
-                params={"subflow_id": subflow.id, "version": 1},
+                params={
+                    "subflow_id": subflow.id,
+                    "version": 1,
+                    "files": files_of({ids[n.id]: n.params or {} for n in chosen}),
+                },
                 gui_meta={"displayed_name": name, "location_x": spot[0], "location_y": spot[1]},
             )
             frame_id = frame.id

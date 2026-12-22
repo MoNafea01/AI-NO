@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
-  outputPorts, savedName, showParam,
+  outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
@@ -145,7 +145,8 @@ function typeOf(value: unknown): string {
   return "str";
 }
 
-function Params({ node, component, store }: { node: ApiNode; component?: Component; store: WorkflowStore }) {
+/** What can be set in a node. */
+export function paramsOf(node: ApiNode, component?: Component): ParamDef[] {
   const values = node.params ?? {};
   const listed = component?.params ?? [];
   const names = new Set(listed.map((p) => p.name));
@@ -153,7 +154,21 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
   const others: ParamDef[] = Object.entries(values)
     .filter(([name, v]) => !names.has(name) && !isInternalParam(name) && v !== null && typeof v !== "object")
     .map(([name, v]) => ({ name, type: typeOf(v) }));
-  const params = [...listed, ...others];
+  return [...listed, ...others];
+}
+
+export function Params(props: {
+  node: ApiNode;
+  component?: Component;
+  store: WorkflowStore;
+  /** In a used subflow: how the subflow has them. */
+  originals?: Record<string, unknown>;
+  /** Among other nodes, so without a title. */
+  plain?: boolean;
+}) {
+  const { node, component, store, originals } = props;
+  const values = node.params ?? {};
+  const params = paramsOf(node, component);
   if (!params.length) return null;
 
   const set = (name: string, value: unknown) =>
@@ -196,13 +211,35 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
     return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
   };
 
-  const fields = params.map((p) => ({ p, element: field(p) })).filter((f) => f.element);
+  /** The field, and the way back if it was changed where the subflow is used. */
+  const marked = (p: ParamDef) => {
+    const element = field(p);
+    const names = p.type === "path_file" ? [p.name, "saved_id"] : [p.name];
+    if (!element || !originals || names.every((n) => sameParam(values[n], originals[n]))) return element;
+    const original = p.type === "path_file" ? "" : showParam(originals[p.name]);
+    return (
+      <div key={p.name} className="changed-param">
+        {element}
+        <small>
+          Changed here.{" "}
+          <button type="button" className="link" onClick={() => void store.resetParams(node.id, names)}>
+            Use the subflow's{original && <bdi>: {original}</bdi>}
+          </button>
+        </small>
+      </div>
+    );
+  };
+
+  const fields = params.map((p) => ({ p, element: marked(p) })).filter((f) => f.element);
   const basic = fields.filter((f) => !f.p.advanced);
   const advanced = fields.filter((f) => f.p.advanced);
-  const changed = advanced.filter((f) => showParam(valueOf(f.p)) !== showParam(f.p.default)).length;
+  const changed = advanced.filter(({ p }) =>
+    originals ? !sameParam(values[p.name], originals[p.name]) : showParam(valueOf(p)) !== showParam(p.default),
+  ).length;
   return (
     <>
-      {basic.length > 0 && (
+      {props.plain && basic.map((f) => f.element)}
+      {!props.plain && basic.length > 0 && (
         <Section title="Parameters" note={String(basic.length)}>
           {basic.map((f) => f.element)}
         </Section>

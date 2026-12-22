@@ -247,6 +247,18 @@ input[type="checkbox"]:checked::before {
 .subflow-steps li:first-child { border-top: 0; }
 .subflow-steps li > div { display: flex; justify-content: space-between; gap: 10px; }
 .subflow-steps small { color: var(--muted); }
+.subflow-steps summary { display: flex; align-items: baseline; gap: 8px; margin: -4px 0; padding: 4px 0; list-style: none; cursor: pointer; }
+.subflow-steps summary::-webkit-details-marker { display: none; }
+.subflow-steps summary::before { content: ""; flex: none; width: 6px; height: 6px; margin-inline-end: 2px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; translate: 0 -2px; }
+.subflow-steps details[open] > summary::before { rotate: 45deg; }
+.subflow-steps summary > span { overflow-wrap: anywhere; }
+.subflow-steps summary > small { flex: none; margin-inline-start: auto; }
+.subflow-steps .section { margin: 0; padding: 0; }
+.step-params { padding: 10px 0 4px 16px; }
+.changed-mark { margin-inline-end: 8px; color: var(--accent); font-weight: 550; }
+.changed-param { margin: 0 0 12px -12px; padding-inline-start: 10px; border-inline-start: 2px solid var(--accent); }
+.changed-param .field { margin-bottom: 2px; }
+.changed-param .link { padding: 0; text-align: start; }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
 .versions { margin-top: 14px; }

@@ -319,7 +319,7 @@ function Bench(props: {
         </main>
         {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={isSubflow} onShow={showNode} />}
         {node && isSubflowCard(node) && (
-          <SubflowInspector key={node.id} node={node} store={store} onDuplicate={() => void duplicate(node)} />
+          <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
         )}
         {node && !isSubflowCard(node) && (
           <Inspector

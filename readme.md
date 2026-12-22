@@ -287,12 +287,14 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | GET | `/api/v1/subflows/{id}` | Versions, and what stops or warns about publishing |
 | POST | `/api/v1/subflows/{id}/publish` | Keep the subflow as its next version |
 | DELETE | `/api/v1/subflows/{id}/versions/{number}` | Delete a published version that no workflow uses |
+| GET | `/api/v1/subflows/{id}/versions/{number}` | A published version with its nodes and their settings |
 | POST | `/api/v1/subflows/{id}/use` | Add a version of the subflow to a workflow as one node |
 | POST | `/api/v1/subflows/{id}/copy` | Make another subflow of the canvas, a published version, or a saved one |
 | POST | `/api/v1/subflows/from-nodes` | Make a subflow of chosen nodes, and optionally use it in their place |
 | GET | `/api/v1/subflows/{id}/uses` | Where the subflow is used, and what updating would cut |
 | POST | `/api/v1/subflows/{id}/update-uses` | Move every use to a version, except in workflows that are running |
 | GET / POST | `/api/v1/nodes/{id}/subflow-update` | See what a newer version changes in one place, or use it there |
+| POST | `/api/v1/nodes/{id}/reset-params` | In a used subflow: put back the subflow's settings in one of its nodes |
 | POST | `/api/v1/nodes/{id}/unpack` | Turn a subflow in a workflow into ordinary nodes |
 
 ### Runs

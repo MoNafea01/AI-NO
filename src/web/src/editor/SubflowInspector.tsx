@@ -1,16 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { api, type ApiNode } from "../api";
-import { subflowParts, nodeTitle, outdated, portLabel } from "../graph";
+import { api, type ApiNode, type Component } from "../api";
+import { subflowParts, nodeTitle, outdated, portLabel, sameParam } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
-import { CutList } from "./SubflowUses";
-import { OutputView, TitleInput } from "./Inspector";
+import { CutList, LostList } from "./SubflowUses";
+import { OutputView, Params, paramsOf, TitleInput } from "./Inspector";
 import { WORDS } from "./NodeCard";
 import type { WorkflowStore } from "./useWorkflow";
 
 /** A subflow used in this workflow: what it gave, how each of its nodes did, and the ways to change it. */
-export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; onDuplicate: () => void }) {
+export function SubflowInspector(props: {
+  node: ApiNode;
+  store: WorkflowStore;
+  components: Map<string, Component>;
+  onDuplicate: () => void;
+}) {
   const { node, store } = props;
   const [unpacking, setUnpacking] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -23,6 +28,16 @@ export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; o
   const original = subflows.data?.find((f) => f.id === subflowId);
   const version = Number(node.params?.version);
   const latest = original?.version?.number ?? 0;
+  const used = useQuery({
+    queryKey: ["subflow-version", subflowId, version],
+    queryFn: () => api.subflowVersion(subflowId, version),
+    staleTime: Infinity, // a version never changes
+  });
+  // Its files can have other names here.
+  const files = (node.params?.files ?? {}) as Record<string, string>;
+  const originals = new Map(
+    used.data?.nodes.map((n) => [n.id, files[n.id] ? { ...n.params, dataset_path: files[n.id] } : n.params]),
+  );
   const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
 
   return (
@@ -78,15 +93,35 @@ export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; o
 
       <section>
         <h3>Nodes in it</h3>
+        <p className="hint">Change their settings for this workflow here. The subflow itself stays as it is.</p>
         <ul className="subflow-steps">
           {steps.map((n) => {
             const error = n.status === "failed" || n.status === "skipped" ? store.results.get(n.id)?.error : null;
+            const component = props.components.get(n.node_name);
+            const theirs = originals.get(n.origin_id ?? "");
+            const changed = theirs
+              ? [...new Set([...Object.keys(theirs), ...Object.keys(n.params ?? {})])].filter(
+                  (name) => !sameParam(n.params?.[name], theirs[name]),
+                ).length
+              : 0;
+            const words = (
+              <>
+                <span dir="auto">{nodeTitle(n)}</span>
+                <small>
+                  {changed > 0 && <span className="changed-mark">{changed} changed here</span>}
+                  {n.status === "completed" && old.has(n.id) ? "Changed, run again" : WORDS[n.status]}
+                </small>
+              </>
+            );
             return (
               <li key={n.id}>
-                <div>
-                  <span dir="auto">{nodeTitle(n)}</span>
-                  <small>{n.status === "completed" && old.has(n.id) ? "Changed, run again" : WORDS[n.status]}</small>
-                </div>
+                {paramsOf(n, component).length ? (
+                  <Step words={words}>
+                    <Params node={n} component={component} store={store} originals={theirs} plain />
+                  </Step>
+                ) : (
+                  <div>{words}</div>
+                )}
                 {error && (
                   <p className="error" dir="auto">
                     {error}
@@ -147,6 +182,17 @@ export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; o
   );
 }
 
+/** A node of the subflow, which opens to its settings. */
+function Step({ words, children }: { words: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details open={open} onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}>
+      <summary>{words}</summary>
+      {open && <div className="step-params">{children}</div>}
+    </details>
+  );
+}
+
 function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: WorkflowStore; onClose: () => void }) {
   const toast = useToast();
   // Asked each time it opens: the answer is about the connections of now.
@@ -179,7 +225,7 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
         </p>
       )}
       {!data && !update.error && <p className="hint">Comparing the versions…</p>}
-      {data && <p>Nodes that did not change keep their results. Other workflows stay as they are.</p>}
+      {data && <p>Nodes that did not change keep their results, and the settings you changed here stay. Other workflows stay as they are.</p>}
       {notes.length > 0 && (
         <ul className="publish-list">
           {notes.map((v) => (
@@ -190,6 +236,7 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
         </ul>
       )}
       {data && <CutList cut={data.cut} />}
+      {data && <LostList lost={data.lost} />}
     </FormDialog>
   );
 }

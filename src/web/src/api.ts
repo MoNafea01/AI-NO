@@ -32,6 +32,12 @@ export interface SubflowUpdate {
   /** The versions after the one in use, newest first. */
   notes: SubflowVersion[];
   cut: CutConnection[];
+  lost: LostParams[];
+}
+/** Parameters that were changed where a subflow is used, in a node that a newer version does not have. */
+export interface LostParams {
+  node: string;
+  params: string[];
 }
 /** A place where a subflow is used. */
 export interface SubflowUse {
@@ -43,6 +49,7 @@ export interface SubflowUse {
   workflow: string;
   running: boolean;
   cut: CutConnection[];
+  lost: LostParams[];
 }
 export interface SubflowVersion {
   number: number;
@@ -445,6 +452,11 @@ export const api = {
   updateSubflow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/subflow-update`, { version }),
   /** Turn a subflow in a workflow into ordinary nodes. */
   unpackSubflow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
+  /** A published version with its nodes. */
+  subflowVersion: (id: string, number: number) =>
+    json<SubflowVersion & { nodes: { id: string; params: Params }[] }>("GET", `/subflows/${id}/versions/${number}`),
+  /** In a used subflow: make parameters that were changed here follow the subflow again. */
+  resetParams: (nodeId: string, params: string[]) => json<ApiNode>("POST", `/nodes/${nodeId}/reset-params`, { params }),
   deleteVersion: (id: string, number: number) => json("DELETE", `/subflows/${id}/versions/${number}`),
   publishSubflow: (id: string, note: string, untested: boolean) =>
     json<SubflowVersion>("POST", `/subflows/${id}/publish`, { note, untested }),

@@ -64,6 +64,14 @@ def params_here(nodes: list[dict], from_id: str, project_id: str) -> dict[str, d
     return found
 
 
+def files_of(params: dict[str, dict]) -> dict[str, str]:
+    """The files that a subflow's nodes were given here, which can have other names than there.
+
+    The frame keeps them, so that choosing another file can be told from having the subflow's.
+    """
+    return {key: p["dataset_path"] for key, p in params.items() if p.get("dataset_path")}
+
+
 async def use_subflow(
     session_factory,
     subflow: Project,
@@ -79,7 +87,11 @@ async def use_subflow(
     frame = Node(
         id=new_id(),
         node_name=SUBFLOW_FRAME,
-        params={"subflow_id": subflow.id, "version": version.number},
+        params={
+            "subflow_id": subflow.id,
+            "version": version.number,
+            "files": files_of(params),
+        },
         gui_meta={"displayed_name": subflow.name, "location_x": place[0], "location_y": place[1]},
         in_ports={},
         out_ports={},
