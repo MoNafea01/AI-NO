@@ -17,30 +17,30 @@ class TestValidateModel:
             "task": "regression",
             "model_name": "ridge",
         }
-        errors = validate_params("create_model", data)
+        errors = validate_params("model", data)
         assert errors == []
 
     def test_unknown_model_type(self):
         data = {"model_type": "unknown", "task": "regression", "model_name": "ridge"}
-        errors = validate_params("create_model", data)
+        errors = validate_params("model", data)
         assert len(errors) == 1
         assert "Unknown model_type" in errors[0]
 
     def test_unknown_task(self):
         data = {"model_type": "linear_models", "task": "unknown", "model_name": "ridge"}
-        errors = validate_params("create_model", data)
+        errors = validate_params("model", data)
         assert len(errors) == 1
         assert "Unknown task" in errors[0]
 
     def test_unknown_name(self):
         data = {"model_type": "linear_models", "task": "regression", "model_name": "unknown"}
-        errors = validate_params("create_model", data)
+        errors = validate_params("model", data)
         assert len(errors) == 1
         assert "Unknown model_name" in errors[0]
 
     def test_all_unknown(self):
         data = {"model_type": "unknown", "task": "unknown", "model_name": "unknown"}
-        errors = validate_params("create_model", data)
+        errors = validate_params("model", data)
         assert len(errors) == 3
 
 
@@ -51,12 +51,12 @@ class TestValidatePreprocessor:
             "preprocessor_name": "standard_scaler",
             "task": "preprocessing",
         }
-        errors = validate_params("create_preprocessor", data)
+        errors = validate_params("preprocessor", data)
         assert errors == []
 
     def test_unknown_type(self):
         data = {"preprocessor_type": "unknown", "preprocessor_name": "n", "task": "preprocessing"}
-        errors = validate_params("create_preprocessor", data)
+        errors = validate_params("preprocessor", data)
         assert any("Unknown preprocessor_type" in e for e in errors)
 
     def test_unknown_name(self):
@@ -65,7 +65,7 @@ class TestValidatePreprocessor:
             "preprocessor_name": "unknown_scaler",
             "task": "preprocessing",
         }
-        errors = validate_params("create_preprocessor", data)
+        errors = validate_params("preprocessor", data)
         assert any("Unknown preprocessor_name" in e for e in errors)
 
 

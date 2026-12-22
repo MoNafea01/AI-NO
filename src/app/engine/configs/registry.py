@@ -15,9 +15,9 @@ from app.core import catalog
 
 
 def _metadata(item: dict) -> dict:
-    if item["type"] == "create_model":
+    if item["type"] == "model":
         return {"model_name": item["name"], "model_type": item["family"], "task": item["task"]}
-    if item["type"] == "create_preprocessor":
+    if item["type"] == "preprocessor":
         return {
             "preprocessor_name": item["name"],
             "preprocessor_type": item["family"],

@@ -192,7 +192,7 @@
             {
               "key": "architecture",
               "name": "architecture",
-              "type": "architecture"
+              "type": "node"
             }
           ]
         },
@@ -238,7 +238,7 @@
       "display_name": "Linear Regression",
       "description": "A simple regression model that fits a linear relationship between the input features and the target variable.",
       "name": "linear_regression",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "regression",
       "inputs": null,
@@ -249,7 +249,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -261,7 +261,7 @@
       "display_name": "Ridge Regression",
       "description": "A linear regression model with L2 regularization to prevent overfitting by penalizing large coefficients.",
       "name": "ridge",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "regression",
       "inputs": null,
@@ -272,7 +272,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -290,7 +290,7 @@
       "display_name": "Lasso Regressor",
       "description": "A linear regression model with L1 regularization that encourages sparsity by setting some coefficients to zero.",
       "name": "lasso",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "regression",
       "inputs": null,
@@ -301,7 +301,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -319,7 +319,7 @@
       "display_name": "Elastic Net",
       "description": "A combination of L1 (Lasso) and L2 (Ridge) regularization to balance feature selection and shrinkage.",
       "name": "elastic_net",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "regression",
       "inputs": null,
@@ -330,7 +330,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -353,7 +353,7 @@
       "display_name": "Sgd Regression",
       "description": "A linear regression model trained using Stochastic Gradient Descent (SGD) for large-scale datasets.",
       "name": "sgd_regression",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "regression",
       "inputs": null,
@@ -364,7 +364,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -392,7 +392,7 @@
       "display_name": "Logistic Regression",
       "description": "A linear model for binary classification that uses the logistic function to model the probability of a binary outcome.",
       "name": "logistic_regression",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "classification",
       "inputs": null,
@@ -403,7 +403,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -436,7 +436,7 @@
       "display_name": "Ridge Classifier",
       "description": "A linear model for binary classification that uses L2 regularization to prevent overfitting.",
       "name": "ridge_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "classification",
       "inputs": null,
@@ -447,7 +447,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -465,7 +465,7 @@
       "display_name": "Sgd Classifier",
       "description": "A linear model for binary classification that uses Stochastic Gradient Descent (SGD) for training.",
       "name": "sgd_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "linear_models",
       "task": "classification",
       "inputs": null,
@@ -476,7 +476,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -504,7 +504,7 @@
       "display_name": "SVR",
       "description": "Support Vector Regression.",
       "name": "svr",
-      "type": "create_model",
+      "type": "model",
       "family": "svm",
       "task": "regression",
       "inputs": null,
@@ -515,7 +515,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -544,7 +544,7 @@
       "display_name": "SVC",
       "description": "Support Vector Classification.",
       "name": "svc",
-      "type": "create_model",
+      "type": "model",
       "family": "svm",
       "task": "classification",
       "inputs": null,
@@ -555,7 +555,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -584,7 +584,7 @@
       "display_name": "Regression Tree",
       "description": "A non-linear regression model that splits data into hierarchical decision rules.",
       "name": "decision_tree_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "tree",
       "task": "regression",
       "inputs": null,
@@ -595,7 +595,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -619,7 +619,7 @@
       "display_name": "Classification Tree",
       "description": "A non-linear classification model that splits data into hierarchical decision rules.",
       "name": "decision_tree_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "tree",
       "task": "classification",
       "inputs": null,
@@ -630,7 +630,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -654,7 +654,7 @@
       "display_name": "Random Forest Regressor",
       "description": "An ensemble regression model that combines multiple decision trees to improve predictive performance and reduce overfitting.",
       "name": "random_forest_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "regression",
       "inputs": null,
@@ -665,7 +665,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -694,7 +694,7 @@
       "display_name": "Random Forest Classifier",
       "description": "An ensemble classification model that combines multiple decision trees to improve predictive performance and reduce overfitting.",
       "name": "random_forest_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "classification",
       "inputs": null,
@@ -705,7 +705,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -734,7 +734,7 @@
       "display_name": "Gradient Boosting Regressor",
       "description": "A Boosting ensemble regression model that builds sequential decision trees, where each tree corrects the errors of the previous ones.",
       "name": "gradient_boosting_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "regression",
       "inputs": null,
@@ -745,7 +745,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -764,7 +764,7 @@
       "display_name": "Gradient Boosting Classifier",
       "description": "A Boosting ensemble classification model that builds sequential decision trees, where each tree corrects the errors of the previous ones.",
       "name": "gradient_boosting_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "classification",
       "inputs": null,
@@ -775,7 +775,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -794,7 +794,7 @@
       "display_name": "AdaBoost Regressor",
       "description": "An ensemble regression model that combines multiple weak learners to create a strong predictor.",
       "name": "adaboost_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "regression",
       "inputs": null,
@@ -805,7 +805,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -824,7 +824,7 @@
       "display_name": "AdaBoost Classifier",
       "description": "An ensemble classification model that combines multiple weak learners to create a strong predictor.",
       "name": "adaboost_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "classification",
       "inputs": null,
@@ -835,7 +835,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -854,7 +854,7 @@
       "display_name": "Bagging Regressor",
       "description": "An ensemble regression model that combines multiple weak learners to create a strong predictor.",
       "name": "bagging_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "regression",
       "inputs": null,
@@ -865,7 +865,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -884,7 +884,7 @@
       "display_name": "Bagging Classifier",
       "description": "An ensemble classification model that combines multiple weak learners to create a strong predictor.",
       "name": "bagging_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "ensemble",
       "task": "classification",
       "inputs": null,
@@ -895,7 +895,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -914,7 +914,7 @@
       "display_name": "Gaussian Naïve Bayes",
       "description": "A simple probabilistic classifier based on Bayes' theorem with the assumption of independence between features.",
       "name": "gaussian_nb",
-      "type": "create_model",
+      "type": "model",
       "family": "naive_bayes",
       "task": "classification",
       "inputs": null,
@@ -925,7 +925,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -937,7 +937,7 @@
       "display_name": "Multinomial Naïve Bayes",
       "description": "A probabilistic classifier based on Bayes' theorem with the assumption of independence between features, suitable for discrete data.",
       "name": "multinomial_nb",
-      "type": "create_model",
+      "type": "model",
       "family": "naive_bayes",
       "task": "classification",
       "inputs": null,
@@ -948,7 +948,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -960,7 +960,7 @@
       "display_name": "Bernoulli Naïve Bayes",
       "description": "A probabilistic classifier based on Bayes' theorem with the assumption of independence between features, suitable for binary data.",
       "name": "bernoulli_nb",
-      "type": "create_model",
+      "type": "model",
       "family": "naive_bayes",
       "task": "classification",
       "inputs": null,
@@ -971,7 +971,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -983,7 +983,7 @@
       "display_name": "K-Nearest Neighbors Classifier",
       "description": "A non-parametric method used for classification and regression.",
       "name": "knn_classifier",
-      "type": "create_model",
+      "type": "model",
       "family": "knn",
       "task": "classification",
       "inputs": null,
@@ -994,7 +994,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -1012,7 +1012,7 @@
       "display_name": "K-Nearest Neighbors Regressor",
       "description": "A non-parametric method used for classification and regression.",
       "name": "knn_regressor",
-      "type": "create_model",
+      "type": "model",
       "family": "knn",
       "task": "regression",
       "inputs": null,
@@ -1023,7 +1023,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "model"
             }
           ]
         }
@@ -1043,7 +1043,7 @@
       "display_name": "Standard Scaler",
       "description": "Scales features to have zero mean and unit variance.",
       "name": "standard_scaler",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "scaler",
       "task": "scale",
       "inputs": null,
@@ -1054,7 +1054,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1079,7 +1079,7 @@
       "display_name": "Maxabs Scaler",
       "description": "Scales features by their maximum absolute value, preserving sparsity.",
       "name": "maxabs_scaler",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "scaler",
       "task": "scale",
       "inputs": null,
@@ -1090,7 +1090,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1109,7 +1109,7 @@
       "display_name": "Robust Scaler",
       "description": "Scales features using statistics that are robust to outliers.",
       "name": "robust_scaler",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "scaler",
       "task": "scale",
       "inputs": null,
@@ -1120,7 +1120,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1142,7 +1142,7 @@
       "display_name": "Minmax Scaler",
       "description": "Scales features to a fixed range, typically [0, 1].",
       "name": "minmax_scaler",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "scaler",
       "task": "scale",
       "inputs": null,
@@ -1153,7 +1153,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1174,7 +1174,7 @@
       "display_name": "Normalizer",
       "description": "Scales features to have unit norm.",
       "name": "normalizer",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "scaler",
       "task": "scale",
       "inputs": null,
@@ -1185,7 +1185,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             }
           ]
         }
@@ -1208,7 +1208,7 @@
       "display_name": "Label Encoder",
       "description": "Encodes target labels as integers.",
       "name": "label_encoder",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "encoder",
       "task": "encode",
       "inputs": null,
@@ -1219,7 +1219,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1231,7 +1231,7 @@
       "display_name": "Onehot Encoder",
       "description": "Encodes categorical features as a one-hot vector.",
       "name": "onehot_encoder",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "encoder",
       "task": "encode",
       "inputs": null,
@@ -1242,7 +1242,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1254,7 +1254,7 @@
       "display_name": "Ordinal Encoder",
       "description": "Encodes categorical features as ordinal integers.",
       "name": "ordinal_encoder",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "encoder",
       "task": "encode",
       "inputs": null,
@@ -1265,7 +1265,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1277,7 +1277,7 @@
       "display_name": "Label Binarizer",
       "description": "Encodes target labels as a binary matrix.",
       "name": "label_binarizer",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "encoder",
       "task": "encode",
       "inputs": null,
@@ -1288,7 +1288,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1300,7 +1300,7 @@
       "display_name": "Simple Imputer",
       "description": "Fills missing values with simple strategies.",
       "name": "simple_imputer",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "imputer",
       "task": "impute",
       "inputs": null,
@@ -1311,7 +1311,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1335,7 +1335,7 @@
       "display_name": "KNN Imputer",
       "description": "Fills missing values with K-nearest neighbors.",
       "name": "knn_imputer",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "imputer",
       "task": "impute",
       "inputs": null,
@@ -1346,7 +1346,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "preprocessor"
             }
           ]
         }
@@ -1364,7 +1364,7 @@
       "display_name": "Binarizer",
       "description": "Converts features to binary values.",
       "name": "binarizer",
-      "type": "create_preprocessor",
+      "type": "preprocessor",
       "family": "binarizer",
       "task": "binarize",
       "inputs": null,
@@ -1375,7 +1375,7 @@
             {
               "key": "preprocessor",
               "name": "preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             }
           ]
         }
@@ -1405,7 +1405,7 @@
             {
               "key": "Model",
               "name": "Model",
-              "type": "node"
+              "type": "model"
             },
             {
               "key": "X",
@@ -1427,7 +1427,7 @@
             {
               "key": "fitted_model",
               "name": "fitted_model",
-              "type": "node"
+              "type": "fitted_model"
             }
           ]
         },
@@ -1437,7 +1437,7 @@
             {
               "key": "fitted_model",
               "name": "Fitted Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",
@@ -1469,7 +1469,7 @@
             {
               "key": "Fitted Model",
               "name": "Fitted Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",
@@ -1496,7 +1496,7 @@
             {
               "key": "fitted_model",
               "name": "Fitted Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",
@@ -1527,8 +1527,8 @@
           "ports": [
             {
               "key": "Fitted Preprocessor",
-              "name": "Fitted Preprocessor",
-              "type": "node"
+              "name": "Preprocessor",
+              "type": "preprocessor"
             },
             {
               "key": "Data",
@@ -1545,7 +1545,7 @@
             {
               "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             }
           ]
         },
@@ -1555,7 +1555,7 @@
             {
               "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             },
             {
               "key": "data",
@@ -1582,7 +1582,7 @@
             {
               "key": "Fitted Preprocessor",
               "name": "Fitted Preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             },
             {
               "key": "Data",
@@ -1609,7 +1609,7 @@
             {
               "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             },
             {
               "key": "transformed_data",
@@ -1635,8 +1635,8 @@
           "ports": [
             {
               "key": "Fitted Preprocessor",
-              "name": "Fitted Preprocessor",
-              "type": "node"
+              "name": "Preprocessor",
+              "type": "preprocessor"
             },
             {
               "key": "Data",
@@ -1653,7 +1653,7 @@
             {
               "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
-              "type": "node"
+              "type": "fitted_preprocessor"
             },
             {
               "key": "transformed_data",
@@ -1680,7 +1680,7 @@
             {
               "key": "Model",
               "name": "Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",
@@ -1712,7 +1712,7 @@
             {
               "key": "model",
               "name": "Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "evaluation_results",
@@ -1896,7 +1896,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -1927,7 +1927,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -1939,7 +1939,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2005,7 +2005,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2017,7 +2017,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2058,7 +2058,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2070,7 +2070,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2119,7 +2119,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2131,7 +2131,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2159,7 +2159,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2171,7 +2171,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2193,7 +2193,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2205,7 +2205,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2227,7 +2227,7 @@
             {
               "key": "layer",
               "name": "layer",
-              "type": "node"
+              "type": "layer"
             }
           ]
         }
@@ -2239,7 +2239,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "network"
             }
           ]
         }
@@ -2268,7 +2268,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "network"
             }
           ]
         }
@@ -2280,7 +2280,7 @@
             {
               "key": "compiled_model",
               "name": "compiled model",
-              "type": "node"
+              "type": "network"
             }
           ]
         }
@@ -2338,7 +2338,7 @@
             {
               "key": "model",
               "name": "model",
-              "type": "node"
+              "type": "network"
             },
             {
               "key": "X",
@@ -2360,7 +2360,7 @@
             {
               "key": "fitted_model",
               "name": "fitted_model",
-              "type": "node"
+              "type": "fitted_model"
             }
           ]
         },
@@ -2370,7 +2370,7 @@
             {
               "key": "fitted_model",
               "name": "fitted_model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",
@@ -2434,7 +2434,7 @@
             {
               "key": "Fitted Model",
               "name": "Fitted Model",
-              "type": "node"
+              "type": "fitted_model"
             },
             {
               "key": "X",

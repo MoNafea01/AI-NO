@@ -54,7 +54,7 @@ class Model(BaseNode):
         return {
             "message": f"Model {self.node_name} created",
             "task": self.get_type_task()[1],
-            "node_type": "create_model",
+            "node_type": "model",
             "node_name": self.node_name,
             "out_ports": self.out_ports,
             "in_ports": self.in_ports,

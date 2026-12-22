@@ -86,6 +86,7 @@ class SavedResponse(BaseSchema):
 
     path: str
     kind: str
+    port_type: str | None = None  # the exact kind, such as "fitted_model"
     name: str
     node_name: str = ""
     saved_at: str | None = None

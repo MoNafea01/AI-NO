@@ -1,12 +1,18 @@
-"""The inputs a node cannot run without, named before it runs.
+"""What is wrong with a node's connections, said before it runs.
+
+``missing_inputs``: the inputs a node cannot run without.
 
 Run without them, these nodes would fail deep inside the engine with a message about
 ``None``; the runner stops them first and says what to connect.  Only nodes that use
 every input are checked: the others take part of their inputs, or give their own,
 clearer message (a joiner's two or four parts, a network that must start with an Input).
+
+``wrong_inputs``: connections of the wrong kind, such as an imputer in place of a model.  The
+editor does not let the user make them, but an import or the API can.
 """
 
 from app.core import catalog
+from app.engine.repositories import saved
 
 # Engine classes that need all their inputs.
 _CHECKED = {
@@ -39,7 +45,51 @@ def missing_inputs(node_name: str, in_ports: dict | None, params: dict | None) -
         key = port.get("key", port["name"])
         if key in connected or any(alias in connected for alias in _ALSO.get(key, ())):
             continue
-        if port["type"] == "node" and from_file:
+        if port["type"] != "data" and from_file:
             continue
         missing.append(port["name"].replace("_", " "))
     return missing
+
+
+_NEEDS = {
+    "data": "data",
+    "model": "a model",
+    "fitted_model": "a trained model",
+    "preprocessor": "a preprocessor",
+    "fitted_preprocessor": "a fitted preprocessor",
+    "layer": "a network layer",
+    "network": "a neural network",
+    "node": "a node",
+}
+_GIVES = {**_NEEDS, "model": "an untrained model", "network": "an untrained network"}
+
+
+def output_kind(project_id: str, node_name: str, params: dict | None, port: str) -> str | None:
+    """What an output gives; None if the catalog has no such output.
+
+    A loader gives what was saved, or just "node" when that was not recorded.
+    """
+    found = catalog.output_port(node_name, port)
+    if found and node_name == "node_loader" and found["type"] == "node":
+        path = (params or {}).get("node_path")
+        return (path and saved.port_type(project_id, str(path))) or "node"
+    return found and found["type"]
+
+
+def wrong_inputs(node, nodes: dict, project_id: str) -> str | None:
+    """Why something connected to ``node`` cannot be used there; None if everything fits."""
+    for key, ref in (node.in_ports or {}).items():
+        source_id, _, port = str(ref or "").partition(":")
+        source = nodes.get(source_id)
+        wanted = catalog.input_port(node.node_name, key)
+        if source is None or wanted is None:
+            continue
+        kind = output_kind(project_id, source.node_name, source.params, port)
+        if kind is None or kind in catalog.accepts(wanted["type"]):
+            continue
+        name = catalog.title(source.node_name, (source.gui_meta or {}).get("displayed_name"))
+        return (
+            f"{wanted['name'].replace('_', ' ')} needs {_NEEDS[wanted['type']]}, "
+            f"but {name} gives {_GIVES[kind]}"
+        )
+    return None

@@ -47,10 +47,8 @@ def _some(count: int, what: str) -> str:
 
 def _takes_missing(model) -> bool:
     """Whether a scikit-learn model handles NaN in X itself, as trees and forests do."""
-    try:
-        return get_tags(model).input_tags.allow_nan
-    except Exception:  # a network, or nothing at all
-        return False
+    # A network has no tags; nothing at all has none either.
+    return hasattr(model, "__sklearn_tags__") and get_tags(model).input_tags.allow_nan
 
 
 def data_problem(model, X=None, y=None) -> str | None:  # noqa: N803
