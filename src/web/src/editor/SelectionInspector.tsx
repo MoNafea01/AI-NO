@@ -1,9 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ApiNode } from "../api";
 import { isSubflow, nodeTitle } from "../graph";
 import { ProjectFields } from "../Projects";
-import { FormDialog, useToast } from "../ui";
+import { errorText, FormDialog, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
 /** Several nodes at once. */
@@ -73,12 +73,71 @@ export function SelectionInspector(props: {
               <small>Otherwise they stay as they are, and the subflow is only saved.</small>
             </span>
           </label>
-          <p className="hint">
-            What the nodes take from outside becomes its inputs, and what others take from them its outputs. What
-            they computed is used again in the next run.
-          </p>
+          <FuturePortList ids={nodes.map((n) => n.id)} store={store} />
+          <p className="hint">What the nodes computed is used again in the next run.</p>
         </FormDialog>
       )}
     </aside>
+  );
+}
+
+/** What the subflow would take and give, with the reason for each. */
+function FuturePortList({ ids, store }: { ids: string[]; store: WorkflowStore }) {
+  const { data, error } = useQuery({
+    queryKey: ["future-ports", store.wid, ids],
+    queryFn: async () => {
+      await store.settled();
+      return api.subflowPorts(store.pid, store.wid, ids);
+    },
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  if (error) {
+    return (
+      <p className="error" role="alert">
+        {errorText(error)}
+      </p>
+    );
+  }
+  if (!data) return <p className="hint">Checking its inputs and outputs…</p>;
+  return (
+    <div className="future-ports">
+      <h3>Inputs</h3>
+      {!data.inputs.length && <p className="hint">None: these nodes take nothing from outside.</p>}
+      <ul>
+        {data.inputs.map((p) => (
+          <li key={p.name}>
+            <bdi>{p.name}</bdi>
+            {p.source && (
+              <small>
+                from <bdi>{p.source}</bdi>
+              </small>
+            )}
+          </li>
+        ))}
+      </ul>
+      <h3>Outputs</h3>
+      <ul>
+        {data.outputs.map((p) => (
+          <li key={p.name}>
+            <bdi>{p.name}</bdi>
+            <small>
+              {p.used_by.length ? (
+                <>
+                  used by <bdi>{p.used_by.join(", ")}</bdi>
+                </>
+              ) : (
+                <>
+                  result of <bdi>{p.source}</bdi>
+                </>
+              )}
+            </small>
+          </li>
+        ))}
+      </ul>
+      {data.outputs.some((p) => p.used_by.length) && (
+        <p className="hint">An output that a node outside uses goes away if you select that node too.</p>
+      )}
+    </div>
   );
 }

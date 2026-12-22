@@ -214,7 +214,8 @@ src/app/
     nodes made into a subflow, or taken out of one, are not computed again.
   - `POST /subflows/from-nodes` (`services/subflow_fold.py`, "Save as subflow") makes a subflow of chosen nodes. What they take from
     outside becomes Subflow Inputs, what others take from them Subflow Outputs. Node Savers stay outside. With `replace`, the
-    chosen rows go into the frame with their results.
+    chosen rows go into the frame with their results. `POST /subflows/from-nodes/ports` says beforehand which ports it
+    would have and which nodes outside need each output; the dialog shows that.
   - A use stays on its version until the user moves it (`services/subflow_update.py`): `POST /nodes/{id}/subflow-update` for
     one, `POST /subflows/{id}/update-uses` for all but those running. Nodes are matched by `origin_id`, then by name, and
     keep their results if nothing about them changed. The `GET` of each says which connections would be cut.

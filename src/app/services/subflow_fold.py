@@ -87,6 +87,45 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
     return inputs, outputs
 
 
+async def _nodes(session, project_id: str, workflow_id: str) -> list[Node]:
+    rows = await session.execute(
+        select(Node).where(Node.workflow_id == workflow_id, Node.project_id == project_id)
+    )
+    return list(rows.scalars().all())
+
+
+async def ports_of(
+    session_factory, project_id: str, workflow_id: str, node_ids: list[str]
+) -> dict[str, list[dict]]:
+    """The inputs and outputs that a subflow of these nodes would have, and what each is for."""
+    async with session_factory() as session:
+        nodes = await _nodes(session, project_id, workflow_id)
+    chosen = _chosen(nodes, set(node_ids))
+    inside = {n.id for n in chosen}
+    others = [n for n in nodes if n.id not in inside]
+    inputs, outputs = _ports(chosen, others)
+    by_id = {n.id: n for n in nodes}
+
+    def shown(node: Node) -> str:
+        """Its name on the canvas, where a node of a used subflow is only that subflow."""
+        return title(by_id.get(node.parent_id, node))
+
+    def users(ref: str) -> list[str]:
+        return list(dict.fromkeys(shown(n) for n in others if ref in (n.in_ports or {}).values()))
+
+    def source(ref: str) -> str | None:
+        node = by_id.get(ref_node_id(ref))
+        return shown(node) if node else None
+
+    return {
+        "inputs": [{"name": name, "source": source(ref)} for ref, name in inputs.items()],
+        "outputs": [
+            {"name": name, "source": source(ref), "used_by": users(ref)}
+            for ref, name in outputs.items()
+        ],
+    }
+
+
 async def make_subflow(
     session_factory,
     user_id: str,
@@ -102,10 +141,7 @@ async def make_subflow(
     With ``replace`` the nodes become a use of it; also returns that use's frame.
     """
     async with session_factory() as session:
-        rows = await session.execute(
-            select(Node).where(Node.workflow_id == workflow_id, Node.project_id == project_id)
-        )
-        nodes = list(rows.scalars().all())
+        nodes = await _nodes(session, project_id, workflow_id)
         chosen = _chosen(nodes, set(node_ids))
         inside = {n.id for n in chosen}
         others = [n for n in nodes if n.id not in inside]
