@@ -10,6 +10,7 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useReactFlowStoreApi,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,10 +19,12 @@ import { api, type ApiNode, type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
-  cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isSubflow, nodeTitle, portLabel, realConnection, whyNot,
+  cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
+  realConnection, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
+import { MarkerActions, MarkerPicker } from "./Markers";
 import { type CardNode, NodeCard } from "./NodeCard";
 import { savedQuery } from "./Saved";
 import { useTurnKeys } from "./Turning";
@@ -64,7 +67,7 @@ export function Canvas(props: {
 }) {
   const { store, components, onSelect, onDropNew } = props;
   const { theme } = useAppearance();
-  const { connect, disconnect, patch, remove, results } = store;
+  const { connect, disconnect, patch, remove, results, showAsMarkers } = store;
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
   const toConnection = (c: FlowConnection | Edge) => realConnection(nodes, asDrawn(c));
   const flow = useReactFlow();
@@ -103,6 +106,56 @@ export function Canvas(props: {
   useTurnKeys(
     useCallback((how) => turn(flow.getNodes().filter((n) => n.selected).map((n) => n.id), how), [flow, turn]),
   );
+
+  // ── Markers ──
+  const { optionsStore: canvas } = useReactFlowStoreApi();
+  const [lit, setLit] = useState<string[]>([]);
+  const [picking, setPicking] = useState<{ at: { x: number; y: number }; markers: Marker[]; target: string; input: string } | null>(null);
+  const markerActions = useMemo(
+    () => ({
+      lit,
+      light: setLit,
+      follow: (ids: string[], to: "source" | "target") => {
+        const now = flow.getEdges().find((e) => e.selected)?.id ?? "";
+        const id = ids[(ids.indexOf(now) + 1) % ids.length]!;
+        canvas.getState().addSelectedEdges([id]);
+        // After the side panel had the time to close, which moves the middle.
+        setTimeout(() => {
+          const edge = flow.getEdge(id);
+          const node = edge && flow.getInternalNode(edge[to]);
+          if (!node) return;
+          const { x, y } = node.internals.positionAbsolute;
+          const { width = 0, height = 0 } = node.measured;
+          const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          void flow.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(0.7, flow.getZoom()), duration: still ? 0 : 400 });
+        }, 60);
+      },
+      show: (id: string, asMarkers: boolean) => {
+        const edge = flow.getEdge(id);
+        if (!edge) return;
+        showAsMarkers(realConnection(nodes, asDrawn(edge)), asMarkers);
+        canvas.getState().unselectNodesAndEdges();
+        setLit([]);
+      },
+    }),
+    [canvas, flow, lit, nodes, showAsMarkers],
+  );
+  const stopPicking = useCallback(() => setPicking(null), []);
+
+  /** An empty input was clicked: offer the markers it can take. */
+  function pick(event: MouseEvent | TouchEvent, id: string, handle: string) {
+    const { target, input } = realConnection(nodes, { source: "", sourcePort: "", target: id, input: handle });
+    if (nodes.find((n) => n.id === target)?.in_ports?.[input]) return;
+    const fitting = [...markersOf(nodes, components).values()].filter(
+      (m) => !whyNot(nodes, components, { ...m, target, input }, savedKinds),
+    );
+    if (!fitting.length) return;
+    const port = (event.target as Element).getBoundingClientRect();
+    const at = flow.screenToFlowPosition({ x: port.left + port.width / 2, y: port.top + port.height / 2 });
+    setPicking({ at, markers: fitting, target, input });
+    // The click also began a cable, to end at the next port clicked.
+    setTimeout(() => canvas.getState().updateConnectionClickStart(null));
+  }
 
   useEffect(() => {
     const links = connections(nodes);
@@ -199,8 +252,13 @@ export function Canvas(props: {
     setWires((previous) => {
       const before = new Map(previous.map((w) => [w.id, w]));
       const byId = new Map(nodes.map((n) => [n.id, n]));
-      return cables(nodes).map(({ real: c, ...drawn }) => {
-        const id = `${c.target}:${c.input}`;
+      const all = cables(nodes);
+      const markers = markersOf(nodes, components);
+      const idOf = (c: Connection) => `${c.target}:${c.input}`;
+      const marked = all.map(({ real }) => real).filter((c) => isMarked(byId.get(c.target), c.input));
+      return all.map(({ real: c, ...drawn }) => {
+        const id = idOf(c);
+        const marker = isMarked(byId.get(c.target), c.input) && markers.get(`${c.source}:${c.sourcePort}`);
         const source = byId.get(c.source)!;
         const component = components.get(source.node_name);
         const kind = through.get(c.source);
@@ -224,6 +282,14 @@ export function Canvas(props: {
             flowing: byId.get(c.target)!.status === "running",
             old: source.status !== "completed" || old.has(source.id),
             lane: Math.max(0, shown.indexOf(drawn.sourcePort)),
+            marker: marker
+              ? {
+                  label: marker.label,
+                  from: marker.from,
+                  to: nodeTitle(byId.get(drawn.target)!),
+                  group: marked.filter((m) => m.source === c.source && m.sourcePort === c.sourcePort).map(idOf),
+                }
+              : undefined,
           },
         };
       });
@@ -231,6 +297,7 @@ export function Canvas(props: {
   }, [components, nodes, published, results, setCards, setWires, store.run, props.alerting, turn]);
 
   return (
+    <MarkerActions value={markerActions}>
     <ReactFlow
       className={selecting ? "canvas selecting" : "canvas"}
       selectionOnDrag={selecting}
@@ -266,6 +333,9 @@ export function Canvas(props: {
         if (reason) toast(reason, { tone: "bad" });
       }}
       onConnect={(c) => connect(toConnection(c))}
+      onClickConnectStart={(event, { nodeId, handleId, handleType }) => {
+        if (handleType === "target" && nodeId && handleId) pick(event, nodeId, handleId);
+      }}
       onDelete={({ nodes: chosen, edges }) => {
         const gone = new Set(chosen.map((n) => n.id));
         const cut = edges.filter((e) => !gone.has(e.source) && !gone.has(e.target));
@@ -314,6 +384,18 @@ export function Canvas(props: {
           </ControlButton>
         ))}
       </Controls>
+      {picking && (
+        <MarkerPicker
+          at={picking.at}
+          markers={picking.markers}
+          onClose={stopPicking}
+          onPick={({ source, sourcePort }) => {
+            connect({ source, sourcePort, target: picking.target, input: picking.input }, true);
+            stopPicking();
+          }}
+        />
+      )}
     </ReactFlow>
+    </MarkerActions>
   );
 }

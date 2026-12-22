@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
-  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, missingInputs, newOrder, needsData, outdated, outputLayout,
+  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newOrder, needsData, outdated, outputLayout,
   familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
@@ -59,6 +59,20 @@ test("ports are shown in the order they were given, in every layout", () => {
   // Changing it where only some ports are shown keeps the place of the rest.
   expect(newOrder(["b", "a"], ["c", "a", "b"])).toEqual(["b", "a", "c"]);
   expect(newOrder(["b", "a"])).toEqual(["b", "a"]);
+});
+
+test("an output has one marker, named after it", () => {
+  const marking = (n: ApiNode, ...marked_inputs: string[]) => ({ ...n, gui_meta: { ...n.gui_meta, marked_inputs } }) as ApiNode;
+  const named = (id: string, displayed_name: string) => ({ ...node(id, "data_loader"), gui_meta: { displayed_name } }) as ApiNode;
+  const fitter = (id: string, from: string, ...marked: string[]) =>
+    marking(node(id, "model_fitter", { X: `${from}:X`, y: `${from}:y` }), ...marked);
+  const labels = (all: ApiNode[]) => [...markersOf(all, catalog)].map(([key, m]) => [key, m.label]);
+  const [a, b] = [named("a", "Train set"), named("b", "Test set")];
+  expect(labels([a, fitter("f", "a")])).toEqual([]);
+  expect(labels([a, fitter("f", "a", "X"), fitter("g", "a", "X", "Model")])).toEqual([["a:X", "X"]]); // one for both, none for no cable
+  expect(labels([a, b, fitter("f", "a", "X"), fitter("g", "b", "X", "y")])).toEqual([
+    ["a:X", "X (Train set)"], ["b:X", "X (Test set)"], ["b:y", "y"],
+  ]);
 });
 
 test("a node has the colour of what it gives", () => {

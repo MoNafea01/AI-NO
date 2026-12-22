@@ -260,6 +260,7 @@ _GUI_FIELDS = {
     "direction",
     "input_order",
     "output_order",
+    "marked_inputs",
 }
 
 
