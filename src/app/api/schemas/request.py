@@ -118,6 +118,16 @@ class FlowUse(BaseSchema):
     location_y: float = 0
 
 
+class FlowFromNodes(FlowCreate):
+    node_ids: list[Id] = Field(..., min_length=1)
+    # Use the flow in the place of the nodes.
+    replace: bool = True
+
+
+class FlowUpdate(BaseSchema):
+    version: int
+
+
 class BulkProjectDelete(BaseSchema):
     ids: list[Id]
 

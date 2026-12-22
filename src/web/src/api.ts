@@ -22,6 +22,28 @@ export interface FlowPort {
   /** What it takes or gives, like a port of the catalog; "any" if nothing says. */
   type: string;
 }
+/** A connection that a newer version of a flow has no place for. */
+export interface CutConnection {
+  source: string;
+  target: string;
+}
+export interface FlowUpdate {
+  version: number;
+  /** The versions after the one in use, newest first. */
+  notes: FlowVersion[];
+  cut: CutConnection[];
+}
+/** A place where a flow is used. */
+export interface FlowUse {
+  node_id: string;
+  version: number;
+  project_id: string;
+  project: string;
+  workflow_id: string;
+  workflow: string;
+  running: boolean;
+  cut: CutConnection[];
+}
 export interface FlowVersion {
   number: number;
   note: string;
@@ -401,6 +423,18 @@ export const api = {
   /** Its "flow" node, then the nodes in it. */
   useFlow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
     json<ApiNode[]>("POST", `/flows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
+  /** Make a published flow of nodes in a workflow, and use it in their place if `replace`. */
+  flowFromNodes: (
+    pid: string,
+    wid: string,
+    body: { name: string; description: string; node_ids: string[]; replace: boolean },
+  ) => json<Flow & { node_id: string | null }>("POST", `/flows/from-nodes${query({ project_id: pid, workflow_id: wid })}`, body),
+  flowUses: (id: string) => json<FlowUse[]>("GET", `/flows/${id}/uses`),
+  /** Move every older use to this version; gives the places left out because they are running. */
+  updateFlowUses: (id: string, version: number) =>
+    json<{ updated: number; running: string[] }>("POST", `/flows/${id}/update-uses`, { version }),
+  flowUpdate: (nodeId: string) => json<FlowUpdate>("GET", `/nodes/${nodeId}/flow-update`),
+  updateFlow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/flow-update`, { version }),
   /** Turn a flow in a workflow into ordinary nodes. */
   unpackFlow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
   publishFlow: (id: string, note: string, untested: boolean) =>

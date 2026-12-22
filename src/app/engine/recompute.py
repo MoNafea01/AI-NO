@@ -33,13 +33,13 @@ def file_fingerprint(project_id: str, params: dict) -> str:
     return "|".join(versions)
 
 
-def execution_inputs(node, parent_hashes: dict[str, str], fingerprint: str) -> dict:
+def execution_inputs(node, in_ports: dict, parent_hashes: dict[str, str], fingerprint: str) -> dict:
     """Everything a node's result depends on, as ``compute_node_hash`` sees it."""
-    parents = dag.extract_node_ids(node.in_ports)
+    parents = dag.extract_node_ids(in_ports)
     return {
         "engine": dag.ENGINE_VERSION,
         "params": node.params or {},
-        "in_ports": node.in_ports or {},
+        "in_ports": in_ports,
         "out_ports": node.out_ports or {},
         "parents": {p: parent_hashes[p] for p in parents if p in parent_hashes},
         "fingerprint": fingerprint,

@@ -103,6 +103,11 @@ export function SavedTab(props: { pid: string; wid: string; isFlow: boolean; onA
           })}
         </details>
       )}
+      {!props.isFlow && (
+        <p className="hint">
+          To make a flow from nodes of this workflow, hold Shift, drag around them, then choose Save as flow.
+        </p>
+      )}
       {saved.data?.length === 0 && !published.length && (
         <p className="hint">
           Nothing saved yet. Connect a Node Saver, or run a node, select it and choose “Save result”. You can then
@@ -235,7 +240,7 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
  * What happens to the nodes saved in a workflow or project that is being deleted. They go with
  * it, unless the user clears the checkbox and says how far up to move them.
  */
-export function useSavedFate(pid: string, wid?: string) {
+export function useSavedFate(pid: string, wid?: string, ofFlow = false) {
   const list = useQuery({ ...savedQuery(pid, wid), staleTime: 0 });
   const items = (list.data ?? []).filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
   const [deleting, setDeleting] = useState(true);
@@ -250,8 +255,11 @@ export function useSavedFate(pid: string, wid?: string) {
         {items.map((s) => s.name).join(", ")}
       </p>
       {deleting && lost.length > 0 && (
-        <p className="todo-text">
-          Also used in <span dir="auto">{placeNames(lost)}</span>, which will fail the next time it runs them.
+        <p className={ofFlow ? "hint" : "todo-text"}>
+          Also used in <span dir="auto">{placeNames(lost)}</span>,{" "}
+          {ofFlow
+            ? "so what is used there is kept, for all projects."
+            : "which will fail the next time it runs them."}
         </p>
       )}
       {!deleting && <LevelField name="keep" label={items.length === 1 ? "Move it to" : "Move them to"} levels={wid ? ["project", "user"] : ["user"]} />}

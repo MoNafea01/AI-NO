@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ApiNode } from "../api";
 import { flowParts, nodeTitle, outdated, portLabel } from "../graph";
-import { FormDialog, useToast } from "../ui";
+import { errorText, FormDialog, useToast } from "../ui";
+import { CutList } from "./FlowUses";
 import { OutputView, TitleInput } from "./Inspector";
 import { WORDS } from "./NodeCard";
 import type { WorkflowStore } from "./useWorkflow";
@@ -12,6 +13,7 @@ import type { WorkflowStore } from "./useWorkflow";
 export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDuplicate: () => void }) {
   const { node, store } = props;
   const [unpacking, setUnpacking] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const toast = useToast();
   const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows });
   const { inputs, outputs, steps } = flowParts(store.nodes ?? []).get(node.id)!;
@@ -19,6 +21,8 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
   const title = nodeTitle(node);
   const flowId = String(node.params?.flow_id);
   const original = flows.data?.find((f) => f.id === flowId);
+  const version = Number(node.params?.version);
+  const latest = original?.version?.number ?? 0;
   const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
 
   return (
@@ -27,10 +31,44 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
         <small dir="auto">
           {original && original.name !== title ? `${original.name}, version ` : "Flow, version "}
-          {String(node.params?.version)}
+          {version}
         </small>
         {original?.description && <p dir="auto">{original.description}</p>}
       </header>
+
+      <div className="flow-actions">
+        {original && (
+          <Link className="button" to={`/projects/${flowId}`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M6.5 3H3v10h10V9.5M9 3h4v4M13 3 7.5 8.5" />
+            </svg>
+            <span>
+              Open the flow
+              <small>Change it for every workflow</small>
+            </span>
+          </Link>
+        )}
+        <button className="button" disabled={store.running} onClick={() => setUnpacking(true)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m3 13 .7-3L10.5 3.2l2.3 2.3L6 12.3zM9 4.7 11.3 7" />
+          </svg>
+          <span>
+            Edit in this workflow
+            <small>Turn it into ordinary nodes here</small>
+          </span>
+        </button>
+      </div>
+
+      {latest > version && (
+        <div className="flow-update">
+          <p>
+            <strong>Version {latest} is available.</strong> This workflow stays on version {version} until you change it.
+          </p>
+          <button className="button primary" disabled={store.running} onClick={() => setUpdating(true)}>
+            Use version {latest}
+          </button>
+        </div>
+      )}
 
       {open.length > 0 && (
         <p className="todo-text" dir="auto">
@@ -58,14 +96,6 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
             );
           })}
         </ul>
-        {original ? (
-          <p className="hint">
-            To change these for every workflow, <Link to={`/projects/${flowId}`}>open the flow</Link> and publish a new
-            version.
-          </p>
-        ) : (
-          flows.data && <p className="hint">The flow it came from was deleted. This one keeps working.</p>
-        )}
       </section>
 
       {outputs.some((n) => store.results.get(n.id)?.outputs.length) && (
@@ -86,9 +116,6 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
         <button className="button" disabled={store.running} onClick={() => void store.start([node.id])}>
           Run from here
         </button>
-        <button className="button quiet" disabled={store.running} onClick={() => setUnpacking(true)}>
-          Edit in this workflow
-        </button>
         <button className="button quiet" onClick={props.onDuplicate}>
           Duplicate
         </button>
@@ -97,6 +124,7 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
         </button>
       </footer>
 
+      {updating && <UpdateDialog node={node} store={store} onClose={() => setUpdating(false)} />}
       {unpacking && (
         <FormDialog
           title={`Edit ${title} in this workflow?`}
@@ -116,5 +144,52 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
         </FormDialog>
       )}
     </aside>
+  );
+}
+
+function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: WorkflowStore; onClose: () => void }) {
+  const toast = useToast();
+  // Asked each time it opens: the answer is about the connections of now.
+  const update = useQuery({
+    queryKey: ["flow-update", node.id],
+    queryFn: async () => {
+      await store.settled();
+      return api.flowUpdate(node.id);
+    },
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const { data } = update;
+  const notes = (data?.notes ?? []).filter((v) => v.note);
+  return (
+    <FormDialog
+      title={data ? `Use version ${data.version} here?` : "Use the new version?"}
+      submit={data?.cut.length ? `Use it and cut ${data.cut.length === 1 ? "the connection" : "the connections"}` : "Use it"}
+      blocked={!data}
+      onClose={onClose}
+      onSubmit={async () => {
+        await api.updateFlow(node.id, data!.version);
+        await store.reload();
+        toast(`${nodeTitle(node)} now uses version ${data!.version}`);
+      }}
+    >
+      {update.error && (
+        <p className="error" role="alert">
+          {errorText(update.error)}
+        </p>
+      )}
+      {!data && !update.error && <p className="hint">Comparing the versions…</p>}
+      {data && <p>Nodes that did not change keep their results. Other workflows stay as they are.</p>}
+      {notes.length > 0 && (
+        <ul className="publish-list">
+          {notes.map((v) => (
+            <li key={v.number} dir="auto">
+              Version {v.number}: {v.note}
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && <CutList cut={data.cut} />}
+    </FormDialog>
   );
 }

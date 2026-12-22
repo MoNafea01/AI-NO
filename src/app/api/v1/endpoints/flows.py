@@ -14,13 +14,18 @@ from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_project
 from app.db.sql.repositories.flow import FlowRepository
 from app.db.sql.repositories.node import NodeRepository
+from app.services.flow_fold import FoldError, make_flow
+from app.services.flow_update import use_version, uses_of, what_it_cuts
 from app.services.flow_use import use_flow
 from app.services.flows import blueprint, same
 
-from ...schemas.request import FlowCreate, FlowPublish, FlowUse
+from ...schemas.request import FlowCreate, FlowFromNodes, FlowPublish, FlowUpdate, FlowUse
 from ...schemas.response import (
     FlowDetailResponse,
+    FlowFromNodesResponse,
     FlowResponse,
+    FlowsUpdatedResponse,
+    FlowUseResponse,
     FlowVersionResponse,
     NodeResponse,
 )
@@ -46,6 +51,14 @@ async def _drawn(request: Request, flow):
     return await asyncio.to_thread(blueprint, nodes, flow.id)
 
 
+async def get_version(request: Request, flow_id: str, number: int):
+    versions = await _repo(request).versions(flow_id)
+    version = next((v for v in versions if v.number == number), None)
+    if version is None:
+        raise HTTPException(status_code=404, detail=f"There is no version {number}")
+    return version
+
+
 def _flow(flow, version) -> dict:
     fields = ("id", "name", "description", "created_at")
     return {f: getattr(flow, f) for f in fields} | {"version": version}
@@ -61,6 +74,29 @@ async def list_flows(request: Request, user: dict = Depends(get_current_user)):
 async def create_flow(request: Request, body: FlowCreate, user: dict = Depends(get_current_user)):
     flow = await _repo(request).create_flow(user["id"], body.name, body.description)
     return _flow(flow, None)
+
+
+@flows_router.post("/from-nodes", response_model=FlowFromNodesResponse, status_code=201)
+async def make_flow_from_nodes(
+    request: Request, body: FlowFromNodes, workflow_id: Id, project=Depends(require_project)
+):
+    """Make a flow of nodes in a workflow, published as version 1."""
+    if project.kind == "flow":
+        raise HTTPException(status_code=400, detail="A flow cannot be used inside another flow yet")
+    try:
+        flow, version, node_id = await make_flow(
+            request.app.state.db_client,
+            project.user_id,
+            project.id,
+            workflow_id,
+            body.node_ids,
+            body.name,
+            body.description,
+            body.replace,
+        )
+    except FoldError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return _flow(flow, version) | {"node_id": node_id}
 
 
 @flows_router.get("/{flow_id}", response_model=FlowDetailResponse)
@@ -134,9 +170,35 @@ async def use_flow_here(
     versions = await _repo(request).versions(flow.id)
     if not versions:
         raise HTTPException(status_code=400, detail=f"'{flow.name}' has not been published yet")
-    version = next((v for v in versions if body.version in (None, v.number)), None)
-    if version is None:
-        raise HTTPException(status_code=404, detail=f"There is no version {body.version}")
+    version = versions[0]
+    if body.version is not None:
+        version = await get_version(request, flow.id, body.version)
     place = (body.location_x, body.location_y)
     nodes = await use_flow(db, flow, version, project.id, workflow_id, place)
     return [node_response(n) for n in nodes]
+
+
+@flows_router.get("/{flow_id}/uses", response_model=list[FlowUseResponse])
+async def list_uses(request: Request, flow=Depends(require_flow)):
+    """Where the flow is used, and what the latest version would cut there."""
+    db = request.app.state.db_client
+    versions = await _repo(request).versions(flow.id)
+    found = []
+    for use in await uses_of(db, flow.id, flow.user_id):
+        behind = versions and use.version < versions[0].number
+        cut = await what_it_cuts(db, use.node_id, versions[0]) if behind else []
+        found.append(vars(use) | {"cut": cut})
+    return found
+
+
+@flows_router.post("/{flow_id}/update-uses", response_model=FlowsUpdatedResponse)
+async def update_uses(request: Request, body: FlowUpdate, flow=Depends(require_flow)):
+    """Move every use of an older version to this one, except in workflows that are running."""
+    db = request.app.state.db_client
+    version = await get_version(request, flow.id, body.version)
+    behind = [u for u in await uses_of(db, flow.id, flow.user_id) if u.version < version.number]
+    for use in behind:
+        if not use.running:
+            await use_version(db, use.node_id, version)
+    running = [u.place for u in behind if u.running]
+    return {"updated": len(behind) - len(running), "running": running}
