@@ -2,6 +2,7 @@ import {
   Background,
   BackgroundVariant,
   type Connection as FlowConnection,
+  ControlButton,
   Controls,
   type Edge,
   ReactFlow,
@@ -11,7 +12,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
-import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "../appearance";
 import { api, type ApiNode, type Component } from "../api";
 import {
@@ -28,6 +29,21 @@ import type { WorkflowStore } from "./useWorkflow";
 import { Wire, type WireEdge } from "./Wire";
 
 const FIT = { maxZoom: 1, padding: "48px" } as const;
+/** What dragging the empty canvas does. */
+const MODES = [
+  {
+    selecting: false,
+    label: "Move the canvas",
+    title: "Move the canvas by dragging it (Shift and drag selects nodes)",
+    paths: ["M5 9V4.2a1.1 1.1 0 0 1 2.2 0V8 M7.2 7.5V2.8a1.1 1.1 0 0 1 2.2 0v4.7 M9.4 7.5V3.6a1.1 1.1 0 0 1 2.2 0V8 M11.6 8V5.4a1.1 1.1 0 0 1 2.2 0v4.4c0 2.8-1.7 4.7-4.4 4.7-2.2 0-3.3-.9-4.3-2.6L2.7 8.9a1.1 1.1 0 0 1 1.8-1.2L5 8.4"],
+  },
+  {
+    selecting: true,
+    label: "Select nodes",
+    title: "Select nodes by dragging around them (Space and drag moves the canvas)",
+    paths: ["M2 4.5V2h2.5 M7 2h2 M11.5 2H14v2.5 M2 7v2 M2 11.5V14h2.5 M14 7v0.5", "M8 8l6 2.2-2.6 1.2L10.2 14z"],
+  },
+];
 const nodeTypes = { card: NodeCard };
 const edgeTypes = { wire: Wire };
 
@@ -54,6 +70,7 @@ export function Canvas(props: {
   const flow = useReactFlow();
   // While a box is drawn around nodes: opening the side panel now would move them under the pointer.
   const boxing = useRef(false);
+  const [selecting, setSelecting] = useState(false);
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
   const savedKinds = useMemo(
@@ -215,7 +232,9 @@ export function Canvas(props: {
 
   return (
     <ReactFlow
-      className="canvas"
+      className={selecting ? "canvas selecting" : "canvas"}
+      selectionOnDrag={selecting}
+      panOnDrag={selecting ? [1] : true} // the middle button still moves it
       nodes={cards}
       edges={wires}
       nodeTypes={nodeTypes}
@@ -277,7 +296,24 @@ export function Canvas(props: {
       ) : (
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
       )}
-      <Controls showInteractive={false} position="bottom-right" />
+      <Controls showInteractive={false} position="bottom-right">
+        {MODES.map((mode) => (
+          <ControlButton
+            key={mode.label}
+            className="mode"
+            aria-label={mode.label}
+            aria-pressed={mode.selecting === selecting}
+            title={mode.title}
+            onClick={() => setSelecting(mode.selecting)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              {mode.paths.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </svg>
+          </ControlButton>
+        ))}
+      </Controls>
     </ReactFlow>
   );
 }

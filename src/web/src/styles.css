@@ -50,7 +50,32 @@ textarea { resize: vertical; }
 .field { display: block; margin-bottom: 12px; font-weight: 550; }
 .field > input:not([type="checkbox"]), .field > select, .field > textarea { margin-top: 4px; font-weight: 400; }
 .field small { font-weight: 400; }
-.field.check { display: flex; align-items: center; gap: 8px; }
+.field.check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.field.check small { display: block; }
+input[type="checkbox"] {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0; /* centred on the first line of its text */
+  appearance: none;
+  border: 1.5px solid var(--muted);
+  border-radius: min(6px, var(--radius-s));
+  background: var(--sunken);
+  cursor: pointer;
+}
+input[type="checkbox"]:hover { border-color: var(--ink); }
+input[type="checkbox"]:checked { border-color: var(--primary); background: var(--primary); }
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--on-primary);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
+}
 .error, small.error { color: var(--bad); }
 .hint { color: var(--muted); font-size: 14px; }
 .notice { margin: 20vh auto 0; padding: 0 20px; text-align: center; max-width: 420px; }
@@ -400,6 +425,11 @@ textarea { resize: vertical; }
 .react-flow__controls { border-radius: var(--radius-l); overflow: hidden; box-shadow: var(--shadow); }
 .react-flow__controls-button { width: 30px; height: 30px; padding: 8px; border: 0; background: var(--surface); fill: var(--ink); }
 .react-flow__controls-button:hover { background: var(--sunken); }
+/* What dragging the empty canvas does. */
+.react-flow__controls-button.mode { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; padding: 6px; }
+.react-flow__controls-button.mode svg { fill: none; width: 100%; height: 100%; max-width: none; max-height: none; }
+.react-flow__controls-button.mode[aria-pressed="true"] { background: var(--primary); stroke: var(--on-primary); }
+.canvas.selecting .react-flow__pane { cursor: crosshair; }
 .react-flow__attribution { background: none; color: var(--muted); font-size: 10px; }
 .react-flow__selection, .react-flow__nodesselection-rect { border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
