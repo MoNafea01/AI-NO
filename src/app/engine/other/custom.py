@@ -152,11 +152,11 @@ class _SourceNode(BaseNode):
         return payload
 
 
-class FlowPort(_SourceNode):
-    """An input or output of a flow: it hands over what is connected to it."""
+class SubflowPort(_SourceNode):
+    """An input or output of a subflow: it hands over what is connected to it."""
 
     source_ports = ("Value",)
-    reported_task = "flow_port"
+    reported_task = "subflow_port"
 
     def execute(self):
         data = EnginePersistence.load_output(self._source_ref(), self.project_id)

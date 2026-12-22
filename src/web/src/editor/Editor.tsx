@@ -1,26 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useParams } from "react-router";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
-import { cardOf, isFlow as isFlowCard, isFlowPort, loaderOutput, nodeTitle, placeTitle } from "../graph";
+import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, nodeTitle, placeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
-import { FlowInspector } from "./FlowInspector";
+import { SubflowInspector } from "./SubflowInspector";
 import { Inspector } from "./Inspector";
 import { SelectionInspector } from "./SelectionInspector";
 import type { NewNode } from "./dnd";
 import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
-import { FlowUses } from "./FlowUses";
+import { SubflowUses } from "./SubflowUses";
 import { Publish } from "./Publish";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
 export default function Editor() {
   const { projectId = "", workflowId } = useParams();
+  const { pathname } = useLocation();
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(projectId) });
   const components = useQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
@@ -41,8 +42,11 @@ export default function Editor() {
     );
   }
   if (!project.data || !workflows.data || !components.data) return <p className="notice">Opening…</p>;
-  const workflow = workflows.data.find((w) => w.id === workflowId);
-  if (!workflow) return <Navigate to={`/projects/${projectId}/${workflows.data[0]!.id}`} replace />;
+  const workflow = workflows.data.find((w) => w.id === workflowId) ?? workflows.data[0]!;
+  // A subflow is a project with one workflow, but its address does not say so.
+  const address =
+    project.data.kind === "subflow" ? `/subflows/${projectId}` : `/projects/${projectId}/${workflow.id}`;
+  if (pathname !== address) return <Navigate to={address} replace />;
 
   return (
     <ReactFlowProvider key={workflow.id}>
@@ -77,7 +81,7 @@ function Bench(props: {
   catalog: Component[];
 }) {
   const { workflow, catalog, project } = props;
-  const isFlow = project.kind === "flow";
+  const isSubflow = project.kind === "subflow";
   const pid = workflow.project_id;
   const wid = workflow.id;
   const store = useWorkflow(pid, wid);
@@ -118,7 +122,7 @@ function Bench(props: {
   /** Select a node and bring it into view. */
   const showNode = useCallback(
     (wanted: string) => {
-      const id = cardOf(nodes ?? [], wanted); // one in a flow is shown by the flow
+      const id = cardOf(nodes ?? [], wanted); // one in a subflow is shown by the subflow
       flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
       choose([id]);
       // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
@@ -138,11 +142,11 @@ function Bench(props: {
       ? lastRun
       : null;
 
-  /** A name for a new input or output of a flow; each needs its own. */
+  /** A name for a new input or output of a subflow; each needs its own. */
   function portName(name: string): string | undefined {
-    const word = { flow_input: "Input", flow_output: "Output" }[name];
+    const word = { subflow_input: "Input", subflow_output: "Output" }[name];
     if (!word) return;
-    const taken = new Set((nodes ?? []).filter(isFlowPort).map(nodeTitle));
+    const taken = new Set((nodes ?? []).filter(isSubflowPort).map(nodeTitle));
     let number = 1;
     while (taken.has(`${word} ${number}`)) number += 1;
     return `${word} ${number}`;
@@ -151,8 +155,8 @@ function Bench(props: {
   async function addNode(item: NewNode, at?: { x: number; y: number }) {
     const place = at ?? freePlace(flow, (nodes ?? []).filter((n) => !n.parent_id));
     const location = { location_x: Math.round(place.x), location_y: Math.round(place.y) };
-    if (item.kind === "flow") {
-      await store.addAll(() => api.useFlow(item.id, pid, wid, location));
+    if (item.kind === "subflow") {
+      await store.addAll(() => api.useSubflow(item.id, pid, wid, location));
       return;
     }
     if (item.kind === "saved") {
@@ -184,11 +188,11 @@ function Bench(props: {
       location_x: (original.gui_meta?.location_x ?? 0) + 40,
       location_y: (original.gui_meta?.location_y ?? 0) + 60,
     };
-    if (isFlowCard(original)) {
-      const again = await store.addFlowAgain(original, beside, `${nodeTitle(original)} copy`);
+    if (isSubflowCard(original)) {
+      const again = await store.addSubflowAgain(original, beside, `${nodeTitle(original)} copy`);
       for (const n of nodes ?? []) {
         const copy = again?.copies.get(n.id);
-        const source = n.node_name === "flow_input" ? n.in_ports?.Value : undefined;
+        const source = n.node_name === "subflow_input" ? n.in_ports?.Value : undefined;
         if (copy && source) store.patch(copy, { in_ports: { Value: source } });
       }
       return;
@@ -225,17 +229,17 @@ function Bench(props: {
     <div className="bench">
       <header className="topbar">
         <Link
-          to={isFlow ? "/flows" : "/"}
+          to={isSubflow ? "/subflows" : "/"}
           className="brand"
-          aria-label={isFlow ? "All flows" : "All projects"}
-          title={isFlow ? "All flows" : "All projects"}
+          aria-label={isSubflow ? "All subflows" : "All projects"}
+          title={isSubflow ? "All subflows" : "All projects"}
         >
           <Mark />
         </Link>
         <strong className="project-name" dir="auto">
           {project.name}
         </strong>
-        {isFlow ? <span className="flow-mark">Flow</span> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
+        {isSubflow ? <span className="subflow-mark">Subflow</span> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
         <span className={`save-state ${store.saveState}`} role="status">
           {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
         </span>
@@ -244,8 +248,8 @@ function Bench(props: {
           History
         </button>
         <Settings />
-        {isFlow && <FlowUses id={pid} />}
-        {isFlow && <Publish id={pid} store={store} />}
+        {isSubflow && <SubflowUses id={pid} />}
+        {isSubflow && <Publish id={pid} store={store} />}
         {running ? (
           <button className="button danger" onClick={() => void store.cancel()}>
             {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
@@ -263,7 +267,7 @@ function Bench(props: {
       </header>
       <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
-          <Palette pid={pid} wid={wid} isFlow={isFlow} components={catalog} onAdd={(item) => void addNode(item)} />
+          <Palette pid={pid} wid={wid} isSubflow={isSubflow} components={catalog} onAdd={(item) => void addNode(item)} />
         )}
         <main className="stage">
           <button
@@ -313,11 +317,11 @@ function Bench(props: {
             />
           )}
         </main>
-        {group.length > 0 && <SelectionInspector nodes={group} store={store} inFlow={isFlow} onShow={showNode} />}
-        {node && isFlowCard(node) && (
-          <FlowInspector key={node.id} node={node} store={store} onDuplicate={() => void duplicate(node)} />
+        {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={isSubflow} onShow={showNode} />}
+        {node && isSubflowCard(node) && (
+          <SubflowInspector key={node.id} node={node} store={store} onDuplicate={() => void duplicate(node)} />
         )}
-        {node && !isFlowCard(node) && (
+        {node && !isSubflowCard(node) && (
           <Inspector
             key={node.id}
             node={node}
@@ -327,7 +331,7 @@ function Bench(props: {
           />
         )}
       </div>
-      {showHistory && <History store={store} flow={isFlow ? project : undefined} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
+      {showHistory && <History store={store} subflow={isSubflow ? project : undefined} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
 }

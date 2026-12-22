@@ -2,48 +2,48 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ApiNode } from "../api";
-import { flowParts, nodeTitle, outdated, portLabel } from "../graph";
+import { subflowParts, nodeTitle, outdated, portLabel } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
-import { CutList } from "./FlowUses";
+import { CutList } from "./SubflowUses";
 import { OutputView, TitleInput } from "./Inspector";
 import { WORDS } from "./NodeCard";
 import type { WorkflowStore } from "./useWorkflow";
 
-/** A flow used in this workflow: what it gave, how each of its nodes did, and the ways to change it. */
-export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDuplicate: () => void }) {
+/** A subflow used in this workflow: what it gave, how each of its nodes did, and the ways to change it. */
+export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; onDuplicate: () => void }) {
   const { node, store } = props;
   const [unpacking, setUnpacking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const toast = useToast();
-  const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows });
-  const { inputs, outputs, steps } = flowParts(store.nodes ?? []).get(node.id)!;
+  const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows });
+  const { inputs, outputs, steps } = subflowParts(store.nodes ?? []).get(node.id)!;
   const old = outdated(store.nodes ?? []);
   const title = nodeTitle(node);
-  const flowId = String(node.params?.flow_id);
-  const original = flows.data?.find((f) => f.id === flowId);
+  const subflowId = String(node.params?.subflow_id);
+  const original = subflows.data?.find((f) => f.id === subflowId);
   const version = Number(node.params?.version);
   const latest = original?.version?.number ?? 0;
   const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
 
   return (
-    <aside className="inspector" aria-label="Selected flow">
+    <aside className="inspector" aria-label="Selected subflow">
       <header>
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
         <small dir="auto">
-          {original && original.name !== title ? `${original.name}, version ` : "Flow, version "}
+          {original && original.name !== title ? `${original.name}, version ` : "Subflow, version "}
           {version}
         </small>
         {original?.description && <p dir="auto">{original.description}</p>}
       </header>
 
-      <div className="flow-actions">
+      <div className="subflow-actions">
         {original && (
-          <Link className="button" to={`/projects/${flowId}`}>
+          <Link className="button" to={`/subflows/${subflowId}`}>
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M6.5 3H3v10h10V9.5M9 3h4v4M13 3 7.5 8.5" />
             </svg>
             <span>
-              Open the flow
+              Open the subflow
               <small>Change it for every workflow</small>
             </span>
           </Link>
@@ -60,7 +60,7 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
       </div>
 
       {latest > version && (
-        <div className="flow-update">
+        <div className="subflow-update">
           <p>
             <strong>Version {latest} is available.</strong> This workflow stays on version {version} until you change it.
           </p>
@@ -78,7 +78,7 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
 
       <section>
         <h3>Nodes in it</h3>
-        <ul className="flow-steps">
+        <ul className="subflow-steps">
           {steps.map((n) => {
             const error = n.status === "failed" || n.status === "skipped" ? store.results.get(n.id)?.error : null;
             return (
@@ -132,14 +132,14 @@ export function FlowInspector(props: { node: ApiNode; store: WorkflowStore; onDu
           onClose={() => setUnpacking(false)}
           onSubmit={async () => {
             await store.settled();
-            await api.unpackFlow(node.id);
+            await api.unpackSubflow(node.id);
             await store.reload();
             toast(`The nodes of ${title} are now part of this workflow`);
           }}
         >
           <p>
-            Its nodes become ordinary nodes here, with their connections and results. They no longer follow the flow, so
-            new versions of it won't reach them. The flow itself doesn't change.
+            Its nodes become ordinary nodes here, with their connections and results. They no longer follow the subflow, so
+            new versions of it won't reach them. The subflow itself doesn't change.
           </p>
         </FormDialog>
       )}
@@ -151,10 +151,10 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
   const toast = useToast();
   // Asked each time it opens: the answer is about the connections of now.
   const update = useQuery({
-    queryKey: ["flow-update", node.id],
+    queryKey: ["subflow-update", node.id],
     queryFn: async () => {
       await store.settled();
-      return api.flowUpdate(node.id);
+      return api.subflowUpdate(node.id);
     },
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -168,7 +168,7 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
       blocked={!data}
       onClose={onClose}
       onSubmit={async () => {
-        await api.updateFlow(node.id, data!.version);
+        await api.updateSubflow(node.id, data!.version);
         await store.reload();
         toast(`${nodeTitle(node)} now uses version ${data!.version}`);
       }}

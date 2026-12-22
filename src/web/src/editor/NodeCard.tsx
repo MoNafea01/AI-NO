@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult } from "../api";
-import { type Carries, describe, directionOf, type InPort, isFlowPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
+import { type Carries, describe, directionOf, type InPort, isSubflowPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
 import { TurnButtons } from "./Turning";
 
 export type CardData = {
@@ -19,7 +19,7 @@ export type CardData = {
   reused: boolean;
   /** Why the last run computed it again, if it had a result before. */
   recomputed: string | undefined;
-  /** How many of a flow's nodes are done. */
+  /** How many of a subflow's nodes are done. */
   progress: string | undefined;
   /** The last run went wrong and its problems are on show: the failed node stands out. */
   alert: boolean;
@@ -51,7 +51,7 @@ function reading({ node, result, todo, outdated, progress, outputs: ports }: Car
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
   if (ran && (outdated || node.status === "pending")) return "Changed, run again";
   if (!ran) return WORDS[node.status];
-  if (!ports.length && node.node_name !== "flow_output") return WORDS.completed; // it works for its side effect, such as saving a file
+  if (!ports.length && node.node_name !== "subflow_output") return WORDS.completed; // it works for its side effect, such as saving a file
   // With several outputs the readings are on the cables instead.
   const outputs = result?.outputs ?? [];
   return outputs.length === 1 ? describe(outputs[0]!) : WORDS.completed;
@@ -72,11 +72,11 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
     </NodeToolbar>
   );
-  if (isFlowPort(node)) {
-    // Not a step but an end of the flow, so it does not look like one: a small capsule.
-    const isInput = node.node_name === "flow_input";
+  if (isSubflowPort(node)) {
+    // Not a step but an end of the subflow, so it does not look like one: a small capsule.
+    const isInput = node.node_name === "subflow_input";
     return (
-      <div className={`${look} ports flow-port`}>
+      <div className={`${look} ports subflow-port`}>
         {toolbar}
         <div className={`capsule ${data.carries}`} title={title === kind ? kind : `${kind}: ${title}`}>
           {inputs.map((port) => (

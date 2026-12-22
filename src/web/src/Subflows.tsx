@@ -1,62 +1,62 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, type Flow } from "./api";
+import { api, type Subflow } from "./api";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
-import { CopyFlow } from "./editor/CopyFlow";
-import { refreshWorkflows } from "./editor/FlowUses";
+import { CopySubflow } from "./editor/CopySubflow";
+import { refreshWorkflows } from "./editor/SubflowUses";
 import { errorText, FormDialog, Menu } from "./ui";
 
 const count = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
-export function Flows() {
-  const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows });
+export function Subflows() {
+  const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["flows"] });
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["subflows"] });
 
   return (
     <Home
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
-          New flow
+          New subflow
         </button>
       }
     >
-      {flows.error && (
+      {subflows.error && (
         <p className="error" role="alert">
-          {errorText(flows.error)}{" "}
-          <button className="link" onClick={() => flows.refetch()}>
+          {errorText(subflows.error)}{" "}
+          <button className="link" onClick={() => subflows.refetch()}>
             Try again
           </button>
         </p>
       )}
-      {flows.data && !flows.data.length && (
+      {subflows.data && !subflows.data.length && (
         <section className="first-project">
           <h2>Keep steps you repeat in one place</h2>
           <p>
-            A flow is a group of nodes with its own inputs and outputs, such as cleaning a table and training a
+            A subflow is a group of nodes with its own inputs and outputs, such as cleaning a table and training a
             model on it. Build it once, try it here, then publish it.
           </p>
           <button className="button primary" onClick={() => setCreating(true)}>
-            Make a flow
+            Make a subflow
           </button>
         </section>
       )}
       <ul className="project-grid">
-        {flows.data?.map((f) => <FlowCard key={f.id} flow={f} onChanged={refresh} />)}
+        {subflows.data?.map((f) => <SubflowCard key={f.id} subflow={f} onChanged={refresh} />)}
       </ul>
 
       {creating && (
         <FormDialog
-          title="New flow"
-          submit="Create flow"
+          title="New subflow"
+          submit="Create subflow"
           onClose={() => setCreating(false)}
           onSubmit={async ({ name = "", description }) => {
-            const flow = await api.createFlow(name.trim(), description);
+            const subflow = await api.createSubflow(name.trim(), description);
             refresh();
-            navigate(`/projects/${flow.id}`);
+            navigate(`/subflows/${subflow.id}`);
           }}
         >
           <ProjectFields />
@@ -66,9 +66,9 @@ export function Flows() {
   );
 }
 
-/** What deleting the flow leaves where it is used. */
+/** What deleting the subflow leaves where it is used. */
 function UsedIn({ id }: { id: string }) {
-  const uses = useQuery({ queryKey: ["flow-uses", id], queryFn: () => api.flowUses(id), staleTime: 0 });
+  const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
   if (!uses.data?.length) return null;
   const places = [...new Set(uses.data.map((u) => `${u.project} / ${u.workflow}`))];
   return (
@@ -79,17 +79,17 @@ function UsedIn({ id }: { id: string }) {
   );
 }
 
-function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
+function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "copy" | "delete" | null>(null);
-  const nodes = useQuery({ queryKey: ["project-nodes", flow.id], queryFn: () => api.projectNodes(flow.id) });
-  const { version } = flow;
+  const nodes = useQuery({ queryKey: ["project-nodes", subflow.id], queryFn: () => api.projectNodes(subflow.id) });
+  const { version } = subflow;
   const queryClient = useQueryClient();
   return (
     <li className="project-card">
-      <Link to={`/projects/${flow.id}`}>
+      <Link to={`/subflows/${subflow.id}`}>
         <Schematic nodes={nodes.data ?? []} />
-        <strong dir="auto">{flow.name}</strong>
-        {flow.description && <p dir="auto">{flow.description}</p>}
+        <strong dir="auto">{subflow.name}</strong>
+        {subflow.description && <p dir="auto">{subflow.description}</p>}
         <small>
           {version
             ? `Version ${version.number}, ${count(version.inputs.length, "input")}, ${count(version.outputs.length, "output")}`
@@ -97,7 +97,7 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
         </small>
       </Link>
       <Menu
-        label={`Actions for ${flow.name}`}
+        label={`Actions for ${subflow.name}`}
         items={[
           { label: "Rename", run: () => setDialog("edit") },
           { label: "Make a copy…", run: () => setDialog("copy") },
@@ -106,22 +106,22 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
       />
       {dialog === "edit" && (
         <FormDialog
-          title="Rename flow"
+          title="Rename subflow"
           submit="Save"
           onClose={() => setDialog(null)}
           onSubmit={async ({ name = "", description }) => {
-            await api.updateProject(flow.id, { name: name.trim(), description });
+            await api.updateProject(subflow.id, { name: name.trim(), description });
             onChanged();
           }}
         >
-          <ProjectFields project={flow} />
+          <ProjectFields project={subflow} />
         </FormDialog>
       )}
-      {dialog === "copy" && <CopyFlow flow={flow} onClose={() => setDialog(null)} />}
+      {dialog === "copy" && <CopySubflow subflow={subflow} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
         <DeleteProject
-          project={flow}
-          what="flow"
+          project={subflow}
+          what="subflow"
           onClose={() => setDialog(null)}
           onDeleted={() => {
             onChanged();
@@ -129,7 +129,7 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
           }}
         >
           Its versions, results and uploaded files are deleted too. This can't be undone.
-          <UsedIn id={flow.id} />
+          <UsedIn id={subflow.id} />
         </DeleteProject>
       )}
     </li>

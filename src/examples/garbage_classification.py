@@ -13,7 +13,7 @@ It recognises the images in three ways, to compare them:
 It asks what to make of them, unless ``--as`` says it:
 
 project - one project with a workflow for each way.
-flow    - a published flow for each way, to use as one node in any workflow. They take
+subflow    - a published subflow for each way, to use as one node in any workflow. They take
           images and labels, and give the scores and what was trained.
 
 A folder is only read: a random sample of it is shrunk and packed into a zip file that
@@ -79,11 +79,11 @@ def count_classes(content: bytes) -> int:
 class Workflow:
     """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:group:port"``.
 
-    In a flow it also adds the flow's inputs and outputs.
+    In a subflow it also adds the subflow's inputs and outputs.
     """
 
-    def __init__(self, api: httpx.Client, project_id: str, id: str, is_flow: bool = False):
-        self.api, self.project_id, self.id, self.is_flow = api, project_id, id, is_flow
+    def __init__(self, api: httpx.Client, project_id: str, id: str, is_subflow: bool = False):
+        self.api, self.project_id, self.id, self.is_subflow = api, project_id, id, is_subflow
 
     def add(self, name, title, column, row, inputs=None, params=None, direction="right") -> str:
         body = {
@@ -104,15 +104,15 @@ class Workflow:
         """The images, split into training and test rows; returns the splitter."""
         images = self.add(
             "data_loader",
-            "Test images" if self.is_flow else "Images",
-            -1 if self.is_flow else 0,
+            "Test images" if self.is_subflow else "Images",
+            -1 if self.is_subflow else 0,
             row,
             params={"dataset_path": FILE_NAME, "image_size": size, "images_per_class": 0},
         )
         x, y = f"{images}:0:0", f"{images}:0:1"
-        if self.is_flow:
-            x = self.add("flow_input", "Images", 0, row, {"Value": x}) + ":0:0"
-            y = self.add("flow_input", "Labels", 0, row + 1, {"Value": y}) + ":0:0"
+        if self.is_subflow:
+            x = self.add("subflow_input", "Images", 0, row, {"Value": x}) + ":0:0"
+            y = self.add("subflow_input", "Labels", 0, row + 1, {"Value": y}) + ":0:0"
         return self.add(
             "train_test_splitter",
             "Train and test",
@@ -181,9 +181,9 @@ class Workflow:
             self.give(title, f"{score}:0:0", column + 1, row + i)
 
     def give(self, title: str, value: str, column: float, row: float) -> None:
-        """An output of the flow; a project has none."""
-        if self.is_flow:
-            self.add("flow_output", title, column, row, {"Value": value})
+        """An output of the subflow; a project has none."""
+        if self.is_subflow:
+            self.add("subflow_output", title, column, row, {"Value": value})
 
 
 def neural_network(flow: Workflow, classes: int, epochs: int) -> None:
@@ -266,27 +266,27 @@ def build_project(api: httpx.Client, content: bytes, classes: int, epochs: int) 
     return f"projects/{project_id}"
 
 
-def build_flows(api: httpx.Client, content: bytes, classes: int, epochs: int) -> list[str]:
-    """A published flow for each way, with the images connected to try it; returns their pages."""
+def build_subflows(api: httpx.Client, content: bytes, classes: int, epochs: int) -> list[str]:
+    """A published subflow for each way, with the images connected to try it; returns their pages."""
     pages = []
     for draw, name, about, size in WAYS:
         about += f". Takes images of {size} × {size}"
         about += "" if draw is svc else f" in {classes} classes"
         body = {"name": f"Garbage: {name}", "description": about}
-        flow_id = post(api, "flows/", json=body)["id"]
-        upload(api, flow_id, content)
-        # A new flow has a workflow with an input and an output; this one draws its own.
-        nodes = api.get("nodes/", params={"project_id": flow_id})
+        subflow_id = post(api, "subflows/", json=body)["id"]
+        upload(api, subflow_id, content)
+        # A new subflow has a workflow with an input and an output; this one draws its own.
+        nodes = api.get("nodes/", params={"project_id": subflow_id})
         nodes.raise_for_status()
         for node in nodes.json():
             api.delete(f"nodes/{node['id']}").raise_for_status()
-        workflows = api.get(f"workflows/{flow_id}/")
+        workflows = api.get(f"workflows/{subflow_id}/")
         workflows.raise_for_status()
         workflow_id = workflows.json()[0]["id"]
-        draw(Workflow(api, flow_id, workflow_id, is_flow=True), classes, epochs)
+        draw(Workflow(api, subflow_id, workflow_id, is_subflow=True), classes, epochs)
         note = {"note": "Made by the example, not run yet", "untested": True}
-        post(api, f"flows/{flow_id}/publish", json=note)
-        pages.append(f"projects/{flow_id}")
+        post(api, f"subflows/{subflow_id}/publish", json=note)
+        pages.append(f"subflows/{subflow_id}")
     return pages
 
 
@@ -307,8 +307,14 @@ def ask_kind() -> str:
     """What to make; a project if there is nobody to ask."""
     print("What should the example make?")
     print("  1. project: one project with three workflows")
-    print("  2. flow: three flows, each one node in the workflows that use it")
-    answers = {"": "project", "1": "project", "project": "project", "2": "flow", "flow": "flow"}
+    print("  2. subflow: three subflows, each one node in the workflows that use it")
+    answers = {
+        "": "project",
+        "1": "project",
+        "project": "project",
+        "2": "subflow",
+        "subflow": "subflow",
+    }
     try:
         while (answer := input("1 or 2 [1]: ").strip().lower()) not in answers:
             print("Type 1 or 2")
@@ -324,8 +330,8 @@ def main() -> None:
     parser.add_argument(
         "--as",
         dest="kind",
-        choices=("project", "flow"),
-        help="make one project with three workflows, or three flows; asks if left out",
+        choices=("project", "subflow"),
+        help="make one project with three workflows, or three subflows; asks if left out",
     )
     parser.add_argument("--per-class", type=int, default=200, help="images taken of each class")
     parser.add_argument("--epochs", type=int, default=8)
@@ -352,14 +358,14 @@ def main() -> None:
                 f"AI-NO is not running at {args.url}. Start it, or give its address with --url"
             )
         sign_in(api, args.email)
-        if kind == "flow":
-            pages = build_flows(api, content, classes, args.epochs)
+        if kind == "subflow":
+            pages = build_subflows(api, content, classes, args.epochs)
         else:
             pages = [build_project(api, content, classes, args.epochs)]
     for page in pages:
         print(f"Done: {args.url}/{page}")
-    if kind == "flow":
-        print("They are under Flows in the Saved tab of every workflow.")
+    if kind == "subflow":
+        print("They are under Subflows in the Saved tab of every workflow.")
 
 
 if __name__ == "__main__":

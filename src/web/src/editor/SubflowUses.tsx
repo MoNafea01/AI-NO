@@ -6,7 +6,7 @@ import { errorText, FormDialog, useToast } from "../ui";
 
 /** Workflows that are not on the screen may have changed: ask for them again when they are opened. */
 export function refreshWorkflows(queryClient: QueryClient) {
-  for (const key of ["nodes", "results", "project-nodes", "flow-uses", "saved"]) {
+  for (const key of ["nodes", "results", "project-nodes", "subflow-uses", "saved"]) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -28,10 +28,10 @@ export function CutList({ cut }: { cut: CutConnection[] }) {
   );
 }
 
-/** On a flow's page: where it is used, and moving all of those to the latest version. */
-export function FlowUses({ id }: { id: string }) {
+/** On a subflow's page: where it is used, and moving all of those to the latest version. */
+export function SubflowUses({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
-  const uses = useQuery({ queryKey: ["flow-uses", id], queryFn: () => api.flowUses(id), staleTime: 0 });
+  const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
   if (!uses.data?.length) return null;
   return (
     <>
@@ -46,20 +46,20 @@ export function FlowUses({ id }: { id: string }) {
 function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const uses = useQuery({ queryKey: ["flow-uses", id], queryFn: () => api.flowUses(id), staleTime: 0 });
-  const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows });
-  const latest = flows.data?.find((f) => f.id === id)?.version?.number ?? 0;
+  const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
+  const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows });
+  const latest = subflows.data?.find((f) => f.id === id)?.version?.number ?? 0;
   const list = uses.data ?? [];
   const behind = list.filter((u) => u.version < latest);
   const ready = behind.some((u) => !u.running);
   return (
     <FormDialog
-      title="Where this flow is used"
+      title="Where this subflow is used"
       submit={`Update everywhere to version ${latest}`}
       blocked={!ready || uses.isFetching}
       onClose={onClose}
       onSubmit={async () => {
-        const { updated, running } = await api.updateFlowUses(id, latest);
+        const { updated, running } = await api.updateSubflowUses(id, latest);
         refreshWorkflows(queryClient);
         const done = `Updated ${updated} ${updated === 1 ? "place" : "places"}`;
         toast(running.length ? `${done}. Left as they are, because they are running: ${running.join(", ")}` : done);

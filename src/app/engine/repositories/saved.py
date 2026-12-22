@@ -420,7 +420,7 @@ def release(
     """Before a workflow or projects are deleted: move what is saved there up to ``keep``.
 
     Otherwise the entries go with them, and the files to remove afterwards are returned.  What
-    was saved in a flow and is used elsewhere always moves: deleting a flow breaks no workflow.
+    was saved in a subflow and is used elsewhere always moves: deleting a subflow breaks no workflow.
     """
     with get_sync_session() as session:
         query = session.query(SavedNode).filter(SavedNode.user_id == user_id)
@@ -432,13 +432,13 @@ def release(
         if going and project_ids:
             uses = _uses(session, user_id)
             kinds = session.query(Project.id).filter(
-                Project.id.in_(project_ids), Project.kind == "flow"
+                Project.id.in_(project_ids), Project.kind == "subflow"
             )
-            flows = {flow_id for (flow_id,) in kinds}
+            subflows = {subflow_id for (subflow_id,) in kinds}
             wanted = {
                 row.id
                 for row in rows
-                if row.project_id in flows
+                if row.project_id in subflows
                 and any(use["project_id"] not in project_ids for use in _used_in(row, uses))
             }
             going = [row for row in rows if row.id not in wanted]

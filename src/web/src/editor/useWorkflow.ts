@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import {
-  cables, type Connection, connections, inputLayout, isFlow, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
+  cables, type Connection, connections, inputLayout, isSubflow, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
@@ -124,15 +124,15 @@ export function useWorkflow(pid: string, wid: string) {
     [addAll],
   );
 
-  /** Put the same version of a flow in the workflow again; also gives the copy of each node in it. */
-  const addFlowAgain = useCallback(
-    async (flow: ApiNode, place: { location_x: number; location_y: number }, name = nodeTitle(flow), nodes = current()) => {
-      const { flow_id, version } = flow.params as { flow_id: string; version: number };
-      const old = nodes.filter((n) => n.parent_id === flow.id);
-      const added = await addAll(() => api.useFlow(flow_id, pid, wid, { version, ...place }));
+  /** Put the same version of a subflow in the workflow again; also gives the copy of each node in it. */
+  const addSubflowAgain = useCallback(
+    async (subflow: ApiNode, place: { location_x: number; location_y: number }, name = nodeTitle(subflow), nodes = current()) => {
+      const { subflow_id, version } = subflow.params as { subflow_id: string; version: number };
+      const old = nodes.filter((n) => n.parent_id === subflow.id);
+      const added = await addAll(() => api.useSubflow(subflow_id, pid, wid, { version, ...place }));
       if (!added) return null;
       const [frame, ...inside] = added;
-      patch(frame!.id, { displayed_name: name, direction: flow.gui_meta?.direction });
+      patch(frame!.id, { displayed_name: name, direction: subflow.gui_meta?.direction });
       const copies = new Map(old.flatMap((n) => {
         const copy = inside.find((c) => c.origin_id === n.origin_id);
         return copy ? [[n.id, copy.id] as const] : [];
@@ -216,7 +216,7 @@ export function useWorkflow(pid: string, wid: string) {
   const remove = useCallback(
     (ids: string[]) => {
       const chosen = new Set(ids);
-      // A flow goes with everything in it.
+      // A subflow goes with everything in it.
       const gone = new Set(current().flatMap((n) => (chosen.has(n.id) || chosen.has(n.parent_id ?? "") ? n.id : [])));
       const deleted = current().filter((n) => gone.has(n.id));
       if (!deleted.length) return;
@@ -235,10 +235,10 @@ export function useWorkflow(pid: string, wid: string) {
         // Deleted nodes cannot come back under their old id, so make equal ones.
         const renamed = new Map<string, string>();
         for (const node of deleted) {
-          if (node.parent_id && gone.has(node.parent_id)) continue; // comes back with its flow
-          if (isFlow(node)) {
+          if (node.parent_id && gone.has(node.parent_id)) continue; // comes back with its subflow
+          if (isSubflow(node)) {
             const place = { location_x: node.gui_meta?.location_x ?? 0, location_y: node.gui_meta?.location_y ?? 0 };
-            const again = await addFlowAgain(node, place, nodeTitle(node), deleted);
+            const again = await addSubflowAgain(node, place, nodeTitle(node), deleted);
             again?.copies.forEach((copy, id) => renamed.set(id, copy));
             continue;
           }
@@ -265,7 +265,7 @@ export function useWorkflow(pid: string, wid: string) {
         action: { label: "Undo", run: () => void undo() },
       });
     },
-    [add, addFlowAgain, change, connect, current, patch, pid, save, toast, wid],
+    [add, addSubflowAgain, change, connect, current, patch, pid, save, toast, wid],
   );
 
   // ── Running ──
@@ -370,7 +370,7 @@ export function useWorkflow(pid: string, wid: string) {
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
     settled: () => queue.current,
-    patch, add, addAll, addFlowAgain, connect, disconnect, setLayout, remove, start, cancel,
+    patch, add, addAll, addSubflowAgain, connect, disconnect, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();

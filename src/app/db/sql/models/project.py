@@ -10,7 +10,7 @@ from .base import SQLAlchemyBase, TimestampMixin
 
 
 class Project(SQLAlchemyBase, TimestampMixin):
-    """ML workflow project, or a flow: see ``FlowVersion``."""
+    """ML workflow project, or a subflow: see ``SubflowVersion``."""
 
     __tablename__ = "projects"
 

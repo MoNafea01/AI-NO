@@ -184,40 +184,40 @@ src/app/
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one written by `POST /nodes/save`.
-- **Flows** (`services/flows.py`, `/flows`, table `flow_versions`) are groups of nodes with inputs and outputs. A flow
-  *is* a project with `kind="flow"` and one workflow, so the editor, runs, history and files need nothing special, and
-  it is renamed and deleted through `/projects`. `ProjectRepository`'s lists and "delete empty" leave flows out.
-  - Its `flow_input` and `flow_output` nodes are its ports; a version names them by the node's id and by
-    its name, unique among the flow's inputs or outputs. Restoring history gives nodes new ids, but keeps names. They
-    hand over what is connected to them. What is connected to a Flow Input is only there to try the flow.
-  - `POST /flows/{id}/publish` keeps what leads to a Flow Output as the next numbered version, which never changes.
+- **Subflows** (`services/subflows.py`, `/subflows`, table `subflow_versions`) are groups of nodes with inputs and outputs. A subflow
+  *is* a project with `kind="subflow"` and one workflow, so the editor, runs, history and files need nothing special, and
+  it is renamed and deleted through `/projects`. `ProjectRepository`'s lists and "delete empty" leave subflows out.
+  - Its `subflow_input` and `subflow_output` nodes are its ports; a version names them by the node's id and by
+    its name, unique among the subflow's inputs or outputs. Restoring history gives nodes new ids, but keeps names. They
+    hand over what is connected to them. What is connected to a Subflow Input is only there to try the subflow.
+  - `POST /subflows/{id}/publish` keeps what leads to a Subflow Output as the next numbered version, which never changes.
     Mistakes in the design are a 400 with `problems`; nodes without a result since the last change are a 409 with
-    `untested`, unless the request says `untested: true`. `GET /flows/{id}` gives both beforehand.
-  - A Flow Input's kind comes from what uses it, the strictest if several do. The port kind `any` exists only for these
-    two nodes (`catalog.accepts`); `connections.py` and `whyNot` in `graph.ts` look through a Flow Input.
-  - `connections.py` and `whyNot` look through a Flow Output in the same way.
-  - `POST /flows/{id}/copy` (`services/flow_copy.py`) makes an independent flow of the canvas, of a published `version`,
+    `untested`, unless the request says `untested: true`. `GET /subflows/{id}` gives both beforehand.
+  - A Subflow Input's kind comes from what uses it, the strictest if several do. The port kind `any` exists only for these
+    two nodes (`catalog.accepts`); `connections.py` and `whyNot` in `graph.ts` look through a Subflow Input.
+  - `connections.py` and `whyNot` look through a Subflow Output in the same way.
+  - `POST /subflows/{id}/copy` (`services/subflow_copy.py`) makes an independent subflow of the canvas, of a published `version`,
     or of a `snapshot_id` of its history. It is published at once if it gives what a published version gives.
-- **A flow in a workflow** (`services/flow_use.py`, `POST /flows/{id}/use`) is a `flow` node, only a frame, plus a real
+- **A subflow in a workflow** (`services/subflow_use.py`, `POST /subflows/{id}/use`) is a `subflow` node, only a frame, plus a real
   copy of each node of the version. `nodes.parent_id` names the frame and `origin_id` the version's node.
-  - Cables go to the copies of the flow's ports, never to the frame. `runner.py` leaves frames out, and a run that
+  - Cables go to the copies of the subflow's ports, never to the frame. `runner.py` leaves frames out, and a run that
     starts from one starts from the nodes in it. Everything else (cache, results, reasons) sees ordinary nodes.
-  - `flow` is not in `components.json`. Code that creates rows must add frames before the nodes in them, and remap
+  - `subflow` is not in `components.json`. Code that creates rows must add frames before the nodes in them, and remap
     `parent_id` like the ports: clone, snapshots and project import do.
-  - The flow's uploaded files are copied into the project that uses it.
-  - The UI keeps the flat list and folds it only to draw: `flowParts`, `cables` and `realConnection` in `graph.ts`.
+  - The subflow's uploaded files are copied into the project that uses it.
+  - The UI keeps the flat list and folds it only to draw: `subflowParts`, `cables` and `realConnection` in `graph.ts`.
   - `POST /nodes/{id}/unpack` ("Edit in this workflow") leaves ordinary nodes, with their connections and results.
-  - A result does not depend on the flow's ports on the way to it (`ports.without_flow_ports`, used by `runner.py`), so
-    nodes made into a flow, or taken out of one, are not computed again.
-  - `POST /flows/from-nodes` (`services/flow_fold.py`, "Save as flow") makes a flow of chosen nodes. What they take from
-    outside becomes Flow Inputs, what others take from them Flow Outputs. Node Savers stay outside. With `replace`, the
+  - A result does not depend on the subflow's ports on the way to it (`ports.without_subflow_ports`, used by `runner.py`), so
+    nodes made into a subflow, or taken out of one, are not computed again.
+  - `POST /subflows/from-nodes` (`services/subflow_fold.py`, "Save as subflow") makes a subflow of chosen nodes. What they take from
+    outside becomes Subflow Inputs, what others take from them Subflow Outputs. Node Savers stay outside. With `replace`, the
     chosen rows go into the frame with their results.
-  - A use stays on its version until the user moves it (`services/flow_update.py`): `POST /nodes/{id}/flow-update` for
-    one, `POST /flows/{id}/update-uses` for all but those running. Nodes are matched by `origin_id`, then by name, and
+  - A use stays on its version until the user moves it (`services/subflow_update.py`): `POST /nodes/{id}/subflow-update` for
+    one, `POST /subflows/{id}/update-uses` for all but those running. Nodes are matched by `origin_id`, then by name, and
     keep their results if nothing about them changed. The `GET` of each says which connections would be cut.
-  - Deleting a flow first turns its uses into ordinary nodes (`let_go`), or is a 409 while one runs. An import or a
-    restored history whose flow or version is gone does the same (`unpack_strays`).
-  - A flow cannot be used in another flow.
+  - Deleting a subflow first turns its uses into ordinary nodes (`let_go`), or is a 409 while one runs. An import or a
+    restored history whose subflow or version is gone does the same (`unpack_strays`).
+  - A subflow cannot be used in another subflow.
 - Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
@@ -328,7 +328,7 @@ src/app/
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
-| `app/api/v1/endpoints/flows.py` | Flows: list, create (also from nodes), copy, publish, use in a workflow, update uses |
+| `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 

@@ -64,7 +64,7 @@ class NodeRepository(BaseRepository[Node]):
             return result.scalar_one_or_none()
 
     async def get_inside(self, frame_id: str) -> list[Node]:
-        """The nodes of a flow used in a workflow."""
+        """The nodes of a subflow used in a workflow."""
         async with self.session_factory() as session:
             result = await session.execute(select(Node).where(Node.parent_id == frame_id))
             return list(result.scalars().all())

@@ -1,16 +1,16 @@
-"""Copying a flow: as it is drawn now, or as one of its published or saved versions was."""
+"""Copying a subflow: as it is drawn now, or as one of its published or saved versions was."""
 
 import asyncio
 from types import SimpleNamespace
 
 from app.core.ids import new_id
 from app.core.ports import remap_port_refs
-from app.db.sql.models.flow_version import FlowVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
-from app.services.flow_use import params_here
-from app.services.flows import blueprint, same
+from app.services.subflow_use import params_here
+from app.services.subflows import blueprint, same
 
 
 def _drawing(nodes: list[dict]) -> list[SimpleNamespace]:
@@ -28,27 +28,27 @@ def _drawing(nodes: list[dict]) -> list[SimpleNamespace]:
     ]
 
 
-async def copy_flow(
+async def copy_subflow(
     session_factory,
-    flow: Project,
+    subflow: Project,
     nodes: list[dict],
-    versions: list[FlowVersion],
+    versions: list[SubflowVersion],
     name: str,
     description: str,
-) -> tuple[Project, FlowVersion | None]:
-    """A new flow with these nodes on its canvas.  ``versions`` are the original's.
+) -> tuple[Project, SubflowVersion | None]:
+    """A new subflow with these nodes on its canvas.  ``versions`` are the original's.
 
     If what it gives is what one of them gives, it was already found good, so the copy is
     published as version 1 and can be used at once.  Otherwise the user publishes it.
     """
-    drawn = await asyncio.to_thread(blueprint, _drawing(nodes), flow.id)
+    drawn = await asyncio.to_thread(blueprint, _drawing(nodes), subflow.id)
     published = next((v for v in versions if same(drawn.nodes, v.nodes)), None)
 
     made = Project(
-        id=new_id(), user_id=flow.user_id, name=name, description=description, kind="flow"
+        id=new_id(), user_id=subflow.user_id, name=name, description=description, kind="subflow"
     )
-    canvas = Workflow(id=new_id(), project_id=made.id, name="Flow")
-    files = await asyncio.to_thread(params_here, nodes, flow.id, made.id)
+    canvas = Workflow(id=new_id(), project_id=made.id, name="Subflow")
+    files = await asyncio.to_thread(params_here, nodes, subflow.id, made.id)
     ids = {n["id"]: new_id() for n in nodes}
 
     def moved(node: dict) -> dict:
@@ -64,7 +64,7 @@ async def copy_flow(
         Node(**moved(n), project_id=made.id, workflow_id=canvas.id, out_ports={}, status="pending")
         for n in nodes
     ]
-    version = published and FlowVersion(
+    version = published and SubflowVersion(
         project_id=made.id,
         number=1,
         note="",

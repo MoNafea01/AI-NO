@@ -1,8 +1,8 @@
-"""Making a flow out of nodes that are already in a workflow.
+"""Making a subflow out of nodes that are already in a workflow.
 
-What the nodes take from outside becomes the flow's inputs, and what others take from them its
-outputs.  In the workflow the nodes can then become a use of the flow.  They stay the same
-rows, so their results stay; it is the reverse of ``flow_use.unpack``.
+What the nodes take from outside becomes the subflow's inputs, and what others take from them its
+outputs.  In the workflow the nodes can then become a use of the subflow.  They stay the same
+rows, so their results stay; it is the reverse of ``subflow_use.unpack``.
 """
 
 import asyncio
@@ -11,19 +11,19 @@ from collections.abc import Callable
 from sqlalchemy import select
 
 from app.core import catalog
-from app.core.catalog import FLOW_FRAME, FLOW_INPUT, FLOW_OUTPUT
+from app.core.catalog import SUBFLOW_FRAME, SUBFLOW_INPUT, SUBFLOW_OUTPUT
 from app.core.ids import new_id
 from app.core.ports import ref_node_id, remap_port_refs
-from app.db.sql.models.flow_version import FlowVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
-from app.services.flow_use import params_here
-from app.services.flows import blueprint, title
+from app.services.subflow_use import params_here
+from app.services.subflows import blueprint, title
 
 
 class FoldError(ValueError):
-    """These nodes cannot become a flow."""
+    """These nodes cannot become a subflow."""
 
 
 def _namer() -> Callable[[str], str]:
@@ -47,8 +47,10 @@ def _place(node) -> tuple[float, float]:
 
 def _chosen(nodes: list[Node], ids: set[str]) -> list[Node]:
     chosen = [n for n in nodes if n.id in ids]
-    if any(n.node_name == FLOW_FRAME or n.parent_id for n in chosen):
-        raise FoldError("A flow cannot be put in another flow yet. Leave it out of the selection")
+    if any(n.node_name == SUBFLOW_FRAME or n.parent_id for n in chosen):
+        raise FoldError(
+            "A subflow cannot be put in another subflow yet. Leave it out of the selection"
+        )
     # One that only works for its side effect, a Node Saver, stays outside and takes an output.
     chosen = [n for n in chosen if (catalog.component(n.node_name) or {}).get("outputs")]
     if not chosen:
@@ -85,7 +87,7 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
     return inputs, outputs
 
 
-async def make_flow(
+async def make_subflow(
     session_factory,
     user_id: str,
     project_id: str,
@@ -94,8 +96,8 @@ async def make_flow(
     name: str,
     description: str,
     replace: bool,
-) -> tuple[Project, FlowVersion, str | None]:
-    """A flow with copies of the nodes, already published.
+) -> tuple[Project, SubflowVersion, str | None]:
+    """A subflow with copies of the nodes, already published.
 
     With ``replace`` the nodes become a use of it; also returns that use's frame.
     """
@@ -109,17 +111,17 @@ async def make_flow(
         others = [n for n in nodes if n.id not in inside]
         inputs, outputs = _ports(chosen, others)
 
-        flow = Project(
-            id=new_id(), user_id=user_id, name=name, description=description, kind="flow"
+        subflow = Project(
+            id=new_id(), user_id=user_id, name=name, description=description, kind="subflow"
         )
-        canvas = Workflow(id=new_id(), project_id=flow.id, name="Flow")
+        canvas = Workflow(id=new_id(), project_id=subflow.id, name="Subflow")
         ids = {n.id: new_id() for n in chosen}
         left = min(x for x, _ in map(_place, chosen))
         right = max(x for x, _ in map(_place, chosen))
         top = min(y for _, y in map(_place, chosen))
 
         def port(node_name: str, called: str, number: int, value: str | None) -> Node:
-            x = -320 if node_name == FLOW_INPUT else right - left + 320
+            x = -320 if node_name == SUBFLOW_INPUT else right - left + 320
             return Node(
                 id=new_id(),
                 node_name=node_name,
@@ -128,12 +130,13 @@ async def make_flow(
                 in_ports={"Value": value} if value else {},
             )
 
-        # What reads something from outside reads it from the flow's input instead.
+        # What reads something from outside reads it from the subflow's input instead.
         takes = {
-            ref: port(FLOW_INPUT, called, i, None) for i, (ref, called) in enumerate(inputs.items())
+            ref: port(SUBFLOW_INPUT, called, i, None)
+            for i, (ref, called) in enumerate(inputs.items())
         }
         gives = {
-            ref: port(FLOW_OUTPUT, called, i, remap_port_refs({"": ref}, ids)[""])
+            ref: port(SUBFLOW_OUTPUT, called, i, remap_port_refs({"": ref}, ids)[""])
             for i, (ref, called) in enumerate(outputs.items())
         }
 
@@ -159,24 +162,24 @@ async def make_flow(
         ]
         drawn += [*takes.values(), *gives.values()]
         for node in drawn:
-            node.project_id, node.workflow_id = flow.id, canvas.id
+            node.project_id, node.workflow_id = subflow.id, canvas.id
             node.out_ports, node.status = {}, "pending"
         made = await asyncio.to_thread(blueprint, drawn, project_id)
         if made.problems:
             raise FoldError(". ".join(made.problems))
 
-        files = await asyncio.to_thread(params_here, made.nodes, project_id, flow.id)
+        files = await asyncio.to_thread(params_here, made.nodes, project_id, subflow.id)
         for node in drawn:
             node.params = files[node.id]
-        version = FlowVersion(
-            project_id=flow.id,
+        version = SubflowVersion(
+            project_id=subflow.id,
             number=1,
             note="",
             nodes=[{**n, "params": files[n["id"]]} for n in made.nodes],
             inputs=made.inputs,
             outputs=made.outputs,
         )
-        for step in ([flow], [canvas], [*drawn, version]):
+        for step in ([subflow], [canvas], [*drawn, version]):
             session.add_all(step)
             await session.flush()
 
@@ -186,8 +189,8 @@ async def make_flow(
             spot = max(map(_place, chosen))
             frame = Node(
                 id=new_id(),
-                node_name=FLOW_FRAME,
-                params={"flow_id": flow.id, "version": 1},
+                node_name=SUBFLOW_FRAME,
+                params={"subflow_id": subflow.id, "version": 1},
                 gui_meta={"displayed_name": name, "location_x": spot[0], "location_y": spot[1]},
             )
             frame_id = frame.id
@@ -230,6 +233,6 @@ async def make_flow(
                 node.parent_id, node.origin_id = frame_id, ids[node.id]
                 node.gui_meta = origins[ids[node.id]]["gui_meta"]
         await session.commit()
-        await session.refresh(flow)
+        await session.refresh(subflow)
         await session.refresh(version)
-        return flow, version, frame_id
+        return subflow, version, frame_id

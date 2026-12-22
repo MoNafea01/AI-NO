@@ -1,8 +1,8 @@
-"""The places that use a flow: moving them to another version, and what its deletion leaves.
+"""The places that use a subflow: moving them to another version, and what its deletion leaves.
 
 A use keeps the rows of nodes that are in both versions, so what did not change keeps its
-result.  Nodes, and the flow's inputs and outputs, are the same if they come from the same node
-of the flow, or else have the same name: restoring the flow's history gives its nodes new ids.
+result.  Nodes, and the subflow's inputs and outputs, are the same if they come from the same node
+of the subflow, or else have the same name: restoring the subflow's history gives its nodes new ids.
 """
 
 import asyncio
@@ -11,18 +11,18 @@ from dataclasses import dataclass
 from sqlalchemy import select
 
 from app.core import catalog
-from app.core.catalog import FLOW_FRAME, FLOW_INPUT, FLOW_OUTPUT
+from app.core.catalog import SUBFLOW_FRAME, SUBFLOW_INPUT, SUBFLOW_OUTPUT
 from app.core.ids import new_id
 from app.core.ports import ref_node_id, remap_port_refs
-from app.db.sql.models.flow_version import FlowVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow, WorkflowRun
 from app.db.sql.repositories.node import remove_artifact
 from app.db.sql.repositories.workflow import ACTIVE_RUN
 from app.engine.connections import given_kind
-from app.services.flow_use import params_here, unpack
-from app.services.flows import title
+from app.services.subflow_use import params_here, unpack
+from app.services.subflows import title
 
 
 class RunningError(Exception):
@@ -47,17 +47,17 @@ class Use:
         return f"{self.project} / {self.workflow}"
 
 
-async def uses_of(session_factory, flow_id: str, user_id: str) -> list[Use]:
-    """Every place where the user's workflows use the flow."""
+async def uses_of(session_factory, subflow_id: str, user_id: str) -> list[Use]:
+    """Every place where the user's workflows use the subflow."""
     async with session_factory() as session:
         rows = await session.execute(
             select(Node, Project.name, Workflow.name)
             .join(Project, Node.project_id == Project.id)
             .join(Workflow, Node.workflow_id == Workflow.id)
-            .where(Project.user_id == user_id, Node.node_name == FLOW_FRAME)
+            .where(Project.user_id == user_id, Node.node_name == SUBFLOW_FRAME)
             .order_by(Project.name, Workflow.name, Node.id)
         )
-        found = [r for r in rows if (r[0].params or {}).get("flow_id") == flow_id]
+        found = [r for r in rows if (r[0].params or {}).get("subflow_id") == subflow_id]
         active = await session.execute(
             select(WorkflowRun.workflow_id).where(
                 WorkflowRun.workflow_id.in_({n.workflow_id for n, _, _ in found}),
@@ -79,7 +79,7 @@ async def uses_of(session_factory, flow_id: str, user_id: str) -> list[Use]:
         ]
 
 
-def _match(here: list[Node], version: FlowVersion) -> dict[str, Node]:
+def _match(here: list[Node], version: SubflowVersion) -> dict[str, Node]:
     """Which node of the use each node of the version is."""
     found = {}
     left = list(here)
@@ -105,8 +105,8 @@ def _match(here: list[Node], version: FlowVersion) -> dict[str, Node]:
 
 
 def _wanted(node: Node, key: str, nodes: dict[str, Node], seen=()) -> list[str]:
-    """The kinds needed at an input, also beyond the inputs and outputs of other flows."""
-    if node.node_name not in (FLOW_INPUT, FLOW_OUTPUT):
+    """The kinds needed at an input, also beyond the inputs and outputs of other subflows."""
+    if node.node_name not in (SUBFLOW_INPUT, SUBFLOW_OUTPUT):
         port = catalog.input_port(node.node_name, key)
         return [port["type"]] if port else []
     if node.id in seen:
@@ -121,7 +121,7 @@ def _wanted(node: Node, key: str, nodes: dict[str, Node], seen=()) -> list[str]:
 
 
 def _cut(
-    frame: Node, nodes: dict[str, Node], kept: dict[str, Node], version: FlowVersion
+    frame: Node, nodes: dict[str, Node], kept: dict[str, Node], version: SubflowVersion
 ) -> list[tuple[Node, str, dict]]:
     """The connections the version has no place for: where each arrives, and what to call it."""
     here = [n for n in nodes.values() if n.parent_id == frame.id]
@@ -130,14 +130,14 @@ def _cut(
     }
     found = []
     for port in here:
-        if port.node_name == FLOW_INPUT and (ref := (port.in_ports or {}).get("Value")):
+        if port.node_name == SUBFLOW_INPUT and (ref := (port.in_ports or {}).get("Value")):
             source = nodes.get(ref_node_id(ref))
             if source is None:
                 continue
             kind, _ = given_kind(ref, nodes, frame.project_id)
             if port.id not in kinds or (kind and kind not in catalog.accepts(kinds[port.id])):
                 found.append((port, "Value", {"source": title(source), "target": title(port)}))
-        if port.node_name == FLOW_OUTPUT:
+        if port.node_name == SUBFLOW_OUTPUT:
             gone = port.id not in kinds
             for user in nodes.values():
                 for key, ref in (user.in_ports or {}).items():
@@ -156,7 +156,7 @@ async def _loaded(session, frame_id: str) -> tuple[Node, dict[str, Node]]:
     return frame, {n.id: n for n in rows.scalars()}
 
 
-async def what_it_cuts(session_factory, frame_id: str, version: FlowVersion) -> list[dict]:
+async def what_it_cuts(session_factory, frame_id: str, version: SubflowVersion) -> list[dict]:
     """The connections that would be lost by using this version."""
     async with session_factory() as session:
         frame, nodes = await _loaded(session, frame_id)
@@ -165,8 +165,8 @@ async def what_it_cuts(session_factory, frame_id: str, version: FlowVersion) -> 
         return [names for _, _, names in cut]
 
 
-async def use_version(session_factory, frame_id: str, version: FlowVersion) -> None:
-    """Make a use of the flow like this version; what did not change keeps its result."""
+async def use_version(session_factory, frame_id: str, version: SubflowVersion) -> None:
+    """Make a use of the subflow like this version; what did not change keeps its result."""
     async with session_factory() as session:
         frame, nodes = await _loaded(session, frame_id)
         here = [n for n in nodes.values() if n.parent_id == frame.id]
@@ -194,7 +194,7 @@ async def use_version(session_factory, frame_id: str, version: FlowVersion) -> N
                     status="pending",
                 )
                 session.add(row)
-            elif node["node_name"] == FLOW_INPUT:
+            elif node["node_name"] == SUBFLOW_INPUT:
                 in_ports = row.in_ports or {}  # what this workflow connected
             elif (row.params or {}, row.in_ports or {}) != (params[node["id"]], in_ports):
                 row.status = "pending"
@@ -212,9 +212,9 @@ async def use_version(session_factory, frame_id: str, version: FlowVersion) -> N
         await asyncio.to_thread(remove_artifact, payload)
 
 
-async def let_go(session_factory, flow_id: str, user_id: str) -> None:
-    """Before a flow is deleted: the places that use it get nodes of their own."""
-    uses = await uses_of(session_factory, flow_id, user_id)
+async def let_go(session_factory, subflow_id: str, user_id: str) -> None:
+    """Before a subflow is deleted: the places that use it get nodes of their own."""
+    uses = await uses_of(session_factory, subflow_id, user_id)
     if running := [u.place for u in uses if u.running]:
         raise RunningError(running)
     for use in uses:
@@ -224,20 +224,20 @@ async def let_go(session_factory, flow_id: str, user_id: str) -> None:
 
 
 async def unpack_strays(session_factory, project_id: str) -> None:
-    """Do the same for uses of flows that are not there: history and imports can bring them."""
+    """Do the same for uses of subflows that are not there: history and imports can bring them."""
     async with session_factory() as session:
         project = await session.get(Project, project_id)
         rows = await session.execute(
-            select(Node).where(Node.project_id == project_id, Node.node_name == FLOW_FRAME)
+            select(Node).where(Node.project_id == project_id, Node.node_name == SUBFLOW_FRAME)
         )
         frames = list(rows.scalars())
         known = await session.execute(
-            select(FlowVersion.project_id, FlowVersion.number)
-            .join(Project, FlowVersion.project_id == Project.id)
+            select(SubflowVersion.project_id, SubflowVersion.number)
+            .join(Project, SubflowVersion.project_id == Project.id)
             .where(Project.user_id == project.user_id)
         )
         versions = {tuple(row) for row in known}
     for frame in frames:
         params = frame.params or {}
-        if (params.get("flow_id"), params.get("version")) not in versions:
+        if (params.get("subflow_id"), params.get("version")) not in versions:
             await unpack(session_factory, frame)

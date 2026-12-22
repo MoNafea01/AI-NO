@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import selectinload
 
-from app.core.catalog import FLOW_FRAME
+from app.core.catalog import SUBFLOW_FRAME
 from app.core.config import settings
 from app.core.ids import new_id
 from app.core.ports import remap_port_refs
@@ -90,7 +90,7 @@ class WorkflowRepository(BaseRepository[Workflow]):
                 old_to_new[node.id] = copy_id
                 new_nodes.append((node, copy_id))
 
-            # A flow's frame goes first, as the nodes in it refer to it.
+            # A subflow's frame goes first, as the nodes in it refer to it.
             new_nodes.sort(key=lambda pair: pair[0].parent_id is not None)
             for node, copy_id in new_nodes:
                 new_node = Node(
@@ -106,7 +106,7 @@ class WorkflowRepository(BaseRepository[Workflow]):
                     origin_id=node.origin_id,
                 )
                 session.add(new_node)
-                if node.node_name == FLOW_FRAME:
+                if node.node_name == SUBFLOW_FRAME:
                     await session.flush()
 
             await session.commit()

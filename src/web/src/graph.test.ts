@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
-  cables, cardOf, connections, downstream, flowParts, flowStatus, realConnection, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, flowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
+  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
+  familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
 
@@ -284,7 +284,7 @@ test("a run says why it computed a node again", () => {
   expect(recomputedIn(null).size).toBe(0);
 });
 
-test("a flow's input stands for one kind of thing", () => {
+test("a subflow's input stands for one kind of thing", () => {
   const port = (key: string, type: string, accepts?: string[]) => ({ key, name: key, type, accepts });
   const make = (name: string, ins: PortDef[], outs: PortDef[]): Component => ({
     ...component(name, [], []), inputs: [{ name: "", ports: ins }], outputs: [{ name: "", ports: outs }],
@@ -292,8 +292,8 @@ test("a flow's input stands for one kind of thing", () => {
   const all = ["any", "data", "model", "fitted_model"];
   const kinds = new Map(
     [
-      make("flow_input", [port("Value", "any", all)], [port("Value", "any")]),
-      make("flow_output", [port("Value", "any", all)], []),
+      make("subflow_input", [port("Value", "any", all)], [port("Value", "any")]),
+      make("subflow_output", [port("Value", "any", all)], []),
       make("iris", [], [port("X", "data")]),
       make("train", [port("Model", "model", ["model", "fitted_model", "any"]), port("X", "data", ["data", "any"])],
         [port("m", "fitted_model")]),
@@ -301,32 +301,32 @@ test("a flow's input stands for one kind of thing", () => {
     ].map((c) => [c.name, c]),
   );
   const drawn = [
-    node("in", "flow_input"), node("iris", "iris"), node("t", "train", { Model: "in:0:0" }),
-    node("p", "predict"), node("out", "flow_output", { Value: "t:0:0" }),
+    node("in", "subflow_input"), node("iris", "iris"), node("t", "train", { Model: "in:0:0" }),
+    node("p", "predict"), node("out", "subflow_output", { Value: "t:0:0" }),
   ];
   const why = (source: string, target: string, input: string) =>
     whyNot(drawn, kinds, { source, sourcePort: "0:0", target, input });
-  expect(Object.fromEntries(flowKinds(drawn, kinds))).toEqual({ in: "model", out: "fitted_model" });
-  expect(why("in", "t", "X")).toBe("'Train' needs data, but 'Flow input' is already used as a model");
+  expect(Object.fromEntries(subflowKinds(drawn, kinds))).toEqual({ in: "model", out: "fitted_model" });
+  expect(why("in", "t", "X")).toBe("'Train' needs data, but 'Subflow input' is already used as a model");
   expect(why("in", "p", "Model")).toBeNull(); // a trained model suits both
   expect(why("in", "t", "Model")).toBeNull();
-  expect(why("iris", "in", "Value")).toBe("'Flow input' needs a model, but 'Iris' gives data");
+  expect(why("iris", "in", "Value")).toBe("'Subflow input' needs a model, but 'Iris' gives data");
   expect(why("t", "in", "Value")).toBe("This would make a circle");
 });
 
-test("a flow in a workflow is one card", () => {
+test("a subflow in a workflow is one card", () => {
   const inside = (id: string, name: string, in_ports = {}, y = 0) =>
     ({ ...node(id, name, in_ports), parent_id: "f", gui_meta: { displayed_name: id, location_y: y } }) as ApiNode;
   const drawn = [
     node("iris", "data_loader"),
-    node("f", "flow"),
-    inside("y", "flow_input", { Value: "iris:0:1" }, 90),
-    inside("X", "flow_input", { Value: "iris:0:0" }),
+    node("f", "subflow"),
+    inside("y", "subflow_input", { Value: "iris:0:1" }, 90),
+    inside("X", "subflow_input", { Value: "iris:0:0" }),
     inside("fit", "model_fitter", { X: "X:0:0", y: "y:0:0" }),
-    inside("out", "flow_output", { Value: "fit:0:0" }),
+    inside("out", "subflow_output", { Value: "fit:0:0" }),
     node("test", "predictor", { "Fitted Model": "out:0:0" }),
   ];
-  const parts = flowParts(drawn).get("f")!;
+  const parts = subflowParts(drawn).get("f")!;
   expect(parts.inputs.map((n) => n.id)).toEqual(["X", "y"]); // as drawn, from the top
   expect(parts.steps.map((n) => n.id)).toEqual(["fit"]);
   const between = cables(drawn);
@@ -335,7 +335,7 @@ test("a flow in a workflow is one card", () => {
   ]);
   for (const { real, ...cable } of between) expect(realConnection(drawn, cable)).toEqual(real);
   expect([cardOf(drawn, "fit"), cardOf(drawn, "iris")]).toEqual(["f", "iris"]);
-  expect(flowStatus(parts.all)).toBe("completed");
-  expect(flowStatus([...parts.all, { ...parts.steps[0]!, status: "skipped" }])).toBe("skipped");
-  expect(flowStatus([])).toBe("pending");
+  expect(subflowStatus(parts.all)).toBe("completed");
+  expect(subflowStatus([...parts.all, { ...parts.steps[0]!, status: "skipped" }])).toBe("skipped");
+  expect(subflowStatus([])).toBe("pending");
 });

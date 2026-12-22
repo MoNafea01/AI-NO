@@ -21,7 +21,7 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from app.core import catalog
 from app.core.config import settings
-from app.core.ports import without_flow_ports
+from app.core.ports import without_subflow_ports
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
@@ -86,8 +86,8 @@ def run_workflow_job(
             return {"status": "not_started", "run_id": run_id}
 
         nodes = NodeRepository.sync_get_by_workflow(project_id, workflow_id)
-        # A flow stands for the nodes in it, and is not run itself.
-        frames = {n.id for n in nodes if n.node_name == catalog.FLOW_FRAME}
+        # A subflow stands for the nodes in it, and is not run itself.
+        frames = {n.id for n in nodes if n.node_name == catalog.SUBFLOW_FRAME}
         nodes = [n for n in nodes if n.id not in frames]
         if changed_node_ids:
             chosen = frames.intersection(changed_node_ids)
@@ -98,10 +98,10 @@ def run_workflow_job(
         node_map = {n.id: n for n in nodes}
 
         names = {n.id: _title(n) for n in nodes}
-        # A result depends on what arrives, not on a flow's inputs and outputs on the way, so it
-        # also stays when nodes are made into a flow.
-        flow_ports = {
-            n.id: n for n in nodes if n.node_name in (catalog.FLOW_INPUT, catalog.FLOW_OUTPUT)
+        # A result depends on what arrives, not on a subflow's inputs and outputs on the way, so it
+        # also stays when nodes are made into a subflow.
+        subflow_ports = {
+            n.id: n for n in nodes if n.node_name in (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
         }
 
         parents = find_parents(dag)
@@ -144,8 +144,8 @@ def run_workflow_job(
                         continue
                     missing = missing_inputs(node.node_name, node.in_ports, node.params)
                     if missing:
-                        # An input of a flow goes by the name on its card.
-                        if node.parent_id and node.node_name == catalog.FLOW_INPUT:
+                        # An input of a subflow goes by the name on its card.
+                        if node.parent_id and node.node_name == catalog.SUBFLOW_INPUT:
                             missing = [_title(node)]
                         _record_not_run(
                             run_id, node, "failed", f"Connect {_listed(missing)} before running it"
@@ -158,7 +158,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
 
-                    arriving = without_flow_ports(node.in_ports, flow_ports)
+                    arriving = without_subflow_ports(node.in_ports, subflow_ports)
                     fingerprint = file_fingerprint(project_id, node.params or {})
                     future = executor.submit(
                         _execute_node,

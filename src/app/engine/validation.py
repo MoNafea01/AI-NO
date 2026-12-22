@@ -193,7 +193,7 @@ def _validate_load_template(data: dict) -> list[str]:
     return []
 
 
-def _validate_flow_port(data: dict) -> list[str]:
+def _validate_subflow_port(data: dict) -> list[str]:
     return []
 
 
@@ -223,8 +223,8 @@ VALIDATION_REGISTRY: dict[str, callable] = {
     "extract_features": _validate_extract_features,
     "save_node": _validate_save_node,
     "load_template": _validate_load_template,
-    "flow_input": _validate_flow_port,
-    "flow_output": _validate_flow_port,
+    "subflow_input": _validate_subflow_port,
+    "subflow_output": _validate_subflow_port,
 }
 
 

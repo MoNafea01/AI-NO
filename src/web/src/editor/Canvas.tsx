@@ -17,7 +17,7 @@ import { api, type ApiNode, type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
-  cables, type Carries, carries as carriedBy, flowKinds, flowParts, flowStatus, isFlow, nodeTitle, portLabel, realConnection, whyNot,
+  cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isSubflow, nodeTitle, portLabel, realConnection, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
@@ -60,8 +60,8 @@ export function Canvas(props: {
     () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [s.id, isFullPath(s.path ?? "") ? s.path! : s.id].map((name) => [name, s.port_type!] as const) : []))),
     [saved],
   );
-  const usesFlows = nodes.some(isFlow);
-  const published = useQuery({ queryKey: ["flows"], queryFn: api.flows, enabled: usesFlows }).data;
+  const usesSubflows = nodes.some(isSubflow);
+  const published = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: usesSubflows }).data;
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
   // first card, and on an empty canvas would move that card away from where it was dropped.
   const measured = useNodesInitialized();
@@ -89,10 +89,10 @@ export function Canvas(props: {
 
   useEffect(() => {
     const links = connections(nodes);
-    const flows = flowParts(nodes);
+    const subflows = subflowParts(nodes);
     const old = outdated(nodes);
-    const through = flowKinds(nodes, components);
-    /** An input or output of a flow looks like what goes through it. */
+    const through = subflowKinds(nodes, components);
+    /** An input or output of a subflow looks like what goes through it. */
     const like = <T extends { carries: Carries }>(id: string, ports: T[]): T[] => {
       const kind = through.get(id);
       return kind ? ports.map((p) => ({ ...p, carries: carriedBy(kind) })) : ports;
@@ -106,15 +106,15 @@ export function Canvas(props: {
     );
     setCards((previous) => {
       const before = new Map(previous.map((c) => [c.id, c]));
-      const ofFlow = (node: ApiNode): CardNode => {
-        const { inputs, outputs, steps, all } = flows.get(node.id)!;
+      const ofSubflow = (node: ApiNode): CardNode => {
+        const { inputs, outputs, steps, all } = subflows.get(node.id)!;
         const known = before.get(node.id);
         const port = (n: ApiNode) => ({ name: nodeTitle(n), carries: carriedBy(through.get(n.id)!) });
         const given = outputs.map((n) => ({ ref: n.id, ...port(n) }));
         const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
         const [only] = outputs;
-        const status = flowStatus(all);
-        const latest = published?.find((f) => f.id === node.params?.flow_id)?.version?.number ?? 0;
+        const status = subflowStatus(all);
+        const latest = published?.find((f) => f.id === node.params?.subflow_id)?.version?.number ?? 0;
         const version = Number(node.params?.version);
         return {
           ...known,
@@ -126,7 +126,7 @@ export function Canvas(props: {
           data: {
             node: { ...node, status },
             title: nodeTitle(node),
-            kind: `Flow, version ${version}${latest > version ? ` (${latest} is available)` : ""}`,
+            kind: `Subflow, version ${version}${latest > version ? ` (${latest} is available)` : ""}`,
             carries: given[0]?.carries ?? "data",
             inputs: inputs.map((n) => ({ key: n.id, ...port(n) })),
             outputs: given,
@@ -144,7 +144,7 @@ export function Canvas(props: {
         };
       };
       return nodes.filter((n) => !n.parent_id).map((node) => {
-        if (isFlow(node)) return ofFlow(node);
+        if (isSubflow(node)) return ofSubflow(node);
         const component = components.get(node.node_name);
         const inLayout = inputLayout(node, component);
         const outLayout = shownLayout.get(node.id)!;

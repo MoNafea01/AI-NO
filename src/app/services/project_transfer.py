@@ -8,14 +8,14 @@ new ids, inside one transaction: it either succeeds completely or changes nothin
 import datetime
 from typing import Any
 
-from app.core.catalog import FLOW_FRAME
+from app.core.catalog import SUBFLOW_FRAME
 from app.core.ids import new_id, parse_id
 from app.core.ports import remap_port_refs
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.engine.configs.registry import resolve_node
-from app.services.flow_update import unpack_strays
+from app.services.subflow_update import unpack_strays
 
 
 class ImportDataError(ValueError):
@@ -81,7 +81,7 @@ def _parse_nodes(items: Any) -> list[dict]:
         name = node.get("node_name")
         # The registry decides the type: old exports may carry a wrong one.
         entry = resolve_node(name) if isinstance(name, str) else None
-        if not entry and name != FLOW_FRAME:
+        if not entry and name != SUBFLOW_FRAME:
             raise ImportDataError(f"Node {index}: unknown node '{name}'")
         old_id = node.get("id", node.get("node_id"))
         old_id = _old_id(old_id, f"Node {index}: id") if old_id is not None else None
@@ -172,14 +172,16 @@ async def import_project(
         frames = {
             n["old_id"]: n["workflow_id"]
             for n in nodes
-            if n["node_name"] == FLOW_FRAME and n["old_id"] is not None
+            if n["node_name"] == SUBFLOW_FRAME and n["old_id"] is not None
         }
-        # A flow's frame goes first, as the nodes in it refer to it.
-        ordered = sorted(zip(nodes, new_ids), key=lambda pair: pair[0]["node_name"] != FLOW_FRAME)
+        # A subflow's frame goes first, as the nodes in it refer to it.
+        ordered = sorted(
+            zip(nodes, new_ids), key=lambda pair: pair[0]["node_name"] != SUBFLOW_FRAME
+        )
         for node, node_id in ordered:
             frame_id = node["parent_id"]
             inside = frame_id in frames and frames[frame_id] == node["workflow_id"]
-            inside = inside and node["node_name"] != FLOW_FRAME
+            inside = inside and node["node_name"] != SUBFLOW_FRAME
             session.add(
                 Node(
                     id=node_id,
@@ -195,7 +197,7 @@ async def import_project(
                     status="pending",
                 )
             )
-            if node["node_name"] == FLOW_FRAME:
+            if node["node_name"] == SUBFLOW_FRAME:
                 await session.flush()
         await session.commit()
         result = {
