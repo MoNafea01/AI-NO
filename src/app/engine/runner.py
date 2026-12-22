@@ -26,7 +26,7 @@ from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
 from app.engine.configs.const_ import SAVING_DIR
-from app.engine.connections import missing_inputs
+from app.engine.connections import missing_inputs, wrong_inputs
 from app.engine.dag import (
     build_dag,
     compute_node_hash,
@@ -55,6 +55,7 @@ def run_workflow_job(
 
     * Empty *changed_node_ids* → runs every node that has not completed
       (pending, failed or skipped) plus its downstream dependents.
+    * A completed node whose result file is gone runs again when this run needs it.
     * Specific IDs → resets those nodes + downstream dependents to ``"pending"``
       then executes them.
 
@@ -90,7 +91,10 @@ def run_workflow_job(
         dag = build_dag(nodes)
         node_map = {n.id: n for n in nodes}
 
+        parents = find_parents(dag)
         start_ids = changed_node_ids or [n.id for n in nodes if n.status != "completed"]
+        needed = find_downstream(parents, start_ids) if changed_node_ids else node_map.keys()
+        start_ids = {*start_ids, *(n.id for n in nodes if n.id in needed and _result_is_lost(n))}
         subset = find_downstream(dag, start_ids) & node_map.keys()
         NodeRepository.sync_reset_status_batch(subset)
 
@@ -98,7 +102,6 @@ def run_workflow_job(
         levels = topological_levels(dag, subset)
         error_count = 0
         cancelled = False
-        parents = find_parents(dag)
         # Nodes outside the subset keep their earlier outcome and artifact.
         completed = {n.id for n in nodes if n.id not in subset and n.status == "completed"}
         parent_hashes: dict[str, str] = {
@@ -131,6 +134,11 @@ def run_workflow_job(
                         _record_not_run(
                             run_id, node, "failed", f"Connect {_listed(missing)} before running it"
                         )
+                        error_count += 1
+                        continue
+                    wrong = wrong_inputs(node, node_map, project_id)
+                    if wrong:
+                        _record_not_run(run_id, node, "failed", wrong)
                         error_count += 1
                         continue
 
@@ -204,6 +212,12 @@ def _time_out(run_id: str, limit: int, unfinished: list[str]) -> dict:
             NodeRepository.sync_set_status(node_id, "failed")
     logger.warning("Workflow run %s — %s", run_id, reason)
     return {"status": status, "run_id": run_id}
+
+
+def _result_is_lost(node) -> bool:
+    """Whether a completed node's file was deleted from outside."""
+    path = (node.payload or {}).get("node_data")
+    return node.status == "completed" and bool(path) and not os.path.exists(path)
 
 
 def _record_not_run(run_id: str, node, status: str, reason: str) -> None:

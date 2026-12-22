@@ -1,7 +1,8 @@
 """The list of what a project's Node Savers wrote, so the editor can offer it again.
 
 Kept as ``saved.json`` in the project's artifact directory.  ``kind`` is ``data``
-when the saver was given data, and ``model`` when it was given a whole node.
+when the saver was given data, and ``model`` when it was given a whole node; ``port_type``
+is the exact kind of the output it came from ("fitted_model", "preprocessor", …).
 """
 
 import json
@@ -36,13 +37,16 @@ def _write(project_id, entries: list[dict]) -> None:
     os.replace(temporary, path)
 
 
-def record(project_id, *, path: str, kind: str, name: str, node_name: str) -> None:
+def record(
+    project_id, *, path: str, kind: str, name: str, node_name: str, port_type: str | None = None
+) -> None:
     """Add a saved file, or move it to the top if it was saved before."""
     entry = {
         "path": path,
         "kind": kind,
         "name": name,
         "node_name": node_name,
+        "port_type": port_type,
         "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     with _lock:
@@ -53,6 +57,11 @@ def record(project_id, *, path: str, kind: str, name: str, node_name: str) -> No
 def listing(project_id, *, exists) -> list[dict]:
     """The saved files that are still there, newest first. ``exists(path)`` decides."""
     return [e for e in _read(project_id) if e.get("path") and exists(e["path"])]
+
+
+def port_type(project_id, path: str) -> str | None:
+    """The kind of the saved result; None for a file saved before kinds were recorded."""
+    return next((e.get("port_type") for e in _read(project_id) if e.get("path") == path), None)
 
 
 def forget(project_id, path: str) -> bool:

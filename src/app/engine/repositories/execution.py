@@ -15,6 +15,7 @@ from io import BytesIO
 
 import joblib
 
+from app.core import catalog
 from app.core.ids import new_id, parse_id
 from app.core.paths import is_within, safe_join
 from app.engine.cancellation import raise_if_run_over
@@ -38,7 +39,8 @@ def _load_problem(error: Exception) -> str:
     missing = (getattr(error, "name", None) or "").split(".")[0]
     if missing in ("keras", "tensorflow"):
         return OLD_NETWORK
-    return f"Error loading node data: {error}"
+    logger.warning("Unreadable result", exc_info=error)
+    return "its saved result cannot be read. Run that node again"
 
 
 def write_pickle(data, path: str) -> None:
@@ -320,7 +322,11 @@ class EnginePersistence:
                     if node_path and os.path.exists(node_path):
                         node_data = joblib.load(node_path)
                 except Exception as e:
-                    return False, _load_problem(e)
+                    problem = _load_problem(e)
+                    if problem != OLD_NETWORK:
+                        name = catalog.title(entry.node_name, gui.get("displayed_name"))
+                        problem = f"{name}: {problem}"
+                    return False, problem
 
                 payload = {
                     "node_id": entry.id,
@@ -399,20 +405,12 @@ class EnginePersistence:
 
     @staticmethod
     def load_port(port_ref: str, project_id: str = None):
-        """Load the output named by 'node_id:group_idx:port_idx'.
-
-        Returns an error message (``str``) if it cannot be loaded.
-        """
-        if not port_ref:
-            return None
-        try:
-            return EnginePersistence.load_output(port_ref, project_id)
-        except DataLoadError as e:
-            return f"Failed to load port {port_ref}: {e}"
+        """Load the output named by 'node_id:group_idx:port_idx'; None if there is no reference."""
+        return EnginePersistence.load_output(port_ref, project_id) if port_ref else None
 
     @staticmethod
     def load_output(port_ref: str, project_id: str = None):
-        """Like :meth:`load_port`, but raises ``DataLoadError``.
+        """Load an output of a node, or raise ``DataLoadError``.
 
         ``"node_id"`` alone returns the node's whole result.  An output the node
         does not have is an error, never a stand-in: handing over something else
@@ -423,7 +421,10 @@ class EnginePersistence:
         if not success:
             raise DataLoadError(str(node))
         data = node["node_data"]
-        if not port or data is None:
+        if data is None:
+            name = catalog.title(node["node_name"], node["displayed_name"])
+            raise DataLoadError(f"The result of {name} is missing. Run the workflow again")
+        if not port:
             return data
 
         keyed = isinstance(data, dict) and "0:0" in data

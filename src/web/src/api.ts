@@ -95,7 +95,10 @@ export interface PortDef {
   key: string;
   /** Only for showing. */
   name: string;
+  /** The kind of value: "data", "model", "fitted_model", "preprocessor", "layer", … */
   type: string;
+  /** An input's: the kinds of output it takes. */
+  accepts?: string[];
 }
 export interface PortGroup {
   name: string;
@@ -116,7 +119,7 @@ export interface Component {
   displayed_name: string;
   description: string;
   category_name: string;
-  /** The engine class that runs it: "create_model", "fit_model", … */
+  /** The engine class that runs it: "model", "fit_model", … */
   type: string;
   /** What kind of node it is, within its section: "linear_models", "scaler", … */
   family: string;
@@ -178,6 +181,8 @@ export interface DataFile {
 export interface Saved {
   path: string;
   kind: "data" | "model";
+  /** The exact kind, like a port's type; null for a file saved before it was recorded. */
+  port_type: string | null;
   name: string;
   node_name: string;
   saved_at: string | null;

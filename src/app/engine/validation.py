@@ -17,7 +17,7 @@ def _validate_model(data: dict) -> list[str]:
 
     valid = False
     for entry in NODE_REGISTRY.values():
-        if entry["node_type"] == "create_model":
+        if entry["node_type"] == "model":
             meta = entry.get("metadata", {})
             if (
                 meta.get("model_name") == model_name
@@ -32,17 +32,17 @@ def _validate_model(data: dict) -> list[str]:
         names = [
             e.get("metadata", {}).get("model_name")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_model"
+            if e["node_type"] == "model"
         ]
         types = set(
             e.get("metadata", {}).get("model_type")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_model"
+            if e["node_type"] == "model"
         )
         tasks = set(
             e.get("metadata", {}).get("task")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_model"
+            if e["node_type"] == "model"
         )
 
         if model_type not in types:
@@ -63,7 +63,7 @@ def _validate_preprocessor(data: dict) -> list[str]:
 
     valid = False
     for entry in NODE_REGISTRY.values():
-        if entry["node_type"] == "create_preprocessor":
+        if entry["node_type"] == "preprocessor":
             meta = entry.get("metadata", {})
             if (
                 meta.get("preprocessor_name") == ppname
@@ -77,17 +77,17 @@ def _validate_preprocessor(data: dict) -> list[str]:
         names = [
             e.get("metadata", {}).get("preprocessor_name")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_preprocessor"
+            if e["node_type"] == "preprocessor"
         ]
         types = set(
             e.get("metadata", {}).get("preprocessor_type")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_preprocessor"
+            if e["node_type"] == "preprocessor"
         )
         tasks = set(
             e.get("metadata", {}).get("task")
             for e in NODE_REGISTRY.values()
-            if e["node_type"] == "create_preprocessor"
+            if e["node_type"] == "preprocessor"
         )
 
         if pptype not in types:
@@ -202,11 +202,11 @@ VALIDATION_REGISTRY: dict[str, callable] = {
     "train_test_split": _validate_train_test_split,
     "joiner": _validate_joiner,
     "splitter": _validate_splitter,
-    "create_model": _validate_model,
+    "model": _validate_model,
     "fit_model": _validate_fit_model,
     "predict": _validate_predict,
     "evaluate": _validate_evaluate,
-    "create_preprocessor": _validate_preprocessor,
+    "preprocessor": _validate_preprocessor,
     "fit_preprocessor": _validate_fit_preprocessor,
     "transform": _validate_transform,
     "fit_transform": _validate_fit_transform,

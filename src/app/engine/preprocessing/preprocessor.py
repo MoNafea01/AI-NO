@@ -58,7 +58,7 @@ class Preprocessor(BaseNode):
         return {
             "message": f"Preprocessor {self.node_name} created",
             "task": self.get_type_task[1],
-            "node_type": "create_preprocessor",
+            "node_type": "preprocessor",
             "node_name": self.node_name,
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,

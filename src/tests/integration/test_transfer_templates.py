@@ -76,7 +76,7 @@ async def test_legacy_export_without_workflow_list_is_importable(client, user_a)
     assert r.status_code == 200, r.text
     _, wfs, nodes = await _open(client, user_a["headers"], r.json()["project_id"])
     assert len(wfs) == 1
-    assert nodes["ridge"]["type"] == "create_model"
+    assert nodes["ridge"]["type"] == "model"
     assert not nodes["ridge"]["payload"]
 
 

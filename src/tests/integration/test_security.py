@@ -66,7 +66,7 @@ async def test_bulk_upsert_cannot_point_a_node_at_a_server_file(client, user_a, 
     node = {
         "id": nid,
         "node_name": "ridge",
-        "type": "create_model",
+        "type": "model",
         "payload": {"node_data": str(victim)},
     }
     r = await client.post(
@@ -117,7 +117,7 @@ async def test_pickles_load_only_from_the_callers_project(tmp_path, location):
     assert EnginePersistence.load_data(evil, project_id=1) == "Node not found."
     context = {"project_id": 1, "workflow_id": 1, "node_id": 1}
     for node_type, params in [
-        ("create_model", {"model_name": "ridge", "model_path": evil}),
+        ("model", {"model_name": "ridge", "model_path": evil}),
         ("predict", {"fitted_model_path": evil}),
         ("dense", {"path": evil}),
         ("data_loader", {"dataset_path": evil}),
@@ -156,7 +156,7 @@ async def test_nodes_cannot_be_placed_in_a_foreign_workflow(client, user_a, user
         f"/api/v1/nodes/?project_id={pb}", json={**body, "workflow_id": wa}, headers=h
     )
     assert r.status_code == 404
-    node = {"node_name": "ridge", "type": "create_model", "workflow_id": wa}
+    node = {"node_name": "ridge", "type": "model", "workflow_id": wa}
     await client.post(
         "/api/v1/projects/multi-project-nodes", json=[{"id": pb, "content": [node]}], headers=h
     )

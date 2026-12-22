@@ -7,6 +7,7 @@ from app.core.paths import safe_join
 from app.core.utils import get_clean_file_name
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..connections import output_kind
 from ..exceptions import DataLoadError, ValidationError
 from ..repositories import saved
 from ..repositories.execution import EnginePersistence, write_pickle
@@ -228,6 +229,12 @@ class NodeSaver(_SourceNode):
             kind="model" if self.in_ports.get("Node") else "data",
             name=os.path.splitext(name)[0],
             node_name=node["node_name"],
+            port_type=output_kind(
+                self.project_id,
+                node["node_name"],
+                node["params"],
+                self._source_ref().partition(":")[2],
+            ),
         )
         return self._finish(f"Saved to {where}", where)
 

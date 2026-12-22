@@ -6,6 +6,7 @@ Maps node type keys to real engine classes and executes them.
 import logging
 from typing import Any
 
+from app.engine.exceptions import EngineError
 from app.engine.model import Evaluator as Evaluate
 from app.engine.model import FitModel, Model, Predict
 from app.engine.nets import (
@@ -42,11 +43,11 @@ NODE_CLASS_REGISTRY = {
     "train_test_split": TrainTestSplit,
     "joiner": Joiner,
     "splitter": Splitter,
-    "create_model": Model,
+    "model": Model,
     "fit_model": FitModel,
     "predict": Predict,
     "evaluate": Evaluate,
-    "create_preprocessor": Preprocessor,
+    "preprocessor": Preprocessor,
     "fit_preprocessor": FitPreprocessor,
     "transform": Transform,
     "fit_transform": FitTransform,
@@ -88,6 +89,8 @@ class NodeService:
             if isinstance(result, str):
                 return {"message": result, "error": True}
             return result
+        except EngineError as e:  # written for the user
+            return {"message": str(e), "error": True}
         except Exception as e:
             logger.exception(f"Error executing node '{node_type}'")
             return {"message": f"Error: {str(e)}", "error": True}

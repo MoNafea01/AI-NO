@@ -160,6 +160,11 @@ src/app/
   An input's key is what `in_ports` is saved under and what the engine reads. Outputs with the
   same key give the same value, whatever group they are in; connections still save an output's
   position (`group:port`), so never move an existing output: add new ones after it.
+- A port's `type` in `components.json` is the kind of value: `data`, `model`, `fitted_model`, `preprocessor`,
+  `fitted_preprocessor`, `layer`, `network`, or `node` (anything but data: savers and loaders). `core/catalog.py::accepts`
+  is the one rule of what fits what; the API sends it as each input's `accepts`. The UI refuses other connections
+  (`graph.ts::whyNot`) and so does the runner (`connections.py::wrong_inputs`), for imports and the API. A Node Saver
+  records the kind in `saved.json` (`port_type`), which is what a `node_loader` then gives.
 - `engine/configs/ports.py` says what each output key returns. Add an entry there with every
   new output key; a port without one is an error, never the whole result. Load a single output with `EnginePersistence.load_port` / `load_output`.
 - `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
@@ -185,6 +190,7 @@ src/app/
   that hash to match *and* the file to exist, because each execution overwrites the file.
 - `engine/finite.py`: nodes that train or predict refuse NaN and infinite values in X and y and say what to do
   (`data_problem`). NaN in X is allowed for scikit-learn models that handle it (their `allow_nan` tag: trees, forests).
+- A completed node whose `.pkl` was deleted from outside runs again when a run needs it.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
   Templates (`ARTIFACT_DIR/_templates/<id>.pkl`) are the one exception, and are opened only

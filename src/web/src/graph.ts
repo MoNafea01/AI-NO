@@ -144,20 +144,45 @@ export function downstream(nodes: ApiNode[], start: string): Set<string> {
   return found;
 }
 
-export function canConnect(
+const NEEDS: Record<string, string> = {
+  data: "data",
+  model: "a model",
+  fitted_model: "a trained model",
+  preprocessor: "a preprocessor",
+  fitted_preprocessor: "a fitted preprocessor",
+  layer: "a network layer",
+  network: "a neural network",
+  node: "a node",
+};
+const GIVES: Record<string, string> = { ...NEEDS, model: "an untrained model", network: "an untrained network" };
+
+/**
+ * Why two ports cannot be connected, or null if they can. `savedKinds` holds the kind of each
+ * saved node by its path, since a loader gives whatever was saved.
+ */
+export function whyNot(
   nodes: ApiNode[],
   components: Map<string, Component>,
   edge: Connection,
-): boolean {
+  savedKinds: Map<string, string> = new Map(),
+): string | null {
   const source = nodes.find((n) => n.id === edge.source);
   const target = nodes.find((n) => n.id === edge.target);
-  if (!source || !target || source === target) return false;
-  const from = findOutput(components.get(source.node_name), edge.sourcePort);
+  if (!source || !target) return "This port no longer exists";
+  if (source === target) return "A node cannot be connected to itself";
+  const [g, p] = split(edge.sourcePort);
+  const from = components.get(source.node_name)?.outputs?.[g]?.ports[p];
   const to = layouts(components.get(target.node_name), "inputs")
-    .flatMap((g) => g.ports)
-    .find((p) => p.key === edge.input);
-  if (!from || !to || from.carries !== carries(to.type)) return false;
-  return !downstream(nodes, target.id).has(source.id); // no cycles
+    .flatMap((group) => group.ports)
+    .find((port) => port.key === edge.input);
+  if (!from || !to) return "This port no longer exists";
+  const saved = from.type === "node" ? savedKinds.get(String(source.params?.node_path ?? "")) : undefined;
+  const kind = saved ?? from.type;
+  if (!(to.accepts ?? [to.type]).includes(kind)) {
+    const [needs, gives] = [NEEDS[to.type] ?? to.type, GIVES[kind] ?? kind];
+    return `${portLabel(to.name)} needs ${needs}, but ${nodeTitle(source)} gives ${gives}`;
+  }
+  return downstream(nodes, target.id).has(source.id) ? "This would make a circle" : null;
 }
 
 /** Ports without any reference to the given nodes; the same object if there is none. */

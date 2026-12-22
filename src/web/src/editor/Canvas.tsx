@@ -10,14 +10,16 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
+import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppearance } from "../appearance";
-import type { Component } from "../api";
+import { api, type Component } from "../api";
 import {
-  canConnect, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, reusedIn, sameOutput, type Turn,
-  turned,
+  type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
+  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, reusedIn, sameOutput, type Turn, turned,
+  whyNot,
 } from "../graph";
+import { useToast } from "../ui";
 import { DRAG_TYPE } from "./dnd";
 import { type CardNode, NodeCard } from "./NodeCard";
 import type { NewNode } from "./Palette";
@@ -49,6 +51,12 @@ export function Canvas(props: {
   const { connect, disconnect, patch, remove, results } = store;
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
   const flow = useReactFlow();
+  const toast = useToast();
+  const saved = useQuery({ queryKey: ["saved", store.pid], queryFn: () => api.saved(store.pid) }).data;
+  const savedKinds = useMemo(
+    () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [[s.path, s.port_type] as const] : []))),
+    [saved],
+  );
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
   // first card, and on an empty canvas would move that card away from where it was dropped.
   const measured = useNodesInitialized();
@@ -159,7 +167,19 @@ export function Canvas(props: {
       onNodeDragStop={(_event, _node, moved) =>
         moved.forEach((m) => patch(m.id, { location_x: Math.round(m.position.x), location_y: Math.round(m.position.y) }))
       }
-      isValidConnection={(c) => canConnect(nodes, components, toConnection(c))}
+      isValidConnection={(c) => !whyNot(nodes, components, toConnection(c), savedKinds)}
+      onConnectEnd={(_event, { isValid, fromHandle, toHandle }) => {
+        // Dropped on a port that does not take it: say why, rather than only refusing.
+        if (isValid || !fromHandle || !toHandle || fromHandle.type === toHandle.type) return;
+        const [from, to] = fromHandle.type === "source" ? [fromHandle, toHandle] : [toHandle, fromHandle];
+        const reason = whyNot(
+          nodes,
+          components,
+          toConnection({ source: from.nodeId, sourceHandle: from.id ?? null, target: to.nodeId, targetHandle: to.id ?? null }),
+          savedKinds,
+        );
+        if (reason) toast(reason, { tone: "bad" });
+      }}
       onConnect={(c) => connect(toConnection(c))}
       onDelete={({ nodes: chosen, edges }) => {
         const gone = new Set(chosen.map((n) => n.id));

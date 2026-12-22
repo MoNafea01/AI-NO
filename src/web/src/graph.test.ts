@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
 import {
-  canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, runProblems, sameOutput, slanted, turned, withoutRefs,
+  connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
+  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
 
@@ -90,8 +90,8 @@ test("ports are matched by key, whatever they are called", () => {
   expect(sameOutput(renamed, 1, "0:0")).toBe("1:0");
   const all = new Map([...catalog, [renamed.name, renamed]]);
   const edge = { source: "l", sourcePort: "0:0", target: "f", input: "X" };
-  expect(canConnect([nodes[0]!, f], all, edge)).toBe(true);
-  expect(canConnect([nodes[0]!, f], all, { ...edge, input: "Features" })).toBe(false);
+  expect(!whyNot([nodes[0]!, f], all, edge)).toBe(true);
+  expect(!whyNot([nodes[0]!, f], all, { ...edge, input: "Features" })).toBe(false);
   // The same name does not make it the same value.
   expect(sameOutput(component("s", [], [["a=data/data"], ["b=data/data"]]), 1, "0:0")).toBeUndefined();
 });
@@ -114,12 +114,12 @@ test("connections skip nodes that no longer exist", () => {
 
 test("only matching ports connect, and never in a circle", () => {
   const edge = (source: string, sourcePort: string, target: string, input: string) =>
-    canConnect(nodes, catalog, { source, sourcePort, target, input });
+    !whyNot(nodes, catalog, { source, sourcePort, target, input });
   expect(edge("l", "0:1", "f", "y")).toBe(true);
   expect(edge("m", "0:0", "f", "y")).toBe(false);
   expect(edge("f", "1:1", "f", "X")).toBe(false);
   const circle = [node("a", "model_fitter", { X: "b:1:1" }), node("b", "model_fitter")];
-  expect(canConnect(circle, catalog, { source: "a", sourcePort: "1:1", target: "b", input: "X" })).toBe(false);
+  expect(!whyNot(circle, catalog, { source: "a", sourcePort: "1:1", target: "b", input: "X" })).toBe(false);
 });
 
 test("state derived from the graph", () => {
@@ -241,4 +241,30 @@ test("models and preprocessors are shown by family, in catalog order", () => {
     ["svm", ["svc"]],
   ]);
   expect(familyGroups("core", models)).toEqual([{ family: null, items: models }]);
+});
+
+test("an input takes only the kinds the catalog lists, and says why it refuses another", () => {
+  const taking = (name: string, key: string, type: string, accepts: string[]): Component => ({
+    ...component(name, [], []),
+    inputs: [{ name: "", ports: [{ key, name: key, type, accepts }] }],
+  });
+  const all = new Map(
+    [
+      component("ridge", [], [["model/model"]]),
+      component("simple_imputer", [], [["preprocessor/preprocessor"]]),
+      component("node_loader", [], [["node=Node/node"]]),
+      taking("model_fitter", "Model", "model", ["model", "fitted_model", "node"]),
+      taking("predictor", "Fitted Model", "fitted_model", ["fitted_model", "node"]),
+    ].map((c) => [c.name, c]),
+  );
+  const loaded = { ...node("s", "node_loader"), params: { node_path: "saved/x.pkl" } };
+  const placed = [node("r", "ridge"), node("i", "simple_imputer"), loaded, node("f", "model_fitter"), node("p", "predictor")];
+  const why = (source: string, target: string, input: string, kinds?: Map<string, string>) =>
+    whyNot(placed, all, { source, sourcePort: "0:0", target, input }, kinds);
+  expect(why("r", "f", "Model")).toBeNull();
+  expect(why("i", "f", "Model")).toBe("Model needs a model, but Simple imputer gives a preprocessor");
+  expect(why("r", "p", "Fitted Model")).toBe("Fitted Model needs a trained model, but Ridge gives an untrained model");
+  expect(why("s", "p", "Fitted Model")).toBeNull(); // saved before kinds were recorded
+  expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "fitted_model"]]))).toBeNull();
+  expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "preprocessor"]]))).toContain("gives a preprocessor");
 });
