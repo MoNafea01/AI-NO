@@ -287,6 +287,7 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | GET | `/api/v1/flows/{id}` | Versions, and what stops or warns about publishing |
 | POST | `/api/v1/flows/{id}/publish` | Keep the flow as its next version |
 | POST | `/api/v1/flows/{id}/use` | Add a version of the flow to a workflow as one node |
+| POST | `/api/v1/flows/{id}/copy` | Make another flow of the canvas, a published version, or a saved one |
 | POST | `/api/v1/flows/from-nodes` | Make a flow of chosen nodes, and optionally use it in their place |
 | GET | `/api/v1/flows/{id}/uses` | Where the flow is used, and what updating would cut |
 | POST | `/api/v1/flows/{id}/update-uses` | Move every use to a version, except in workflows that are running |

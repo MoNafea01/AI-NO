@@ -1841,6 +1841,42 @@
           ]
         },
         {
+          "name": "Copy a flow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/copy",
+            "description": "Without \"version\" or \"snapshot_id\" it copies what is drawn now.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Copy\",\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Update a flow everywhere",
           "request": {
             "method": "POST",

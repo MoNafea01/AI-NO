@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, isActive, type RunStatus, type Snapshot } from "../api";
+import { api, ApiError, type FlowSource, isActive, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
+import { CopyFlow, snapshotName, versionName } from "./CopyFlow";
 import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -18,8 +19,14 @@ export const RUN_WORDS: Record<RunStatus, string> = {
 const wentWrong = (r: { status: RunStatus }) => r.status === "completed_with_errors" || r.status === "failed";
 
 /** Saved versions of the workflow, and its recent runs. */
-export function History(props: { store: WorkflowStore; onClose: () => void; onShowNode: (id: string) => void }) {
-  const { store, onClose } = props;
+export function History(props: {
+  store: WorkflowStore;
+  /** What is open, if it is a flow: its versions can become flows of their own. */
+  flow: { id: string; name: string; description: string | null } | undefined;
+  onClose: () => void;
+  onShowNode: (id: string) => void;
+}) {
+  const { store, flow, onClose } = props;
   const { pid, wid } = store;
   const [opened, setOpened] = useState<string | null>(null);
   const [clearing, setClearing] = useState<"all" | "with_errors" | null>(null);
@@ -28,6 +35,8 @@ export function History(props: { store: WorkflowStore; onClose: () => void; onSh
   const [error, setError] = useState("");
   const [restoring, setRestoring] = useState<Snapshot | null>(null);
   const [deleting, setDeleting] = useState<Snapshot | null>(null);
+  const [copying, setCopying] = useState<{ source: FlowSource; from: string } | null>(null);
+  const published = useQuery({ queryKey: ["flow", pid], queryFn: () => api.flow(pid), enabled: !!flow, staleTime: 0 });
   const [pendingSave, setPendingSave] = useState<{
     label: string;
     candidate: Pick<Snapshot, "id" | "version" | "label" | "last_used_at">;
@@ -125,7 +134,7 @@ export function History(props: { store: WorkflowStore; onClose: () => void; onSh
                 <li key={s.id}>
                   <div>
                     <span dir="auto">
-                      {s.label || `Version ${s.version}`}
+                      {snapshotName(s)}
                       {s.is_current ? " · Current" : ""}
                     </span>
                     <small>
@@ -133,6 +142,14 @@ export function History(props: { store: WorkflowStore; onClose: () => void; onSh
                     </small>
                   </div>
                   <div className="snapshot-actions">
+                    {flow && (
+                      <button
+                        className="button quiet"
+                        onClick={() => setCopying({ source: { snapshot_id: s.id }, from: snapshotName(s) })}
+                      >
+                        Make a copy
+                      </button>
+                    )}
                     <button className="button quiet" disabled={store.running} onClick={() => setRestoring(s)}>
                       Restore
                     </button>
@@ -144,6 +161,30 @@ export function History(props: { store: WorkflowStore; onClose: () => void; onSh
               ))}
           </ul>
         </section>
+        {!!published.data?.versions.length && (
+          <section>
+            <h3>Published versions</h3>
+            <ul className="history-list">
+              {published.data.versions.map((v) => (
+                <li key={v.number}>
+                  <div>
+                    <span>{versionName(v)}</span>
+                    {v.note && <small dir="auto">{v.note}</small>}
+                    <small>{timeAgo(v.created_at)}</small>
+                  </div>
+                  <div className="snapshot-actions">
+                    <button
+                      className="button quiet"
+                      onClick={() => setCopying({ source: { version: v.number }, from: `version ${v.number}` })}
+                    >
+                      Make a copy
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
           <div className="section-title">
             <h3>Recent runs</h3>
@@ -230,6 +271,7 @@ export function History(props: { store: WorkflowStore; onClose: () => void; onSh
           </p>
         </FormDialog>
       )}
+      {copying && flow && <CopyFlow flow={flow} {...copying} onClose={() => setCopying(null)} />}
       {restoring && (
         <FormDialog
           title={`Restore ${restoring.label || `version ${restoring.version}`}?`}

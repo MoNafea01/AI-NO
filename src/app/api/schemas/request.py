@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.core.ids import Id
 
@@ -106,6 +106,19 @@ class ProjectUpdate(BaseSchema):
 class FlowCreate(BaseSchema):
     name: str = Field(..., min_length=1, max_length=255)
     description: str = ""
+
+
+class FlowCopy(FlowCreate):
+    """What to copy: a published version, one saved in the history, or what is drawn now."""
+
+    version: int | None = None
+    snapshot_id: Id | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if self.version is not None and self.snapshot_id is not None:
+            raise ValueError("Choose a version or a snapshot_id, not both")
+        return self
 
 
 class FlowPublish(BaseSchema):

@@ -14,12 +14,15 @@ from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_project
 from app.db.sql.repositories.flow import FlowRepository
 from app.db.sql.repositories.node import NodeRepository
+from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
+from app.db.sql.repositories.workflow import WorkflowRepository
+from app.services.flow_copy import copy_flow
 from app.services.flow_fold import FoldError, make_flow
 from app.services.flow_update import use_version, uses_of, what_it_cuts
 from app.services.flow_use import use_flow
 from app.services.flows import blueprint, same
 
-from ...schemas.request import FlowCreate, FlowFromNodes, FlowPublish, FlowUpdate, FlowUse
+from ...schemas.request import FlowCopy, FlowCreate, FlowFromNodes, FlowPublish, FlowUpdate, FlowUse
 from ...schemas.response import (
     FlowDetailResponse,
     FlowFromNodesResponse,
@@ -29,7 +32,7 @@ from ...schemas.response import (
     FlowVersionResponse,
     NodeResponse,
 )
-from ._helpers import node_response
+from ._helpers import build_snapshot, node_response
 
 flows_router = APIRouter(prefix="/flows", tags=["flows"])
 
@@ -151,6 +154,28 @@ async def publish_flow(request: Request, body: FlowPublish, flow=Depends(require
         )
     except IntegrityError:  # published twice at once
         raise HTTPException(status_code=409, detail="This flow was just published") from None
+
+
+@flows_router.post("/{flow_id}/copy", response_model=FlowResponse, status_code=201)
+async def copy_a_flow(request: Request, body: FlowCopy, flow=Depends(require_flow)):
+    """A new, independent flow: of what is drawn now, a ``version``, or a ``snapshot_id``.
+
+    It is published as version 1 if it gives what a published version of the original gives.
+    """
+    db = request.app.state.db_client
+    if body.version is not None:
+        nodes = (await get_version(request, flow.id, body.version)).nodes
+    elif body.snapshot_id is not None:
+        saved = await WorkflowSnapshotRepository(db).get_by_id(body.snapshot_id)
+        if not saved or not await WorkflowRepository(db).get_for_project(
+            saved.workflow_id, flow.id
+        ):
+            raise HTTPException(status_code=404, detail="Snapshot not found")
+        nodes = saved.snapshot
+    else:
+        nodes = [build_snapshot(n) for n in await NodeRepository(db).get_by_project(flow.id)]
+    versions = await _repo(request).versions(flow.id)
+    return _flow(*await copy_flow(db, flow, nodes, versions, body.name, body.description))
 
 
 @flows_router.post("/{flow_id}/use", response_model=list[NodeResponse], status_code=201)
