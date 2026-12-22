@@ -1,4 +1,5 @@
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 from .network import as_network
@@ -20,6 +21,8 @@ class FeatureExtractor(BaseNode):
             data = EnginePersistence.load_output(data_ref, self.project_id)
             if data is None:
                 return "X has no data. Run the node it comes from first."
+            if problem := data_problem(network, data):
+                return problem
             features = network.features(data, self.params.get("layer") or "last_hidden")
         except Exception as e:
             return f"Could not extract features: {e}"

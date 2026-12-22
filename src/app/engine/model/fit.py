@@ -2,6 +2,7 @@ import numpy as np
 
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder, as_rows
 
@@ -53,6 +54,10 @@ class Fit(BaseNode, ActionMixin):
             self.model = EnginePersistence.load_data(model_path, project_id=self.project_id)
         else:
             self.model = None
+
+        if problem := data_problem(self.model, self.X, self.y):
+            self.payload = problem
+            return self.payload
 
         self.payload = self._fit_handler(self.model)
         return self.payload

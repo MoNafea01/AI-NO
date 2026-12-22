@@ -1,6 +1,7 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..cancellation import cancel_check
+from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 from .network import as_network
@@ -40,6 +41,10 @@ class Fit(BaseNode, ActionMixin):
             model_obj = EnginePersistence.load_data(model_path, project_id=self.project_id)
         else:
             self.payload = "No model reference provided."
+            return self.payload
+
+        if problem := data_problem(model_obj, self.X, self.y):
+            self.payload = problem
             return self.payload
 
         self.payload = self._fit_handler(model_obj)
