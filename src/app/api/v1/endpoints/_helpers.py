@@ -40,6 +40,20 @@ def node_response(node) -> NodeResponse:
     )
 
 
+def build_snapshot(node) -> dict:
+    """Build a snapshot entry from a Node, excluding execution data."""
+    return {
+        "id": node.id,
+        "node_name": node.node_name,
+        "params": node.params or {},
+        "in_ports": node.in_ports or {},
+        "out_ports": node.out_ports or {},
+        "gui_meta": node.gui_meta or {},
+        "parent_id": node.parent_id,
+        "origin_id": node.origin_id,
+    }
+
+
 async def node_result(request: Request, node) -> NodeResultResponse:
     payload = node.payload or {}
     error = None

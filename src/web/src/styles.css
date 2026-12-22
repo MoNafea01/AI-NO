@@ -85,6 +85,9 @@ textarea { resize: vertical; }
 .history-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .history-list li > div > * { display: block; overflow-wrap: anywhere; }
 .snapshot-actions { display: flex; flex: none; gap: 6px; }
+/* Three buttons leave no room beside them. */
+.history-list li:has(.snapshot-actions > :nth-child(3)) { flex-direction: column; align-items: stretch; }
+.snapshot-actions:has(> :nth-child(3)) { justify-content: flex-end; }
 
 .toasts { position: fixed; z-index: 60; bottom: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
 .toast { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; border-radius: var(--radius-m); background: var(--ink); color: var(--canvas); box-shadow: var(--shadow); }
@@ -364,7 +367,7 @@ textarea { resize: vertical; }
 .ports :not(.model) > .react-flow__handle.connectingto, .ports .model .react-flow__handle.connectingto::before { background: var(--bad); }
 .ports :not(.model) > .react-flow__handle.valid, .ports .model .react-flow__handle.valid::before { background: var(--c); }
 /* An input or output of a flow. */
-.card.flow-port { display: block; width: 172px; min-width: 0; border-radius: 999px; }
+.card.flow-port { display: block; width: 188px; min-width: 0; border-radius: 999px; }
 .capsule { --c: var(--data); position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 16px 6px 14px; border-radius: inherit; background: color-mix(in srgb, var(--c) 20%, var(--surface)); }
 .capsule.model { --c: var(--model); }
 .capsule.done { --c: var(--done); }

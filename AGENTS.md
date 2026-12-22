@@ -196,6 +196,8 @@ src/app/
   - A Flow Input's kind comes from what uses it, the strictest if several do. The port kind `any` exists only for these
     two nodes (`catalog.accepts`); `connections.py` and `whyNot` in `graph.ts` look through a Flow Input.
   - `connections.py` and `whyNot` look through a Flow Output in the same way.
+  - `POST /flows/{id}/copy` (`services/flow_copy.py`) makes an independent flow of the canvas, of a published `version`,
+    or of a `snapshot_id` of its history. It is published at once if it gives what a published version gives.
 - **A flow in a workflow** (`services/flow_use.py`, `POST /flows/{id}/use`) is a `flow` node, only a frame, plus a real
   copy of each node of the version. `nodes.parent_id` names the frame and `origin_id` the version's node.
   - Cables go to the copies of the flow's ports, never to the frame. `runner.py` leaves frames out, and a run that
@@ -326,7 +328,7 @@ src/app/
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
-| `app/api/v1/endpoints/flows.py` | Flows: list, create (also from nodes), publish, use in a workflow, update uses |
+| `app/api/v1/endpoints/flows.py` | Flows: list, create (also from nodes), copy, publish, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 

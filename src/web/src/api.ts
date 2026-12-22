@@ -51,6 +51,8 @@ export interface FlowVersion {
   outputs: FlowPort[];
   created_at: string;
 }
+/** What to copy of a flow; empty for what is drawn now. */
+export type FlowSource = { version?: number; snapshot_id?: string };
 export interface Flow {
   id: string; // also its project's
   name: string;
@@ -422,6 +424,8 @@ export const api = {
   flows: () => json<Flow[]>("GET", "/flows/"),
   flow: (id: string) => json<FlowDetails>("GET", `/flows/${id}`),
   createFlow: (name: string, description = "") => json<Flow>("POST", "/flows/", { name, description }),
+  copyFlow: (id: string, name: string, description: string, source: FlowSource) =>
+    json<Flow>("POST", `/flows/${id}/copy`, { name, description, ...source }),
   /** Its "flow" node, then the nodes in it. */
   useFlow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
     json<ApiNode[]>("POST", `/flows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),

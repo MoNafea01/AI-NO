@@ -327,7 +327,7 @@ function Bench(props: {
           />
         )}
       </div>
-      {showHistory && <History store={store} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
+      {showHistory && <History store={store} flow={isFlow ? project : undefined} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
 }

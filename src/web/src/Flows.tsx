@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Flow } from "./api";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
+import { CopyFlow } from "./editor/CopyFlow";
 import { refreshWorkflows } from "./editor/FlowUses";
 import { errorText, FormDialog, Menu } from "./ui";
 
@@ -79,7 +80,7 @@ function UsedIn({ id }: { id: string }) {
 }
 
 function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "copy" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", flow.id], queryFn: () => api.projectNodes(flow.id) });
   const { version } = flow;
   const queryClient = useQueryClient();
@@ -99,6 +100,7 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
         label={`Actions for ${flow.name}`}
         items={[
           { label: "Rename", run: () => setDialog("edit") },
+          { label: "Make a copy…", run: () => setDialog("copy") },
           { label: "Delete", run: () => setDialog("delete"), danger: true },
         ]}
       />
@@ -115,6 +117,7 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
           <ProjectFields project={flow} />
         </FormDialog>
       )}
+      {dialog === "copy" && <CopyFlow flow={flow} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
         <DeleteProject
           project={flow}

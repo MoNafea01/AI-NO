@@ -39,26 +39,12 @@ from ...schemas.response import (
     WorkflowDetailResponse,
     WorkflowResponse,
 )
-from ._helpers import node_response, node_result
+from ._helpers import build_snapshot, node_response, node_result
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
 
 _STREAM_INTERVAL_SECONDS = 0.3
 _STREAM_HEARTBEAT_SECONDS = 15
-
-
-def _build_snapshot(node) -> dict:
-    """Build a snapshot entry from a Node, excluding execution data."""
-    return {
-        "id": node.id,
-        "node_name": node.node_name,
-        "params": node.params or {},
-        "in_ports": node.in_ports or {},
-        "out_ports": node.out_ports or {},
-        "gui_meta": node.gui_meta or {},
-        "parent_id": node.parent_id,
-        "origin_id": node.origin_id,
-    }
 
 
 def _count(snapshot: list[dict] | None) -> int:
@@ -422,7 +408,7 @@ async def save_snapshot(
     nodes = await node_repo.get_by_project(project_id)
     workflow_nodes = [n for n in nodes if n.workflow_id == workflow_id]
 
-    snapshot_data = [_build_snapshot(n) for n in workflow_nodes]
+    snapshot_data = [build_snapshot(n) for n in workflow_nodes]
 
     snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
     try:
