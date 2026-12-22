@@ -105,6 +105,25 @@ async def test_unchanged_node_is_served_from_cache(make_flow):
     assert flow.data("m").alpha == 1.0
 
 
+async def test_a_run_says_which_results_it_reused(make_flow):
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("split", "train_test_splitter")
+    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+
+    async def reused(*changed):
+        args = await flow.start(*changed)
+        await flow.execute(args)
+        run = (await flow.c.get(f"/api/v1/workflows/runs/{args['run_id']}", headers=flow.h)).json()
+        names = {v: k for k, v in flow.ids.items()}
+        return {names[s["node_id"]]: s["reused"] for s in run["steps"]}
+
+    assert await reused() == {"load": False, "split": False}
+    assert await reused("load", "split") == {"load": True, "split": True}
+    await flow.put("split", params={"test_size": 0.5, "random_state": 42})
+    assert await reused("split") == {"split": False}  # the loader is not run at all
+
+
 async def test_identical_nodes_each_get_an_artifact(make_flow):
     flow = await make_flow()
     await flow.add("a", "lasso")

@@ -136,6 +136,8 @@ export interface RunStep {
   node_id: string;
   status: NodeStatus;
   error: string | null;
+  /** It took its result from an earlier run, as nothing it depends on had changed. */
+  reused?: boolean;
 }
 export interface Run {
   id: string;

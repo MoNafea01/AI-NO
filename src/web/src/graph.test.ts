@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
 import {
   canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, sameOutput, slanted, turned, withoutRefs, withRun,
+  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, sameOutput, slanted, turned, withoutRefs, withRun,
 } from "./graph";
 
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
@@ -171,6 +171,24 @@ test("following a run to its end leaves every node in its final state", () => {
   expect(statuses(stopped)).toBe("completed pending pending");
   // A node the run did not reach keeps what it had.
   expect(withRun([node("old", "z")], state("completed", []))[0]!.status).toBe("completed");
+});
+
+test("a run shows which nodes kept their last result", () => {
+  const state = (steps: RunStep[]) => ({ id: "r", status: "completed", error: null, steps }) as Run;
+  const nodes = [node("load", "data_loader", {}, "pending"), node("split", "x", {}, "pending")];
+  const shown = (run: Run) => [...reusedIn(run, withRun(nodes, run))];
+  const first = state([
+    { node_id: "load", status: "completed", error: null, reused: true },
+    { node_id: "split", status: "completed", error: null },
+  ]);
+  expect(shown(first)).toEqual(["load"]);
+  // A node the run does not need keeps its earlier result too.
+  const done = nodes.map((n) => ({ ...n, status: "completed" }) as ApiNode);
+  expect([...reusedIn(state([{ node_id: "load", status: "completed", error: null }]), done)]).toEqual(["split"]);
+  expect(shown(state([{ node_id: "load", status: "failed", error: "x", reused: true }]))).toEqual([]);
+  expect(reusedIn(null, done).size).toBe(0); // before any run, nothing is marked
+  const running = { ...state([{ node_id: "load", status: "completed", error: null, reused: true }]), status: "running" };
+  expect([...reusedIn(running as Run, done)]).toEqual(["load"]); // not yet the nodes it has not reached
 });
 
 test("models and preprocessors are shown by family, in catalog order", () => {

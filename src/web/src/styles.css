@@ -315,6 +315,7 @@ textarea { resize: vertical; }
 .reading { grid-area: read; display: block; padding: 6px 12px; border-top: 1px solid var(--line); font: 11px/1.4 var(--mono); overflow-wrap: anywhere; }
 .reading.todo { color: var(--done); }
 .card.failed .reading { color: var(--bad); }
+.reading .reused { float: inline-end; margin-inline-start: 8px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; font: inherit; font-size: 10px; color: var(--muted); }
 .card.running .reading { color: var(--busy); }
 
 /* ── Cables ── */

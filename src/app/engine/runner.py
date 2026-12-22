@@ -262,7 +262,10 @@ def _execute_node(
     if cached is not None:
         NodeRepository.sync_set_status(node_id, "completed")
         WorkflowStepRepository.sync_create(run_id, node_id, node_type)
-        WorkflowStepRepository.sync_update(run_id, node_id, "completed", result=cached)
+        # ``reused`` tells the UI that this step took the result of an earlier run.
+        WorkflowStepRepository.sync_update(
+            run_id, node_id, "completed", result={**cached, "reused": True}
+        )
         return True, node_hash
 
     # ── Fresh execution ─────────────────────────────────────────────

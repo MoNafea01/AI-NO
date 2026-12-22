@@ -89,6 +89,7 @@ def _run_state(run) -> dict:
                 "node_type": s.node_type,
                 "status": s.status,
                 "error": s.error,
+                "reused": bool(isinstance(s.result, dict) and s.result.get("reused")),
             }
             for s in (run.steps or [])
         ],

@@ -231,6 +231,20 @@ export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
   });
 }
 
+/**
+ * The nodes whose result the last run did not compute: it was kept from an earlier run,
+ * as nothing it depends on had changed, or the run did not need the node at all.
+ */
+export function reusedIn(run: Run | null, nodes: ApiNode[]): Set<string> {
+  if (!run) return new Set();
+  const steps = new Map(run.steps.map((s) => [s.node_id, s]));
+  // While it runs, a node it has not reached yet may still be computed.
+  if (isActive(run.status)) return new Set(run.steps.filter((s) => s.reused).map((s) => s.node_id));
+  return new Set(
+    nodes.filter((n) => n.status === "completed" && (steps.get(n.id)?.reused ?? !steps.has(n.id))).map((n) => n.id),
+  );
+}
+
 /** Sections of the palette whose nodes are shown by family. */
 const BY_FAMILY = new Set(["models", "preprocessors"]);
 const FAMILIES = new Map([
