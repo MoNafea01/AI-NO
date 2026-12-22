@@ -81,6 +81,11 @@ The user installs one application. It starts a local server and opens the UI in 
 ### 6. Payments
 - [ ] See Phase 4 below. A payment adds one ledger entry, keyed by the provider's event id
 
+### 7. Using trained models: inference and deployment (idea, not looked into yet)
+- [ ] After training, a stage where the models are used: a trained workflow answers new data,
+  from API calls or from a stream of data, instead of only being run again from the editor.
+  How it is served, where it runs and what it costs are still to be worked out
+
 ## Design: Messages Between App and Server
 
 Three hops with different needs, so no single tool for all of them:
