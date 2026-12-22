@@ -69,13 +69,39 @@ export function inputLayout(node: ApiNode, component: Component | undefined): nu
   return Math.max(0, all.findIndex((g) => used.every((key) => g.ports.some((p) => p.key === key))));
 }
 
+/** In the order the user gave the ports; those without a place in it stay as they were, at the end. */
+export function inOrder<T>(ports: T[], order: string[] = [], keyOf: (port: T) => string): T[] {
+  if (!order.length) return ports;
+  const place = (port: T) => {
+    const at = order.indexOf(keyOf(port));
+    return at < 0 ? order.length : at;
+  };
+  return [...ports].sort((a, b) => place(a) - place(b));
+}
+
+/** The order to keep after these ports were put in this one: ports of other layouts keep theirs. */
+export const newOrder = (shown: string[], before: string[] = []): string[] => [
+  ...shown,
+  ...before.filter((key) => !shown.includes(key)),
+];
+
+/** How a node is drawn, besides its name and place: what a copy of it takes along. */
+export const lookOf = ({ gui_meta }: ApiNode) => ({
+  input_group: gui_meta?.input_group,
+  output_group: gui_meta?.output_group,
+  direction: gui_meta?.direction,
+  input_order: gui_meta?.input_order,
+  output_order: gui_meta?.output_order,
+});
+
 /** The ports of a layout, then any other port that still has a cable. */
-export function outputPorts(component: Component | undefined, layout = 0, used: Iterable<string> = []): Port[] {
+export function outputPorts(component: Component | undefined, layout = 0, used: Iterable<string> = [], order?: string[]): Port[] {
   const others = [...new Set(used)].filter((key) => !hasOutput(component, layout, key));
-  return [
+  const ports = [
     ...(layouts(component, "outputs")[layout]?.ports ?? []),
     ...others.flatMap((key) => findOutput(component, key) ?? []),
   ].map(asPort);
+  return inOrder(ports, order, (p) => p.key);
 }
 
 /** What a node is for, which gives it its colour: a node without outputs does something, such as saving. */
@@ -86,13 +112,13 @@ export function mainOutput(component: Component | undefined, layout = 0): Carrie
   return (shown.size === 1 ? only : outputPorts(component)[0]?.carries) ?? "done";
 }
 
-export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): Port[] {
+export function inputPorts(component: Component | undefined, layout = 0, used: string[] = [], order?: string[]): Port[] {
   const all = layouts(component, "inputs");
   const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.key, p]));
   for (const port of all.flatMap((g) => g.ports)) {
     if (used.includes(port.key) && !ports.has(port.key)) ports.set(port.key, port);
   }
-  return [...ports.values()].map(asPort);
+  return inOrder([...ports.values()].map(asPort), order, (p) => p.key);
 }
 
 export interface Connection {

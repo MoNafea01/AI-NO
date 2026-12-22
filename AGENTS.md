@@ -173,6 +173,8 @@ src/app/
 - `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
   editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
   `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
+- `gui_meta.input_order` / `output_order` are lists of port keys: the order the editor shows them in, in every group. Ports
+  that are not listed come after, and an empty list is the catalog's order. Only the editor reads them (`graph.ts::inOrder`).
 - A data loader may be created without a dataset; running it without one is the error.
 - A **Node Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
   computer, picked with `GET /folders/` (which only exists there); on a server the folder is only part of its name.

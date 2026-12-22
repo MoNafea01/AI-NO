@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -9,6 +9,10 @@ from .base import BaseSchema, EmailStr
 # ── Node Schemas ──
 # The side of the node its outputs are on; the inputs are always on the opposite side.
 Direction = Literal["right", "down", "left", "up"]
+
+
+# The keys of a node's ports, in the order the editor shows them. An empty list is the catalog's order.
+PortOrder = Annotated[list[str], Field(max_length=50)]
 
 
 class NodeCreate(BaseSchema):
@@ -25,6 +29,8 @@ class NodeCreate(BaseSchema):
     input_group: int | None = Field(None, ge=0)
     output_group: int | None = Field(None, ge=0)
     direction: Direction | None = None
+    input_order: PortOrder | None = None
+    output_order: PortOrder | None = None
     message: str = "Done"
 
 
@@ -39,6 +45,8 @@ class NodeUpdate(BaseSchema):
     input_group: int | None = Field(None, ge=0)
     output_group: int | None = Field(None, ge=0)
     direction: Direction | None = None
+    input_order: PortOrder | None = None
+    output_order: PortOrder | None = None
     message: str | None = None
     gui_meta: dict[str, Any] | None = None
 

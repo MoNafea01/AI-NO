@@ -261,6 +261,19 @@ input[type="checkbox"]:checked::before {
 .changed-param .link { padding: 0; text-align: start; }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
+.port-side + .port-side { margin-top: 14px; }
+.port-side > .field { margin-bottom: 6px; }
+.port-side h4 { margin: 0 0 6px; font-size: inherit; font-weight: 550; }
+.port-order { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
+.port-order li { --c: var(--data); background: var(--surface); }
+.port-order li.model { --c: var(--model); }
+.port-order li.done { --c: var(--done); }
+.port-order li + li { border-top: 1px solid var(--line); }
+.port-order button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; text-align: start; cursor: grab; touch-action: none; user-select: none; }
+.port-order button:hover, .port-order .dragged button { background: color-mix(in srgb, var(--c) 14%, var(--surface)); }
+.port-order button:focus-visible { outline-offset: -3px; }
+.port-order .dragged button { cursor: grabbing; }
+.port-order svg { flex: none; width: 10px; height: 16px; stroke: var(--c); stroke-width: 2.6; stroke-linecap: round; }
 .future-ports { margin-bottom: 14px; }
 .future-ports h3 { font-size: 14px; margin: 0 0 4px; }
 .future-ports ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 180px; overflow: auto; }

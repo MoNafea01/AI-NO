@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
-  changedParams, describe, findOutput, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
+  changedParams, describe, findOutput, formatValue, inOrder, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -45,7 +45,7 @@ export function Inspector(props: {
   const title = !name || name === node.node_name ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
-  const ports = outputPorts(component, node.gui_meta?.output_group ?? 0);
+  const ports = outputPorts(component, node.gui_meta?.output_group ?? 0, [], node.gui_meta?.output_order);
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
 
@@ -90,7 +90,7 @@ export function Inspector(props: {
             {component && !component.outputs?.length && node.node_name !== "subflow_output" ? (
               <p className="saved-to">{result.message}</p>
             ) : (
-              result.outputs.map((o) => (
+              inOrder(result.outputs, node.gui_meta?.output_order, (o) => o.port).map((o) => (
                 <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
               ))
             )}
