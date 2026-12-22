@@ -291,15 +291,13 @@ export function History(props: {
           submit="Restore version"
           onClose={() => setRestoring(null)}
           onSubmit={async () => {
-            await store.settled();
-            await api.restoreSnapshot(pid, wid, restoring.id);
-            await store.reload();
+            await store.restore(restoring, snapshotName(restoring));
             onClose();
           }}
         >
           <p>
             The workflow on the canvas is replaced, and its results are removed until you run it again.
-            Other saved versions stay available.
+            Other saved versions stay available. Undo brings back what is there now, without its results.
           </p>
         </FormDialog>
       )}

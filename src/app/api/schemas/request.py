@@ -87,6 +87,8 @@ class WorkflowCreate(BaseSchema):
 class WorkflowUpdate(BaseSchema):
     name: str | None = Field(None, max_length=255)
     description: str | None = None
+    # The saved version the canvas came from; null if none. Undoing a restore puts back the one before.
+    current_version: int | None = None
 
 
 # ── Project Schemas ──

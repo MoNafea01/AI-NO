@@ -270,7 +270,9 @@ def _node_changes(node, body: NodeUpdate) -> dict:
     gui_updates = {k: kwargs.pop(k) for k in list(kwargs) if k in _GUI_FIELDS}
     selected_output = kwargs.pop("selected_output", None)
     if gui_updates:
-        kwargs["gui_meta"] = {**(node.gui_meta or {}), **gui_updates}
+        gui = {**(node.gui_meta or {}), **gui_updates}
+        # Null takes a setting away, so that the editor chooses again.
+        kwargs["gui_meta"] = {k: v for k, v in gui.items() if v is not None}
     if selected_output is not None:
         kwargs["params"] = {**(node.params or {}), "selected_output": selected_output}
 

@@ -112,8 +112,8 @@ export interface ApiNode {
     /** Keys of its ports as they are shown; those not listed come after. */
     input_order?: string[];
     output_order?: string[];
-  /** Inputs whose cable is drawn as a marker at each end. */
-  marked_inputs?: string[];
+    /** Inputs whose cable is drawn as a marker at each end. */
+    marked_inputs?: string[];
   } | null;
   in_ports: Ports | null;
   status: NodeStatus;
@@ -125,13 +125,13 @@ export interface NodePatch {
   displayed_name?: string;
   location_x?: number;
   location_y?: number;
-  input_group?: number;
-  output_group?: number;
-  direction?: Direction;
-  input_order?: string[];
-  output_order?: string[];
-  /** Inputs whose cable is drawn as a marker at each end. */
-  marked_inputs?: string[];
+  // Null goes back to how the editor shows it by itself.
+  input_group?: number | null;
+  output_group?: number | null;
+  direction?: Direction | null;
+  input_order?: string[] | null;
+  output_order?: string[] | null;
+  marked_inputs?: string[] | null;
 }
 
 export interface Output {
@@ -479,7 +479,7 @@ export const api = {
   workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
   createWorkflow: (pid: string, name: string, description = "") =>
     json<Workflow>("POST", `/workflows/${pid}/`, { name, description }),
-  updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string }) =>
+  updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string; current_version?: number | null }) =>
     json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
   cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
     json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),

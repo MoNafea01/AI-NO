@@ -336,3 +336,8 @@ async def test_chosen_ports_and_direction_are_kept_and_need_no_new_run(make_flow
     await call("PUT", json={"output_order": []})
     node = (await call("GET")).json()
     assert (node["gui_meta"]["output_order"], node["status"]) == ([], "completed")
+    # Null takes a setting away, as undoing the first change of it does.
+    await call("PUT", json={"direction": None, "marked_inputs": None})
+    node = (await call("GET")).json()
+    assert not {"direction", "marked_inputs"} & set(node["gui_meta"])
+    assert (node["gui_meta"]["output_group"], node["status"]) == (1, "completed")

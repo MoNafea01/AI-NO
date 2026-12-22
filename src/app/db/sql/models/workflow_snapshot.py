@@ -1,4 +1,4 @@
-"""Workflow snapshot model — stores versioned checkpoints for undo/redo."""
+"""Workflow snapshot model — a saved version of a workflow."""
 
 from sqlalchemy import Column, ForeignKey, Integer, String, func
 from sqlalchemy.orm import relationship
