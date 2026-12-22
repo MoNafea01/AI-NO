@@ -111,13 +111,14 @@ export function Canvas(props: {
   const { optionsStore: canvas } = useReactFlowStoreApi();
   const [lit, setLit] = useState<string[]>([]);
   const [picking, setPicking] = useState<{ at: { x: number; y: number }; markers: Marker[]; target: string; input: string } | null>(null);
+  const followed = useRef(""); // the cable last gone along
   const markerActions = useMemo(
     () => ({
       lit,
       light: setLit,
       follow: (ids: string[], to: "source" | "target") => {
-        const now = flow.getEdges().find((e) => e.selected)?.id ?? "";
-        const id = ids[(ids.indexOf(now) + 1) % ids.length]!;
+        const id = ids[(ids.indexOf(followed.current) + 1) % ids.length]!;
+        followed.current = id;
         canvas.getState().addSelectedEdges([id]);
         // After the side panel had the time to close, which moves the middle.
         setTimeout(() => {
@@ -129,6 +130,10 @@ export function Canvas(props: {
           const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
           void flow.setCenter(x + width / 2, y + height / 2, { zoom: Math.max(0.7, flow.getZoom()), duration: still ? 0 : 400 });
         }, 60);
+      },
+      select: (ids: string[]) => {
+        const id = ids.includes(followed.current) ? followed.current : ids[0]!;
+        canvas.getState().addSelectedEdges([id]);
       },
       show: (id: string, asMarkers: boolean) => {
         const edge = flow.getEdge(id);
