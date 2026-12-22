@@ -442,22 +442,6 @@ class EnginePersistence:
         values = tuple(data[k] for k in source.keys)
         return values if len(values) > 1 else values[0]
 
-    # ── Helpers ───────────────────────────────────────────────────────────
-
-    @staticmethod
-    def delete_node_files(node_id: str, project_id: str = None):
-        """Delete .pkl files for a node."""
-        try:
-            with get_sync_session() as session:
-                node = session.query(NodeModel).filter_by(id=node_id, project_id=project_id).first()
-                if node:
-                    pld = node.payload or {}
-                    node_path = pld.get("node_data")
-                    if node_path and os.path.exists(node_path):
-                        os.remove(node_path)
-        except Exception:
-            logger.exception("Failed to delete .pkl files for node %s", node_id)
-
     # ── Execution Cache ──────────────────────────────────────────────────
 
     @staticmethod

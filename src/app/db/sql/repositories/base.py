@@ -2,7 +2,7 @@
 
 from typing import Generic, TypeVar
 
-from sqlalchemy import delete, inspect, select
+from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.sql.models.base import SQLAlchemyBase
@@ -73,14 +73,3 @@ class BaseRepository(Generic[T]):
             await session.delete(instance)
             await session.commit()
             return True
-
-    async def delete_many(self, ids: list[str], user_id: str | None = None) -> int:
-        async with self.session_factory() as session:
-            query = delete(self.model).where(self.model.id.in_(ids))
-
-            if user_id is not None and self._has_user_id():
-                query = query.where(getattr(self.model, "user_id") == user_id)
-
-            result = await session.execute(query)
-            await session.commit()
-            return result.rowcount

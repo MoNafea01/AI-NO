@@ -1,9 +1,6 @@
-"""Execution cache repository — async CRUD for the API layer,
-sync helpers for the Celery engine layer."""
+"""Execution cache repository — sync helpers for the engine layer."""
 
 import logging
-
-from sqlalchemy import delete, select
 
 from app.db.sql.models.execution_cache import ExecutionCache
 
@@ -14,64 +11,6 @@ logger = logging.getLogger(__name__)
 
 class ExecutionCacheRepository(BaseRepository[ExecutionCache]):
     model = ExecutionCache
-
-    # ── Async (API layer) ─────────────────────────────────────────────
-
-    async def lookup(self, project_id: str, node_hash: str) -> ExecutionCache | None:
-        async with self.session_factory() as session:
-            result = await session.execute(
-                select(ExecutionCache).filter_by(project_id=project_id, hash=node_hash)
-            )
-            return result.scalar_one_or_none()
-
-    async def store(
-        self,
-        project_id: str,
-        node_id: str,
-        node_hash: str,
-        result: dict,
-        workflow_id: str = None,
-    ) -> ExecutionCache:
-        async with self.session_factory() as session:
-            existing = (
-                await session.execute(
-                    select(ExecutionCache).filter_by(project_id=project_id, hash=node_hash)
-                )
-            ).scalar_one_or_none()
-
-            if existing:
-                existing.result = result
-                if workflow_id is not None:
-                    existing.workflow_id = workflow_id
-                await session.commit()
-                await session.refresh(existing)
-                return existing
-
-            entry = ExecutionCache(
-                project_id=project_id,
-                workflow_id=workflow_id,
-                node_id=node_id,
-                hash=node_hash,
-                result=result,
-            )
-            session.add(entry)
-            await session.commit()
-            await session.refresh(entry)
-            return entry
-
-    async def invalidate_workflow(self, workflow_id: str) -> int:
-        async with self.session_factory() as session:
-            result = await session.execute(
-                delete(ExecutionCache).filter_by(workflow_id=workflow_id)
-            )
-            await session.commit()
-            return result.rowcount
-
-    async def clear_all(self) -> int:
-        async with self.session_factory() as session:
-            result = await session.execute(delete(ExecutionCache))
-            await session.commit()
-            return result.rowcount
 
     # ── Sync (Celery engine layer) ────────────────────────────────────
 

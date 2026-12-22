@@ -364,24 +364,6 @@ class WorkflowStepRepository(BaseRepository[WorkflowStep]):
             )
             return result.scalar_one_or_none()
 
-    async def create_step(self, run_id: str, node_id: str, node_type: str) -> WorkflowStep:
-        return await self.create(
-            run_id=run_id,
-            node_id=node_id,
-            node_type=node_type,
-            status="pending",
-        )
-
-    async def update_step_status(
-        self, step_id: str, status: str, error: str | None = None, result: dict | None = None
-    ):
-        kwargs = {"status": status}
-        if error is not None:
-            kwargs["error"] = error
-        if result is not None:
-            kwargs["result"] = result
-        await self.update(step_id, **kwargs)
-
     # ── Sync (Celery engine layer) ────────────────────────────────────
 
     @staticmethod
