@@ -8,17 +8,16 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 
 from app.core.auth import get_current_user
-from app.core.catalog import FLOW_FRAME
+from app.core.catalog import SUBFLOW_FRAME
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_node, require_project
-from app.db.sql.repositories.flow import FlowRepository
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
-from app.services.flow_update import Use, use_version, uses_of, what_it_cuts
-from app.services.flow_use import unpack
+from app.db.sql.repositories.subflow import SubflowRepository
+from app.services.subflow_update import Use, use_version, uses_of, what_it_cuts
+from app.services.subflow_use import unpack
 
 from ...schemas.request import (
-    FlowUpdate,
     NodeCreate,
     NodeLoadRequest,
     NodeSaveRequest,
@@ -26,13 +25,14 @@ from ...schemas.request import (
     SavedCopy,
     SavedCreate,
     SavedPlace,
+    SubflowUpdate,
 )
 from ...schemas.response import (
-    FlowUpdateResponse,
     MessageResponse,
     NodeResponse,
     NodeResultResponse,
     SavedResponse,
+    SubflowUpdateResponse,
 )
 from ._helpers import create_pending_node, node_response, node_result
 
@@ -377,33 +377,33 @@ async def delete_node(
 
 
 @nodes_router.post("/{node_pk}/unpack", response_model=MessageResponse)
-async def unpack_flow(request: Request, node_pk: Id, node=Depends(require_node)):
-    """Turn a flow used in a workflow into ordinary nodes, which no longer follow the flow."""
-    if node.node_name != FLOW_FRAME:
-        raise HTTPException(status_code=400, detail="This node is not a flow")
+async def unpack_subflow(request: Request, node_pk: Id, node=Depends(require_node)):
+    """Turn a subflow used in a workflow into ordinary nodes, which no longer follow the subflow."""
+    if node.node_name != SUBFLOW_FRAME:
+        raise HTTPException(status_code=400, detail="This node is not a subflow")
     await unpack(request.app.state.db_client, node)
     return MessageResponse(message="Its nodes are now part of the workflow")
 
 
 async def _use_of(request: Request, node) -> Use:
-    """This use of a flow, for its owner."""
-    if node.node_name != FLOW_FRAME:
-        raise HTTPException(status_code=400, detail="This node is not a flow")
+    """This use of a subflow, for its owner."""
+    if node.node_name != SUBFLOW_FRAME:
+        raise HTTPException(status_code=400, detail="This node is not a subflow")
     db = request.app.state.db_client
     project = await ProjectRepository(db).get_by_id(node.project_id)
-    flow_id = (node.params or {}).get("flow_id")
-    found = await uses_of(db, flow_id, project.user_id)
+    subflow_id = (node.params or {}).get("subflow_id")
+    found = await uses_of(db, subflow_id, project.user_id)
     return next(u for u in found if u.node_id == node.id)
 
 
-@nodes_router.get("/{node_pk}/flow-update", response_model=FlowUpdateResponse)
-async def get_flow_update(request: Request, node_pk: Id, node=Depends(require_node)):
-    """What using the flow's latest version here would change."""
+@nodes_router.get("/{node_pk}/subflow-update", response_model=SubflowUpdateResponse)
+async def get_subflow_update(request: Request, node_pk: Id, node=Depends(require_node)):
+    """What using the subflow's latest version here would change."""
     use = await _use_of(request, node)
     db = request.app.state.db_client
-    versions = await FlowRepository(db).versions(node.params["flow_id"])
+    versions = await SubflowRepository(db).versions(node.params["subflow_id"])
     if not versions:
-        raise HTTPException(status_code=404, detail="The flow was deleted")
+        raise HTTPException(status_code=404, detail="The subflow was deleted")
     return {
         "version": versions[0].number,
         "notes": [v for v in versions if v.number > use.version],
@@ -411,14 +411,16 @@ async def get_flow_update(request: Request, node_pk: Id, node=Depends(require_no
     }
 
 
-@nodes_router.post("/{node_pk}/flow-update", response_model=MessageResponse)
-async def update_flow(request: Request, body: FlowUpdate, node_pk: Id, node=Depends(require_node)):
-    """Use another version of the flow here."""
+@nodes_router.post("/{node_pk}/subflow-update", response_model=MessageResponse)
+async def update_subflow(
+    request: Request, body: SubflowUpdate, node_pk: Id, node=Depends(require_node)
+):
+    """Use another version of the subflow here."""
     use = await _use_of(request, node)
     if use.running:
         raise HTTPException(status_code=409, detail="Wait until the run ends, or stop it")
     db = request.app.state.db_client
-    versions = await FlowRepository(db).versions(node.params["flow_id"])
+    versions = await SubflowRepository(db).versions(node.params["subflow_id"])
     version = next((v for v in versions if v.number == body.version), None)
     if version is None:
         raise HTTPException(status_code=404, detail=f"There is no version {body.version}")

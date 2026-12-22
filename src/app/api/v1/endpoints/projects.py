@@ -9,7 +9,7 @@ from app.core.auth import get_current_user
 from app.core.ids import Id, parse_id
 from app.core.storage import remove_project_files
 from app.db.sql.repositories.project import ProjectRepository
-from app.services.flow_update import RunningError, let_go
+from app.services.subflow_update import RunningError, let_go
 
 from ...schemas.request import BulkProjectDelete, ProjectCreate, ProjectUpdate
 from ...schemas.response import MessageResponse, ProjectDetailResponse, ProjectResponse
@@ -69,7 +69,7 @@ async def bulk_delete_projects(
 
     db = request.app.state.db_client
     try:
-        for project_id in body.ids:  # places that use a flow keep its nodes
+        for project_id in body.ids:  # places that use a subflow keep its nodes
             await let_go(db, project_id, user_id)
     except RunningError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
@@ -244,7 +244,7 @@ async def delete_project(
     user_id = user.get("id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
-    try:  # places that use a flow keep its nodes
+    try:  # places that use a subflow keep its nodes
         await let_go(request.app.state.db_client, project_id, user_id)
     except RunningError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None

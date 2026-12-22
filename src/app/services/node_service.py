@@ -23,11 +23,11 @@ from app.engine.nets import (
     SequentialNet,
 )
 from app.engine.other.custom import (
-    FlowPort,
     Joiner,
     NodeLoader,
     NodeSaver,
     Splitter,
+    SubflowPort,
 )
 from app.engine.other.dataLoader import DataLoader
 from app.engine.other.train_test_split import TrainTestSplit
@@ -64,8 +64,8 @@ NODE_CLASS_REGISTRY = {
     "extract_features": FeatureExtractor,
     "save_node": NodeSaver,
     "load_template": NodeLoader,
-    "flow_input": FlowPort,
-    "flow_output": FlowPort,
+    "subflow_input": SubflowPort,
+    "subflow_output": SubflowPort,
 }
 
 

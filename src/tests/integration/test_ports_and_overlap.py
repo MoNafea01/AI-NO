@@ -89,8 +89,8 @@ def test_input_keys_are_the_ones_connections_are_saved_under():
         "compile": "model",
         "splitter": "data",
         "joiner": "1 2 3 4",
-        "flow_input": "Value",
-        "flow_output": "Value",
+        "subflow_input": "Value",
+        "subflow_output": "Value",
     }
     layers = ("conv2d", "dense", "maxpool2d", "dropout", "flatten", "batchnorm", "sequential")
     saved |= dict.fromkeys(layers, "layer")

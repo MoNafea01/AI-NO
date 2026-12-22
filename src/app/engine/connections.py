@@ -14,12 +14,12 @@ editor does not let the user make them, but an import or the API can.
 from app.core import catalog
 from app.engine.repositories import saved
 
-_PORTS = (catalog.FLOW_INPUT, catalog.FLOW_OUTPUT)
+_PORTS = (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
 
 # Engine classes that need all their inputs.
 _CHECKED = {
     "fit_model", "predict", "evaluate", "fit_preprocessor", "transform", "fit_transform",
-    "compile", "fit_net", "extract_features", "flow_input", "flow_output",
+    "compile", "fit_net", "extract_features", "subflow_input", "subflow_output",
 }  # fmt: skip
 # Older names the engine still reads.
 _ALSO = {"model": ("nn_model",)}
@@ -80,7 +80,7 @@ def output_kind(project_id: str, node_name: str, params: dict | None, port: str)
 def given_kind(ref: str, nodes: dict, project_id: str) -> tuple[str | None, object]:
     """What arrives from ``ref``, and the node that gives it.
 
-    Looks through the inputs and outputs of flows, which hand on what they got.
+    Looks through the inputs and outputs of subflows, which hand on what they got.
     """
     source_id, _, port = str(ref or "").partition(":")
     source = nodes.get(source_id)

@@ -5,7 +5,7 @@ import type { Saved } from "../api";
 export type NewNode =
   | { kind: "component"; name: string }
   | { kind: "file"; name: string }
-  | { kind: "flow"; id: string; name: string }
+  | { kind: "subflow"; id: string; name: string }
   | { kind: "saved"; id: string; name: string; carries: Saved["kind"] };
 
 /** Marks what is dragged from the palette onto the canvas. */

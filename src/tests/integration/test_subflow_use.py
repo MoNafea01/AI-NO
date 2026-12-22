@@ -1,20 +1,20 @@
-"""A published flow used as one node of a workflow."""
+"""A published subflow used as one node of a workflow."""
 
 import pytest_asyncio
 
 from .flow import Flow
-from .test_flows import _publish, drawn  # noqa: F401 - a fixture
+from .test_subflows import _publish, drawn  # noqa: F401 - a fixture
 
 
-async def _use(f, flow_id, **body):
+async def _use(f, subflow_id, **body):
     r = await f.c.post(
-        f"/api/v1/flows/{flow_id}/use?project_id={f.pid}&workflow_id={f.wid}",
+        f"/api/v1/subflows/{subflow_id}/use?project_id={f.pid}&workflow_id={f.wid}",
         json=body,
         headers=f.h,
     )
     assert r.status_code == 201, r.text
     frame, *inside = r.json()
-    assert frame["node_name"] == "flow" and frame["parent_id"] is None
+    assert frame["node_name"] == "subflow" and frame["parent_id"] is None
     assert {n["parent_id"] for n in inside} == {frame["id"]}
     return frame, {n["gui_meta"]["displayed_name"]: n["id"] for n in inside}
 
@@ -26,14 +26,14 @@ async def _nodes(f, wid=None):
 
 @pytest_asyncio.fixture
 async def used(drawn, make_flow, user_a):  # noqa: F811
-    """A workflow that trains with the flow on digits and evaluates what it gives."""
+    """A workflow that trains with the subflow on digits and evaluates what it gives."""
     assert (await _publish(drawn, untested=True)).status_code == 201
     h = user_a["headers"]
     p = (await drawn.c.post("/api/v1/projects/", json={"name": "User"}, headers=h)).json()
     url = f"/api/v1/workflows/{p['id']}/"
     w = (await drawn.c.post(url, json={"name": "W"}, headers=h)).json()
     f = Flow(drawn.c, h, p["id"], w["id"])
-    f.flow_id = drawn.pid
+    f.subflow_id = drawn.pid
     frame, inside = await _use(f, drawn.pid, location_x=100, location_y=50)
     f.ids = {"frame": frame["id"], **inside}
     await f.add("digits", "data_loader", params={"dataset_name": "digits"}, displayed_name="Digits")
@@ -51,13 +51,13 @@ async def used(drawn, make_flow, user_a):  # noqa: F811
 
 async def test_it_runs_as_part_of_the_workflow(used):
     f = used
-    assert "Iris" not in f.ids  # the flow's test data stays with the flow
+    assert "Iris" not in f.ids  # the subflow's test data stays with the subflow
     status, steps = await f.run()
     assert status == "completed", steps
     assert "frame" not in steps and steps["Train"] == ("completed", None)
     assert (await f.result("test"))["outputs"][0]["value"] > 0.8
 
-    # Starting from the flow runs what is in it, and what comes after.
+    # Starting from the subflow runs what is in it, and what comes after.
     _, steps = await f.run("frame")
     assert set(steps) == set(f.ids) - {"frame", "digits"}
 
@@ -65,7 +65,7 @@ async def test_it_runs_as_part_of_the_workflow(used):
 async def test_two_uses_do_not_share_anything(used):
     f = used
     await f.run()
-    _, second = await _use(f, f.flow_id)
+    _, second = await _use(f, f.subflow_id)
     assert not set(second.values()) & set(f.ids.values())
     f.ids["other"] = second["Features"]
     _, steps = await f.run()
@@ -73,7 +73,7 @@ async def test_two_uses_do_not_share_anything(used):
     assert (await f.get("Train"))["status"] == "completed"
 
 
-async def test_a_wrong_connection_is_found_through_the_flow(used):
+async def test_a_wrong_connection_is_found_through_the_subflow(used):
     f = used
     await f.put(
         "test", in_ports={**(await f.get("test"))["in_ports"], "X": f"{f.ids['Output 1']}:0:0"}
@@ -86,11 +86,11 @@ async def test_a_new_version_does_not_change_a_use(used, drawn):  # noqa: F811
     await drawn.put("lr", params={"C": 0.25})
     assert (await _publish(drawn, untested=True)).json()["number"] == 2
     assert (await used.get("Model"))["params"].get("C") != 0.25
-    frame, inside = await _use(used, used.flow_id)
+    frame, inside = await _use(used, used.subflow_id)
     assert frame["params"]["version"] == 2
     used.ids["new"] = inside["Model"]
     assert (await used.get("new"))["params"]["C"] == 0.25
-    frame, _ = await _use(used, used.flow_id, version=1)
+    frame, _ = await _use(used, used.subflow_id, version=1)
     assert frame["params"]["version"] == 1
 
 
@@ -130,7 +130,7 @@ def _shape(nodes):
     }
 
 
-async def test_copies_versions_and_exports_keep_the_flow_together(used):
+async def test_copies_versions_and_exports_keep_the_subflow_together(used):
     f = used
     here = f"/api/v1/workflows/{f.pid}/{f.wid}"
     expected = _shape(await _nodes(f))
@@ -140,7 +140,7 @@ async def test_copies_versions_and_exports_keep_the_flow_together(used):
     assert _shape(await _nodes(f, clone["id"])) == expected
 
     saved = (await f.c.post(f"{here}/snapshots", headers=f.h)).json()
-    assert saved["node_count"] == 3  # a flow counts as one
+    assert saved["node_count"] == 3  # a subflow counts as one
     await f.c.delete(f"/api/v1/nodes/{f.ids['frame']}", headers=f.h)
     assert len(await _nodes(f)) == 2  # everything in it went too
     r = await f.c.post(f"{here}/snapshots/{saved['id']}/restore", headers=f.h)
@@ -162,7 +162,7 @@ async def test_copies_versions_and_exports_keep_the_flow_together(used):
         assert _shape([n for n in nodes if n["workflow_id"] == wid]) == expected
 
 
-async def test_files_of_the_flow_come_along(drawn, make_flow):  # noqa: F811
+async def test_files_of_the_subflow_come_along(drawn, make_flow):  # noqa: F811
     async def upload(f, text):
         files = {"file": ("table.csv", text.encode())}
         url = f"/api/v1/files/?project_id={f.pid}"
@@ -170,7 +170,7 @@ async def test_files_of_the_flow_come_along(drawn, make_flow):  # noqa: F811
 
     await upload(drawn, "a,b\n1,2\n3,4\n")
     await drawn.add("table", "data_loader", params={"dataset_path": "table.csv"})
-    await drawn.add("rows", "flow_output", displayed_name="Rows")
+    await drawn.add("rows", "subflow_output", displayed_name="Rows")
     await drawn.wire(("table", "0:0", "rows", "Value"), out_ports=False)
     assert (await _publish(drawn, untested=True)).status_code == 201
 
@@ -191,7 +191,7 @@ async def test_what_cannot_be_used(drawn, make_flow, user_b):  # noqa: F811
     f = await make_flow()
 
     async def use(pid=f.pid, wid=f.wid, headers=f.h, **body):
-        url = f"/api/v1/flows/{drawn.pid}/use?project_id={pid}&workflow_id={wid}"
+        url = f"/api/v1/subflows/{drawn.pid}/use?project_id={pid}&workflow_id={wid}"
         return (await f.c.post(url, json=body, headers=headers)).status_code
 
     assert await use() == 400  # not published
@@ -199,6 +199,6 @@ async def test_what_cannot_be_used(drawn, make_flow, user_b):  # noqa: F811
     assert await use(version=7) == 404
     assert await use(headers=user_b["headers"]) == 404
     assert await use(wid=drawn.wid) == 404
-    assert await use(pid=drawn.pid, wid=drawn.wid) == 400  # a flow in a flow
+    assert await use(pid=drawn.pid, wid=drawn.wid) == 400  # a subflow in a subflow
     await f.add("lr", "logistic_regression")
     assert (await f.c.post(f"/api/v1/nodes/{f.ids['lr']}/unpack", headers=f.h)).status_code == 400

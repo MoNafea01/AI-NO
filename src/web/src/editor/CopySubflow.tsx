@@ -1,47 +1,47 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, type FlowSource, type FlowVersion, type Snapshot } from "../api";
+import { api, type SubflowSource, type SubflowVersion, type Snapshot } from "../api";
 import { ProjectFields } from "../Projects";
 import { FormDialog, useToast } from "../ui";
 
-export const versionName = (v: Pick<FlowVersion, "number">) => `Version ${v.number}`;
+export const versionName = (v: Pick<SubflowVersion, "number">) => `Version ${v.number}`;
 export const snapshotName = (s: Pick<Snapshot, "label" | "version">) => s.label || `Version ${s.version}`;
 
-/** Makes another flow of this one, and opens it. Without `source`, the user chooses what to copy. */
-export function CopyFlow(props: {
-  flow: { id: string; name: string; description: string | null };
-  source?: FlowSource;
+/** Makes another subflow of this one, and opens it. Without `source`, the user chooses what to copy. */
+export function CopySubflow(props: {
+  subflow: { id: string; name: string; description: string | null };
+  source?: SubflowSource;
   /** What `source` is called. */
   from?: string;
   onClose: () => void;
 }) {
-  const { flow, source } = props;
+  const { subflow, source } = props;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
   return (
     <FormDialog
-      title={props.from ? `Make a flow from ${props.from}` : `Copy ${flow.name}`}
+      title={props.from ? `Make a subflow from ${props.from}` : `Copy ${subflow.name}`}
       submit="Make a copy"
       onClose={props.onClose}
       onSubmit={async ({ name = "", description = "", source: chosen }) => {
-        const made = await api.copyFlow(flow.id, name.trim(), description, source ?? JSON.parse(chosen || "{}"));
-        void queryClient.invalidateQueries({ queryKey: ["flows"] });
+        const made = await api.copySubflow(subflow.id, name.trim(), description, source ?? JSON.parse(chosen || "{}"));
+        void queryClient.invalidateQueries({ queryKey: ["subflows"] });
         toast(made.version ? `${made.name} is ready to use` : `Made ${made.name}. Publish it to use it in a workflow`);
-        navigate(`/projects/${made.id}`);
+        navigate(`/subflows/${made.id}`);
       }}
     >
-      <p>The copy is a flow of its own. Changing one doesn't change the other.</p>
-      {!source && <SourceField id={flow.id} />}
-      <ProjectFields project={{ name: `${flow.name} copy`, description: flow.description }} />
+      <p>The copy is a subflow of its own. Changing one doesn't change the other.</p>
+      {!source && <SourceField id={subflow.id} />}
+      <ProjectFields project={{ name: `${subflow.name} copy`, description: subflow.description }} />
     </FormDialog>
   );
 }
 
 function SourceField({ id }: { id: string }) {
-  const details = useQuery({ queryKey: ["flow", id], queryFn: () => api.flow(id), staleTime: 0 });
+  const details = useQuery({ queryKey: ["subflow", id], queryFn: () => api.subflow(id), staleTime: 0 });
   const saved = useQuery({
-    queryKey: ["flow-snapshots", id],
+    queryKey: ["subflow-snapshots", id],
     queryFn: async () => (await Promise.all((await api.workflows(id)).map((w) => api.snapshots(id, w.id)))).flat(),
     staleTime: 0,
   });

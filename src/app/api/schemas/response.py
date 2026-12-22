@@ -10,7 +10,7 @@ from .base import BaseSchema
 
 class ProjectResponse(BaseSchema):
     id: Id
-    kind: str = "project"  # or "flow"
+    kind: str = "project"  # or "subflow"
     name: str
     description: str | None = ""
     model: str | None = None
@@ -23,33 +23,33 @@ class ProjectDetailResponse(ProjectResponse):
     content: list[Any] = []
 
 
-# ── Flow ──
+# ── Subflow ──
 
 
-class FlowPort(BaseSchema):
+class SubflowPort(BaseSchema):
     id: Id
     name: str
     type: str  # the kind it takes or gives, like a port of the catalog; "any" if unknown
 
 
-class FlowVersionResponse(BaseSchema):
+class SubflowVersionResponse(BaseSchema):
     number: int
     note: str
-    inputs: list[FlowPort]
-    outputs: list[FlowPort]
+    inputs: list[SubflowPort]
+    outputs: list[SubflowPort]
     created_at: datetime
 
 
-class FlowResponse(BaseSchema):
+class SubflowResponse(BaseSchema):
     id: Id  # also its project's
     name: str
     description: str | None = ""
     created_at: datetime | None = None
-    version: FlowVersionResponse | None = None  # the latest
+    version: SubflowVersionResponse | None = None  # the latest
 
 
-class FlowFromNodesResponse(FlowResponse):
-    node_id: Id | None  # its "flow" node, if it took the place of the nodes
+class SubflowFromNodesResponse(SubflowResponse):
+    node_id: Id | None  # its "subflow" node, if it took the place of the nodes
 
 
 class CutConnection(BaseSchema):
@@ -57,13 +57,13 @@ class CutConnection(BaseSchema):
     target: str
 
 
-class FlowUpdateResponse(BaseSchema):
+class SubflowUpdateResponse(BaseSchema):
     version: int  # the latest
-    notes: list[FlowVersionResponse]  # the versions after the one in use, newest first
+    notes: list[SubflowVersionResponse]  # the versions after the one in use, newest first
     cut: list[CutConnection]  # connections that the latest has no place for
 
 
-class FlowUseResponse(BaseSchema):
+class SubflowUseResponse(BaseSchema):
     node_id: Id
     version: int
     project_id: Id
@@ -74,17 +74,17 @@ class FlowUseResponse(BaseSchema):
     cut: list[CutConnection]  # what updating it would cut
 
 
-class FlowsUpdatedResponse(BaseSchema):
+class SubflowsUpdatedResponse(BaseSchema):
     updated: int
     running: list[str]  # places left as they were
 
 
-class FlowDetailResponse(FlowResponse):
-    versions: list[FlowVersionResponse]
+class SubflowDetailResponse(SubflowResponse):
+    versions: list[SubflowVersionResponse]
     changed: bool  # since the latest version
     problems: list[str]  # why it cannot be published
     untested: list[str]  # nodes that have not run since they changed
-    # Nodes that do not lead to a Flow Output, so they are not published.
+    # Nodes that do not lead to a Subflow Output, so they are not published.
     left_out: list[str]
 
 
@@ -118,7 +118,7 @@ class NodeResponse(BaseSchema):
     type: str = "general"
     project_id: Id | None = None
     workflow_id: Id | None = None
-    # In a flow that is used here: its "flow" node, and the node of the flow it is a copy of.
+    # In a subflow that is used here: its "subflow" node, and the node of the subflow it is a copy of.
     parent_id: Id | None = None
     origin_id: Id | None = None
     gui_meta: dict[str, Any] | None = {}

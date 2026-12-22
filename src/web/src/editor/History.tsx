@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type FlowSource, isActive, type RunStatus, type Snapshot } from "../api";
+import { api, ApiError, type SubflowSource, isActive, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
-import { CopyFlow, snapshotName, versionName } from "./CopyFlow";
+import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
 import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -21,12 +21,12 @@ const wentWrong = (r: { status: RunStatus }) => r.status === "completed_with_err
 /** Saved versions of the workflow, and its recent runs. */
 export function History(props: {
   store: WorkflowStore;
-  /** What is open, if it is a flow: its versions can become flows of their own. */
-  flow: { id: string; name: string; description: string | null } | undefined;
+  /** What is open, if it is a subflow: its versions can become subflows of their own. */
+  subflow: { id: string; name: string; description: string | null } | undefined;
   onClose: () => void;
   onShowNode: (id: string) => void;
 }) {
-  const { store, flow, onClose } = props;
+  const { store, subflow, onClose } = props;
   const { pid, wid } = store;
   const [opened, setOpened] = useState<string | null>(null);
   const [clearing, setClearing] = useState<"all" | "with_errors" | null>(null);
@@ -35,8 +35,8 @@ export function History(props: {
   const [error, setError] = useState("");
   const [restoring, setRestoring] = useState<Snapshot | null>(null);
   const [deleting, setDeleting] = useState<Snapshot | null>(null);
-  const [copying, setCopying] = useState<{ source: FlowSource; from: string } | null>(null);
-  const published = useQuery({ queryKey: ["flow", pid], queryFn: () => api.flow(pid), enabled: !!flow, staleTime: 0 });
+  const [copying, setCopying] = useState<{ source: SubflowSource; from: string } | null>(null);
+  const published = useQuery({ queryKey: ["subflow", pid], queryFn: () => api.subflow(pid), enabled: !!subflow, staleTime: 0 });
   const [pendingSave, setPendingSave] = useState<{
     label: string;
     candidate: Pick<Snapshot, "id" | "version" | "label" | "last_used_at">;
@@ -142,7 +142,7 @@ export function History(props: {
                     </small>
                   </div>
                   <div className="snapshot-actions">
-                    {flow && (
+                    {subflow && (
                       <button
                         className="button quiet"
                         onClick={() => setCopying({ source: { snapshot_id: s.id }, from: snapshotName(s) })}
@@ -271,7 +271,7 @@ export function History(props: {
           </p>
         </FormDialog>
       )}
-      {copying && flow && <CopyFlow flow={flow} {...copying} onClose={() => setCopying(null)} />}
+      {copying && subflow && <CopySubflow subflow={subflow} {...copying} onClose={() => setCopying(null)} />}
       {restoring && (
         <FormDialog
           title={`Restore ${restoring.label || `version ${restoring.version}`}?`}

@@ -39,8 +39,8 @@ pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --f
 
 **Example.** `python examples/garbage_classification.py <folder of class folders>` recognises
 the same images in three ways: a neural network, a support vector classifier, and a hybrid
-of both. It asks whether to make one project with three workflows, or three published flows
-to use in your own workflows; `--as project` or `--as flow` answers beforehand. AI-NO must be running. For the Docker edition add
+of both. It asks whether to make one project with three workflows, or three published subflows
+to use in your own workflows; `--as project` or `--as subflow` answers beforehand. AI-NO must be running. For the Docker edition add
 `--url http://127.0.0.1:8080`; the script then asks for your account.
 
 This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
@@ -279,20 +279,20 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | POST | `/api/v1/workflows/{id}/snapshots` | Save snapshot |
 | POST | `/api/v1/workflows/{id}/snapshots/restore` | Restore snapshot (new node IDs + port remapping) |
 
-### Flows
+### Subflows
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/v1/flows/` | List flows, each with its latest version |
-| POST | `/api/v1/flows/` | Create a flow; it is also a project, so nodes and runs use the project endpoints |
-| GET | `/api/v1/flows/{id}` | Versions, and what stops or warns about publishing |
-| POST | `/api/v1/flows/{id}/publish` | Keep the flow as its next version |
-| POST | `/api/v1/flows/{id}/use` | Add a version of the flow to a workflow as one node |
-| POST | `/api/v1/flows/{id}/copy` | Make another flow of the canvas, a published version, or a saved one |
-| POST | `/api/v1/flows/from-nodes` | Make a flow of chosen nodes, and optionally use it in their place |
-| GET | `/api/v1/flows/{id}/uses` | Where the flow is used, and what updating would cut |
-| POST | `/api/v1/flows/{id}/update-uses` | Move every use to a version, except in workflows that are running |
-| GET / POST | `/api/v1/nodes/{id}/flow-update` | See what a newer version changes in one place, or use it there |
-| POST | `/api/v1/nodes/{id}/unpack` | Turn a flow in a workflow into ordinary nodes |
+| GET | `/api/v1/subflows/` | List subflows, each with its latest version |
+| POST | `/api/v1/subflows/` | Create a subflow; it is also a project, so nodes and runs use the project endpoints |
+| GET | `/api/v1/subflows/{id}` | Versions, and what stops or warns about publishing |
+| POST | `/api/v1/subflows/{id}/publish` | Keep the subflow as its next version |
+| POST | `/api/v1/subflows/{id}/use` | Add a version of the subflow to a workflow as one node |
+| POST | `/api/v1/subflows/{id}/copy` | Make another subflow of the canvas, a published version, or a saved one |
+| POST | `/api/v1/subflows/from-nodes` | Make a subflow of chosen nodes, and optionally use it in their place |
+| GET | `/api/v1/subflows/{id}/uses` | Where the subflow is used, and what updating would cut |
+| POST | `/api/v1/subflows/{id}/update-uses` | Move every use to a version, except in workflows that are running |
+| GET / POST | `/api/v1/nodes/{id}/subflow-update` | See what a newer version changes in one place, or use it there |
+| POST | `/api/v1/nodes/{id}/unpack` | Turn a subflow in a workflow into ordinary nodes |
 
 ### Runs
 | Method | Endpoint | Description |

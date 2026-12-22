@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type FlowPort } from "../api";
+import { api, type SubflowPort } from "../api";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
-/** Keeps the flow as it is now under the next number. */
+/** Keeps the subflow as it is now under the next number. */
 export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
   const [open, setOpen] = useState(false);
   return (
@@ -17,22 +17,22 @@ export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
   );
 }
 
-const names = (ports: FlowPort[]) => ports.map((p) => p.name).join(", ") || "none";
+const names = (ports: SubflowPort[]) => ports.map((p) => p.name).join(", ") || "none";
 
 function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStore; onClose: () => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   // Asked again each time it opens: the answer is about what is drawn now.
-  const flow = useQuery({
-    queryKey: ["flow", id],
+  const subflow = useQuery({
+    queryKey: ["subflow", id],
     queryFn: async () => {
       await store.settled();
-      return api.flow(id);
+      return api.subflow(id);
     },
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const { data } = flow;
+  const { data } = subflow;
   const next = (data?.version?.number ?? 0) + 1;
   const problems = data?.changed ? data.problems : [];
   const ready = !!data?.changed && !problems.length;
@@ -45,10 +45,10 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
       blocked={!ready}
       onClose={onClose}
       onSubmit={async ({ note = "" }) => {
-        const made = await api.publishFlow(id, note, untested.length > 0);
-        void queryClient.invalidateQueries({ queryKey: ["flows"] });
-        await queryClient.invalidateQueries({ queryKey: ["flow-uses", id] });
-        const behind = (await api.flowUses(id).catch(() => [])).filter((u) => u.version < made.number).length;
+        const made = await api.publishSubflow(id, note, untested.length > 0);
+        void queryClient.invalidateQueries({ queryKey: ["subflows"] });
+        await queryClient.invalidateQueries({ queryKey: ["subflow-uses", id] });
+        const behind = (await api.subflowUses(id).catch(() => [])).filter((u) => u.version < made.number).length;
         toast(
           behind
             ? `Published version ${made.number}. ${behind === 1 ? "One place still uses" : `${behind} places still use`} an older one: see "Used in"`
@@ -56,12 +56,12 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
         );
       }}
     >
-      {flow.error && (
+      {subflow.error && (
         <p className="error" role="alert">
-          {errorText(flow.error)}
+          {errorText(subflow.error)}
         </p>
       )}
-      {!data && !flow.error && <p className="hint">Checking the flow…</p>}
+      {!data && !subflow.error && <p className="hint">Checking the subflow…</p>}
       {data && !data.changed && <p>Nothing has changed since it was published.</p>}
       {problems.length > 0 && (
         <div role="alert">
@@ -82,10 +82,10 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
       )}
       {ready && (
         <>
-          <p>A version never changes. You can go on editing the flow and publish the next one when it's ready.</p>
+          <p>A version never changes. You can go on editing the subflow and publish the next one when it's ready.</p>
           {data.left_out.length > 0 && (
             <p className="hint" dir="auto">
-              Not included, as it doesn't lead to a Flow Output: {data.left_out.join(", ")}.
+              Not included, as it doesn't lead to a Subflow Output: {data.left_out.join(", ")}.
             </p>
           )}
           <label className="field">

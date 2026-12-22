@@ -156,12 +156,12 @@ const NEEDS: Record<string, string> = {
 };
 const GIVES: Record<string, string> = { ...NEEDS, model: "an untrained model", network: "an untrained network" };
 
-export const isFlowPort = (node: ApiNode) => node.node_name === "flow_input" || node.node_name === "flow_output";
+export const isSubflowPort = (node: ApiNode) => node.node_name === "subflow_input" || node.node_name === "subflow_output";
 
 const inputPort = (components: Map<string, Component>, node: ApiNode | undefined, key: string) =>
   layouts(components.get(node?.node_name ?? ""), "inputs").flatMap((group) => group.ports).find((p) => p.key === key);
 
-/** The inputs that use what a Flow Input gives. */
+/** The inputs that use what a Subflow Input gives. */
 function usersOf(nodes: ApiNode[], components: Map<string, Component>, id: string): PortDef[] {
   return connections(nodes)
     .filter((c) => c.source === id)
@@ -169,41 +169,41 @@ function usersOf(nodes: ApiNode[], components: Map<string, Component>, id: strin
     .filter((port) => port.type !== "any");
 }
 
-/** What goes through each input and output of a flow, as far as its connections tell. */
-export function flowKinds(nodes: ApiNode[], components: Map<string, Component>): Map<string, string> {
+/** What goes through each input and output of a subflow, as far as its connections tell. */
+export function subflowKinds(nodes: ApiNode[], components: Map<string, Component>): Map<string, string> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const found = new Map<string, string>();
   const kindOf = (node: ApiNode, before: ApiNode[] = []): string | undefined => {
     if (before.includes(node)) return;
-    const used = node.node_name === "flow_input" ? usersOf(nodes, components, node.id)[0]?.type : undefined;
+    const used = node.node_name === "subflow_input" ? usersOf(nodes, components, node.id)[0]?.type : undefined;
     if (used) return used;
     const [id = "", ...port] = (node.in_ports?.Value ?? "").split(":");
     const source = byId.get(id);
     if (!source) return;
-    if (isFlowPort(source)) return kindOf(source, [...before, node]);
+    if (isSubflowPort(source)) return kindOf(source, [...before, node]);
     const [g, p] = split(port.join(":"));
     return components.get(source.node_name)?.outputs?.[g]?.ports[p]?.type;
   };
-  for (const node of nodes) if (isFlowPort(node)) found.set(node.id, kindOf(node) ?? "any");
+  for (const node of nodes) if (isSubflowPort(node)) found.set(node.id, kindOf(node) ?? "any");
   return found;
 }
 
-// ── Flows in a workflow ─────────────────────────────────────────────
-// The canvas shows a flow as one card: its "flow" node. The nodes in it are ordinary nodes with
-// that card as `parent_id`, and cables really go to the flow's inputs and outputs among them.
+// ── Subflows in a workflow ─────────────────────────────────────────────
+// The canvas shows a subflow as one card: its "subflow" node. The nodes in it are ordinary nodes with
+// that card as `parent_id`, and cables really go to the subflow's inputs and outputs among them.
 
-export const isFlow = (node: ApiNode) => node.node_name === "flow";
+export const isSubflow = (node: ApiNode) => node.node_name === "subflow";
 
 /** The node to select and show on the canvas for this one. */
 export const cardOf = (nodes: ApiNode[], id: string) => nodes.find((n) => n.id === id)?.parent_id ?? id;
 
-/** What to call a node on the canvas, or in a flow on it. */
+/** What to call a node on the canvas, or in a subflow on it. */
 export function placeTitle(nodes: ApiNode[], node: ApiNode): string {
   const frame = node.parent_id ? nodes.find((n) => n.id === node.parent_id) : undefined;
   return frame ? `${nodeTitle(frame)} › ${nodeTitle(node)}` : nodeTitle(node);
 }
 
-export interface FlowParts {
+export interface SubflowParts {
   inputs: ApiNode[];
   outputs: ApiNode[];
   /** Those that do the work. */
@@ -211,27 +211,27 @@ export interface FlowParts {
   all: ApiNode[];
 }
 
-/** What is in each flow of a workflow, with its ports in the order they are drawn in the flow. */
-export function flowParts(nodes: ApiNode[]): Map<string, FlowParts> {
+/** What is in each subflow of a workflow, with its ports in the order they are drawn in the subflow. */
+export function subflowParts(nodes: ApiNode[]): Map<string, SubflowParts> {
   const place = (n: ApiNode) => [n.gui_meta?.location_y ?? 0, n.gui_meta?.location_x ?? 0] as const;
   const parts = new Map(
-    nodes.filter(isFlow).map((n): [string, FlowParts] => [n.id, { inputs: [], outputs: [], steps: [], all: [] }]),
+    nodes.filter(isSubflow).map((n): [string, SubflowParts] => [n.id, { inputs: [], outputs: [], steps: [], all: [] }]),
   );
   const inside = nodes
     .filter((n) => n.parent_id)
     .sort((a, b) => place(a)[0] - place(b)[0] || place(a)[1] - place(b)[1]);
   for (const node of inside) {
-    const flow = parts.get(node.parent_id!);
-    if (!flow) continue;
-    flow.all.push(node);
-    const kind = { flow_input: flow.inputs, flow_output: flow.outputs }[node.node_name] ?? flow.steps;
+    const subflow = parts.get(node.parent_id!);
+    if (!subflow) continue;
+    subflow.all.push(node);
+    const kind = { subflow_input: subflow.inputs, subflow_output: subflow.outputs }[node.node_name] ?? subflow.steps;
     kind.push(node);
   }
   return parts;
 }
 
-/** A flow's own state, from the nodes in it. */
-export function flowStatus(inside: ApiNode[]): NodeStatus {
+/** A subflow's own state, from the nodes in it. */
+export function subflowStatus(inside: ApiNode[]): NodeStatus {
   const has = (status: NodeStatus) => inside.some((n) => n.status === status);
   if (inside.length && inside.every((n) => n.status === "completed")) return "completed";
   return (["running", "failed", "skipped", "cancelled"] as const).find(has) ?? "pending";
@@ -253,12 +253,12 @@ export function cables(nodes: ApiNode[]): (Connection & { real: Connection })[] 
 
 /** The connection that a cable drawn between two cards stands for. */
 export function realConnection(nodes: ApiNode[], cable: Connection): Connection {
-  const flows = new Set(nodes.filter(isFlow).map((n) => n.id));
+  const subflows = new Set(nodes.filter(isSubflow).map((n) => n.id));
   return {
-    ...(flows.has(cable.source)
+    ...(subflows.has(cable.source)
       ? { source: cable.sourcePort, sourcePort: "0:0" }
       : { source: cable.source, sourcePort: cable.sourcePort }),
-    ...(flows.has(cable.target)
+    ...(subflows.has(cable.target)
       ? { target: cable.input, input: "Value" }
       : { target: cable.target, input: cable.input }),
   };
@@ -284,8 +284,8 @@ export function whyNot(
   if (source === target) return "A node cannot be connected to itself";
   const [g, p] = split(edge.sourcePort);
   const from =
-    source.node_name === "flow_output"
-      ? { type: flowKinds(nodes, components).get(source.id)! }
+    source.node_name === "subflow_output"
+      ? { type: subflowKinds(nodes, components).get(source.id)! }
       : components.get(source.node_name)?.outputs?.[g]?.ports[p];
   const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
@@ -297,9 +297,9 @@ export function whyNot(
     const { [edge.input]: _replaced, ...in_ports } = n.in_ports ?? {};
     return { ...n, in_ports };
   });
-  // A Flow Input stands for one thing: everything it goes to must be able to share it.
+  // A Subflow Input stands for one thing: everything it goes to must be able to share it.
   const clash =
-    source.node_name === "flow_input" && to.type !== "any"
+    source.node_name === "subflow_input" && to.type !== "any"
       ? usersOf(others, components, source.id).find((port) => !takes(port, to.type) && !takes(to, port.type))
       : undefined;
   if (clash) {
@@ -307,7 +307,7 @@ export function whyNot(
     return `'${nodeTitle(target)}' needs ${needs}, but '${placeTitle(nodes, source)}' is already used as ${used}`;
   }
   const asked =
-    target.node_name === "flow_input"
+    target.node_name === "subflow_input"
       ? (usersOf(nodes, components, target.id).find((port) => !takes(port, kind)) ?? to)
       : to;
   if (!takes(asked, kind)) {

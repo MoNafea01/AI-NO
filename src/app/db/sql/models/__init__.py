@@ -1,10 +1,10 @@
 from .base import SQLAlchemyBase, TimestampMixin
 from .execution_cache import ExecutionCache
-from .flow_version import FlowVersion
 from .node import Node
 from .project import Project
 from .refresh_token import RefreshToken
 from .saved_node import SavedNode
+from .subflow_version import SubflowVersion
 from .user import User
 from .workflow import Workflow, WorkflowRun, WorkflowStep
 from .workflow_snapshot import WorkflowSnapshot
@@ -15,7 +15,7 @@ __all__ = [
     "Project",
     "Node",
     "SavedNode",
-    "FlowVersion",
+    "SubflowVersion",
     "Workflow",
     "WorkflowRun",
     "WorkflowStep",

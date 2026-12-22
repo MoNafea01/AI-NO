@@ -92,11 +92,11 @@
       "value": ""
     },
     {
-      "key": "flow_id",
+      "key": "subflow_id",
       "value": ""
     },
     {
-      "key": "flow_node",
+      "key": "subflow_node",
       "value": ""
     }
   ],
@@ -1661,11 +1661,11 @@
       "description": "Restoring, undo and redo recreate the workflow's nodes with NEW ids, so the node_... variables of folder 1 no longer match afterwards."
     },
     {
-      "name": "9. Flows",
+      "name": "9. Subflows",
       "description": "Groups of nodes with inputs and outputs, published in numbered versions.",
       "item": [
         {
-          "name": "Create flow",
+          "name": "Create subflow",
           "request": {
             "method": "POST",
             "header": [
@@ -1674,8 +1674,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/",
-            "description": "A flow is also a project: add nodes and run it with the project requests, using its id.",
+            "url": "{{base_url}}/api/v1/subflows/",
+            "description": "A subflow is also a project: add nodes and run it with the project requests, using its id.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Train a classifier\",\n  \"description\": \"\"\n}",
@@ -1695,18 +1695,18 @@
                   "const parse = () => pm.response.json();",
                   "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
                   "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
-                  "save('flow_id', parse().id);"
+                  "save('subflow_id', parse().id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "List flows",
+          "name": "List subflows",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/flows/",
+            "url": "{{base_url}}/api/v1/subflows/",
             "description": "Each with its latest version."
           },
           "event": [
@@ -1724,11 +1724,11 @@
           ]
         },
         {
-          "name": "Get flow",
+          "name": "Get subflow",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}",
             "description": "Its versions, and what stops or warns about publishing it as it is now."
           },
           "event": [
@@ -1746,7 +1746,7 @@
           ]
         },
         {
-          "name": "Publish flow (after connecting its nodes)",
+          "name": "Publish subflow (after connecting its nodes)",
           "request": {
             "method": "POST",
             "header": [
@@ -1755,7 +1755,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/publish",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/publish",
             "description": "400 with \"problems\" while something is missing, 409 with \"untested\" if it has not run since the last change and \"untested\" is false.",
             "body": {
               "mode": "raw",
@@ -1782,7 +1782,7 @@
           ]
         },
         {
-          "name": "Use flow in a workflow",
+          "name": "Use subflow in a workflow",
           "request": {
             "method": "POST",
             "header": [
@@ -1791,8 +1791,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/use?project_id={{project_id}}&workflow_id={{workflow_id}}",
-            "description": "Gives the \"flow\" node, then the nodes in it. Without \"version\" it is the latest. Connect to the flow through its flow_input and flow_output nodes.",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/use?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "Gives the \"subflow\" node, then the nodes in it. Without \"version\" it is the latest. Connect to the subflow through its subflow_input and subflow_output nodes.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"version\": 1,\n  \"location_x\": 0,\n  \"location_y\": 300\n}",
@@ -1812,18 +1812,18 @@
                   "const parse = () => pm.response.json();",
                   "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
                   "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
-                  "save('flow_node', parse()[0].id);"
+                  "save('subflow_node', parse()[0].id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Where a flow is used",
+          "name": "Where a subflow is used",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/uses",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/uses",
             "description": "Each use with its version, whether it is running, and the connections that the latest version would cut."
           },
           "event": [
@@ -1841,7 +1841,7 @@
           ]
         },
         {
-          "name": "Copy a flow",
+          "name": "Copy a subflow",
           "request": {
             "method": "POST",
             "header": [
@@ -1850,7 +1850,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/copy",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/copy",
             "description": "Without \"version\" or \"snapshot_id\" it copies what is drawn now.",
             "body": {
               "mode": "raw",
@@ -1877,7 +1877,7 @@
           ]
         },
         {
-          "name": "Update a flow everywhere",
+          "name": "Update a subflow everywhere",
           "request": {
             "method": "POST",
             "header": [
@@ -1886,7 +1886,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/update-uses",
+            "url": "{{base_url}}/api/v1/subflows/{{subflow_id}}/update-uses",
             "description": "Workflows that are running are left as they are and named in \"running\".",
             "body": {
               "mode": "raw",
@@ -1917,7 +1917,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/nodes/{{flow_node}}/flow-update",
+            "url": "{{base_url}}/api/v1/nodes/{{subflow_node}}/subflow-update",
             "description": "The latest version, its notes, and the connections it would cut."
           },
           "event": [
@@ -1944,7 +1944,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/nodes/{{flow_node}}/flow-update",
+            "url": "{{base_url}}/api/v1/nodes/{{subflow_node}}/subflow-update",
             "description": "Nodes that did not change keep their results.",
             "body": {
               "mode": "raw",
@@ -1975,8 +1975,8 @@
           "request": {
             "method": "POST",
             "header": [],
-            "url": "{{base_url}}/api/v1/nodes/{{flow_node}}/unpack",
-            "description": "Turns the flow into ordinary nodes, with their connections and results. They no longer follow the flow."
+            "url": "{{base_url}}/api/v1/nodes/{{subflow_node}}/unpack",
+            "description": "Turns the subflow into ordinary nodes, with their connections and results. They no longer follow the subflow."
           },
           "event": [
             {
@@ -1993,7 +1993,7 @@
           ]
         },
         {
-          "name": "Save nodes as a flow",
+          "name": "Save nodes as a subflow",
           "request": {
             "method": "POST",
             "header": [
@@ -2002,8 +2002,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/flows/from-nodes?project_id={{project_id}}&workflow_id={{workflow_id}}",
-            "description": "Published as version 1. With \"replace\", the flow is used in the place of the nodes.",
+            "url": "{{base_url}}/api/v1/subflows/from-nodes?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "Published as version 1. With \"replace\", the subflow is used in the place of the nodes.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Saved from nodes\",\n  \"node_ids\": [\n    \"{{node_load}}\"\n  ],\n  \"replace\": false\n}",

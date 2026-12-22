@@ -8,13 +8,13 @@ from .endpoints.auth import auth_router
 from .endpoints.components import components_router
 from .endpoints.compute import compute_router
 from .endpoints.files import files_router
-from .endpoints.flows import flows_router
 from .endpoints.folders import folders_router
 from .endpoints.health import health_router
 from .endpoints.io import io_router
 from .endpoints.nodes import nodes_router
 from .endpoints.preferences import preferences_router
 from .endpoints.projects import projects_router
+from .endpoints.subflows import subflows_router
 from .endpoints.workflows import workflow_router
 
 api_router = APIRouter(prefix="/v1", tags=["v1"])
@@ -26,7 +26,7 @@ api_router.include_router(components_router)
 api_router.include_router(compute_router)
 api_router.include_router(projects_router)
 api_router.include_router(workflow_router)
-api_router.include_router(flows_router)
+api_router.include_router(subflows_router)
 api_router.include_router(nodes_router)
 api_router.include_router(io_router)
 api_router.include_router(files_router)

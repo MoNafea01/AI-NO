@@ -1,9 +1,9 @@
-"""A flow inside a workflow.
+"""A subflow inside a workflow.
 
-Using a flow adds a ``flow`` node, which is only its frame, and a copy of every node of the
+Using a subflow adds a ``subflow`` node, which is only its frame, and a copy of every node of the
 version with ``parent_id`` naming the frame.  The copies are ordinary nodes: they run, keep
 their results and are connected like any other.  What is outside connects to the copies of
-the flow's ``flow_input`` and ``flow_output`` nodes, so a run needs to know nothing of frames.
+the subflow's ``subflow_input`` and ``subflow_output`` nodes, so a run needs to know nothing of frames.
 
 ``origin_id`` is the node of the version that a copy was made from.
 """
@@ -16,19 +16,19 @@ import uuid
 
 from sqlalchemy import delete, select
 
-from app.core.catalog import FLOW_FRAME, FLOW_INPUT, FLOW_OUTPUT
+from app.core.catalog import SUBFLOW_FRAME, SUBFLOW_INPUT, SUBFLOW_OUTPUT
 from app.core.ids import new_id
 from app.core.paths import is_within
-from app.core.ports import remap_port_refs, without_flow_ports
+from app.core.ports import remap_port_refs, without_subflow_ports
 from app.core.storage import resolve_dataset_path, uploads_dir
-from app.db.sql.models.flow_version import FlowVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.repositories.node import remove_artifact
 
 
 def _bring_file(path: str, from_id: str, project_id: str) -> str:
-    """Copy a file uploaded to one project, or flow, into another; returns its name there."""
+    """Copy a file uploaded to one project, or subflow, into another; returns its name there."""
     try:
         source = resolve_dataset_path(path, from_id)
     except (PermissionError, FileNotFoundError):
@@ -64,23 +64,23 @@ def params_here(nodes: list[dict], from_id: str, project_id: str) -> dict[str, d
     return found
 
 
-async def use_flow(
+async def use_subflow(
     session_factory,
-    flow: Project,
-    version: FlowVersion,
+    subflow: Project,
+    version: SubflowVersion,
     project_id: str,
     workflow_id: str,
     place: tuple[float, float],
 ) -> list[Node]:
-    """Add the flow to a workflow; returns its frame, then the nodes in it."""
-    params = await asyncio.to_thread(params_here, version.nodes, flow.id, project_id)
+    """Add the subflow to a workflow; returns its frame, then the nodes in it."""
+    params = await asyncio.to_thread(params_here, version.nodes, subflow.id, project_id)
     ids = {n["id"]: new_id() for n in version.nodes}
     here = {"project_id": project_id, "workflow_id": workflow_id, "status": "pending"}
     frame = Node(
         id=new_id(),
-        node_name=FLOW_FRAME,
-        params={"flow_id": flow.id, "version": version.number},
-        gui_meta={"displayed_name": flow.name, "location_x": place[0], "location_y": place[1]},
+        node_name=SUBFLOW_FRAME,
+        params={"subflow_id": subflow.id, "version": version.number},
+        gui_meta={"displayed_name": subflow.name, "location_x": place[0], "location_y": place[1]},
         in_ports={},
         out_ports={},
         **here,
@@ -110,7 +110,7 @@ async def use_flow(
 
 
 async def unpack(session_factory, frame: Node) -> None:
-    """Turn a flow in a workflow into ordinary nodes, connected to the rest as before.
+    """Turn a subflow in a workflow into ordinary nodes, connected to the rest as before.
 
     Results stay: every node still gets the same values.
     """
@@ -118,10 +118,10 @@ async def unpack(session_factory, frame: Node) -> None:
         rows = await session.execute(select(Node).where(Node.workflow_id == frame.workflow_id))
         nodes = list(rows.scalars().all())
         inner = [n for n in nodes if n.parent_id == frame.id]
-        ports = {n.id: n for n in inner if n.node_name in (FLOW_INPUT, FLOW_OUTPUT)}
+        ports = {n.id: n for n in inner if n.node_name in (SUBFLOW_INPUT, SUBFLOW_OUTPUT)}
 
         for node in nodes:
-            found = without_flow_ports(node.in_ports, ports)
+            found = without_subflow_ports(node.in_ports, ports)
             if node.id not in ports and found != (node.in_ports or {}):
                 node.in_ports = found
 

@@ -30,7 +30,7 @@ from app.db.sql.repositories.workflow import (
 )
 from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
-from app.services.flow_update import unpack_strays
+from app.services.subflow_update import unpack_strays
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import (
@@ -48,7 +48,7 @@ _STREAM_HEARTBEAT_SECONDS = 15
 
 
 def _count(snapshot: list[dict] | None) -> int:
-    """The nodes on the canvas: a flow counts as one."""
+    """The nodes on the canvas: a subflow counts as one."""
     return sum(1 for entry in snapshot or [] if not entry.get("parent_id"))
 
 
@@ -578,7 +578,7 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
 
     old_to_new = {entry["id"]: new_id() for entry in snap.snapshot}
 
-    # A flow's frame goes first, as the nodes in it refer to it.
+    # A subflow's frame goes first, as the nodes in it refer to it.
     for entry in sorted(snap.snapshot, key=lambda e: e.get("parent_id") is not None):
         await node_repo.create(
             id=old_to_new[entry["id"]],

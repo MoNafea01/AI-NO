@@ -65,10 +65,10 @@ export function NameField({ value, onChange }: { value: string; onChange?: (name
 }
 
 /** Everything saved that this workflow can use, by level. Adding one makes a Node Loader that reads it. */
-export function SavedTab(props: { pid: string; wid: string; isFlow: boolean; onAdd: (item: NewNode) => void }) {
+export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; onAdd: (item: NewNode) => void }) {
   const { pid, wid, onAdd } = props;
-  const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows, enabled: !props.isFlow });
-  const published = props.isFlow ? [] : (flows.data ?? []).filter((f) => f.version);
+  const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: !props.isSubflow });
+  const published = props.isSubflow ? [] : (subflows.data ?? []).filter((f) => f.version);
   const saved = useQuery(savedQuery(pid, wid));
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -90,14 +90,14 @@ export function SavedTab(props: { pid: string; wid: string; isFlow: boolean; onA
   return (
     <div className="palette-body">
       {saved.error && <p className="error">{errorText(saved.error)}</p>}
-      {flows.error && <p className="error">{errorText(flows.error)}</p>}
+      {subflows.error && <p className="error">{errorText(subflows.error)}</p>}
       {published.length > 0 && (
         <details open>
           <summary>
-            Flows <small>{published.length}</small>
+            Subflows <small>{published.length}</small>
           </summary>
           {published.map((f) => {
-            const item: NewNode = { kind: "flow", id: f.id, name: f.name };
+            const item: NewNode = { kind: "subflow", id: f.id, name: f.name };
             return (
               <button
                 key={f.id}
@@ -112,9 +112,9 @@ export function SavedTab(props: { pid: string; wid: string; isFlow: boolean; onA
           })}
         </details>
       )}
-      {!props.isFlow && (
+      {!props.isSubflow && (
         <p className="hint">
-          To make a flow from nodes of this workflow, hold Shift, drag around them, then choose Save as flow.
+          To make a subflow from nodes of this workflow, hold Shift, drag around them, then choose Save as subflow.
         </p>
       )}
       {saved.data?.length === 0 && !published.length && (
@@ -250,7 +250,7 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
  * What happens to the nodes saved in a workflow or project that is being deleted. They go with
  * it, unless the user clears the checkbox and says how far up to move them.
  */
-export function useSavedFate(pid: string, wid?: string, ofFlow = false) {
+export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
   const list = useQuery({ ...savedQuery(pid, wid), staleTime: 0 });
   const items = (list.data ?? []).filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
   const [deleting, setDeleting] = useState(true);
@@ -265,9 +265,9 @@ export function useSavedFate(pid: string, wid?: string, ofFlow = false) {
         {items.map((s) => s.name).join(", ")}
       </p>
       {deleting && lost.length > 0 && (
-        <p className={ofFlow ? "hint" : "todo-text"}>
+        <p className={ofSubflow ? "hint" : "todo-text"}>
           Also used in <span dir="auto">{placeNames(lost)}</span>,{" "}
-          {ofFlow
+          {ofSubflow
             ? "so what is used there is kept, for all projects."
             : "which will fail the next time it runs them."}
         </p>

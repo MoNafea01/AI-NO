@@ -103,12 +103,12 @@ class ProjectUpdate(BaseSchema):
     dataset: str | None = None
 
 
-class FlowCreate(BaseSchema):
+class SubflowCreate(BaseSchema):
     name: str = Field(..., min_length=1, max_length=255)
     description: str = ""
 
 
-class FlowCopy(FlowCreate):
+class SubflowCopy(SubflowCreate):
     """What to copy: a published version, one saved in the history, or what is drawn now."""
 
     version: int | None = None
@@ -121,25 +121,25 @@ class FlowCopy(FlowCreate):
         return self
 
 
-class FlowPublish(BaseSchema):
+class SubflowPublish(BaseSchema):
     note: str = Field("", max_length=2000)
     # Publish it although part of it has not run since it changed.
     untested: bool = False
 
 
-class FlowUse(BaseSchema):
+class SubflowUse(BaseSchema):
     version: int | None = None  # the latest
     location_x: float = 0
     location_y: float = 0
 
 
-class FlowFromNodes(FlowCreate):
+class SubflowFromNodes(SubflowCreate):
     node_ids: list[Id] = Field(..., min_length=1)
-    # Use the flow in the place of the nodes.
+    # Use the subflow in the place of the nodes.
     replace: bool = True
 
 
-class FlowUpdate(BaseSchema):
+class SubflowUpdate(BaseSchema):
     version: int
 
 

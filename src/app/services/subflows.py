@@ -1,16 +1,16 @@
-"""What a flow gives to the workflows that use it: the part of its canvas that is published.
+"""What a subflow gives to the workflows that use it: the part of its canvas that is published.
 
-A flow is drawn like any workflow.  Its ``flow_input`` and ``flow_output`` nodes are its
-ports, called what the user calls the nodes.  Published is what leads to a Flow Output.
-Everything else, such as the data connected to a Flow Input, is there to try the flow.
+A subflow is drawn like any workflow.  Its ``subflow_input`` and ``subflow_output`` nodes are its
+ports, called what the user calls the nodes.  Published is what leads to a Subflow Output.
+Everything else, such as the data connected to a Subflow Input, is there to try the subflow.
 """
 
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from app.core import catalog
-from app.core.catalog import FLOW_INPUT as INPUT
-from app.core.catalog import FLOW_OUTPUT as OUTPUT
+from app.core.catalog import SUBFLOW_INPUT as INPUT
+from app.core.catalog import SUBFLOW_OUTPUT as OUTPUT
 from app.core.ports import ref_node_id
 from app.engine.connections import missing_inputs, output_kind, wrong_inputs
 
@@ -30,7 +30,7 @@ def title(node) -> str:
 
 
 def _as_published(node) -> SimpleNamespace:
-    """The node without what the version does not keep: whoever uses the flow connects its inputs."""
+    """The node without what the version does not keep: whoever uses the subflow connects its inputs."""
     in_ports = (
         {} if node.node_name == INPUT else {k: r for k, r in (node.in_ports or {}).items() if r}
     )
@@ -45,7 +45,7 @@ def _as_published(node) -> SimpleNamespace:
 
 
 def _published(nodes: dict) -> list:
-    """The nodes that lead to a Flow Output, in their usual order."""
+    """The nodes that lead to a Subflow Output, in their usual order."""
     found = set()
     queue = [n.id for n in nodes.values() if n.node_name == OUTPUT]
     while queue:
@@ -58,7 +58,7 @@ def _published(nodes: dict) -> list:
 
 
 def _taken_as(node, published: list) -> set[str]:
-    """The kinds that the nodes after a Flow Input need."""
+    """The kinds that the nodes after a Subflow Input need."""
     ports = (
         catalog.input_port(user.node_name, key)
         for user in published
@@ -98,7 +98,7 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
     published = _published(nodes)
     made = Blueprint(nodes=[], inputs=[], outputs=[])
     if not any(n.node_name == OUTPUT for n in published):
-        made.problems.append("Add a Flow Output, and connect what the flow should give to it")
+        made.problems.append("Add a Subflow Output, and connect what the subflow should give to it")
 
     kinds: dict[str, str] = {}
     for node in published:
@@ -109,7 +109,7 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
         if wanted and kinds[node.id] == "any":
             made.problems.append(
                 f"'{title(node)}' is used for different kinds: {', '.join(sorted(wanted))}. "
-                "Use a Flow Input for each".replace("_", " ")
+                "Use a Subflow Input for each".replace("_", " ")
             )
         made.inputs.append({"id": node.id, "name": title(node), "type": kinds[node.id]})
 
@@ -128,7 +128,9 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
                 source and output_kind(project_id, source.node_name, source.params, port)
             )
             made.outputs.append({"id": node.id, "name": title(node), "type": kind or "any"})
-    made.problems += _repeated(made.inputs, "Flow Inputs") + _repeated(made.outputs, "Flow Outputs")
+    made.problems += _repeated(made.inputs, "Subflow Inputs") + _repeated(
+        made.outputs, "Subflow Outputs"
+    )
 
     made.nodes = [
         {

@@ -8,9 +8,9 @@ import functools
 import json
 from pathlib import Path
 
-# The ports of a flow, and its place in a workflow that uses it.  That one is not in the file:
-# it is a frame around other nodes and never runs, see ``services/flow_use.py``.
-FLOW_INPUT, FLOW_OUTPUT, FLOW_FRAME = "flow_input", "flow_output", "flow"
+# The ports of a subflow, and its place in a workflow that uses it.  That one is not in the file:
+# it is a frame around other nodes and never runs, see ``services/subflow_use.py``.
+SUBFLOW_INPUT, SUBFLOW_OUTPUT, SUBFLOW_FRAME = "subflow_input", "subflow_output", "subflow"
 
 PATH = Path(__file__).with_name("components.json")
 
@@ -28,7 +28,7 @@ _ALSO_ACCEPTS = {
 
 def accepts(kind: str) -> list[str]:
     """The kinds of output an input of this kind takes."""
-    if kind == "any":  # what goes into and out of a flow
+    if kind == "any":  # what goes into and out of a subflow
         return ["any", "data", "node", *_ALSO_ACCEPTS["node"]]
     also = _ALSO_ACCEPTS.get(kind, ())
     return [kind, *also, "any"] if kind in ("data", "node") else [kind, *also, "node", "any"]

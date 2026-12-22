@@ -182,7 +182,7 @@ async def test_the_catalog_comes_with_the_code_and_cannot_be_changed(client, use
         "networks",
         "custom",
         "outputs",
-        "flow",
+        "subflow",
     }
     assert {c["category_name"] for c in listed} == sections  # the palette's sections
     saver = next(c for c in listed if c["name"] == "node_saver")

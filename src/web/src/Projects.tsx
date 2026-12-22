@@ -10,7 +10,7 @@ import { useSavedFate } from "./editor/Saved";
 import { Settings } from "./Settings";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
-/** The page around the list of projects and the list of flows. */
+/** The page around the list of projects and the list of subflows. */
 export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
   const { signOut } = useAccount();
   return (
@@ -34,7 +34,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
             <NavLink to="/" end>
               Projects
             </NavLink>
-            <NavLink to="/flows">Flows</NavLink>
+            <NavLink to="/subflows">Subflows</NavLink>
           </nav>
           {actions}
         </div>
@@ -234,13 +234,13 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
 
 export function DeleteProject(props: {
   project: { id: string; name: string };
-  what: "project" | "flow";
+  what: "project" | "subflow";
   onClose: () => void;
   onDeleted: () => void;
   children: ReactNode;
 }) {
   const { project } = props;
-  const saved = useSavedFate(project.id, undefined, props.what === "flow");
+  const saved = useSavedFate(project.id, undefined, props.what === "subflow");
   return (
     <FormDialog
       title={`Delete ${project.name}?`}

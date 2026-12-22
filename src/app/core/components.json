@@ -2595,15 +2595,15 @@
       "parameters": null
     }
   ],
-  "Flow": [
+  "Subflow": [
     {
       "component_id": 61,
-      "display_name": "Flow Input",
-      "description": "Something the flow takes from the workflow that uses it. Give it a name, and connect something to it to try the flow.",
-      "name": "flow_input",
-      "type": "flow_input",
-      "family": "flow",
-      "task": "flow_input",
+      "display_name": "Subflow Input",
+      "description": "Something the subflow takes from the workflow that uses it. Give it a name, and connect something to it to try the subflow.",
+      "name": "subflow_input",
+      "type": "subflow_input",
+      "family": "subflow",
+      "task": "subflow_input",
       "inputs": [
         {
           "name": "Test value",
@@ -2632,12 +2632,12 @@
     },
     {
       "component_id": 62,
-      "display_name": "Flow Output",
-      "description": "Something the flow gives to the workflow that uses it. Only what leads to a Flow Output is published.",
-      "name": "flow_output",
-      "type": "flow_output",
-      "family": "flow",
-      "task": "flow_output",
+      "display_name": "Subflow Output",
+      "description": "Something the subflow gives to the workflow that uses it. Only what leads to a Subflow Output is published.",
+      "name": "subflow_output",
+      "type": "subflow_output",
+      "family": "subflow",
+      "task": "subflow_output",
       "inputs": [
         {
           "name": "Result",

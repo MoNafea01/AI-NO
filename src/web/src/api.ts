@@ -9,32 +9,32 @@ export type Direction = "right" | "down" | "left" | "up";
 
 export interface Project {
   id: string;
-  /** A flow is a project of its own kind, so the same editor opens it. */
-  kind: "project" | "flow";
+  /** A subflow is a project of its own kind, so the same editor opens it. */
+  kind: "project" | "subflow";
   name: string;
   description: string | null;
   created_at: string | null;
 }
 
-export interface FlowPort {
+export interface SubflowPort {
   id: string;
   name: string;
   /** What it takes or gives, like a port of the catalog; "any" if nothing says. */
   type: string;
 }
-/** A connection that a newer version of a flow has no place for. */
+/** A connection that a newer version of a subflow has no place for. */
 export interface CutConnection {
   source: string;
   target: string;
 }
-export interface FlowUpdate {
+export interface SubflowUpdate {
   version: number;
   /** The versions after the one in use, newest first. */
-  notes: FlowVersion[];
+  notes: SubflowVersion[];
   cut: CutConnection[];
 }
-/** A place where a flow is used. */
-export interface FlowUse {
+/** A place where a subflow is used. */
+export interface SubflowUse {
   node_id: string;
   version: number;
   project_id: string;
@@ -44,26 +44,26 @@ export interface FlowUse {
   running: boolean;
   cut: CutConnection[];
 }
-export interface FlowVersion {
+export interface SubflowVersion {
   number: number;
   note: string;
-  inputs: FlowPort[];
-  outputs: FlowPort[];
+  inputs: SubflowPort[];
+  outputs: SubflowPort[];
   created_at: string;
 }
-/** What to copy of a flow; empty for what is drawn now. */
-export type FlowSource = { version?: number; snapshot_id?: string };
-export interface Flow {
+/** What to copy of a subflow; empty for what is drawn now. */
+export type SubflowSource = { version?: number; snapshot_id?: string };
+export interface Subflow {
   id: string; // also its project's
   name: string;
   description: string | null;
   created_at: string | null;
   /** The latest one; null before it is first published. */
-  version: FlowVersion | null;
+  version: SubflowVersion | null;
 }
-/** A flow, and what publishing it as it is now would say. */
-export interface FlowDetails extends Flow {
-  versions: FlowVersion[];
+/** A subflow, and what publishing it as it is now would say. */
+export interface SubflowDetails extends Subflow {
+  versions: SubflowVersion[];
   /** Since the latest version. */
   changed: boolean;
   problems: string[];
@@ -84,9 +84,9 @@ export interface ApiNode {
   params: Params | null;
   type: string;
   workflow_id: string | null;
-  /** In a flow that is used here: its "flow" node, which is the card on the canvas. */
+  /** In a subflow that is used here: its "subflow" node, which is the card on the canvas. */
   parent_id?: string | null;
-  /** The node of the flow it is a copy of. */
+  /** The node of the subflow it is a copy of. */
   origin_id?: string | null;
   gui_meta: {
     displayed_name?: string;
@@ -421,30 +421,30 @@ export const api = {
   importProject: (data: unknown, name: string) =>
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
-  flows: () => json<Flow[]>("GET", "/flows/"),
-  flow: (id: string) => json<FlowDetails>("GET", `/flows/${id}`),
-  createFlow: (name: string, description = "") => json<Flow>("POST", "/flows/", { name, description }),
-  copyFlow: (id: string, name: string, description: string, source: FlowSource) =>
-    json<Flow>("POST", `/flows/${id}/copy`, { name, description, ...source }),
-  /** Its "flow" node, then the nodes in it. */
-  useFlow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
-    json<ApiNode[]>("POST", `/flows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
-  /** Make a published flow of nodes in a workflow, and use it in their place if `replace`. */
-  flowFromNodes: (
+  subflows: () => json<Subflow[]>("GET", "/subflows/"),
+  subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),
+  createSubflow: (name: string, description = "") => json<Subflow>("POST", "/subflows/", { name, description }),
+  copySubflow: (id: string, name: string, description: string, source: SubflowSource) =>
+    json<Subflow>("POST", `/subflows/${id}/copy`, { name, description, ...source }),
+  /** Its "subflow" node, then the nodes in it. */
+  useSubflow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
+    json<ApiNode[]>("POST", `/subflows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
+  /** Make a published subflow of nodes in a workflow, and use it in their place if `replace`. */
+  subflowFromNodes: (
     pid: string,
     wid: string,
     body: { name: string; description: string; node_ids: string[]; replace: boolean },
-  ) => json<Flow & { node_id: string | null }>("POST", `/flows/from-nodes${query({ project_id: pid, workflow_id: wid })}`, body),
-  flowUses: (id: string) => json<FlowUse[]>("GET", `/flows/${id}/uses`),
+  ) => json<Subflow & { node_id: string | null }>("POST", `/subflows/from-nodes${query({ project_id: pid, workflow_id: wid })}`, body),
+  subflowUses: (id: string) => json<SubflowUse[]>("GET", `/subflows/${id}/uses`),
   /** Move every older use to this version; gives the places left out because they are running. */
-  updateFlowUses: (id: string, version: number) =>
-    json<{ updated: number; running: string[] }>("POST", `/flows/${id}/update-uses`, { version }),
-  flowUpdate: (nodeId: string) => json<FlowUpdate>("GET", `/nodes/${nodeId}/flow-update`),
-  updateFlow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/flow-update`, { version }),
-  /** Turn a flow in a workflow into ordinary nodes. */
-  unpackFlow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
-  publishFlow: (id: string, note: string, untested: boolean) =>
-    json<FlowVersion>("POST", `/flows/${id}/publish`, { note, untested }),
+  updateSubflowUses: (id: string, version: number) =>
+    json<{ updated: number; running: string[] }>("POST", `/subflows/${id}/update-uses`, { version }),
+  subflowUpdate: (nodeId: string) => json<SubflowUpdate>("GET", `/nodes/${nodeId}/subflow-update`),
+  updateSubflow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/subflow-update`, { version }),
+  /** Turn a subflow in a workflow into ordinary nodes. */
+  unpackSubflow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
+  publishSubflow: (id: string, note: string, untested: boolean) =>
+    json<SubflowVersion>("POST", `/subflows/${id}/publish`, { note, untested }),
 
   workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
   createWorkflow: (pid: string, name: string, description = "") =>

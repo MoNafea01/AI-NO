@@ -204,24 +204,24 @@ textarea { resize: vertical; }
 /* ── Editor frame ── */
 .bench { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
-.flow-mark { flex: 1; opacity: 0.75; font-size: 14px; }
-.flow-actions { display: grid; gap: 8px; margin-bottom: 18px; }
-.flow-actions .button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 12px; text-align: start; text-decoration: none; }
-.flow-actions svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.flow-actions small { display: block; color: var(--muted); font-weight: 400; }
+.subflow-mark { flex: 1; opacity: 0.75; font-size: 14px; }
+.subflow-actions { display: grid; gap: 8px; margin-bottom: 18px; }
+.subflow-actions .button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 12px; text-align: start; text-decoration: none; }
+.subflow-actions svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.subflow-actions small { display: block; color: var(--muted); font-weight: 400; }
 .after-button { margin-top: 10px; }
-.flow-update { margin-bottom: 18px; padding: 12px; border: 1px solid var(--primary); border-radius: var(--radius-m); }
-.flow-update p { margin: 0 0 10px; }
+.subflow-update { margin-bottom: 18px; padding: 12px; border: 1px solid var(--primary); border-radius: var(--radius-m); }
+.subflow-update p { margin: 0 0 10px; }
 .uses { list-style: none; margin: 0; padding: 0; }
 .uses > li { padding: 9px 0; border-top: 1px solid var(--line); }
 .uses > li:first-child { border-top: 0; }
 .uses > li > div:first-child { display: flex; justify-content: space-between; gap: 14px; }
 .used-in { display: block; margin-top: 10px; }
-.flow-steps { list-style: none; margin: 0; padding: 0; }
-.flow-steps li { padding: 7px 0; border-top: 1px solid var(--line); }
-.flow-steps li:first-child { border-top: 0; }
-.flow-steps li > div { display: flex; justify-content: space-between; gap: 10px; }
-.flow-steps small { color: var(--muted); }
+.subflow-steps { list-style: none; margin: 0; padding: 0; }
+.subflow-steps li { padding: 7px 0; border-top: 1px solid var(--line); }
+.subflow-steps li:first-child { border-top: 0; }
+.subflow-steps li > div { display: flex; justify-content: space-between; gap: 10px; }
+.subflow-steps small { color: var(--muted); }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
 .versions { margin-top: 14px; }
@@ -366,8 +366,8 @@ textarea { resize: vertical; }
 .ports .react-flow__handle::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* a larger target */
 .ports :not(.model) > .react-flow__handle.connectingto, .ports .model .react-flow__handle.connectingto::before { background: var(--bad); }
 .ports :not(.model) > .react-flow__handle.valid, .ports .model .react-flow__handle.valid::before { background: var(--c); }
-/* An input or output of a flow. */
-.card.flow-port { display: block; width: 188px; min-width: 0; border-radius: 999px; }
+/* An input or output of a subflow. */
+.card.subflow-port { display: block; width: 188px; min-width: 0; border-radius: 999px; }
 .capsule { --c: var(--data); position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 16px 6px 14px; border-radius: inherit; background: color-mix(in srgb, var(--c) 20%, var(--surface)); }
 .capsule.model { --c: var(--model); }
 .capsule.done { --c: var(--done); }

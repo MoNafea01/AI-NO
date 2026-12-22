@@ -1,4 +1,4 @@
-"""Flows: made on their own page, with inputs and outputs, and published in versions."""
+"""Subflows: made on their own page, with inputs and outputs, and published in versions."""
 
 import pytest_asyncio
 
@@ -7,19 +7,21 @@ from .flow import Flow
 
 @pytest_asyncio.fixture
 async def drawn(make_flow):
-    """A flow that trains a model on two inputs, tried with the iris data."""
+    """A subflow that trains a model on two inputs, tried with the iris data."""
     project = await make_flow()
     client, headers = project.c, project.h
-    r = await client.post("/api/v1/flows/", json={"name": "Trainer"}, headers=headers)
+    r = await client.post("/api/v1/subflows/", json={"name": "Trainer"}, headers=headers)
     assert r.status_code == 201, r.text
     fid = r.json()["id"]
     workflows = await client.get(f"/api/v1/workflows/{fid}/", headers=headers)
     (workflow,) = workflows.json()
     f = Flow(client, headers, fid, workflow["id"])
     nodes = (await client.get(f"/api/v1/nodes/?project_id={fid}", headers=headers)).json()
-    f.ids = {{"flow_input": "X", "flow_output": "out"}[n["node_name"]]: n["id"] for n in nodes}
+    f.ids = {
+        {"subflow_input": "X", "subflow_output": "out"}[n["node_name"]]: n["id"] for n in nodes
+    }
     await f.put("X", displayed_name="Features")
-    await f.add("y", "flow_input", displayed_name="Target")
+    await f.add("y", "subflow_input", displayed_name="Target")
     await f.add("iris", "data_loader", params={"dataset_name": "iris"}, displayed_name="Iris")
     await f.add("lr", "logistic_regression", displayed_name="Model")
     await f.add("fit", "model_fitter", displayed_name="Train")
@@ -36,18 +38,18 @@ async def drawn(make_flow):
 
 
 def _url(f):
-    return f"/api/v1/flows/{f.pid}"
+    return f"/api/v1/subflows/{f.pid}"
 
 
 async def _publish(f, **body):
     return await f.c.post(f"{_url(f)}/publish", json=body, headers=f.h)
 
 
-async def _flow(f):
+async def _subflow(f):
     return (await f.c.get(_url(f), headers=f.h)).json()
 
 
-async def test_a_flow_runs_with_its_test_data_and_publishes_without_it(drawn):
+async def test_a_subflow_runs_with_its_test_data_and_publishes_without_it(drawn):
     f = drawn
     early = await _publish(f)
     assert early.status_code == 409
@@ -55,7 +57,7 @@ async def test_a_flow_runs_with_its_test_data_and_publishes_without_it(drawn):
 
     status, steps = await f.run()
     assert status == "completed", steps
-    assert (await _flow(f))["untested"] == []
+    assert (await _subflow(f))["untested"] == []
 
     r = await _publish(f, note=" First ")
     assert r.status_code == 201, r.text
@@ -67,9 +69,9 @@ async def test_a_flow_runs_with_its_test_data_and_publishes_without_it(drawn):
     }
     assert [(p["name"], p["type"]) for p in version["outputs"]] == [("Output 1", "fitted_model")]
 
-    flow = await _flow(f)
-    assert flow["left_out"] == ["Iris"] and flow["changed"] is False
-    assert flow["version"]["number"] == 1
+    subflow = await _subflow(f)
+    assert subflow["left_out"] == ["Iris"] and subflow["changed"] is False
+    assert subflow["version"]["number"] == 1
 
 
 async def test_a_new_version_needs_a_change_and_leaves_the_old_one(drawn):
@@ -78,9 +80,9 @@ async def test_a_new_version_needs_a_change_and_leaves_the_old_one(drawn):
     await f.put("lr", location_x=900)  # where a node is does not matter
     assert (await _publish(f, untested=True)).status_code == 400
     await f.put("X", displayed_name="Table")
-    assert (await _flow(f))["changed"] is True
+    assert (await _subflow(f))["changed"] is True
     assert (await _publish(f, untested=True)).json()["number"] == 2
-    new, old = (await _flow(f))["versions"]
+    new, old = (await _subflow(f))["versions"]
     assert "Table" in {p["name"] for p in new["inputs"]}
     assert "Features" in {p["name"] for p in old["inputs"]}
 
@@ -89,7 +91,7 @@ async def test_a_change_before_a_node_leaves_it_untested(drawn):
     f = drawn
     await f.run()
     await f.put("lr", params={"C": 0.5})
-    assert set((await _flow(f))["untested"]) == {"Model", "Train", "Output 1"}
+    assert set((await _subflow(f))["untested"]) == {"Model", "Train", "Output 1"}
 
 
 async def test_what_cannot_work_is_not_published(drawn):
@@ -101,7 +103,7 @@ async def test_what_cannot_work_is_not_published(drawn):
         return r.json()["detail"]["message"]
 
     await f.put("y", displayed_name="Features")
-    assert "2 Flow Inputs are called 'Features'" in await problem()
+    assert "2 Subflow Inputs are called 'Features'" in await problem()
     await f.put("y", displayed_name="Target")
 
     ids = f.ids
@@ -120,14 +122,14 @@ async def test_what_cannot_work_is_not_published(drawn):
     assert "'Train' needs a model, but 'Iris' gives data" in await problem()
 
     await f.c.delete(f"/api/v1/nodes/{ids['out']}", headers=f.h)
-    assert "Add a Flow Output" in await problem()
+    assert "Add a Subflow Output" in await problem()
 
 
 async def test_an_input_takes_the_strictest_kind_its_users_need(drawn):
     f = drawn
-    await f.add("m", "flow_input", displayed_name="Some model")
+    await f.add("m", "subflow_input", displayed_name="Some model")
     await f.add("predict", "predictor")
-    await f.add("out2", "flow_output", displayed_name="Predictions")
+    await f.add("out2", "subflow_output", displayed_name="Predictions")
     await f.wire(
         ("m", "0:0", "predict", "Fitted Model"),
         ("X", "0:0", "predict", "X"),
@@ -150,34 +152,34 @@ async def test_test_data_of_the_wrong_kind_fails_in_the_run(drawn):
     assert steps["fit"] == ("failed", "'Train' needs a model, but 'Iris' gives data")
 
 
-async def test_flows_are_not_among_the_projects(client, user_a, user_b, drawn):
+async def test_subflows_are_not_among_the_projects(client, user_a, user_b, drawn):
     f = drawn
     auth_headers, other_headers = user_a["headers"], user_b["headers"]
     projects = (await client.get("/api/v1/projects/", headers=auth_headers)).json()
     assert f.pid not in {p["id"] for p in projects}
     assert (await client.get(f"/api/v1/projects/{f.pid}", headers=auth_headers)).json()[
         "kind"
-    ] == "flow"
+    ] == "subflow"
     for key in list(f.ids):
         await client.delete(f"/api/v1/nodes/{f.ids[key]}", headers=auth_headers)
     await client.delete("/api/v1/projects/delete-empty", headers=auth_headers)
-    listed = (await client.get("/api/v1/flows/", headers=auth_headers)).json()
+    listed = (await client.get("/api/v1/subflows/", headers=auth_headers)).json()
     assert [(x["id"], x["version"]) for x in listed] == [(f.pid, None)]
 
-    assert (await client.get("/api/v1/flows/", headers=other_headers)).json() == []
+    assert (await client.get("/api/v1/subflows/", headers=other_headers)).json() == []
     assert (await client.get(_url(f), headers=other_headers)).status_code == 404
     assert (
         await client.post(f"{_url(f)}/publish", json={}, headers=other_headers)
     ).status_code == 404
 
 
-async def test_a_project_is_not_a_flow_and_deleting_a_flow_removes_its_versions(
+async def test_a_project_is_not_a_subflow_and_deleting_a_subflow_removes_its_versions(
     client, user_a, drawn
 ):
     auth_headers = user_a["headers"]
     r = await client.post("/api/v1/projects/", json={"name": "P"}, headers=auth_headers)
     assert (
-        await client.get(f"/api/v1/flows/{r.json()['id']}", headers=auth_headers)
+        await client.get(f"/api/v1/subflows/{r.json()['id']}", headers=auth_headers)
     ).status_code == 404
     assert (await _publish(drawn, untested=True)).status_code == 201
     url = f"/api/v1/projects/{drawn.pid}"
