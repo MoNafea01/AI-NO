@@ -30,6 +30,7 @@ from app.db.sql.repositories.workflow import (
 )
 from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
+from app.services.flow_update import unpack_strays
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import (
@@ -606,6 +607,7 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
             origin_id=entry.get("origin_id"),
             status="pending",
         )
+    await unpack_strays(request.app.state.db_client, project_id)
 
     await wf_repo.update(workflow_id, current_version=snap.version)
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)

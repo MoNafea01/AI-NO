@@ -15,6 +15,7 @@ from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.engine.configs.registry import resolve_node
+from app.services.flow_update import unpack_strays
 
 
 class ImportDataError(ValueError):
@@ -197,9 +198,12 @@ async def import_project(
             if node["node_name"] == FLOW_FRAME:
                 await session.flush()
         await session.commit()
-        return {
+        result = {
             "project_id": project.id,
             "project_name": project.name,
             "workflows_imported": len(rows),
             "nodes_imported": len(nodes),
         }
+    if frames:
+        await unpack_strays(session_factory, result["project_id"])
+    return result

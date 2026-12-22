@@ -78,11 +78,11 @@ async def test_bulk_upsert_cannot_point_a_node_at_a_server_file(client, user_a, 
 
 
 async def test_artifact_removal_ignores_paths_outside_artifact_dir(tmp_path):
-    from app.db.sql.repositories.node import _remove_artifact
+    from app.db.sql.repositories.node import remove_artifact
 
     victim = tmp_path / "victim.txt"
     victim.write_text("keep me")
-    _remove_artifact({"node_data": str(victim)})
+    remove_artifact({"node_data": str(victim)})
     assert victim.exists()
 
 

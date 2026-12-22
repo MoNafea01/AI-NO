@@ -77,21 +77,27 @@ def output_kind(project_id: str, node_name: str, params: dict | None, port: str)
     return found and found["type"]
 
 
+def given_kind(ref: str, nodes: dict, project_id: str) -> tuple[str | None, object]:
+    """What arrives from ``ref``, and the node that gives it.
+
+    Looks through the inputs and outputs of flows, which hand on what they got.
+    """
+    source_id, _, port = str(ref or "").partition(":")
+    source = nodes.get(source_id)
+    seen = set()
+    while source is not None and source.node_name in _PORTS and source.id not in seen:
+        seen.add(source.id)
+        before, _, port = str((source.in_ports or {}).get("Value") or "").partition(":")
+        source = nodes.get(before, source)
+    return source and output_kind(project_id, source.node_name, source.params, port), source
+
+
 def wrong_inputs(node, nodes: dict, project_id: str) -> str | None:
     """Why something connected to ``node`` cannot be used there; None if everything fits."""
     for key, ref in (node.in_ports or {}).items():
-        source_id, _, port = str(ref or "").partition(":")
-        source = nodes.get(source_id)
         wanted = catalog.input_port(node.node_name, key)
-        if source is None or wanted is None:
-            continue
-        seen = {node.id}
-        while source.node_name in _PORTS and source.id not in seen:  # it hands on what it got
-            seen.add(source.id)
-            before, _, port = str((source.in_ports or {}).get("Value") or "").partition(":")
-            source = nodes.get(before, source)
-        kind = output_kind(project_id, source.node_name, source.params, port)
-        if kind is None or kind in catalog.accepts(wanted["type"]):
+        kind, source = given_kind(ref, nodes, project_id)
+        if wanted is None or kind is None or kind in catalog.accepts(wanted["type"]):
             continue
         here, there = (
             catalog.title(n.node_name, (n.gui_meta or {}).get("displayed_name"))

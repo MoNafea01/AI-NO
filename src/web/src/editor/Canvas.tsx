@@ -13,7 +13,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppearance } from "../appearance";
-import type { ApiNode, Component } from "../api";
+import { api, type ApiNode, type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
@@ -41,7 +41,7 @@ const asDrawn = (c: FlowConnection | Edge): Connection => ({
 export function Canvas(props: {
   store: WorkflowStore;
   components: Map<string, Component>;
-  onSelect: (id: string | null) => void;
+  onSelect: (ids: string[]) => void;
   onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
   /** The last run's problems are on show. */
   alerting: boolean;
@@ -52,12 +52,16 @@ export function Canvas(props: {
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
   const toConnection = (c: FlowConnection | Edge) => realConnection(nodes, asDrawn(c));
   const flow = useReactFlow();
+  // While a box is drawn around nodes: opening the side panel now would move them under the pointer.
+  const boxing = useRef(false);
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
   const savedKinds = useMemo(
     () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [s.id, isFullPath(s.path ?? "") ? s.path! : s.id].map((name) => [name, s.port_type!] as const) : []))),
     [saved],
   );
+  const usesFlows = nodes.some(isFlow);
+  const published = useQuery({ queryKey: ["flows"], queryFn: api.flows, enabled: usesFlows }).data;
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
   // first card, and on an empty canvas would move that card away from where it was dropped.
   const measured = useNodesInitialized();
@@ -110,6 +114,8 @@ export function Canvas(props: {
         const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
         const [only] = outputs;
         const status = flowStatus(all);
+        const latest = published?.find((f) => f.id === node.params?.flow_id)?.version?.number ?? 0;
+        const version = Number(node.params?.version);
         return {
           ...known,
           id: node.id,
@@ -120,7 +126,7 @@ export function Canvas(props: {
           data: {
             node: { ...node, status },
             title: nodeTitle(node),
-            kind: `Flow, version ${String(node.params?.version)}`,
+            kind: `Flow, version ${version}${latest > version ? ` (${latest} is available)` : ""}`,
             carries: given[0]?.carries ?? "data",
             inputs: inputs.map((n) => ({ key: n.id, ...port(n) })),
             outputs: given,
@@ -205,7 +211,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, results, setCards, setWires, store.run, props.alerting, turn]);
+  }, [components, nodes, published, results, setCards, setWires, store.run, props.alerting, turn]);
 
   return (
     <ReactFlow
@@ -216,7 +222,14 @@ export function Canvas(props: {
       edgeTypes={edgeTypes}
       onNodesChange={onCardsChange}
       onEdgesChange={onWiresChange}
-      onSelectionChange={({ nodes: chosen }) => onSelect(chosen.length === 1 ? chosen[0]!.id : null)}
+      onSelectionStart={() => (boxing.current = true)}
+      onSelectionEnd={() => {
+        boxing.current = false;
+        onSelect(flow.getNodes().filter((n) => n.selected).map((n) => n.id));
+      }}
+      onSelectionChange={({ nodes: chosen }) => {
+        if (!boxing.current) onSelect(chosen.map((n) => n.id));
+      }}
       onNodeDragStop={(_event, _node, moved) =>
         moved.forEach((m) => patch(m.id, { location_x: Math.round(m.position.x), location_y: Math.round(m.position.y) }))
       }

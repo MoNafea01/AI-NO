@@ -76,6 +76,11 @@ def _by_name() -> dict[str, dict]:
     return {item["name"]: item for items in raw().values() for item in items}
 
 
+def component(node_name: str) -> dict | None:
+    """A node as the file has it."""
+    return _by_name().get(node_name)
+
+
 def title(node_name: str, displayed_name: str | None = None) -> str:
     """What to call a node in a message: the user's name for it, or else the catalog's."""
     if displayed_name and displayed_name != node_name:

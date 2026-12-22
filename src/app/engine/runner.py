@@ -21,6 +21,7 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from app.core import catalog
 from app.core.config import settings
+from app.core.ports import without_flow_ports
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
@@ -96,6 +97,13 @@ def run_workflow_job(
         dag = build_dag(nodes)
         node_map = {n.id: n for n in nodes}
 
+        names = {n.id: _title(n) for n in nodes}
+        # A result depends on what arrives, not on a flow's inputs and outputs on the way, so it
+        # also stays when nodes are made into a flow.
+        flow_ports = {
+            n.id: n for n in nodes if n.node_name in (catalog.FLOW_INPUT, catalog.FLOW_OUTPUT)
+        }
+
         parents = find_parents(dag)
         start_ids = changed_node_ids or [n.id for n in nodes if n.status != "completed"]
         needed = find_downstream(parents, start_ids) if changed_node_ids else node_map.keys()
@@ -150,6 +158,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
 
+                    arriving = without_flow_ports(node.in_ports, flow_ports)
                     fingerprint = file_fingerprint(project_id, node.params or {})
                     future = executor.submit(
                         _execute_node,
@@ -167,13 +176,13 @@ def run_workflow_job(
                             node_name=node.node_name,
                             params=node.params or {},
                             out_ports=node.out_ports or {},
-                            in_ports=node.in_ports or {},
+                            in_ports=arriving,
                             parent_hashes=parent_hashes,
                             node_id=node_id,
                             fingerprint=fingerprint,
                         ),
-                        inputs=execution_inputs(node, parent_hashes, fingerprint),
-                        parent_names={p: _title(node_map[p]) for p in parents[node_id]},
+                        inputs=execution_inputs(node, arriving, parent_hashes, fingerprint),
+                        parent_names=names,
                     )
                     futures[future] = node_id
 

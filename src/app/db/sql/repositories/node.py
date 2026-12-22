@@ -15,7 +15,7 @@ from .base import BaseRepository
 logger = logging.getLogger(__name__)
 
 
-def _remove_artifact(payload: dict | None) -> None:
+def remove_artifact(payload: dict | None) -> None:
     """Delete a node's ``.pkl``, but only if it lives in the artifact directory."""
     from app.engine.configs.const_ import SAVING_DIR
 
@@ -159,7 +159,7 @@ class NodeRepository(BaseRepository[Node]):
             return False
 
         for row in (node, *await self.get_inside(node_id)):
-            _remove_artifact(row.payload)
+            remove_artifact(row.payload)
         return await self.delete(node_id)
 
     async def clear_workflow_with_files(
@@ -168,14 +168,14 @@ class NodeRepository(BaseRepository[Node]):
         """Delete all nodes for a workflow and remove their .pkl files."""
         nodes = await self.get_by_workflow(workflow_id, project_id)
         for node in nodes:
-            _remove_artifact(node.payload)
+            remove_artifact(node.payload)
         return await self.clear_workflow_nodes(workflow_id, project_id)
 
     async def clear_project_with_files(self, project_id: str) -> int:
         """Delete all nodes + .pkl files for a project."""
         nodes = await self.get_by_project(project_id)
         for node in nodes:
-            _remove_artifact(node.payload)
+            remove_artifact(node.payload)
         return await self.clear_project_nodes(project_id)
 
     # ── Sync (Celery engine layer) ────────────────────────────────────

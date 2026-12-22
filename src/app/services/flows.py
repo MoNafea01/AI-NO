@@ -25,7 +25,7 @@ class Blueprint:
     left_out: list[str] = field(default_factory=list)
 
 
-def _title(node) -> str:
+def title(node) -> str:
     return catalog.title(node.node_name, (node.gui_meta or {}).get("displayed_name"))
 
 
@@ -80,7 +80,7 @@ def _untested(published: list) -> list[str]:
     while before != len(waiting):
         before = len(waiting)
         waiting |= {n.id for n in published if waiting & set(map(ref_node_id, n.in_ports.values()))}
-    return [_title(n) for n in published if n.id in waiting]
+    return [title(n) for n in published if n.id in waiting]
 
 
 def _repeated(ports: list[dict], what: str) -> list[str]:
@@ -108,17 +108,17 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
         kinds[node.id] = _strictest(wanted) or "any"
         if wanted and kinds[node.id] == "any":
             made.problems.append(
-                f"'{_title(node)}' is used for different kinds: {', '.join(sorted(wanted))}. "
+                f"'{title(node)}' is used for different kinds: {', '.join(sorted(wanted))}. "
                 "Use a Flow Input for each".replace("_", " ")
             )
-        made.inputs.append({"id": node.id, "name": _title(node), "type": kinds[node.id]})
+        made.inputs.append({"id": node.id, "name": title(node), "type": kinds[node.id]})
 
     for node in published:
         if node.node_name == INPUT:
             continue
         missing = missing_inputs(node.node_name, node.in_ports, node.params)
         if missing:
-            made.problems.append(f"'{_title(node)}' has nothing connected to {', '.join(missing)}")
+            made.problems.append(f"'{title(node)}' has nothing connected to {', '.join(missing)}")
         elif wrong := wrong_inputs(node, nodes, project_id):
             made.problems.append(wrong)
         if node.node_name == OUTPUT:
@@ -127,7 +127,7 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
             kind = kinds.get(source_id) or (
                 source and output_kind(project_id, source.node_name, source.params, port)
             )
-            made.outputs.append({"id": node.id, "name": _title(node), "type": kind or "any"})
+            made.outputs.append({"id": node.id, "name": title(node), "type": kind or "any"})
     made.problems += _repeated(made.inputs, "Flow Inputs") + _repeated(made.outputs, "Flow Outputs")
 
     made.nodes = [
@@ -142,7 +142,7 @@ def blueprint(rows: list, project_id: str) -> Blueprint:
     ]
     made.untested = _untested(published)
     ids = {n.id for n in published}
-    made.left_out = [_title(n) for n in rows if n.id not in ids]
+    made.left_out = [title(n) for n in rows if n.id not in ids]
     return made
 
 

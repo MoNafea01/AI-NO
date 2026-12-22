@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 # How long past the task time limit a run may still look alive.
 _STALE_GRACE_SECONDS = 60
-_ACTIVE = ("pending", "running", "cancelling")
+ACTIVE_RUN = ("pending", "running", "cancelling")
 
 
 def _lock_workflow(workflow_id: str):
@@ -142,7 +142,7 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
 
         A run that has not finished is kept: it is still being followed.
         """
-        where = [WorkflowRun.workflow_id == workflow_id, WorkflowRun.status.not_in(_ACTIVE)]
+        where = [WorkflowRun.workflow_id == workflow_id, WorkflowRun.status.not_in(ACTIVE_RUN)]
         if statuses is not None:
             where.append(WorkflowRun.status.in_(statuses))
         async with self.session_factory() as session:
@@ -198,7 +198,7 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             active = await session.execute(
                 select(WorkflowRun.id).where(
                     WorkflowRun.workflow_id == workflow_id,
-                    WorkflowRun.status.in_(_ACTIVE),
+                    WorkflowRun.status.in_(ACTIVE_RUN),
                 )
             )
             active_id = active.scalars().first()
@@ -287,7 +287,7 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             others = session.query(WorkflowRun.id).filter(
                 WorkflowRun.workflow_id == run.workflow_id,
                 WorkflowRun.id != run_id,
-                WorkflowRun.status.in_(_ACTIVE),
+                WorkflowRun.status.in_(ACTIVE_RUN),
             )
             if others.first():
                 return False
@@ -344,7 +344,7 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
         from app.engine.repositories.db import get_sync_session
 
         with get_sync_session() as session:
-            active = session.query(WorkflowRun.id).filter(WorkflowRun.status.in_(_ACTIVE)).all()
+            active = session.query(WorkflowRun.id).filter(WorkflowRun.status.in_(ACTIVE_RUN)).all()
         for (run_id,) in active:
             WorkflowRunRepository.sync_abandon(run_id, error)
 

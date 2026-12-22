@@ -240,7 +240,7 @@ export function DeleteProject(props: {
   children: ReactNode;
 }) {
   const { project } = props;
-  const saved = useSavedFate(project.id);
+  const saved = useSavedFate(project.id, undefined, props.what === "flow");
   return (
     <FormDialog
       title={`Delete ${project.name}?`}

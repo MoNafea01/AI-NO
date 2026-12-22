@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Flow } from "./api";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
+import { refreshWorkflows } from "./editor/FlowUses";
 import { errorText, FormDialog, Menu } from "./ui";
 
 const count = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -64,10 +65,24 @@ export function Flows() {
   );
 }
 
+/** What deleting the flow leaves where it is used. */
+function UsedIn({ id }: { id: string }) {
+  const uses = useQuery({ queryKey: ["flow-uses", id], queryFn: () => api.flowUses(id), staleTime: 0 });
+  if (!uses.data?.length) return null;
+  const places = [...new Set(uses.data.map((u) => `${u.project} / ${u.workflow}`))];
+  return (
+    <span className="used-in">
+      It is used in <span dir="auto">{places.join(", ")}</span>. Its nodes stay there as ordinary nodes, and keep
+      working.
+    </span>
+  );
+}
+
 function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", flow.id], queryFn: () => api.projectNodes(flow.id) });
   const { version } = flow;
+  const queryClient = useQueryClient();
   return (
     <li className="project-card">
       <Link to={`/projects/${flow.id}`}>
@@ -101,8 +116,17 @@ function FlowCard({ flow, onChanged }: { flow: Flow; onChanged: () => void }) {
         </FormDialog>
       )}
       {dialog === "delete" && (
-        <DeleteProject project={flow} what="flow" onClose={() => setDialog(null)} onDeleted={onChanged}>
+        <DeleteProject
+          project={flow}
+          what="flow"
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            onChanged();
+            refreshWorkflows(queryClient);
+          }}
+        >
           Its versions, results and uploaded files are deleted too. This can't be undone.
+          <UsedIn id={flow.id} />
         </DeleteProject>
       )}
     </li>

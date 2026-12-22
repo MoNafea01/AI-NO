@@ -356,7 +356,8 @@ def release(
 ) -> list[str]:
     """Before a workflow or projects are deleted: move what is saved there up to ``keep``.
 
-    Otherwise the entries go with them, and the files to remove afterwards are returned.
+    Otherwise the entries go with them, and the files to remove afterwards are returned.  What
+    was saved in a flow and is used elsewhere always moves: deleting a flow breaks no workflow.
     """
     with get_sync_session() as session:
         query = session.query(SavedNode).filter(SavedNode.user_id == user_id)
@@ -364,11 +365,26 @@ def release(
             rows = query.filter(SavedNode.workflow_id == workflow_id).all()
         else:
             rows = query.filter(SavedNode.project_id.in_(project_ids or [])).all()
-        if keep is None:
-            return [file_of(row) for row in rows if not is_outside(row.path)]
-        for row in rows:
+        going = rows if keep is None else []
+        if going and project_ids:
+            uses = _uses(session, user_id)
+            kinds = session.query(Project.id).filter(
+                Project.id.in_(project_ids), Project.kind == "flow"
+            )
+            flows = {flow_id for (flow_id,) in kinds}
+            wanted = {
+                row.id
+                for row in rows
+                if row.project_id in flows
+                and any(use["project_id"] not in project_ids for use in _used_in(row, uses))
+            }
+            going = [row for row in rows if row.id not in wanted]
+            rows = [row for row in rows if row.id in wanted]
+            keep = "user"
+        files = [file_of(row) for row in going if not is_outside(row.path)]
+        for row in rows if keep else ():
             row.workflow_id = None
             if keep == "user":
                 row.project_id = None
         session.commit()
-        return []
+        return files

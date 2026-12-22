@@ -47,7 +47,13 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
       onSubmit={async ({ note = "" }) => {
         const made = await api.publishFlow(id, note, untested.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["flows"] });
-        toast(`Published version ${made.number}`);
+        await queryClient.invalidateQueries({ queryKey: ["flow-uses", id] });
+        const behind = (await api.flowUses(id).catch(() => [])).filter((u) => u.version < made.number).length;
+        toast(
+          behind
+            ? `Published version ${made.number}. ${behind === 1 ? "One place still uses" : `${behind} places still use`} an older one: see "Used in"`
+            : `Published version ${made.number}`,
+        );
       }}
     >
       {flow.error && (

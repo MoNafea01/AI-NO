@@ -10,9 +10,11 @@ import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
 import { FlowInspector } from "./FlowInspector";
 import { Inspector } from "./Inspector";
+import { SelectionInspector } from "./SelectionInspector";
 import type { NewNode } from "./dnd";
 import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
+import { FlowUses } from "./FlowUses";
 import { Publish } from "./Publish";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
@@ -81,13 +83,20 @@ function Bench(props: {
   const store = useWorkflow(pid, wid);
   const { add, nodes, running, start } = store;
   const flow = useReactFlow();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  // The canvas tells it on every render, so the same selection must stay the same array.
+  const choose = useCallback(
+    (ids: string[]) => setChosen((now) => (now.join() === ids.join() ? now : ids)),
+    [],
+  );
+  const selected = chosen.length === 1 ? chosen[0]! : null;
   const [showHistory, setShowHistory] = useState(false);
   // The run whose problems were seen: its popup is closed, and the canvas looks as usual again.
   const [seenRun, setSeenRun] = useState<string | null>(null);
   const [showPalette, setShowPalette] = useState(() => window.innerWidth > 900);
   const components = useMemo(() => new Map(catalog.map((c) => [c.name, c])), [catalog]);
   const node = nodes?.find((n) => n.id === selected);
+  const group = chosen.length > 1 ? (nodes ?? []).filter((n) => chosen.includes(n.id)) : [];
 
   // Opening the inspector narrows the canvas: keep the selected node in sight.
   useEffect(() => {
@@ -111,7 +120,7 @@ function Bench(props: {
     (wanted: string) => {
       const id = cardOf(nodes ?? [], wanted); // one in a flow is shown by the flow
       flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
-      setSelected(id);
+      choose([id]);
       // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
       setTimeout(() => {
         const card = flow.getInternalNode(id);
@@ -121,7 +130,7 @@ function Bench(props: {
         void flow.setCenter(x + width / 2, y + height / 2, { zoom: flow.getZoom(), duration: 300 });
       }, 80);
     },
-    [flow, nodes],
+    [choose, flow, nodes],
   );
   const lastRun = store.run;
   const problemRun =
@@ -235,6 +244,7 @@ function Bench(props: {
           History
         </button>
         <Settings />
+        {isFlow && <FlowUses id={pid} />}
         {isFlow && <Publish id={pid} store={store} />}
         {running ? (
           <button className="button danger" onClick={() => void store.cancel()}>
@@ -251,7 +261,7 @@ function Bench(props: {
           </button>
         )}
       </header>
-      <div className={`work${showPalette ? " with-palette" : ""}${node ? " with-inspector" : ""}`}>
+      <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
           <Palette pid={pid} wid={wid} isFlow={isFlow} components={catalog} onAdd={(item) => void addNode(item)} />
         )}
@@ -275,7 +285,7 @@ function Bench(props: {
               store={store}
               components={components}
               alerting={!!problemRun}
-              onSelect={setSelected}
+              onSelect={choose}
               onDropNew={(item, at) => void addNode(item, at)}
             />
           ) : (
@@ -303,6 +313,7 @@ function Bench(props: {
             />
           )}
         </main>
+        {group.length > 0 && <SelectionInspector nodes={group} store={store} inFlow={isFlow} onShow={showNode} />}
         {node && isFlowCard(node) && (
           <FlowInspector key={node.id} node={node} store={store} onDuplicate={() => void duplicate(node)} />
         )}

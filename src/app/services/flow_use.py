@@ -19,20 +19,21 @@ from sqlalchemy import delete, select
 from app.core.catalog import FLOW_FRAME, FLOW_INPUT, FLOW_OUTPUT
 from app.core.ids import new_id
 from app.core.paths import is_within
-from app.core.ports import ref_node_id, remap_port_refs
+from app.core.ports import remap_port_refs, without_flow_ports
 from app.core.storage import resolve_dataset_path, uploads_dir
 from app.db.sql.models.flow_version import FlowVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.repositories.node import remove_artifact
 
 
-def _bring_file(path: str, flow_id: str, project_id: str) -> str:
-    """Copy a file uploaded to the flow into the project; returns its name there."""
+def _bring_file(path: str, from_id: str, project_id: str) -> str:
+    """Copy a file uploaded to one project, or flow, into another; returns its name there."""
     try:
-        source = resolve_dataset_path(path, flow_id)
+        source = resolve_dataset_path(path, from_id)
     except (PermissionError, FileNotFoundError):
         return path  # the node says so when it runs
-    if not is_within(uploads_dir(flow_id), source):
+    if not is_within(uploads_dir(from_id), source):
         return path  # one that every project can read
     folder = uploads_dir(project_id)
     os.makedirs(folder, exist_ok=True)
@@ -52,13 +53,13 @@ def _bring_file(path: str, flow_id: str, project_id: str) -> str:
     return name
 
 
-def _params_here(nodes: list[dict], flow_id: str, project_id: str) -> dict[str, dict]:
-    """Each node's parameters, naming the project's own copies of the flow's files."""
+def params_here(nodes: list[dict], from_id: str, project_id: str) -> dict[str, dict]:
+    """Each node's parameters, naming the project's own copies of the files."""
     found = {}
     for node in nodes:
         params = dict(node["params"])
         if params.get("dataset_path"):
-            params["dataset_path"] = _bring_file(str(params["dataset_path"]), flow_id, project_id)
+            params["dataset_path"] = _bring_file(str(params["dataset_path"]), from_id, project_id)
         found[node["id"]] = params
     return found
 
@@ -72,7 +73,7 @@ async def use_flow(
     place: tuple[float, float],
 ) -> list[Node]:
     """Add the flow to a workflow; returns its frame, then the nodes in it."""
-    params = await asyncio.to_thread(_params_here, version.nodes, flow.id, project_id)
+    params = await asyncio.to_thread(params_here, version.nodes, flow.id, project_id)
     ids = {n["id"]: new_id() for n in version.nodes}
     here = {"project_id": project_id, "workflow_id": workflow_id, "status": "pending"}
     frame = Node(
@@ -119,22 +120,10 @@ async def unpack(session_factory, frame: Node) -> None:
         inner = [n for n in nodes if n.parent_id == frame.id]
         ports = {n.id: n for n in inner if n.node_name in (FLOW_INPUT, FLOW_OUTPUT)}
 
-        def behind(ref: str) -> str | None:
-            """What a port of the flow hands over."""
-            seen = set()
-            while ref and (node_id := ref_node_id(ref)) in ports:
-                if node_id in seen:
-                    return None
-                seen.add(node_id)
-                ref = (ports[node_id].in_ports or {}).get("Value")
-            return ref or None
-
         for node in nodes:
-            if node.id in ports or not node.in_ports:
-                continue
-            found = {key: behind(ref) for key, ref in node.in_ports.items()}
-            if found != node.in_ports:
-                node.in_ports = {key: ref for key, ref in found.items() if ref}
+            found = without_flow_ports(node.in_ports, ports)
+            if node.id not in ports and found != (node.in_ports or {}):
+                node.in_ports = found
 
         kept = [n for n in inner if n.id not in ports]
         places = [
@@ -148,5 +137,8 @@ async def unpack(session_factory, frame: Node) -> None:
             node.parent_id = node.origin_id = None
             node.gui_meta = {**(node.gui_meta or {}), "location_x": x + dx, "location_y": y + dy}
         await session.flush()  # before the frame takes what is still in it along
+        payloads = [n.payload for n in ports.values()]
         await session.execute(delete(Node).where(Node.id.in_([*ports, frame.id])))
         await session.commit()
+    for payload in payloads:
+        await asyncio.to_thread(remove_artifact, payload)

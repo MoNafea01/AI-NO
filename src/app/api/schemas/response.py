@@ -48,6 +48,37 @@ class FlowResponse(BaseSchema):
     version: FlowVersionResponse | None = None  # the latest
 
 
+class FlowFromNodesResponse(FlowResponse):
+    node_id: Id | None  # its "flow" node, if it took the place of the nodes
+
+
+class CutConnection(BaseSchema):
+    source: str
+    target: str
+
+
+class FlowUpdateResponse(BaseSchema):
+    version: int  # the latest
+    notes: list[FlowVersionResponse]  # the versions after the one in use, newest first
+    cut: list[CutConnection]  # connections that the latest has no place for
+
+
+class FlowUseResponse(BaseSchema):
+    node_id: Id
+    version: int
+    project_id: Id
+    project: str
+    workflow_id: Id
+    workflow: str
+    running: bool  # it cannot be updated until the run ends
+    cut: list[CutConnection]  # what updating it would cut
+
+
+class FlowsUpdatedResponse(BaseSchema):
+    updated: int
+    running: list[str]  # places left as they were
+
+
 class FlowDetailResponse(FlowResponse):
     versions: list[FlowVersionResponse]
     changed: bool  # since the latest version
