@@ -58,7 +58,10 @@ export function Inspector(props: {
           <p>{error}</p>
         </section>
       )}
-      {missing.length > 0 && (
+      {missing.length > 0 && node.node_name === "flow_input" && (
+        <p className="todo-text">Connect any value you like here to run the flow and try it. It isn't published.</p>
+      )}
+      {missing.length > 0 && node.node_name !== "flow_input" && (
         <p className="todo-text">
           Needs {missing.join(", ")}. Drag a cable from another node's output to the matching input.
         </p>
@@ -79,7 +82,7 @@ export function Inspector(props: {
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
-            {component && !component.outputs?.length ? (
+            {component && !component.outputs?.length && node.node_name !== "flow_output" ? (
               <p className="saved-to">{result.message}</p>
             ) : (
               result.outputs.map((o) => (

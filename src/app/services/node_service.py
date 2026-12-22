@@ -23,6 +23,7 @@ from app.engine.nets import (
     SequentialNet,
 )
 from app.engine.other.custom import (
+    FlowPort,
     Joiner,
     NodeLoader,
     NodeSaver,
@@ -63,6 +64,8 @@ NODE_CLASS_REGISTRY = {
     "extract_features": FeatureExtractor,
     "save_node": NodeSaver,
     "load_template": NodeLoader,
+    "flow_input": FlowPort,
+    "flow_output": FlowPort,
 }
 
 

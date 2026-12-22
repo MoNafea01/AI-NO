@@ -90,6 +90,10 @@
     {
       "key": "poll_count",
       "value": ""
+    },
+    {
+      "key": "flow_id",
+      "value": ""
     }
   ],
   "item": [
@@ -1651,6 +1655,129 @@
         }
       ],
       "description": "Restoring, undo and redo recreate the workflow's nodes with NEW ids, so the node_... variables of folder 1 no longer match afterwards."
+    },
+    {
+      "name": "9. Flows",
+      "description": "Groups of nodes with inputs and outputs, published in numbered versions.",
+      "item": [
+        {
+          "name": "Create flow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/flows/",
+            "description": "A flow is also a project: add nodes and run it with the project requests, using its id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Train a classifier\",\n  \"description\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "save('flow_id', parse().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List flows",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/flows/",
+            "description": "Each with its latest version."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get flow",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/flows/{{flow_id}}",
+            "description": "Its versions, and what stops or warns about publishing it as it is now."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish flow (after connecting its nodes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/publish",
+            "description": "400 with \"problems\" while something is missing, 409 with \"untested\" if it has not run since the last change and \"untested\" is false.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"First version\",\n  \"untested\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "10. Delete (cannot be undone)",

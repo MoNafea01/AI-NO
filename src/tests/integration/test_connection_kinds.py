@@ -9,7 +9,7 @@ from app.core import catalog
 
 def test_every_port_has_a_known_kind():
     kinds = {"data", "model", "fitted_model", "preprocessor", "fitted_preprocessor", "layer"}
-    kinds |= {"network", "node"}
+    kinds |= {"network", "node", "any"}
     for item in catalog.components():
         for side in ("inputs", "outputs"):
             for port in (p for g in item[side] or [] for p in g["ports"]):

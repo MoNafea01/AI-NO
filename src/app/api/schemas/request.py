@@ -101,6 +101,17 @@ class ProjectUpdate(BaseSchema):
     dataset: str | None = None
 
 
+class FlowCreate(BaseSchema):
+    name: str = Field(..., min_length=1, max_length=255)
+    description: str = ""
+
+
+class FlowPublish(BaseSchema):
+    note: str = Field("", max_length=2000)
+    # Publish it although part of it has not run since it changed.
+    untested: bool = False
+
+
 class BulkProjectDelete(BaseSchema):
     ids: list[Id]
 

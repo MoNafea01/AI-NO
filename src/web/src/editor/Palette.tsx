@@ -7,6 +7,7 @@ import { dragged, type NewNode } from "./dnd";
 import { SavedTab } from "./Saved";
 
 const SECTIONS = new Map([
+  ["flow", "Inputs and outputs"],
   ["inputs", "Load data"],
   ["preprocessors", "Prepare data"],
   ["core", "Train and measure"],
@@ -28,6 +29,7 @@ const TABS = { nodes: "Nodes", files: "Data", saved: "Saved" };
 export function Palette(props: {
   pid: string;
   wid: string;
+  isFlow: boolean;
   components: Component[];
   onAdd: (item: NewNode) => void;
 }) {
@@ -41,7 +43,12 @@ export function Palette(props: {
           </button>
         ))}
       </div>
-      {tab === "nodes" && <Nodes components={props.components} onAdd={props.onAdd} />}
+      {tab === "nodes" && (
+        <Nodes
+          components={props.isFlow ? props.components : props.components.filter((c) => c.category_name !== "flow")}
+          onAdd={props.onAdd}
+        />
+      )}
       {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
       {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} onAdd={props.onAdd} />}
     </aside>

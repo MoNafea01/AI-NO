@@ -156,6 +156,37 @@ const NEEDS: Record<string, string> = {
 };
 const GIVES: Record<string, string> = { ...NEEDS, model: "an untrained model", network: "an untrained network" };
 
+export const isFlowPort = (node: ApiNode) => node.node_name === "flow_input" || node.node_name === "flow_output";
+
+const inputPort = (components: Map<string, Component>, node: ApiNode | undefined, key: string) =>
+  layouts(components.get(node?.node_name ?? ""), "inputs").flatMap((group) => group.ports).find((p) => p.key === key);
+
+/** The inputs that use what a Flow Input gives. */
+function usersOf(nodes: ApiNode[], components: Map<string, Component>, id: string): PortDef[] {
+  return connections(nodes)
+    .filter((c) => c.source === id)
+    .flatMap((c) => inputPort(components, nodes.find((n) => n.id === c.target), c.input) ?? [])
+    .filter((port) => port.type !== "any");
+}
+
+/** What goes through each input and output of a flow, as far as its connections tell. */
+export function flowKinds(nodes: ApiNode[], components: Map<string, Component>): Map<string, string> {
+  const given = (node: ApiNode) => {
+    const [id, ...port] = (node.in_ports?.Value ?? "").split(":");
+    const [g, p] = split(port.join(":"));
+    return components.get(nodes.find((n) => n.id === id)?.node_name ?? "")?.outputs?.[g]?.ports[p]?.type;
+  };
+  const inputs = new Map(
+    nodes
+      .filter((n) => n.node_name === "flow_input")
+      .map((n) => [n.id, usersOf(nodes, components, n.id)[0]?.type ?? given(n) ?? "any"]),
+  );
+  const outputs = nodes
+    .filter((n) => n.node_name === "flow_output")
+    .map((n) => [n.id, inputs.get((n.in_ports?.Value ?? "").split(":")[0]!) ?? given(n) ?? "any"] as const);
+  return new Map([...inputs, ...outputs]);
+}
+
 /** What a Node Loader reads: a saved node's id, or a file's path. */
 export const savedName = (params: ApiNode["params"]) =>
   String(params?.saved_id || params?.node_path || "");
@@ -176,14 +207,31 @@ export function whyNot(
   if (source === target) return "A node cannot be connected to itself";
   const [g, p] = split(edge.sourcePort);
   const from = components.get(source.node_name)?.outputs?.[g]?.ports[p];
-  const to = layouts(components.get(target.node_name), "inputs")
-    .flatMap((group) => group.ports)
-    .find((port) => port.key === edge.input);
+  const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
   const saved = from.type === "node" ? savedKinds.get(savedName(source.params)) : undefined;
   const kind = saved ?? from.type;
-  if (!(to.accepts ?? [to.type]).includes(kind)) {
-    const [needs, gives] = [NEEDS[to.type] ?? to.type, GIVES[kind] ?? kind];
+  const takes = (port: PortDef, type: string) => (port.accepts ?? [port.type]).includes(type);
+  const others = nodes.map((n) => {
+    if (n !== target) return n;
+    const { [edge.input]: _replaced, ...in_ports } = n.in_ports ?? {};
+    return { ...n, in_ports };
+  });
+  // A Flow Input stands for one thing: everything it goes to must be able to share it.
+  const clash =
+    source.node_name === "flow_input" && to.type !== "any"
+      ? usersOf(others, components, source.id).find((port) => !takes(port, to.type) && !takes(to, port.type))
+      : undefined;
+  if (clash) {
+    const [needs, used] = [NEEDS[to.type] ?? to.type, NEEDS[clash.type] ?? clash.type];
+    return `'${nodeTitle(target)}' needs ${needs}, but '${nodeTitle(source)}' is already used as ${used}`;
+  }
+  const asked =
+    target.node_name === "flow_input"
+      ? (usersOf(nodes, components, target.id).find((port) => !takes(port, kind)) ?? to)
+      : to;
+  if (!takes(asked, kind)) {
+    const [needs, gives] = [NEEDS[asked.type] ?? asked.type, GIVES[kind] ?? kind];
     return `'${nodeTitle(target)}' needs ${needs}, but '${nodeTitle(source)}' gives ${gives}`;
   }
   return downstream(nodes, target.id).has(source.id) ? "This would make a circle" : null;

@@ -49,7 +49,7 @@ function reading({ node, result, todo, outdated, outputs: ports }: CardData): st
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
   if (ran && (outdated || node.status === "pending")) return "Changed, run again";
   if (!ran) return WORDS[node.status];
-  if (!ports.length) return WORDS.completed; // it works for its side effect, such as saving a file
+  if (!ports.length && node.node_name !== "flow_output") return WORDS.completed; // it works for its side effect, such as saving a file
   // With several outputs the readings are on the cables instead.
   const outputs = result?.outputs ?? [];
   return outputs.length === 1 ? describe(outputs[0]!) : WORDS.completed;

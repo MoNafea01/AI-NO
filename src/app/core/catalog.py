@@ -24,8 +24,10 @@ _ALSO_ACCEPTS = {
 
 def accepts(kind: str) -> list[str]:
     """The kinds of output an input of this kind takes."""
+    if kind == "any":  # what goes into and out of a flow
+        return ["any", "data", "node", *_ALSO_ACCEPTS["node"]]
     also = _ALSO_ACCEPTS.get(kind, ())
-    return [kind, *also] if kind in ("data", "node") else [kind, *also, "node"]
+    return [kind, *also, "any"] if kind in ("data", "node") else [kind, *also, "node", "any"]
 
 
 @functools.cache

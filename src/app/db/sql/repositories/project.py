@@ -19,7 +19,7 @@ class ProjectRepository(BaseRepository[Project]):
         limit: int = 100,
     ) -> list[Project]:
         async with self.session_factory() as session:
-            query = select(Project).where(Project.user_id == user_id)
+            query = select(Project).where(Project.user_id == user_id, Project.kind == "project")
             if model_name:
                 query = query.where(Project.model == model_name)
             if dataset_name:
@@ -49,7 +49,12 @@ class ProjectRepository(BaseRepository[Project]):
             subq = select(Node.project_id).where(Node.project_id.is_not(None))
             statement = (
                 delete(Project)
-                .where(Project.user_id == user_id, Project.id.notin_(subq), Project.id.notin_(kept))
+                .where(
+                    Project.user_id == user_id,
+                    Project.kind == "project",
+                    Project.id.notin_(subq),
+                    Project.id.notin_(kept),
+                )
                 .returning(Project.id)
             )
             result = await session.execute(statement)

@@ -1,5 +1,6 @@
 from .base import SQLAlchemyBase, TimestampMixin
 from .execution_cache import ExecutionCache
+from .flow_version import FlowVersion
 from .node import Node
 from .project import Project
 from .refresh_token import RefreshToken
@@ -14,6 +15,7 @@ __all__ = [
     "Project",
     "Node",
     "SavedNode",
+    "FlowVersion",
     "Workflow",
     "WorkflowRun",
     "WorkflowStep",

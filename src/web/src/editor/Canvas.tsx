@@ -17,7 +17,7 @@ import { type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
-  whyNot,
+  type Carries, carries as carriedBy, flowKinds, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
@@ -85,6 +85,12 @@ export function Canvas(props: {
   useEffect(() => {
     const links = connections(nodes);
     const old = outdated(nodes);
+    const through = flowKinds(nodes, components);
+    /** An input or output of a flow looks like what goes through it. */
+    const like = <T extends { carries: Carries }>(id: string, ports: T[]): T[] => {
+      const kind = through.get(id);
+      return kind ? ports.map((p) => ({ ...p, carries: carriedBy(kind) })) : ports;
+    };
     const reused = reusedIn(store.run, nodes);
     const recomputed = recomputedIn(store.run);
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
@@ -112,9 +118,9 @@ export function Canvas(props: {
             node,
             title: !name || name === node.node_name ? kind : name,
             kind,
-            carries: mainOutput(component, outLayout),
-            inputs: inputPorts(component, inLayout, Object.keys(node.in_ports ?? {})),
-            outputs: outputPorts(component, outLayout, used.get(node.id)),
+            carries: like(node.id, [{ carries: mainOutput(component, outLayout) }])[0]!.carries,
+            inputs: like(node.id, inputPorts(component, inLayout, Object.keys(node.in_ports ?? {}))),
+            outputs: like(node.id, outputPorts(component, outLayout, used.get(node.id))),
             inputLayout: inLayout,
             outputLayout: outLayout,
             result: results.get(node.id),
@@ -135,7 +141,8 @@ export function Canvas(props: {
         const id = `${c.target}:${c.input}`;
         const source = byId.get(c.source)!;
         const component = components.get(source.node_name);
-        const carries = findOutput(component, c.sourcePort)?.carries ?? "data";
+        const found = findOutput(component, c.sourcePort);
+        const carries = found ? like(c.source, [found])[0]!.carries : "data";
         const output = outputAt(results.get(c.source), component, c.sourcePort);
         return {
           ...before.get(id),

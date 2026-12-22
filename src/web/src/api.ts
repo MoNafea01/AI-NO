@@ -9,9 +9,42 @@ export type Direction = "right" | "down" | "left" | "up";
 
 export interface Project {
   id: string;
+  /** A flow is a project of its own kind, so the same editor opens it. */
+  kind: "project" | "flow";
   name: string;
   description: string | null;
   created_at: string | null;
+}
+
+export interface FlowPort {
+  id: string;
+  name: string;
+  /** What it takes or gives, like a port of the catalog; "any" if nothing says. */
+  type: string;
+}
+export interface FlowVersion {
+  number: number;
+  note: string;
+  inputs: FlowPort[];
+  outputs: FlowPort[];
+  created_at: string;
+}
+export interface Flow {
+  id: string; // also its project's
+  name: string;
+  description: string | null;
+  created_at: string | null;
+  /** The latest one; null before it is first published. */
+  version: FlowVersion | null;
+}
+/** A flow, and what publishing it as it is now would say. */
+export interface FlowDetails extends Flow {
+  versions: FlowVersion[];
+  /** Since the latest version. */
+  changed: boolean;
+  problems: string[];
+  untested: string[];
+  left_out: string[];
 }
 
 export interface Workflow {
@@ -357,6 +390,12 @@ export const api = {
     })).blob(),
   importProject: (data: unknown, name: string) =>
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
+
+  flows: () => json<Flow[]>("GET", "/flows/"),
+  flow: (id: string) => json<FlowDetails>("GET", `/flows/${id}`),
+  createFlow: (name: string, description = "") => json<Flow>("POST", "/flows/", { name, description }),
+  publishFlow: (id: string, note: string, untested: boolean) =>
+    json<FlowVersion>("POST", `/flows/${id}/publish`, { note, untested }),
 
   workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
   createWorkflow: (pid: string, name: string, description = "") =>
