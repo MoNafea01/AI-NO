@@ -1,7 +1,5 @@
 """Project export/import and saved nodes."""
 
-import json
-
 import pytest
 
 from app.core.ids import new_id
@@ -124,48 +122,3 @@ async def test_node_saver_and_loader_nodes(make_flow):
     assert steps["back"][0] == "completed", steps
     assert flow.data("back").shape == (150,)
     assert steps["escape"][0] == "failed"
-
-
-async def test_loaded_node_is_runnable(client, user_b, make_flow):
-    flow = await make_flow()
-    await flow.add("m", "ridge", params={"alpha": 3.0})
-    await flow.run()
-    before = (await flow.get("m"))["payload"]
-    url = f"project_id={flow.pid}"
-    r = await client.post(
-        f"{NODES}/save?{url}",
-        json={"node": flow.ids["m"], "params": {"node_path": "kept"}},
-        headers=flow.h,
-    )
-    assert r.status_code == 200 and not r.json().get("error"), r.text
-    assert (await flow.get("m"))["payload"] == before  # still points at its own artifact
-
-    body = {"params": {"node_path": f"kept/ridge_{flow.ids['m']}.pkl"}, "workflow_id": flow.wid}
-    r = await client.post(f"{NODES}/load?{url}", json=body, headers=flow.h)
-    assert r.status_code == 200 and not r.json().get("error"), r.text
-    flow.ids["loaded"] = r.json()["node_id"]
-    status, steps = await flow.run("loaded")
-    assert status == "completed", steps
-    assert flow.data("loaded").alpha == 3.0
-
-    foreign = {**body, "workflow_id": "0192f0c1-2b3a-7c4d-8e5f-000000000001"}
-    assert (
-        await client.post(f"{NODES}/load?{url}", json=foreign, headers=flow.h)
-    ).status_code == 404
-
-
-async def test_saving_a_node_cannot_write_to_another_project(client, user_b, make_flow):
-    flow = await make_flow()
-    await flow.add("m", "ridge")
-    await flow.run()
-    before = (await flow.get("m"))["payload"]
-    b = user_b["headers"]
-    pid = (await client.post("/api/v1/projects/", json={"name": "B"}, headers=b)).json()["id"]
-    evil = {"node_id": flow.ids["m"], "project_id": flow.pid, "node_name": "x", "node_data": "evil"}
-    await client.post(
-        f"{NODES}/save?project_id={pid}",
-        json={"node": evil, "params": {"node_path": "x"}},
-        headers=b,
-    )
-    assert (await flow.get("m"))["payload"] == before
-    assert json.dumps(before)

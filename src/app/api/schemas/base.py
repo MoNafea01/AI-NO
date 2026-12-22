@@ -1,7 +1,5 @@
 """Base Pydantic schemas with common configuration."""
 
-from typing import Any, Union
-
 from pydantic import BaseModel, ConfigDict, EmailStr  # noqa: F401
 
 
@@ -16,4 +14,3 @@ class BaseSchema(BaseModel):
 
 
 # A node given either as its id or as an object
-JSONOrId = Union[dict, str, Any]

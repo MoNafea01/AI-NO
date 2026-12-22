@@ -49,9 +49,7 @@ class EnginePersistence:
     # ── Save ──────────────────────────────────────────────────────────────
 
     @staticmethod
-    def save_result(
-        o_payload: dict, path: str = None, to_db: bool = True, to_path: bool = True
-    ) -> dict:
+    def save_result(o_payload: dict, path: str = None, to_path: bool = True) -> dict:
         """Save a node payload to filesystem (.pkl) and database.
 
         Replaces ``NodeSaver.__call__()``.
@@ -62,7 +60,6 @@ class EnginePersistence:
 
         :param o_payload: Full node payload dict (node_id, node_name, node_data, ...).
         :param path: Directory to save .pkl file to.
-        :param to_db: Whether to upsert the DB record.
         :param to_path: Whether to write .pkl to disk.
         :returns: Result dict with saved metadata.
         """
@@ -99,7 +96,7 @@ class EnginePersistence:
             save_path = os.path.abspath(save_path)
 
         # ── Save to database ──
-        if to_db and node_id and project_id:
+        if node_id and project_id:
             with get_sync_session() as session:
                 existing = (
                     session.query(NodeModel).filter_by(id=node_id, project_id=project_id).first()

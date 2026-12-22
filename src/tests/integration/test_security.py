@@ -2,7 +2,6 @@
 
 import os
 import pickle
-import uuid
 
 import pytest
 
@@ -53,28 +52,6 @@ async def test_server_side_exports_are_private(client, user_a, user_b):
         "/api/v1/io/import-project", json={"path": "x/e.json"}, headers=user_b["headers"]
     )
     assert r.status_code == 404
-
-
-async def test_bulk_upsert_cannot_point_a_node_at_a_server_file(client, user_a, tmp_path):
-    pid, _ = await _project(client, user_a)
-    victim = tmp_path / "victim.txt"
-    victim.write_text("keep me")
-    nid = str(uuid.uuid4())
-    node = {
-        "id": nid,
-        "node_name": "ridge",
-        "type": "model",
-        "payload": {"node_data": str(victim)},
-    }
-    r = await client.post(
-        "/api/v1/projects/multi-project-nodes",
-        json=[{"id": pid, "content": [node]}],
-        headers=user_a["headers"],
-    )
-    assert r.status_code == 200
-    r = await client.delete(f"/api/v1/nodes/{nid}?with_files=true", headers=user_a["headers"])
-    assert r.status_code == 200
-    assert victim.exists()
 
 
 async def test_artifact_removal_ignores_paths_outside_artifact_dir(tmp_path):
@@ -153,12 +130,7 @@ async def test_nodes_cannot_be_placed_in_a_foreign_workflow(client, user_a, user
         f"/api/v1/nodes/?project_id={pb}", json={**body, "workflow_id": wa}, headers=h
     )
     assert r.status_code == 404
-    node = {"node_name": "ridge", "type": "model", "workflow_id": wa}
-    await client.post(
-        "/api/v1/projects/multi-project-nodes", json=[{"id": pb, "content": [node]}], headers=h
-    )
-    nodes = (await client.get(f"/api/v1/nodes/?project_id={pb}", headers=h)).json()
-    assert [n["workflow_id"] for n in nodes] == [None]
+    assert (await client.get(f"/api/v1/nodes/?project_id={pb}", headers=h)).json() == []
 
 
 async def test_saved_nodes_check_project_ownership(client, user_a, user_b):

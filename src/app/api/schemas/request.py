@@ -4,7 +4,7 @@ from pydantic import Field, field_validator, model_validator
 
 from app.core.ids import Id
 
-from .base import BaseSchema, EmailStr, JSONOrId
+from .base import BaseSchema, EmailStr
 
 # ── Node Schemas ──
 # The side of the node its outputs are on; the inputs are always on the opposite side.
@@ -45,19 +45,6 @@ class NodeUpdate(BaseSchema):
 
 class NodeEdit(NodeUpdate):
     id: Id
-
-
-class NodeSaveRequest(BaseSchema):
-    node: JSONOrId
-    params: dict[str, Any]
-    project_id: Id | None = None
-    workflow_id: Id | None = None
-
-
-class NodeLoadRequest(BaseSchema):
-    params: dict[str, Any]
-    project_id: Id | None = None
-    workflow_id: Id | None = None
 
 
 class SavedPlace(BaseSchema):

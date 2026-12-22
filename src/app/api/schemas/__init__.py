@@ -1,3 +1,3 @@
-from .base import BaseSchema, JSONOrId
+from .base import BaseSchema
 
-__all__ = ["BaseSchema", "JSONOrId"]
+__all__ = ["BaseSchema"]
