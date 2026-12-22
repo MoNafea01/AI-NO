@@ -166,7 +166,7 @@
     {
       "component_id": 58,
       "display_name": "Node Template Saver",
-      "description": "Saves Architectures connected with New Created Architectures can be found at Custom Section",
+      "description": "Keeps the connected network, node or data as a template, under the name and description you give it. Templates are listed in the Templates tab, ready to add to any workflow.",
       "name": "node_template_saver",
       "type": "save_template",
       "family": "saver",
