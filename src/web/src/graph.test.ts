@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
 import {
   connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
+  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
 
@@ -267,4 +267,17 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
   expect(why("s", "p", "Fitted Model")).toBeNull(); // saved before kinds were recorded
   expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "fitted_model"]]))).toBeNull();
   expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "preprocessor"]]))).toContain("gives a preprocessor");
+});
+
+test("a run says why it computed a node again", () => {
+  const step = { status: "completed" as const, error: null };
+  const steps = [
+    { node_id: "split", ...step, reason: "test_size changed from 0.2 to 0.5" },
+    { node_id: "load", ...step, reused: true, reason: null },
+    { node_id: "new", ...step },
+  ];
+  expect([...recomputedIn({ id: "r", status: "completed", error: null, steps })]).toEqual([
+    ["split", "test_size changed from 0.2 to 0.5"],
+  ]);
+  expect(recomputedIn(null).size).toBe(0);
 });

@@ -190,6 +190,8 @@ src/app/
   that hash to match *and* the file to exist, because each execution overwrites the file.
 - `engine/finite.py`: nodes that train or predict refuse NaN and infinite values in X and y and say what to do
   (`data_problem`). NaN in X is allowed for scikit-learn models that handle it (their `allow_nan` tag: trees, forests).
+- `payload.exec_inputs` keeps what that hash was made of, so `engine/recompute.py` can say why a node ran again
+  (`step.result.reason`, sent as the step's `reason`). Anything added to `compute_node_hash` belongs there too.
 - A completed node whose `.pkl` was deleted from outside runs again when a run needs it.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
@@ -221,7 +223,7 @@ src/app/
 - `nn_fitter` has a `device` param (`auto` / `cpu` / `gpu`); predictions use the same device,
   or the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
   a separate process, because the server never loads PyTorch.
-- Raise `_ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
+- Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
   inputs, or old cached results keep being served. Networks saved with TensorFlow cannot
   be opened; running the workflow again rebuilds them.
 - scikit-learn nodes get images flattened to rows (`utils.as_rows` / `model_input`).

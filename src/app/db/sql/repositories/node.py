@@ -200,11 +200,12 @@ class NodeRepository(BaseRepository[Node]):
                 session.commit()
 
     @staticmethod
-    def sync_set_exec_hash(node_id: str, exec_hash: str | None):
+    def sync_set_exec_hash(node_id: str, exec_hash: str | None, inputs: dict | None = None):
         """Record which execution hash produced the node's current artifact.
 
         Cleared before executing and set after success, so a matching hash
         always means the file on disk really is that execution's output.
+        ``inputs`` is what the hash was made of; the last one stays when the hash is cleared.
         """
         from app.engine.repositories.db import get_sync_session
 
@@ -214,6 +215,8 @@ class NodeRepository(BaseRepository[Node]):
                 payload = {k: v for k, v in (node.payload or {}).items() if k != "exec_hash"}
                 if exec_hash:
                     payload["exec_hash"] = exec_hash
+                if inputs is not None:
+                    payload["exec_inputs"] = inputs
                 node.payload = payload
                 session.commit()
 

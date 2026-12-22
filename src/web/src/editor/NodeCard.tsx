@@ -17,6 +17,8 @@ export type CardData = {
   todo: string;
   outdated: boolean;
   reused: boolean;
+  /** Why the last run computed it again, if it had a result before. */
+  recomputed: string | undefined;
   /** The last run went wrong and its problems are on show: the failed node stands out. */
   alert: boolean;
   onTurn: (ids: string[], turn: Turn) => void;
@@ -92,6 +94,11 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
         {reused && (
           <small className="reused" title="Nothing it depends on changed, so the last run's result was kept">
             Reused
+          </small>
+        )}
+        {state === "completed" && data.recomputed && (
+          <small className="reused" title={data.recomputed}>
+            Ran again
           </small>
         )}
       </output>

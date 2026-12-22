@@ -19,6 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 
+from app.core import catalog
 from app.core.config import settings
 from app.core.ids import parse_id
 from app.core.storage import resolve_dataset_path
@@ -34,6 +35,7 @@ from app.engine.dag import (
     find_parents,
     topological_levels,
 )
+from app.engine.recompute import execution_inputs, recompute_reason
 from app.engine.repositories.execution import EnginePersistence
 from app.engine.repositories.templates import template_path
 
@@ -142,6 +144,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
 
+                    fingerprint = _file_fingerprint(project_id, node.params or {})
                     future = executor.submit(
                         _execute_node,
                         node_id=node_id,
@@ -161,8 +164,10 @@ def run_workflow_job(
                             in_ports=node.in_ports or {},
                             parent_hashes=parent_hashes,
                             node_id=node_id,
-                            fingerprint=_file_fingerprint(project_id, node.params or {}),
+                            fingerprint=fingerprint,
                         ),
+                        inputs=execution_inputs(node, parent_hashes, fingerprint),
+                        parent_names={p: _title(node_map[p]) for p in parents[node_id]},
                     )
                     futures[future] = node_id
 
@@ -212,6 +217,10 @@ def _time_out(run_id: str, limit: int, unfinished: list[str]) -> dict:
             NodeRepository.sync_set_status(node_id, "failed")
     logger.warning("Workflow run %s — %s", run_id, reason)
     return {"status": status, "run_id": run_id}
+
+
+def _title(node) -> str:
+    return catalog.title(node.node_name, (node.gui_meta or {}).get("displayed_name"))
 
 
 def _result_is_lost(node) -> bool:
@@ -264,6 +273,8 @@ def _execute_node(
     run_id: str,
     payload: dict,
     node_hash: str,
+    inputs: dict,
+    parent_names: dict[str, str],
 ) -> tuple[bool, str]:
     """Execute a single node in its own thread + session.
 
@@ -296,6 +307,7 @@ def _execute_node(
         return True, node_hash
 
     # ── Fresh execution ─────────────────────────────────────────────
+    reason = recompute_reason(payload, inputs, parent_names, always=node_type in _UNCACHED_TYPES)
     NodeRepository.sync_set_exec_hash(node_id, None)
     NodeRepository.sync_set_status(node_id, "running")
     WorkflowStepRepository.sync_create(run_id, node_id, node_type)
@@ -328,7 +340,7 @@ def _execute_node(
 
     # ── Store in cache on success ───────────────────────────────────
     if success:
-        NodeRepository.sync_set_exec_hash(node_id, node_hash)
+        NodeRepository.sync_set_exec_hash(node_id, node_hash, inputs)
         EnginePersistence.cache_store(
             project_id=project_id,
             node_id=node_id,
@@ -344,7 +356,8 @@ def _execute_node(
         node_id,
         step_status,
         error=(result or {}).get("message") if not success else None,
-        result=result,
+        # Added after caching: it is about this run, not about the result.
+        result={**(result or {}), "reason": reason} if reason else result,
     )
     NodeRepository.sync_set_status(node_id, step_status)
 
