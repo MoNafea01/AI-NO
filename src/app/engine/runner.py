@@ -55,8 +55,9 @@ def run_workflow_job(
     * Empty *changed_node_ids* → runs every node that has not completed
       (pending, failed or skipped) plus its downstream dependents.
     * A completed node whose result file is gone runs again when this run needs it.
-    * Specific IDs → resets those nodes + downstream dependents to ``"pending"``
-      then executes them.
+    * Specific IDs → runs those nodes + downstream dependents, and first whatever
+      they need that has not completed.  Other nodes that use what ran go back to
+      ``"pending"``: their results are out of date.
 
     Within each topological level, independent nodes run concurrently via
     ``ThreadPoolExecutor``.  Each thread creates its own sync DB session.
@@ -105,11 +106,17 @@ def run_workflow_job(
         }
 
         parents = find_parents(dag)
-        start_ids = changed_node_ids or [n.id for n in nodes if n.status != "completed"]
-        needed = find_downstream(parents, start_ids) if changed_node_ids else node_map.keys()
-        start_ids = {*start_ids, *(n.id for n in nodes if n.id in needed and _result_is_lost(n))}
-        subset = find_downstream(dag, start_ids) & node_map.keys()
-        NodeRepository.sync_reset_status_batch(subset)
+        needed = set(node_map)
+        if changed_node_ids:
+            needed &= find_downstream(parents, find_downstream(dag, changed_node_ids))
+        unfinished = {
+            n.id
+            for n in nodes
+            if n.id in needed and (n.status != "completed" or _result_is_lost(n))
+        }
+        outdated = find_downstream(dag, {*changed_node_ids, *unfinished}) & node_map.keys()
+        NodeRepository.sync_reset_status_batch(outdated)
+        subset = outdated & needed
 
         # ── Parallel execution by level ───────────────────────────────
         levels = topological_levels(dag, subset)
@@ -132,10 +139,9 @@ def run_workflow_job(
                     node = node_map[node_id]
                     blockers = sorted(parents[node_id] - completed)
                     if blockers:
-                        names = ", ".join(f"{node_map[b].node_name} ({b})" for b in blockers)
-                        _record_not_run(
-                            run_id, node, "skipped", f"Skipped: upstream did not complete: {names}"
-                        )
+                        waiting = ", ".join(names[b] for b in blockers)
+                        reason = f"Skipped: upstream did not complete: {waiting}"
+                        _record_not_run(run_id, node, "skipped", reason)
                         error_count += 1
                         continue
                     if node.type not in NODE_CLASS_REGISTRY:

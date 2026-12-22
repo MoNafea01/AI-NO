@@ -229,6 +229,8 @@ src/app/
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
   `params` / `in_ports` resets it to `pending`.
+- `run` with node ids ("Run from here") runs them and what comes after, and first whatever those need that has not
+  completed. Other nodes that use what ran only go back to `pending`.
 - Snapshot saves append a new version even after restoring an older one; saving never
   truncates later versions. Workflows keep at most 10 snapshots. At capacity, the API
   returns 409 with the least-recently-used candidate until the UI confirms its `evict_id`.
