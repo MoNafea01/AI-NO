@@ -122,8 +122,11 @@ class SubflowUse(BaseSchema):
     location_y: float = 0
 
 
-class SubflowFromNodes(SubflowCreate):
+class SubflowNodes(BaseSchema):
     node_ids: list[Id] = Field(..., min_length=1)
+
+
+class SubflowFromNodes(SubflowCreate, SubflowNodes):
     # Use the subflow in the place of the nodes.
     replace: bool = True
 

@@ -89,6 +89,42 @@ async def test_a_subflow_can_be_made_without_touching_the_workflow(plain):
     assert set(inside) == {"Digits", "Model", "Train", "fitted model", "X", "y"}
 
 
+async def _ports(f, *keys):
+    url = f"/api/v1/subflows/from-nodes/ports?project_id={f.pid}&workflow_id={f.wid}"
+    r = await f.c.post(url, json={"node_ids": [f.ids[k] for k in keys]}, headers=f.h)
+    return r.json() if r.is_success else r
+
+
+async def test_the_ports_and_their_reasons_are_known_before(plain, used):  # noqa: F811
+    f = plain
+    await f.add("f1", "evaluator", params={"metric": "f1_score"}, displayed_name="F1")
+    await f.wire(
+        ("fit", "fitted_model", "f1", "Model"), ("data", "X", "f1", "X"), ("data", "y", "f1", "y")
+    )
+    before = _shape(await _nodes(f))
+    ports = await _ports(f, "lr", "fit", "test")
+    assert ports == {
+        "inputs": [{"name": "X", "source": "Digits"}, {"name": "y", "source": "Digits"}],
+        "outputs": [
+            {"name": "fitted model", "source": "Train", "used_by": ["F1"]},
+            {"name": "evaluation results", "source": "Test", "used_by": []},
+        ],
+    }
+    assert _shape(await _nodes(f)) == before
+    made = (await _fold(f, "lr", "fit", "test")).json()["version"]
+    for side in ("inputs", "outputs"):
+        assert [p["name"] for p in made[side]] == [p["name"] for p in ports[side]]
+
+    # With what takes them chosen too, only the results are left.
+    ports = await _ports(used, "digits")
+    assert ports["outputs"][0]["used_by"] == ["Trainer", "Test"]  # not the node inside it
+    ports = await _ports(used, "test")
+    assert {p["source"] for p in ports["inputs"]} == {"Trainer", "Digits"}
+    assert [p["used_by"] for p in ports["outputs"]] == [[]]
+    r = await _ports(used, "frame", "test")
+    assert r.status_code == 400 and "another subflow" in r.json()["detail"]
+
+
 async def test_what_cannot_become_a_subflow(plain, used):  # noqa: F811
     await plain.put("fit", in_ports={})
     r = await _fold(plain, "lr", "fit")

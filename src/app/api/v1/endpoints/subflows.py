@@ -17,7 +17,7 @@ from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
 from app.db.sql.repositories.subflow import SubflowRepository
 from app.db.sql.repositories.workflow import WorkflowRepository
 from app.services.subflow_copy import copy_subflow
-from app.services.subflow_fold import FoldError, make_subflow
+from app.services.subflow_fold import FoldError, make_subflow, ports_of
 from app.services.subflow_update import use_version, uses_of, what_it_loses
 from app.services.subflow_use import use_subflow
 from app.services.subflows import blueprint, same
@@ -26,6 +26,7 @@ from ...schemas.request import (
     SubflowCopy,
     SubflowCreate,
     SubflowFromNodes,
+    SubflowNodes,
     SubflowPublish,
     SubflowUpdate,
     SubflowUse,
@@ -35,6 +36,7 @@ from ...schemas.response import (
     NodeResponse,
     SubflowDetailResponse,
     SubflowFromNodesResponse,
+    SubflowPortsResponse,
     SubflowResponse,
     SubflowsUpdatedResponse,
     SubflowUseResponse,
@@ -119,6 +121,17 @@ async def make_subflow_from_nodes(
     except FoldError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     return _subflow(subflow, version) | {"node_id": node_id}
+
+
+@subflows_router.post("/from-nodes/ports", response_model=SubflowPortsResponse)
+async def ports_from_nodes(
+    request: Request, body: SubflowNodes, workflow_id: Id, project=Depends(require_project)
+):
+    """The inputs and outputs that ``/from-nodes`` would give, and why. Changes nothing."""
+    try:
+        return await ports_of(request.app.state.db_client, project.id, workflow_id, body.node_ids)
+    except FoldError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @subflows_router.get("/{subflow_id}", response_model=SubflowDetailResponse)

@@ -56,6 +56,20 @@ class SubflowFromNodesResponse(SubflowResponse):
     node_id: Id | None  # its "subflow" node, if it took the place of the nodes
 
 
+class FutureInput(BaseSchema):
+    name: str
+    source: str | None  # the node it comes from
+
+
+class FutureOutput(FutureInput):
+    used_by: list[str]  # the nodes outside that take it; none for a last result
+
+
+class SubflowPortsResponse(BaseSchema):
+    inputs: list[FutureInput]
+    outputs: list[FutureOutput]
+
+
 class CutConnection(BaseSchema):
     source: str
     target: str

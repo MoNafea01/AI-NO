@@ -23,6 +23,11 @@ export interface SubflowPort {
   type: string;
 }
 /** A connection that a newer version of a subflow has no place for. */
+export interface FuturePorts {
+  inputs: { name: string; source: string | null }[];
+  /** Nothing uses a last result yet. */
+  outputs: { name: string; source: string | null; used_by: string[] }[];
+}
 export interface CutConnection {
   source: string;
   target: string;
@@ -437,6 +442,9 @@ export const api = {
   useSubflow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
     json<ApiNode[]>("POST", `/subflows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
   /** Make a published subflow of nodes in a workflow, and use it in their place if `replace`. */
+  /** The inputs and outputs that a subflow of these nodes would have, and what each is for. */
+  subflowPorts: (pid: string, wid: string, node_ids: string[]) =>
+    json<FuturePorts>("POST", `/subflows/from-nodes/ports${query({ project_id: pid, workflow_id: wid })}`, { node_ids }),
   subflowFromNodes: (
     pid: string,
     wid: string,

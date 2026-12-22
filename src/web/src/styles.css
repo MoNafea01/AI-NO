@@ -261,6 +261,12 @@ input[type="checkbox"]:checked::before {
 .changed-param .link { padding: 0; text-align: start; }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
+.future-ports { margin-bottom: 14px; }
+.future-ports h3 { font-size: 14px; margin: 0 0 4px; }
+.future-ports ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 180px; overflow: auto; }
+.future-ports li { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; border-top: 1px solid var(--line); }
+.future-ports li > * { min-width: 0; overflow-wrap: anywhere; }
+.future-ports small { color: var(--muted); text-align: end; }
 .versions { margin-top: 14px; }
 .versions summary { cursor: pointer; font-weight: 550; }
 .versions ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
