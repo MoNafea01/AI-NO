@@ -8,56 +8,70 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
   const pid = workflow.project_id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<"new" | "rename" | "copy" | "delete" | null>(null);
+  // Which workflow a dialog is about: the menu of every tab acts on its own workflow.
+  const [dialog, setDialog] = useState<{ kind: "new" | "edit" | "copy" | "delete"; target: Workflow } | null>(
+    null,
+  );
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["workflows", pid] });
   const open = async (w: Workflow) => {
     await refresh();
     navigate(`/projects/${pid}/${w.id}`);
   };
 
+  const target = dialog?.target ?? workflow;
   const naming = {
-    new: { title: "New workflow", submit: "Create workflow", value: `Workflow ${workflows.length + 1}` },
-    rename: { title: "Rename workflow", submit: "Save", value: workflow.name },
-    copy: { title: "Copy workflow", submit: "Create copy", value: `${workflow.name} copy` },
+    new: { title: "New workflow", submit: "Create workflow", value: `Workflow ${workflows.length + 1}`, about: "" },
+    edit: { title: "Edit workflow", submit: "Save", value: target.name, about: target.description ?? "" },
+    copy: { title: "Copy workflow", submit: "Create copy", value: `${target.name} copy`, about: target.description ?? "" },
   };
 
   return (
     <nav className="workflow-tabs" aria-label="Workflows">
       {workflows.map((w) => (
-        <Link
-          key={w.id}
-          to={`/projects/${pid}/${w.id}`}
-          aria-current={w.id === workflow.id ? "page" : undefined}
-          dir="auto"
-        >
-          {w.name}
-        </Link>
+        <div key={w.id} className="workflow-tab" aria-current={w.id === workflow.id ? "page" : undefined}>
+          <Link
+            to={`/projects/${pid}/${w.id}`}
+            aria-current={w.id === workflow.id ? "page" : undefined}
+            title={w.description || undefined}
+            dir="auto"
+          >
+            {w.name}
+          </Link>
+          <Menu
+            label={`Actions for ${w.name}`}
+            items={[
+              { label: "Edit name and description", run: () => setDialog({ kind: "edit", target: w }) },
+              { label: "Make a copy", run: () => setDialog({ kind: "copy", target: w }) },
+              {
+                label: "Delete",
+                danger: true,
+                disabled: workflows.length < 2, // a project keeps at least one
+                run: () => setDialog({ kind: "delete", target: w }),
+              },
+            ]}
+          />
+        </div>
       ))}
-      <Menu
-        label="Workflow actions"
-        items={[
-          { label: "New workflow", run: () => setDialog("new") },
-          { label: "Rename", run: () => setDialog("rename") },
-          { label: "Make a copy", run: () => setDialog("copy") },
-          {
-            label: "Delete",
-            danger: true,
-            disabled: workflows.length < 2, // a project keeps at least one
-            run: () => setDialog("delete"),
-          },
-        ]}
-      />
-      {dialog && dialog !== "delete" && (
+      <button
+        className="icon-button new-workflow"
+        aria-label="New workflow"
+        title="New workflow"
+        onClick={() => setDialog({ kind: "new", target: workflow })}
+      >
+        +
+      </button>
+      {dialog && dialog.kind !== "delete" && (
         <FormDialog
-          title={naming[dialog].title}
-          submit={naming[dialog].submit}
+          title={naming[dialog.kind].title}
+          submit={naming[dialog.kind].submit}
           onClose={() => setDialog(null)}
-          onSubmit={async ({ name: typed = "" }) => {
+          onSubmit={async ({ name: typed = "", description: about = "" }) => {
             const name = typed.trim();
-            if (dialog === "new") await open(await api.createWorkflow(pid, name));
-            else if (dialog === "copy") await open(await api.cloneWorkflow(pid, workflow.id, name));
+            const description = about.trim();
+            if (dialog.kind === "new") await open(await api.createWorkflow(pid, name, description));
+            else if (dialog.kind === "copy") await open(await api.cloneWorkflow(pid, target.id, name, description));
             else {
-              await api.renameWorkflow(pid, workflow.id, name);
+              await api.updateWorkflow(pid, target.id, { name, description });
               await refresh();
             }
           }}
@@ -70,21 +84,27 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
               required
               maxLength={255}
               pattern=".*\S.*"
-              defaultValue={naming[dialog].value}
+              defaultValue={naming[dialog.kind].value}
               autoFocus
             />
           </label>
+          <label className="field">
+            Description <small>Optional</small>
+            <textarea name="description" dir="auto" rows={2} defaultValue={naming[dialog.kind].about} />
+          </label>
         </FormDialog>
       )}
-      {dialog === "delete" && (
+      {dialog?.kind === "delete" && (
         <FormDialog
-          title={`Delete ${workflow.name}?`}
+          title={`Delete ${target.name}?`}
           submit="Delete workflow"
           danger
           onClose={() => setDialog(null)}
           onSubmit={async () => {
-            await api.deleteWorkflow(pid, workflow.id);
-            await open(workflows.find((w) => w.id !== workflow.id)!);
+            await api.deleteWorkflow(pid, target.id);
+            // Leave a workflow that is gone; deleting another one keeps this one open.
+            if (target.id === workflow.id) await open(workflows.find((w) => w.id !== target.id)!);
+            else await refresh();
           }}
         >
           <p>Its nodes, results and saved versions are deleted too. This can't be undone.</p>

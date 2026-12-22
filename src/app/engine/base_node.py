@@ -24,7 +24,7 @@ class BaseNode:
     def __init__(self, **kwargs):
         self.project_id = kwargs.pop("project_id", None)
         self.workflow_id = kwargs.pop("workflow_id", None)
-        self.component_id = kwargs.pop("component_id", None)
+        kwargs.pop("component_id", None)  # older results name the catalog row they came from
         self.displayed_name = kwargs.pop("displayed_name", "")
         self.location_x = kwargs.pop("location_x", 0.0)
         self.location_y = kwargs.pop("location_y", 0.0)
@@ -85,10 +85,6 @@ class BaseNode:
             if hasattr(self, "node_id") and self.node_id is not None:
                 payload["node_id"] = self.node_id
 
-            # Set component_id if available
-            if self.component_id is not None:
-                payload["component_id"] = self.component_id
-
             if self.project_id:
                 payload["project_id"] = self.project_id
             if self.workflow_id:
@@ -124,7 +120,6 @@ class BaseNode:
             params=self.params,
             project_id=self.project_id,
             workflow_id=self.workflow_id,
-            component_id=self.component_id,
             in_ports=self.in_ports or {},
             out_ports=self.out_ports or {},
             displayed_name=self.displayed_name or "",

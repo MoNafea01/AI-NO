@@ -15,7 +15,7 @@ import { useAppearance } from "../appearance";
 import type { Component } from "../api";
 import {
   canConnect, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  needsData, outdated, outputAt, outputLayout, outputPorts, sameOutput, type Turn, turned,
+  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, sameOutput, type Turn, turned,
 } from "../graph";
 import { DRAG_TYPE } from "./dnd";
 import { type CardNode, NodeCard } from "./NodeCard";
@@ -99,7 +99,7 @@ export function Canvas(props: {
             node,
             title: !name || name === node.node_name ? kind : name,
             kind,
-            carries: outputPorts(component)[0]?.carries ?? "done",
+            carries: mainOutput(component, outLayout),
             inputs: inputPorts(component, inLayout, Object.keys(node.in_ports ?? {})),
             outputs: outputPorts(component, outLayout, used.get(node.id)),
             inputLayout: inLayout,

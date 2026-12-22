@@ -39,7 +39,8 @@ pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --f
 
 **Example project.** `python examples/garbage_classification.py <folder of class folders>`
 adds a project with three workflows over the same images: a neural network, a support
-vector classifier, and a hybrid of both. AI-NO must be running.
+vector classifier, and a hybrid of both. AI-NO must be running. For the Docker edition add
+`--url http://127.0.0.1:8080`; the script then asks for your account.
 
 This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
 `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
@@ -95,7 +96,7 @@ src/app/
 │   ├── dag.py                # DAG builder, topological sort, hashing
 │   ├── utils.py              # NodeNameHandler, PayloadBuilder
 │   ├── configs/
-│   │   ├── registry.py       # NODE_REGISTRY — single source of truth
+│   │   ├── registry.py       # NODE_REGISTRY — the engine's view of components.json
 │   │   ├── defaults.py       # sklearn class refs + default params
 │   │   └── const_.py         # SAVING_DIR, base_dir
 │   ├── model/                # Model nodes
@@ -171,26 +172,37 @@ POST /api/v1/nodes/?project_id={id}&workflow_id={id}
 - `in_ports` / `out_ports`: Port connections (dict)
 - `gui_node_data`: Frontend metadata (position, display name, selected output)
 
-The `type` field is resolved against `NODE_REGISTRY` which maps to the correct engine class.
+A node's `type` and `task` are not stored: they follow from its `node_name` through `NODE_REGISTRY`,
+which maps it to the correct engine class. A `type` sent with a node is ignored.
 
 ### Node Registry
 
-`engine/configs/registry.py` is the single source of truth for all node types:
+`core/components.json` is the one description of every node. Each entry has:
 
-```python
-NODE_REGISTRY = {
-    "ridge": {
-        "node_type": "create_model",
-        "category": "linear_models",
-        "task": "regression",
-        "defaults": {"alpha": 1.0},
-        "metadata": {"model_name": "ridge", "model_type": "linear_models", "task": "regression"},
-    },
-    # ... 50+ node types
+```json
+{
+  "component_id": 4,
+  "display_name": "Ridge Regression",
+  "description": "...",
+  "name": "ridge",
+  "type": "create_model",
+  "family": "linear_models",
+  "task": "regression",
+  "inputs": null,
+  "outputs": [{"name": "Model", "ports": [{"name": "model", "type": "node"}]}],
+  "parameters": [{"name": "alpha", "type": "float", "default": 1.0}]
 }
 ```
 
-Each entry defines: `node_type` (dispatch key), `category`, `task`, `defaults` (hyperparams), `metadata` (DB persistence fields).
+- `type`: the engine class that runs it (a key of `NODE_CLASS_REGISTRY`); a node's `type` in the
+  API is the same value. Inside the engine it is called `node_type`
+- `family`: what kind of node it is; it groups the Models and Prepare data sections of the palette
+- `parameters[].default`: what a new node starts with
+- `parameters[].advanced`: `true` for a rarely changed one, shown in the closed Advanced section
+
+`engine/configs/registry.py` builds `NODE_REGISTRY` from it (`node_type`, `category`, `task`,
+`defaults`, and the `metadata` a model or preprocessor keeps in its params). Nothing else lists
+nodes; `test_every_node_is_described_completely` checks that no field is missing.
 
 ### Execution Flow
 
@@ -278,8 +290,9 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 |--------|----------|-------------|
 | GET | `/api/v1/components/` | List components |
 | GET | `/api/v1/components/{id}` | Get component |
-| POST | `/api/v1/components/sync-catalog` | Sync from `components.json` |
-| PUT | `/api/v1/components/{id}` | Update component |
+| GET | `/api/v1/components/category/{category}` | Components of one palette section |
+
+The catalog is `src/app/core/components.json`, read only: it comes with each version.
 
 ### Projects & I/O
 | Method | Endpoint | Description |
@@ -294,6 +307,20 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 ```bash
 cd src/docker
 docker compose up -d
+```
+
+To let the worker train on an NVIDIA GPU (the first build downloads a few gigabytes):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build celery-worker
+```
+
+To have plain `docker compose up` do this every time on a computer with a GPU, put this in
+`src/docker/.env`:
+
+```
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml
 ```
 
 **Services:**
@@ -344,8 +371,7 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 
 - **`in_ports`/`out_ports`**: `dict[str, str]` — keys are port names from `components.json`, values are `"node_id:group_idx:port_idx"`
 - **Port names** are PascalCase with spaces (`"Model"`, `"Fitted Model"`, `"Data"`, `"X"`, `"y"`)
-- **`component_id`** is resolved from DB first, falls back to `components.json` directly
-- **`type`** in the API payload maps to `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`
+- **`type`** in API responses comes from `node_name` → `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`; it is not stored
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)
 - **`gui_meta`** stores `location_x`, `location_y`, `displayed_name`, and the port set shown on the node (`input_group`, `output_group`), and `direction`, the side its outputs are on (no `children`/`parent`)
 - **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints

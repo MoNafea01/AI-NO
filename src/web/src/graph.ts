@@ -1,6 +1,9 @@
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
-import type { ApiNode, Component, Direction, NodeResult, Output, Params, PortDef, PortGroup, Ports } from "./api";
+import {
+  type ApiNode, type Component, type Direction, isActive, type NodeResult, type Output, type Params, type PortDef,
+  type PortGroup, type Ports, type Run,
+} from "./api";
 
 export type Carries = "data" | "model" | "done";
 
@@ -100,6 +103,14 @@ export function outputPorts(component: Component | undefined, layout = 0, used: 
   return [...new Set([...refs, ...others])].flatMap((ref) => findOutput(component, ref) ?? []);
 }
 
+/** What a node is for, which gives it its colour: a node without outputs does something, such as saving. */
+export function mainOutput(component: Component | undefined, layout = 0): Carries {
+  const shown = new Set(outputPorts(component, layout).map((p) => p.carries));
+  const [only] = shown;
+  // A set that passes the inputs along as well does not change what the node is for.
+  return (shown.size === 1 ? only : outputPorts(component)[0]?.carries) ?? "done";
+}
+
 export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): InPort[] {
   const all = layouts(component, "inputs");
   const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.name, p]));
@@ -185,6 +196,13 @@ export function missingInputs(node: ApiNode, component: Component | undefined): 
 export const needsData = (node: ApiNode) =>
   node.node_name === "data_loader" && !node.params?.dataset_name && !node.params?.dataset_path;
 
+/** A place on this computer, rather than inside the project. */
+export const isFullPath = (path: string) => /^([a-z]:[\\/]|\/)/i.test(path);
+
+/** The layout in which a node loader gives data, or a model. */
+export const loaderOutput = (loader: Component | undefined, kind: Carries) =>
+  Math.max(0, layouts(loader, "outputs").findIndex((g) => g.ports[0] && carries(g.ports[0].type) === kind));
+
 /** Nodes whose own result is complete but based on something that has changed since. */
 export function outdated(nodes: ApiNode[]): Set<string> {
   const result = new Set<string>();
@@ -193,6 +211,48 @@ export function outdated(nodes: ApiNode[]): Set<string> {
     for (const id of downstream(nodes, node.id)) if (id !== node.id) result.add(id);
   }
   return result;
+}
+
+/**
+ * The nodes as a run's state shows them. A step is recorded as "pending" when its
+ * node starts and keeps that until the node ends; once the run is over, nothing is
+ * still running.
+ */
+export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
+  const steps = new Map(run.steps.map((s) => [s.node_id, s]));
+  const active = isActive(run.status);
+  return nodes.map((n) => {
+    const step = steps.get(n.id);
+    let status = n.status;
+    if (step && step.status !== "pending") status = step.status;
+    else if (step && active) status = "running";
+    else if (!active && status === "running") status = "pending";
+    return status === n.status ? n : { ...n, status };
+  });
+}
+
+/** Sections of the palette whose nodes are shown by family. */
+const BY_FAMILY = new Set(["models", "preprocessors"]);
+const FAMILIES = new Map([
+  ["linear_models", "Linear models"],
+  ["svm", "SVM"],
+  ["tree", "Decision trees"],
+  ["ensemble", "Ensembles"],
+  ["naive_bayes", "Naive Bayes"],
+  ["knn", "Nearest neighbours"],
+  ["scaler", "Scalers"],
+  ["encoder", "Encoders"],
+  ["imputer", "Imputers"],
+  ["binarizer", "Binarizers"],
+]);
+export const familyName = (family: string) => FAMILIES.get(family) ?? portLabel(family);
+
+/** A palette section's nodes: one group per family where it has them, else a single group. */
+export function familyGroups(section: string, items: Component[]): { family: string | null; items: Component[] }[] {
+  if (!BY_FAMILY.has(section)) return [{ family: null, items }];
+  const groups = new Map<string, Component[]>();
+  for (const item of items) groups.set(item.family, [...(groups.get(item.family) ?? []), item]);
+  return [...groups].map(([family, members]) => ({ family, items: members }));
 }
 
 // ── Turning a node ──────────────────────────────────────────────────

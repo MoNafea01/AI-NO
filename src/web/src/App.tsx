@@ -2,16 +2,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, lazy, Suspense, use, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { api, session } from "./api";
+import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Login } from "./Login";
 import { Projects } from "./Projects";
 
 const Editor = lazy(() => import("./editor/Editor"));
 
 interface Account {
+  /** The local edition runs on the user's own computer, so it can use its folders. */
+  isLocal: boolean;
   /** The local edition has one implicit user, so there is nothing to sign out of. */
   signOut: (() => void) | null;
 }
-const AccountContext = createContext<Account>({ signOut: null });
+const AccountContext = createContext<Account>({ isLocal: false, signOut: null });
 export const useAccount = () => use(AccountContext);
 
 export function App() {
@@ -28,6 +31,7 @@ export function App() {
 
   const leave = useCallback(() => {
     setSignedIn(false);
+    forgetAccount();
     // The next account must not see anything of this one.
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "health" });
   }, [queryClient]);
@@ -36,9 +40,19 @@ export function App() {
   }, [leave]);
 
   const account = useMemo<Account>(
-    () => ({ signOut: isCloud ? () => void api.logout().then(leave) : null }),
+    () => ({ isLocal: !isCloud, signOut: isCloud ? () => void sendAppearance().then(api.logout).then(leave) : null }),
     [isCloud, leave],
   );
+
+  // The look is kept with the account: fetch it at the start and on coming back to this tab.
+  const canSync = health.data && (!isCloud || signedIn);
+  useEffect(() => {
+    if (!canSync) return;
+    void syncAppearance();
+    const onReturn = () => document.visibilityState === "visible" && void syncAppearance();
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, [canSync]);
 
   if (!health.data) {
     return (

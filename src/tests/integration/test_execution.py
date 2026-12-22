@@ -240,11 +240,11 @@ async def test_convolutional_network_builds(make_flow):
     chain = ["conv2d_layer", "maxpool2d_layer", "flatten_layer", "dropout_layer", "dense_layer"]
     previous, edges = "input", []
     for name in chain:
-        await flow.add(name, name)
+        await flow.add(name, name, params={"units": 16} if name == "dense_layer" else {})
         edges.append((previous, "0:0", name, "layer"))
         previous = name
     await flow.add("net", "sequential_model")
     await flow.wire(*edges, (previous, "0:0", "net", "layer"))
     status, steps = await flow.run()
     assert status == "completed", steps["net"]
-    assert flow.data("net").output_shape == (None, 128)
+    assert flow.data("net").output_shape == (None, 16)

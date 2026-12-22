@@ -4,6 +4,7 @@ import asyncio
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import FileResponse
 
 from app.core.auth import get_current_user
 from app.core.ids import Id, parse_id
@@ -214,6 +215,22 @@ async def list_saved(project_id: Id, _project=Depends(require_project)):
         return bool(file) and os.path.isfile(file)
 
     return await asyncio.to_thread(saved.listing, project_id, exists=exists)
+
+
+@nodes_router.get("/saved/download", response_class=FileResponse)
+async def download_saved(project_id: Id, path: str, _project=Depends(require_project)):
+    """One file of the saved list."""
+    from app.engine.repositories import saved
+
+    def find() -> str | None:
+        listed = any(e["path"] == path for e in saved.listing(project_id, exists=lambda _: True))
+        file = _saved_file(project_id, path) if listed else None
+        return file if file and os.path.isfile(file) else None
+
+    file = await asyncio.to_thread(find)
+    if not file:
+        raise HTTPException(status_code=404, detail="Not in the saved list")
+    return FileResponse(file, filename=os.path.basename(file))
 
 
 @nodes_router.delete("/saved", response_model=MessageResponse)

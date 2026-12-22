@@ -33,7 +33,6 @@ class NodePayload(BaseModel):
     params: dict = Field(default_factory=dict)
     project_id: str | None = None
     workflow_id: str | None = None
-    component_id: str | int | None = None
     in_ports: dict = Field(default_factory=dict)
     out_ports: dict = Field(default_factory=dict)
     displayed_name: str = ""

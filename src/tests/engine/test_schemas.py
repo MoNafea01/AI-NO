@@ -35,12 +35,10 @@ class TestNodePayload:
             params={"lr": 0.01},
             project_id=PROJECT,
             workflow_id=WORKFLOW,
-            component_id="comp1",
         )
         assert payload.task == "fit_model"
         assert payload.project_id == PROJECT
         assert payload.workflow_id == WORKFLOW
-        assert payload.component_id == "comp1"
         assert payload.params == {"lr": 0.01}
 
     def test_model_dump_excludes_none(self):

@@ -35,6 +35,24 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Live run updates over SSE (see *Progress*)
 - [x] The server serves the built UI
 - [x] Delete the Flutter app (`ai_gen/`)
+- [x] Bug: after a run ends, a node can keep its "running" animation until the page is reloaded,
+  although every node finished. Find whether the last update is lost on the server side (SSE) or
+  in the UI, and add a test that follows a run to its end
+- [x] Advanced parameters: the less common ones are marked `"advanced": true` in
+  `components.json` and shown in a closed Advanced section. Every node with randomness has a
+  `random_state` seed there (models, Data Loader, Network Builder, Network Fitter, Train Test
+  Split); an empty seed gives a different result on every run
+
+### Clean-up of the node catalog
+- [x] 1. The catalog is served from `components.json`; no tables, no `sync-catalog`, no
+  `component_id`, no `api_call`
+- [x] 2. Drop `nodes.type` and `nodes.task`; take them from the registry by `node_name`
+- [x] 3. One description per node: merge `registry.py` into `components.json`, with a test that
+  every node is complete
+- [ ] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names
+- [ ] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
+  `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,
+  `delete_node_files`): waiting for the user's review
 
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
@@ -62,6 +80,11 @@ The user installs one application. It starts a local server and opens the UI in 
 
 ### 6. Payments
 - [ ] See Phase 4 below. A payment adds one ledger entry, keyed by the provider's event id
+
+### 7. Using trained models: inference and deployment (idea, not looked into yet)
+- [ ] After training, a stage where the models are used: a trained workflow answers new data,
+  from API calls or from a stream of data, instead of only being run again from the editor.
+  How it is served, where it runs and what it costs are still to be worked out
 
 ## Design: Messages Between App and Server
 

@@ -29,7 +29,15 @@ async def test_stream_follows_a_run_to_its_end(app, make_flow, fast_stream):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.add("model", "logistic_regression", params={"max_iter": 500})
+    await flow.add("fit", "model_fitter")
+    await flow.wire(
+        ("load", "0:0", "split", "X"),
+        ("load", "0:1", "split", "y"),
+        ("model", "0:0", "fit", "Model"),
+        ("split", "0:0", "fit", "X"),
+        ("split", "0:2", "fit", "y"),
+    )
     args = await flow.start()
 
     execution, seen = None, []
@@ -41,7 +49,11 @@ async def test_stream_follows_a_run_to_its_end(app, make_flow, fast_stream):
 
     assert seen[0]["status"] == "pending" and seen[0]["steps"] == []
     assert seen[-1]["status"] == "completed"
-    assert {s["status"] for s in seen[-1]["steps"]} == {"completed"}
+    # The last state has every node's final step, and agrees with the nodes.
+    final = {s["node_id"]: s["status"] for s in seen[-1]["steps"]}
+    assert final == {node_id: "completed" for node_id in flow.ids.values()}
+    for key in flow.ids:
+        assert (await flow.get(key))["status"] == "completed", key
     assert all(a != b for a, b in zip(seen, seen[1:], strict=False)), "unchanged state was repeated"
 
 

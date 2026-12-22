@@ -17,6 +17,7 @@ export interface Project {
 export interface Workflow {
   id: string;
   name: string;
+  description?: string | null;
   project_id: string;
 }
 
@@ -103,6 +104,8 @@ export interface ParamDef {
   default?: unknown;
   choices?: string[];
   extensions?: string[];
+  /** Rarely changed: shown in the inspector's closed Advanced section. */
+  advanced?: boolean;
 }
 export interface Component {
   id: number;
@@ -110,6 +113,10 @@ export interface Component {
   displayed_name: string;
   description: string;
   category_name: string;
+  /** The engine class that runs it: "create_model", "fit_model", … */
+  type: string;
+  /** What kind of node it is, within its section: "linear_models", "scaler", … */
+  family: string;
   order: number;
   params: ParamDef[] | null;
   inputs: PortGroup[] | null;
@@ -160,6 +167,27 @@ export interface Template {
 export interface DataFile {
   name: string;
   size: number;
+}
+
+/** A result kept by a Node Saver. */
+export interface Saved {
+  path: string;
+  kind: "data" | "model";
+  name: string;
+  node_name: string;
+  saved_at: string | null;
+}
+/** A folder of this computer; only the local edition can show one. */
+export interface Folder {
+  path: string;
+  parent: string | null;
+  folders: string[];
+  files: string[];
+  places: string[];
+}
+export interface Preferences {
+  appearance: unknown;
+  updated_at: string | null;
 }
 
 export const isActive = (status: RunStatus) =>
@@ -290,14 +318,7 @@ export const api = {
     session.set(null);
   },
 
-  async components() {
-    const list = () => json<Component[]>("GET", "/components/");
-    const catalog = await list();
-    if (catalog.length) return catalog;
-    // A new server starts without a catalog; any signed-in user may load it.
-    await json("POST", "/components/sync-catalog");
-    return list();
-  },
+  components: () => json<Component[]>("GET", "/components/"),
 
   projects: () => json<Project[]>("GET", "/projects/?limit=1000"),
   project: (id: string) => json<Project>("GET", `/projects/${id}`),
@@ -316,12 +337,12 @@ export const api = {
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
   workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
-  createWorkflow: (pid: string, name: string) =>
-    json<Workflow>("POST", `/workflows/${pid}/`, { name }),
-  renameWorkflow: (pid: string, wid: string, name: string) =>
-    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, { name }),
-  cloneWorkflow: (pid: string, wid: string, name: string) =>
-    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name }),
+  createWorkflow: (pid: string, name: string, description = "") =>
+    json<Workflow>("POST", `/workflows/${pid}/`, { name, description }),
+  updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string }) =>
+    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
+  cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
+    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),
   deleteWorkflow: (pid: string, wid: string) => json("DELETE", `/workflows/${pid}/${wid}`),
 
   nodes: (pid: string, wid: string) =>
@@ -365,6 +386,18 @@ export const api = {
       params: { template_id: id },
     }),
   deleteTemplate: (id: string) => json("DELETE", `/nodes/templates/${id}`),
+
+  saved: (pid: string) => json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid })}`),
+  downloadSaved: async (pid: string, path: string) =>
+    (await send(`/nodes/saved/download${query({ project_id: pid, path })}`)).blob(),
+  forgetSaved: (pid: string, path: string) =>
+    json("DELETE", `/nodes/saved${query({ project_id: pid, path })}`),
+  folder: (path: string, extensions = "") =>
+    json<Folder>("GET", `/folders/${query({ path, extensions })}`),
+
+  preferences: () => json<Preferences>("GET", "/preferences/"),
+  savePreferences: (preferences: Preferences) =>
+    json<Preferences>("PUT", "/preferences/", preferences),
 
   files: (pid: string) => json<DataFile[]>("GET", `/files/${query({ project_id: pid })}`),
   async uploadFile(pid: string, file: File, overwrite: boolean) {

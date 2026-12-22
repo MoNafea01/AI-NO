@@ -22,29 +22,33 @@ class BaseDataLoader:
 class PredefinedDataLoader(BaseDataLoader):
     """Loads predefined datasets like iris or diabetes."""
 
-    def __init__(self, dataset_name, project_id):
+    def __init__(self, dataset_name, project_id, random_state=42):
         self.dataset_name = dataset_name
         self.project_id = project_id
+        self.random_state = random_state
 
     def load(self):
         try:
             if self.dataset_name not in datasets.keys():
                 return f"Unsupported dataset name: {self.dataset_name}", None
             load = datasets[self.dataset_name]
-            # The generated datasets are seeded so that a re-run gives the same data.
+            # A generated dataset is the same on every run, unless its seed is left empty.
             generated = self.dataset_name.startswith("make_")
-            X, y = load(random_state=42) if generated else load(return_X_y=True)
+            X, y = load(random_state=self.random_state) if generated else load(return_X_y=True)
             return X, y
         except Exception as e:
             return f"Error loading data: {e}", None
 
 
 class CustomDataLoader:
-    def __init__(self, dataset_path, project_id, image_size=128, images_per_class=0):
+    def __init__(
+        self, dataset_path, project_id, image_size=128, images_per_class=0, random_state=42
+    ):
         self.dataset_path = dataset_path
         self.project_id = project_id
         self.image_size = image_size
         self.images_per_class = images_per_class
+        self.random_state = random_state
         self.note = ""
 
     def load(self):
@@ -53,7 +57,13 @@ class CustomDataLoader:
             extension = os.path.splitext(path)[1].lower()
 
             if is_image_set(path):
-                found = load_images(path, self.image_size, self.images_per_class, cancel_check())
+                found = load_images(
+                    path,
+                    self.image_size,
+                    self.images_per_class,
+                    cancel_check(),
+                    seed=self.random_state,
+                )
                 X, y = found.images, found.labels
                 self.note = f"{len(X)} images: " + ", ".join(
                     f"{i} = {name}" for i, name in enumerate(found.classes)
@@ -100,11 +110,11 @@ class DataLoaderFactory:
     """Factory class for creating data loaders."""
 
     @staticmethod
-    def create(dataset_name=None, dataset_path=None, project_id=None, **images):
+    def create(dataset_name=None, dataset_path=None, project_id=None, random_state=42, **images):
         if dataset_path:
-            return CustomDataLoader(dataset_path, project_id, **images)
+            return CustomDataLoader(dataset_path, project_id, random_state=random_state, **images)
         elif dataset_name:
-            return PredefinedDataLoader(dataset_name, project_id)
+            return PredefinedDataLoader(dataset_name, project_id, random_state)
         else:
             return UnSupportedDataLoader(dataset_name)
 
@@ -121,16 +131,22 @@ class DataLoader(BaseNode):
         dataset_path=None,
         image_size=128,
         images_per_class=0,
+        random_state=42,
         **kwargs,
     ):
         self.dataset_name = dataset_name
         self.dataset_path = dataset_path
+        self.random_state = random_state
         self.images = {"image_size": image_size, "images_per_class": images_per_class}
         super().__init__(**kwargs)
 
     def execute(self):
         self.loader = DataLoaderFactory.create(
-            self.dataset_name, self.dataset_path, self.project_id, **self.images
+            self.dataset_name,
+            self.dataset_path,
+            self.project_id,
+            random_state=self.random_state,
+            **self.images,
         )
 
         X, y = self.loader.load()
@@ -156,7 +172,6 @@ class DataLoader(BaseNode):
                 task="load_data",
                 node_id=self.node_id,
                 project_id=self.project_id,
-                component_id=self.component_id,
                 location_x=self.location_x,
                 location_y=self.location_y,
                 in_ports=self.in_ports,

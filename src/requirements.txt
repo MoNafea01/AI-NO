@@ -21,7 +21,6 @@ torch==2.14.1  # to train on a GPU, or for a small CPU-only install, see the rea
 pillow>=10.0
 joblib==1.4.2
 langgraph==0.2.0
-dspy-ai==2.5.43
 
 # LLM Providers
 groq==0.33.0

@@ -44,7 +44,6 @@ class DenseLayer(BaseLayer):
         return {
             "message": "Dense layer created",
             "node_name": "dense_layer",
-            "component_id": self.component_id,
             "node_type": "layer",
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,
@@ -87,7 +86,6 @@ class DropoutLayer(BaseLayer):
         return {
             "message": "Dropout layer created",
             "node_name": "dropout_layer",
-            "component_id": self.component_id,
             "node_type": "layer",
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,
@@ -124,7 +122,6 @@ class BatchNormLayer(BaseLayer):
         return {
             "message": "Batch normalization layer created",
             "node_name": "batchnorm_layer",
-            "component_id": self.component_id,
             "node_type": "layer",
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,

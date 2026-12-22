@@ -1,5 +1,6 @@
 """Shared helpers for endpoint rewrite — registry-aware node creation."""
 
+import copy
 import logging
 
 from fastapi import HTTPException, Request
@@ -25,7 +26,6 @@ def node_response(node) -> NodeResponse:
         type=node.type,
         project_id=node.project_id,
         workflow_id=node.workflow_id,
-        component_id=node.component_id,
         gui_meta=gui_meta,
         in_ports=node.in_ports or {},
         out_ports=node.out_ports or {},
@@ -61,11 +61,9 @@ async def create_pending_node(
 ) -> NodeResponse:
     """Unified node creation with registry lookup, defaults merge, and validation.
 
-    Resolves ``component_id`` from the ``components`` table and builds
-    ``gui_meta`` (displayed_name, position) so the node is immediately
+    Builds ``gui_meta`` (displayed_name, position) so the node is immediately
     usable in the visual editor.
     """
-    from app.db.sql.repositories.component import ComponentRepository
     from app.db.sql.repositories.node import NodeRepository
     from app.engine.configs.registry import resolve_node
     from app.engine.validation import validate_params
@@ -75,8 +73,7 @@ async def create_pending_node(
         raise HTTPException(status_code=404, detail=f"Unknown node: '{node_name}'")
 
     node_type = entry["node_type"]
-    task = entry["task"]
-    defaults = entry["defaults"]
+    defaults = copy.deepcopy(entry["defaults"])  # its lists belong to the catalog
     metadata = entry["metadata"]
 
     # Merge: defaults ← user params ← metadata
@@ -110,30 +107,17 @@ async def create_pending_node(
         if body_data.get(key) is not None:
             gui_meta[key] = body_data[key]
 
-    # Resolve component_id from the components table (NULL until the catalog is synced)
-    component_id = None
-    try:
-        comp_repo = ComponentRepository(request.app.state.db_client)
-        comp = await comp_repo.get_by_name(node_name)
-        if comp:
-            component_id = int(comp.id)
-    except Exception:
-        logger.warning("Failed to resolve component_id from DB for node_name=%s", node_name)
-
     # Ports
     in_ports = body_data.get("in_ports") or {}
     out_ports = body_data.get("out_ports") or {}
 
     repo = NodeRepository(request.app.state.db_client)
     node = await repo.create(
-        type=node_type,
-        task=task,
         params=params,
         project_id=project_id,
         workflow_id=workflow_id,
         node_name=node_name,
         gui_meta=gui_meta,
-        component_id=component_id,
         in_ports=in_ports,
         out_ports=out_ports,
         status="pending",

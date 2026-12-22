@@ -50,10 +50,7 @@ def _build_snapshot(node) -> dict:
     return {
         "id": node.id,
         "node_name": node.node_name,
-        "type": node.type,
-        "task": node.task,
         "params": node.params or {},
-        "component_id": node.component_id,
         "in_ports": node.in_ports or {},
         "out_ports": node.out_ports or {},
         "gui_meta": node.gui_meta or {},
@@ -264,7 +261,10 @@ async def clone_workflow(
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    new_wf = await repo.clone_workflow(workflow_id, new_name=body.name if body else None)
+    description = body.description if body and "description" in body.model_fields_set else None
+    new_wf = await repo.clone_workflow(
+        workflow_id, new_name=body.name if body else None, new_description=description
+    )
     return {
         "id": new_wf.id,
         "project_id": new_wf.project_id,
@@ -553,12 +553,9 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
         await node_repo.create(
             id=old_to_new[entry["id"]],
             node_name=entry["node_name"],
-            type=entry["type"],
-            task=entry.get("task", "general"),
             params=entry.get("params", {}),
             project_id=project_id,
             workflow_id=workflow_id,
-            component_id=entry.get("component_id"),
             in_ports=remap_port_refs(entry.get("in_ports", {}), old_to_new),
             out_ports=remap_port_refs(entry.get("out_ports", {}), old_to_new),
             gui_meta=entry.get("gui_meta", {}),

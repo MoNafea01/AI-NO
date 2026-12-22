@@ -55,8 +55,10 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
   so reconnecting is always enough to catch up.
-- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings and
-  kept in the browser by `appearance.ts`. Themes differ only by the tokens in `themes.css`:
+- Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings.
+  `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
+  (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
+  `colours.ts` turns the user's own colours into tokens, set on `<html>` over the theme's. Themes differ only by the tokens in `themes.css`:
   `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
 - `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
   Dockerfile builds it.
@@ -77,7 +79,7 @@ src/app/
     storage.py         # Per-project upload dirs, resolve_dataset_path(), remove_project_files()
   local.py             # Launcher of the local edition
   engine/              # Node execution engine
-    base_node.py       # __init__ extracts metadata (incl. component_id), stores remaining in self.params
+    base_node.py       # __init__ extracts metadata, stores remaining in self.params
     exceptions.py      # Exception hierarchy for engine errors
     result.py          # Result type helper
     action_mixin.py    # ActionMixin shared by action nodes (resource resolution)
@@ -113,7 +115,7 @@ src/app/
 ```
 
 - **DataLoader**, **Splitter**, **FitTransform** now inherit from `BaseNode` (not standalone).
-- `NodeCompatibilityMapper` is removed — API uses clean field names (`id`, `payload`, `type`, `component_id`, `in_ports`, `out_ports`, `gui_meta`).
+- `NodeCompatibilityMapper` is removed — API uses clean field names (`id`, `payload`, `type`, `in_ports`, `out_ports`, `gui_meta`).
 
 ## Two-Phase Repository Architecture
 
@@ -138,8 +140,14 @@ src/app/
 
 - A project id that arrives in a request **body** (export, templates) is checked with
   `get_owned_project(request, project_id, user)`, not `require_project`.
-- The component catalog is shared by all accounts: anyone signed in can read or
-  `sync-catalog`; create/update/delete/clear need `require_admin` (`users.is_admin`).
+- The node catalog is `core/components.json`, served read only by `/components/` through
+  `core/catalog.py`. It is not in the database: a new version brings its nodes, with
+  nothing to sync. A node refers to its entry by `node_name`.
+- It is the only description of a node: `engine/configs/registry.py` builds `NODE_REGISTRY`
+  (`node_type`, family, task, defaults, metadata) from it. To add a node, add one entry with
+  `type` (the engine class, `node_type` in the code), `family`, `task` and a `default` for every
+  parameter, plus its engine class and its `ports.py` entry; `test_every_node_is_described_completely` names what is missing.
+- `require_admin` (`users.is_admin`) is kept for admin-only routes; none uses it now.
   There is no endpoint to grant it: `UPDATE users SET is_admin = true WHERE email = '…';`
 
 ## Execution semantics
@@ -154,6 +162,11 @@ src/app/
   editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
   `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
 - A data loader may be created without a dataset; running it without one is the error.
+- A **Node Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
+  computer, picked with `GET /folders/` (which only exists there); on a server it is always inside the project's
+  artifacts. `repositories/saved.py` lists what was written (`GET /nodes/saved`), and the UI shows data in the Data
+  tab and models under "Saved nodes". A `node_loader` takes the listed path as its `node_path`.
+- Nodes that work for their side effect (`node_saver`, `node_template_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
@@ -226,14 +239,13 @@ src/app/
 - **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and templates are UUIDv7
   strings from `core.ids.new_id()`. They sort by creation time, so `order_by(id)` is
   chronological, and they never clash between computers. Type them `Id` in endpoints and
-  schemas. Components and categories keep the catalog's integer ids.
+  schemas. Catalog entries keep their integer `component_id` from `components.json`.
 - **Engine classes** use `ActionMixin` for resource resolution (action nodes)
 - **Engine classes** are synchronous, wrapped in `asyncio.to_thread()` for async endpoints
 - **`__init__` extracts metadata + stores inputs**; `execute()` performs DB reads + computation
 - **`self.params`** stores remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
-- **API fields**: `id`, `payload`, `type`, `component_id`, `in_ports`, `out_ports`, `gui_meta`. Legacy names (`node_id`, `node_data`, `cid`, `input_ports`, `output_ports`) are no longer used.
+- **API fields**: `id`, `payload`, `type`, `in_ports`, `out_ports`, `gui_meta`. Legacy names (`node_id`, `node_data`, `cid`, `input_ports`, `output_ports`) are no longer used.
 - **Model/Preprocessor** explicitly add `model_name`/`model_type`/`task` to `self.params` for DB persistence; `.node_params()` filters these out before passing to sklearn
-- **`component_id`** = component template ID (string), looked up from `components` table by `node_name` in `load_handler`
 - **`node_type`** in `payload_configs()` must match a key in `NODE_CLASS_REGISTRY`
 - **`load_handler`** → `build_payload` → `EnginePersistence.save_result()` is the canonical save flow
 - **workflow_id** is injected into every node's data by `WorkflowExecutor`
@@ -276,10 +288,15 @@ src/app/
   file's own parts (older files have integers); import always creates new ones.
 - Migration `d9e0f1a2b3c4` replaced integer ids by UUIDs and renames artifact and upload
   folders, so run it where `ARTIFACT_DIR` / `FILE_STORAGE_PATH` are mounted. No downgrade.
-- After editing `components.json`, call `sync-catalog`; it does not delete removed entries
+- Migration `a3b4c5d6e7f8` drops the catalog tables and `nodes.component_id`; its downgrade brings the
+  tables back empty. The local edition migrates with SQLite's foreign keys off (a table rebuild would
+  otherwise run cascades) and checks them all afterwards.
+- Migration `b4c5d6e7f8a9` drops `nodes.type` and `nodes.task`: `Node.type` / `Node.task` are
+  properties that look the `node_name` up in `NODE_REGISTRY` (`"general"` for an unknown name). Do not
+  pass them to `Node(...)`. Its downgrade fills the columns back from a copy of the registry.
 - `.ainoprj` import/export returns **400** (the `jsonAinoConverter.py` helper is not in the repo); only JSON works
-- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB and now fail
-  with "Unknown node type"; recreate them
+- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB. A wrong `type`
+  no longer matters; a wrong `node_name` fails with "Unknown node"; recreate those
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
 - Snapshot LRU tracking uses `workflow_snapshots.last_used_at`; migration

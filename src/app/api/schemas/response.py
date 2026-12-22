@@ -52,7 +52,6 @@ class NodeResponse(BaseSchema):
     type: str = "general"
     project_id: Id | None = None
     workflow_id: Id | None = None
-    component_id: str | int | None = None
     gui_meta: dict[str, Any] | None = {}
     in_ports: dict[str, str] | None = {}
     out_ports: dict[str, str] | None = {}
@@ -126,14 +125,13 @@ class ComponentResponse(BaseSchema):
     description: str = ""
     order: int = 0
     category_name: str = ""
-    category_id: int | None = None
     name: str
-    type: str = "general"
+    type: str = "general"  # the engine class that runs it
+    family: str = "general"  # what kind of node it is, for the palette
     task: str = "general"
     params: Any | None = None
     inputs: list | None = None
     outputs: list | None = None
-    api_call: str
 
 
 # ── Generic ──

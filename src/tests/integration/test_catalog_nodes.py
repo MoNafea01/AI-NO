@@ -16,14 +16,58 @@ def _defaults(name):
     return {p["name"]: p["default"] for p in ENTRIES[name].get("parameters") or []}
 
 
-def test_catalog_names_are_clean_and_implemented():
+_PARAM_TYPES = {
+    "int": int,
+    "float": (int, float),
+    "bool": bool,
+    "str": str,
+    "path": str,
+    "path_file": str,
+    "path_folder": str,
+    "tuple": list,
+    "list_int": list,
+    "list_str": list,
+}
+
+
+def test_every_node_is_described_completely():
+    """components.json is the only description of a node, so nothing may be missing."""
+    from app.services.node_service import NODE_CLASS_REGISTRY
+
+    ids = [c["component_id"] for c in ENTRIES.values()]
+    assert len(set(ids)) == len(ids), "two nodes share a component_id"
+    assert sum(len(items) for items in CATALOG.values()) == len(ENTRIES), "a name is used twice"
+    for name, entry in ENTRIES.items():
+        assert name == name.strip() and name, entry
+        assert entry["type"] in NODE_CLASS_REGISTRY, f"{name}: no engine class"
+        for field in ("display_name", "description", "family", "task"):
+            assert isinstance(entry.get(field), str) and entry[field].strip(), f"{name}: {field}"
+        for param in entry.get("parameters") or []:
+            where = f"{name}.{param.get('name')}"
+            assert param["name"] == param["name"].strip() and param["name"], where
+            assert param["type"] in _PARAM_TYPES, f"{where}: unknown type {param['type']!r}"
+            assert "default" in param, f"{where}: no default"
+            assert isinstance(param.get("advanced", False), bool), f"{where}: advanced"
+            default = param["default"]
+            if default is not None:
+                assert isinstance(default, _PARAM_TYPES[param["type"]]), f"{where}: {default!r}"
+                if param["type"] == "int":
+                    assert not isinstance(default, bool), where
+            choices = param.get("choices")
+            if choices and default is not None:
+                values = default if isinstance(default, list) else [default]
+                assert set(values) <= set(choices), f"{where}: default is not a choice"
+
+
+def test_the_engine_reads_every_node_from_the_catalog():
     from app.engine.configs.registry import NODE_REGISTRY
 
+    assert set(NODE_REGISTRY) == set(ENTRIES)
     for name, entry in ENTRIES.items():
-        assert name in NODE_REGISTRY, name
-        for param in entry.get("parameters") or []:
-            assert param["name"] == param["name"].strip()
-            assert param["type"] == param["type"].strip()
+        registered = NODE_REGISTRY[name]
+        assert registered["node_type"] == entry["type"]
+        assert (registered["category"], registered["task"]) == (entry["family"], entry["task"])
+        assert registered["defaults"] == _defaults(name)
 
 
 async def test_every_model_fits_with_catalog_defaults(make_flow):
@@ -84,6 +128,21 @@ async def test_generated_datasets_load(make_flow, name):
     assert status == "completed", steps
     features, y = flow.data("load")["0:0"], flow.data("load")["0:1"]
     assert len(features) == len(y) == 100
+
+
+async def test_a_seed_reaches_the_data_and_the_model(make_flow):
+    flow = await make_flow()
+    for seed in (1, 2):
+        await flow.add(f"load {seed}", "data_loader",
+                       params={"dataset_name": "make_classification", "random_state": seed})  # fmt: skip
+    await flow.add("forest", "random_forest_classifier", params={"random_state": 5})
+    await flow.add("fit", "model_fitter")
+    await flow.wire(("forest", "0:0", "fit", "Model"), ("load 1", "0:0", "fit", "X"),
+                    ("load 1", "0:1", "fit", "y"))  # fmt: skip
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    assert not (flow.data("load 1")["0:0"] == flow.data("load 2")["0:0"]).all()
+    assert flow.data("fit").random_state == 5
 
 
 @pytest.mark.parametrize("dataset", ["iris", "make_classification"])

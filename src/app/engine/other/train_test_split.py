@@ -75,7 +75,6 @@ class TrainTestSplit(BaseNode):
                 task="split",
                 node_id=self.node_id,
                 project_id=self.project_id,
-                component_id=self.component_id,
                 params=self.params,
                 location_x=self.location_x,
                 location_y=self.location_y,

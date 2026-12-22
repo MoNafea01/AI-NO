@@ -44,13 +44,13 @@ def _list_folder(root: str) -> list[str]:
     ]
 
 
-def _choose(names: list[str], per_class: int) -> list[tuple[str, str]]:
+def _choose(names: list[str], per_class: int, seed: int | None = _SEED) -> list[tuple[str, str]]:
     """``(class, name)`` pairs, with at most ``per_class`` random images of each class."""
     groups: dict[str, list[str]] = {}
     for name in sorted(names):
         if label := _class_of(name):
             groups.setdefault(label, []).append(name)
-    pick = random.Random(_SEED)
+    pick = random.Random(seed)
     chosen = []
     for label in sorted(groups):
         files = groups[label]
@@ -61,9 +61,16 @@ def _choose(names: list[str], per_class: int) -> list[tuple[str, str]]:
 
 
 def load_images(
-    path: str, size: int, per_class: int = 0, on_image: Callable[[], None] | None = None
+    path: str,
+    size: int,
+    per_class: int = 0,
+    on_image: Callable[[], None] | None = None,
+    seed: int | None = _SEED,
 ) -> ImageSet:
-    """Read a folder or zip file of class folders; ``per_class`` 0 means every image."""
+    """Read a folder or zip file of class folders; ``per_class`` 0 means every image.
+
+    ``seed`` picks which images are kept when there are more than ``per_class``.
+    """
     from PIL import Image
 
     size, per_class = int(size), int(per_class or 0)
@@ -73,7 +80,7 @@ def load_images(
     archive = None if os.path.isdir(path) else zipfile.ZipFile(path)
     lock = threading.Lock()
     try:
-        chosen = _choose(archive.namelist() if archive else _list_folder(path), per_class)
+        chosen = _choose(archive.namelist() if archive else _list_folder(path), per_class, seed)
         if not chosen:
             raise ValueError("no images found. It needs one folder of images per class")
         total = len(chosen) * size * size * 3 * 4

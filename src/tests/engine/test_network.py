@@ -146,6 +146,22 @@ def test_the_same_training_gives_the_same_network():
     np.testing.assert_array_equal(*results)
 
 
+def _trained(build_seed, fit_seed):
+    x, y = blobs()
+    layers = [Layer("Input", "i", shape=[4]), dense(8), Layer("Dropout", "x", rate=0.3)]
+    net = Network([*layers, dense(3, "softmax")], seed=build_seed)
+    net.compile("adam", "sparse_categorical_crossentropy", ["accuracy"])
+    net.fit(x, y, epochs=2, device="cpu", seed=fit_seed)
+    return net.predict(x)
+
+
+def test_a_seed_repeats_the_training_and_no_seed_does_not():
+    np.testing.assert_array_equal(_trained(7, 3), _trained(7, 3))
+    assert not np.array_equal(_trained(7, 3), _trained(8, 3))  # other first weights
+    assert not np.array_equal(_trained(7, 3), _trained(7, 4))  # other batches and dropout
+    assert not np.array_equal(_trained(None, None), _trained(None, None))
+
+
 def test_every_batch_can_stop_the_training():
     class Stop(BaseException):
         pass
@@ -262,6 +278,11 @@ def test_images_from_a_zip_and_from_a_folder(tmp_path):
 
     few = load_images(str(tmp_path / "set.zip"), 16, per_class=1)
     assert few.labels.tolist().count(1) == 1
+    picks = {
+        tuple(map(tuple, load_images(str(tmp_path / "set.zip"), 16, 1, seed=seed).images[:, 8, 8]))
+        for seed in range(12)
+    }
+    assert len(picks) > 1  # the seed chooses which images are kept
     with pytest.raises(ValueError, match="one folder of images per class"):
         load_images(str(tmp_path / "folder" / "data" / "red"), 16)
 

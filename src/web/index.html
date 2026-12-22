@@ -8,7 +8,12 @@
     <script>
       // Before the first paint, so that a dark page never flashes light. See src/appearance.ts.
       try {
-        Object.assign(document.documentElement.dataset, JSON.parse(localStorage.getItem("aino.appearance")));
+        const { theme, mode, vars } = JSON.parse(localStorage.getItem("aino.appearance"));
+        const root = document.documentElement;
+        Object.assign(root.dataset, { theme, mode });
+        const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        const colours = vars?.[dark ? "dark" : "light"] ?? {};
+        for (const name in colours) root.style.setProperty(name, colours[name]);
       } catch {}
     </script>
     <title>AI-NO</title>

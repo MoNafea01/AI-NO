@@ -24,11 +24,18 @@ RUN apt-get update && apt-get install -y \
     postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
+# Some packages are hundreds of megabytes: allow a slow connection to finish them.
+ENV UV_HTTP_TIMEOUT=1800 UV_CONCURRENT_DOWNLOADS=3
+
+# The CPU build of PyTorch first: the default one brings gigabytes of GPU libraries.
+# docker-compose.gpu.yml asks for the GPU build, for the worker only.
+ARG TORCH_BUILD=cpu
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/${TORCH_BUILD} --system
+
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
-# The CPU build of PyTorch first: the default one brings gigabytes of GPU libraries.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu --system && \
     uv pip install -r requirements.txt --system
 
 # Copy application code and the built web UI

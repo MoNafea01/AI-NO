@@ -117,7 +117,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
                     if node.type not in NODE_CLASS_REGISTRY:
-                        _record_not_run(run_id, node, "failed", f"Unknown node type '{node.type}'")
+                        _record_not_run(run_id, node, "failed", f"Unknown node '{node.node_name}'")
                         error_count += 1
                         continue
 
@@ -210,7 +210,7 @@ def _file_fingerprint(project_id: str, params: dict) -> str:
             pass  # the loader reports it
     if template_id := parse_id(params.get("template_id")):
         paths.append(template_path(template_id))
-    if params.get("node_path"):
+    if params.get("node_path") and not str(params["node_path"]).startswith(("\\\\", "//")):
         paths.append(os.path.join(SAVING_DIR, str(project_id), str(params["node_path"])))
 
     versions = []

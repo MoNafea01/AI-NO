@@ -19,6 +19,7 @@ class SequentialNet(BaseLayer):
         self._raw_path = path
         self._project_id = kwargs.get("project_id")
         self.cur_id = cur_id
+        self.random_state = kwargs.pop("random_state", 42)
         self._err = None
         super().__init__(**kwargs)
 
@@ -90,17 +91,16 @@ class SequentialNet(BaseLayer):
         return f"sequential_model_{self.cur_id}"
 
     def get_params(self):
-        return {}
+        return {"random_state": self.random_state}
 
     def layer_params(self):
-        return super().layer_params(layers=self.layers)
+        return {"layers": self.layers, "seed": self.random_state}
 
     def payload_configs(self):
         return {
             "message": "Sequential model created",
             "node_name": "sequential_model",
             "node_type": "nn_model",
-            "component_id": self.component_id,
             "in_ports": self.in_ports,
             "out_ports": self.out_ports,
             "location_x": self.location_x,

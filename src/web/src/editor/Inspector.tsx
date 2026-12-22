@@ -5,6 +5,7 @@ import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
 } from "../graph";
 import { FormDialog, useToast } from "../ui";
+import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
@@ -69,9 +70,13 @@ export function Inspector(props: {
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
-            {result.outputs.map((o) => (
-              <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
-            ))}
+            {component && !component.outputs?.length ? (
+              <p className="saved-to">{result.message}</p>
+            ) : (
+              result.outputs.map((o) => (
+                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
+              ))
+            )}
           </div>
         </Section>
       )}
@@ -124,7 +129,7 @@ const usesImages = (params: ApiNode["params"]) =>
 
 function outputName(output: Output, component: Component | undefined): string {
   const [g = 0, p = 0] = output.port.split(":").map(Number);
-  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? "Result");
+  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? (p ? String(p + 1) : "Result"));
   return output.item === undefined ? name : `${name} ${output.item + 1}`;
 }
 
@@ -149,28 +154,59 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
 
   const set = (name: string, value: unknown) =>
     store.patch(node.id, { params: changedParams(node, name, value) });
+  // Nodes made before these settings existed do not have them, and use the default.
+  const valueOf = (p: ParamDef) => values[p.name] ?? (usedBefore(node.node_name, p.name) ? p.default : undefined);
 
+  const field = (p: ParamDef) => {
+    const value = valueOf(p);
+    if (p.type === "path") {
+      return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
+    }
+    if (p.type === "path_folder") {
+      return <SavePlace key={p.name} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
+    }
+    if (p.type === "path_file") {
+      if (values.template_id) return null; // this loader reads a template instead
+      return <SavedPicker key={p.name} pid={store.pid} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
+    }
+    // A file replaces the built-in dataset, so this choice would have no effect.
+    if (p.name === "dataset_name" && values.dataset_path) return null;
+    if (p.name.startsWith("image") && !usesImages(values)) return null;
+    // The loader's seed only picks images, or makes up a dataset.
+    if (p.name === "random_state" && node.node_name === "data_loader" && !usesImages(values)) {
+      if (values.dataset_path || !String(values.dataset_name ?? "").startsWith("make_")) return null;
+    }
+    if (p.name === "device") {
+      return <DevicePicker key={p.name} value={String(value)} onChange={(v) => set(p.name, v)} />;
+    }
+    return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
+  };
+
+  const fields = params.map((p) => ({ p, element: field(p) })).filter((f) => f.element);
+  const basic = fields.filter((f) => !f.p.advanced);
+  const advanced = fields.filter((f) => f.p.advanced);
+  const changed = advanced.filter((f) => showParam(valueOf(f.p)) !== showParam(f.p.default)).length;
   return (
-    <Section title="Parameters" note={String(params.length)}>
-      {params.map((p) => {
-        // Nodes made before these settings existed do not have them, and use the default.
-        const value = values[p.name] ?? (NEWER.has(p.name) ? p.default : undefined);
-        if (p.type === "path") {
-          return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
-        }
-        // A file replaces the built-in dataset, so this choice would have no effect.
-        if (p.name === "dataset_name" && values.dataset_path) return null;
-        if (p.name.startsWith("image") && !usesImages(values)) return null;
-        if (p.name === "device") {
-          return <DevicePicker key={p.name} value={String(value)} onChange={(v) => set(p.name, v)} />;
-        }
-        return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
-      })}
-    </Section>
+    <>
+      {basic.length > 0 && (
+        <Section title="Parameters" note={String(basic.length)}>
+          {basic.map((f) => f.element)}
+        </Section>
+      )}
+      {advanced.length > 0 && (
+        <Section title="Advanced" note={changed ? `${changed} changed` : String(advanced.length)} closedAtFirst>
+          {advanced.map((f) => f.element)}
+        </Section>
+      )}
+    </>
   );
 }
 
-const NEWER = new Set(["device", "layer", "image_size", "images_per_class"]);
+const NEWER = new Set(["file_name", "device", "layer", "image_size", "images_per_class", "shuffle", "max_iter"]);
+/** These always used the seed 42, before it could be changed. */
+const SEEDED = new Set(["data_loader", "sequential_model", "nn_fitter"]);
+const usedBefore = (node: string, param: string) =>
+  NEWER.has(param) || (param === "random_state" && SEEDED.has(node));
 
 /** Where this network is trained. */
 function DevicePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -225,8 +261,11 @@ const HINTS: Record<string, string> = {
 const EXPLAINED: Record<string, string> = {
   image_size: "Every image is resized to this width and height",
   images_per_class: "0 uses all of them; fewer makes a quick trial",
+  file_name: "Leave empty to use the name of the connected node",
   epochs: "How many times the network goes through the data",
   validation_split: "Share of the rows kept aside to check the network while it learns",
+  random_state: "The same number gives the same result on every run. Leave it empty for a new one each time",
+  max_iter: "Raise it if training stops before it settles",
 };
 
 function Param({ param, value, onChange }: { param: ParamDef; value: unknown; onChange: (v: unknown) => void }) {

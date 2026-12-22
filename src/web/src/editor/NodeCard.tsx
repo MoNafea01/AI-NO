@@ -37,13 +37,14 @@ const WORDS: Record<ApiNode["status"], string> = {
   cancelled: "Stopped",
 };
 
-function reading({ node, result, todo, outdated }: CardData): string {
+function reading({ node, result, todo, outdated, outputs: ports }: CardData): string {
   if (node.status === "running") return WORDS.running;
   if (node.status === "failed" || node.status === "skipped") return WORDS[node.status];
   if (todo) return todo;
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
   if (ran && (outdated || node.status === "pending")) return "Changed, run again";
   if (!ran) return WORDS[node.status];
+  if (!ports.length) return WORDS.completed; // it works for its side effect, such as saving a file
   // With several outputs the readings are on the cables instead.
   const outputs = result?.outputs ?? [];
   return outputs.length === 1 ? describe(outputs[0]!) : WORDS.completed;
