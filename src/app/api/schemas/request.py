@@ -45,6 +45,10 @@ class NodeUpdate(BaseSchema):
     gui_meta: dict[str, Any] | None = None
 
 
+class NodeEdit(NodeUpdate):
+    id: Id
+
+
 class NodeSaveRequest(BaseSchema):
     node: JSONOrId
     params: dict[str, Any]

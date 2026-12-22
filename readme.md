@@ -262,7 +262,8 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 |--------|----------|-------------|
 | POST | `/api/v1/nodes/` | Create any node type (unified) |
 | GET | `/api/v1/nodes/{id}` | Get node |
-| PATCH | `/api/v1/nodes/{id}` | Update node (merges gui_meta, selected_output) |
+| PUT | `/api/v1/nodes/{id}` | Update node (merges gui_meta, selected_output) |
+| PUT | `/api/v1/nodes/?project_id={id}` | Save edits of several nodes at once |
 | DELETE | `/api/v1/nodes/{id}` | Delete node + .pkl files |
 | DELETE | `/api/v1/nodes/` | Clear all nodes in project/workflow |
 

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
+import { Edits } from "../edits";
 import {
   cables, type Connection, connections, inputLayout, isSubflow, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
 } from "../graph";
@@ -27,8 +28,9 @@ function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
 /**
  * One workflow: its nodes, their results and its current run.
  *
- * Edits appear at once and are sent in the order they were made. The query cache
- * holds the nodes, so there is a single copy of them.
+ * Edits appear at once. Those of a second are sent together, and before anything else that is
+ * sent, so the order they were made in stays. The query cache holds the nodes, so there is a
+ * single copy of them.
  */
 export function useWorkflow(pid: string, wid: string) {
   const queryClient = useQueryClient();
@@ -51,23 +53,28 @@ export function useWorkflow(pid: string, wid: string) {
   // ── Saving ──
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
+  const collected = useRef<Edits | null>(null); // edits that are not in the queue yet
   const refused = useRef(false); // the screen shows an edit that the server does not have
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
-  const save = useCallback(
+  const enqueue = useCallback(
     <T,>(request: () => Promise<T>, adding = false): Promise<T | undefined> => {
       waiting.current += 1;
       setSaveState("saving");
+      const showSaved = () => {
+        if (!waiting.current && (collected.current?.empty ?? true)) setSaveState(refused.current ? "failed" : "saved");
+      };
       const result = queue.current.then(request).then(
         (value) => {
-          if (--waiting.current === 0) setSaveState(refused.current ? "failed" : "saved");
+          waiting.current -= 1;
+          showSaved();
           return value;
         },
         (error) => {
           waiting.current -= 1;
           if (adding) {
             // Nothing was put on the screen yet, so there is nothing left unsaved.
-            if (!waiting.current) setSaveState(refused.current ? "failed" : "saved");
+            showSaved();
             toast(`Couldn't add the node: ${errorText(error)}`, { tone: "bad" });
             return undefined;
           }
@@ -78,11 +85,13 @@ export function useWorkflow(pid: string, wid: string) {
             // What the server has is the truth once an edit has been refused.
             action: {
               label: "Reload",
-              run: () =>
-                void queryClient.invalidateQueries({ queryKey: key }).then(() => {
-                  refused.current = false;
-                  setSaveState("saved");
-                }),
+              run: async () => {
+                collected.current?.flush();
+                await queue.current;
+                await queryClient.invalidateQueries({ queryKey: key });
+                refused.current = false;
+                showSaved();
+              },
             },
           });
           return undefined;
@@ -94,21 +103,52 @@ export function useWorkflow(pid: string, wid: string) {
     [key, queryClient, toast],
   );
 
+  const edits = useMemo(
+    () =>
+      new Edits((all) => {
+        void enqueue(async () => {
+          const { updated } = await api.updateNodes(pid, all);
+          if (updated.length < all.length) throw new Error("a node that you changed was deleted in another window");
+        });
+      }),
+    [enqueue, pid],
+  );
+  const save = useCallback(
+    <T,>(request: () => Promise<T>, adding = false): Promise<T | undefined> => {
+      edits.flush();
+      return enqueue(request, adding);
+    },
+    [edits, enqueue],
+  );
+  const settled = useCallback(() => {
+    edits.flush();
+    return queue.current;
+  }, [edits]);
+
   useEffect(() => {
+    collected.current = edits;
     const warn = (event: BeforeUnloadEvent) => {
+      edits.flush();
       if (waiting.current) event.preventDefault();
     };
+    const hide = () => document.hidden && edits.flush();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", hide);
+      edits.flush(); // another workflow is opened
+    };
+  }, [edits]);
 
   // ── Editing ──
   const patch = useCallback(
     (id: string, values: NodePatch) => {
       change((nodes) => nodes.map((n) => (n.id === id ? applyPatch(n, values) : n)));
-      void save(() => api.updateNode(id, values));
+      setSaveState("saving");
+      edits.add(id, values);
     },
-    [change, save],
+    [change, edits],
   );
 
   /** In a used subflow: make parameters that were changed here follow the subflow again. */
@@ -319,19 +359,19 @@ export function useWorkflow(pid: string, wid: string) {
         void queryClient.invalidateQueries({ queryKey: ["results", wid], refetchType: "none" });
         return null;
       }
-      await queue.current;
+      await settled();
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["runs", wid] });
       void queryClient.invalidateQueries({ queryKey: ["saved"] });
       void refreshResults();
       return last;
     },
-    [change, key, queryClient, refreshResults, toast, wid],
+    [change, key, queryClient, refreshResults, settled, toast, wid],
   );
 
   const start = useCallback(
     async (nodeIds: string[] = []) => {
-      await queue.current; // run what is on the screen
+      await settled(); // run what is on the screen
       try {
         const { run_id } = await api.run(pid, wid, nodeIds);
         setRun({ id: run_id, status: "pending", error: null, steps: [] });
@@ -344,7 +384,7 @@ export function useWorkflow(pid: string, wid: string) {
         toast(errorText(e), { tone: "bad" });
       }
     },
-    [follow, pid, run, toast, wid],
+    [follow, pid, run, settled, toast, wid],
   );
 
   const cancel = useCallback(async () => {
@@ -383,7 +423,7 @@ export function useWorkflow(pid: string, wid: string) {
     error: nodesQuery.error,
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
-    settled: () => queue.current,
+    settled,
     patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });

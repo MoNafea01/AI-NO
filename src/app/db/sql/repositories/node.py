@@ -69,6 +69,22 @@ class NodeRepository(BaseRepository[Node]):
             result = await session.execute(select(Node).where(Node.parent_id == frame_id))
             return list(result.scalars().all())
 
+    async def update_many(self, project_id: str, edits: dict, changes) -> list[str]:
+        """Change several nodes of a project together; returns the ids of those that exist.
+
+        ``changes`` gives the new values of a node from the node and its edit.
+        """
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(Node).where(Node.project_id == project_id, Node.id.in_(edits))
+            )
+            nodes = list(rows.scalars())
+            for node in nodes:
+                for name, value in changes(node, edits[node.id]).items():
+                    setattr(node, name, value)
+            await session.commit()
+            return [n.id for n in nodes]
+
     # ── Bulk / Clear ──────────────────────────────────────────────────────
 
     async def clear_project_nodes(self, project_id: str) -> int:

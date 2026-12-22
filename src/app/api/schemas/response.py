@@ -141,6 +141,10 @@ class NodeResponse(BaseSchema):
     updated_at: datetime | None = None
 
 
+class NodesUpdated(BaseSchema):
+    updated: list[Id]  # nodes that are gone are left out
+
+
 class NodeResultResponse(BaseSchema):
     node_id: Id
     status: str
