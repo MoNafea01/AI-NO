@@ -4,7 +4,7 @@ sync helpers for Celery engine layer."""
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
@@ -127,6 +127,21 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
                 .limit(limit)
             )
             return list(result.scalars().all())
+
+    async def clear_finished(self, workflow_id: str, statuses: tuple[str, ...] | None = None) -> int:
+        """Delete the finished runs of a workflow, or only those in ``statuses``, with their steps.
+
+        A run that has not finished is kept: it is still being followed.
+        """
+        where = [WorkflowRun.workflow_id == workflow_id, WorkflowRun.status.not_in(_ACTIVE)]
+        if statuses is not None:
+            where.append(WorkflowRun.status.in_(statuses))
+        async with self.session_factory() as session:
+            ids = select(WorkflowRun.id).where(*where)
+            await session.execute(delete(WorkflowStep).where(WorkflowStep.run_id.in_(ids)))
+            result = await session.execute(delete(WorkflowRun).where(*where))
+            await session.commit()
+            return result.rowcount or 0
 
     async def get_with_steps(self, run_id: str) -> WorkflowRun | None:
         async with self.session_factory() as session:
@@ -348,24 +363,6 @@ class WorkflowStepRepository(BaseRepository[WorkflowStep]):
                 .limit(1)
             )
             return result.scalar_one_or_none()
-
-    async def create_step(self, run_id: str, node_id: str, node_type: str) -> WorkflowStep:
-        return await self.create(
-            run_id=run_id,
-            node_id=node_id,
-            node_type=node_type,
-            status="pending",
-        )
-
-    async def update_step_status(
-        self, step_id: str, status: str, error: str | None = None, result: dict | None = None
-    ):
-        kwargs = {"status": status}
-        if error is not None:
-            kwargs["error"] = error
-        if result is not None:
-            kwargs["result"] = result
-        await self.update(step_id, **kwargs)
 
     # ── Sync (Celery engine layer) ────────────────────────────────────
 

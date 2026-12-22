@@ -15,7 +15,8 @@ import { useAppearance } from "../appearance";
 import type { Component } from "../api";
 import {
   canConnect, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, sameOutput, type Turn, turned,
+  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, reusedIn, sameOutput, type Turn,
+  turned,
 } from "../graph";
 import { DRAG_TYPE } from "./dnd";
 import { type CardNode, NodeCard } from "./NodeCard";
@@ -40,6 +41,8 @@ export function Canvas(props: {
   components: Map<string, Component>;
   onSelect: (id: string | null) => void;
   onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
+  /** The last run's problems are on show. */
+  alerting: boolean;
 }) {
   const { store, components, onSelect, onDropNew } = props;
   const { theme } = useAppearance();
@@ -74,6 +77,7 @@ export function Canvas(props: {
   useEffect(() => {
     const links = connections(nodes);
     const old = outdated(nodes);
+    const reused = reusedIn(store.run, nodes);
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
     for (const c of links) used.get(c.source)!.add(c.sourcePort);
     const shownLayout = new Map(
@@ -107,6 +111,8 @@ export function Canvas(props: {
             result: results.get(node.id),
             todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
             outdated: old.has(node.id),
+            reused: reused.has(node.id),
+            alert: props.alerting,
             onTurn: turn,
           },
         };
@@ -138,7 +144,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, results, setCards, setWires, turn]);
+  }, [components, nodes, results, setCards, setWires, store.run, props.alerting, turn]);
 
   return (
     <ReactFlow

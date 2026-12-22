@@ -25,14 +25,78 @@ def _port(flow, key, port):
 
 
 def test_every_catalog_output_port_is_resolvable():
-    from app.engine.configs.ports import resolve_output
-    from app.engine.configs.registry import NODE_REGISTRY
+    from app.engine.configs.ports import _OUTPUTS, Input, resolve_output
 
+    keys_of_type: dict[str, set] = {}
     for entry in (c for items in CATALOG.values() for c in items):
-        node_type = NODE_REGISTRY[entry["name"]]["node_type"]
+        inputs = {p["key"] for group in entry["inputs"] or [] for p in group["ports"]}
+        by_key: dict[str, set] = {}
         for g, group in enumerate(entry["outputs"] or []):
-            for p, _ in enumerate(group["ports"]):
-                assert resolve_output(node_type, f"{g}:{p}"), (entry["name"], g, p)
+            for p, port in enumerate(group["ports"]):
+                source = resolve_output(entry["name"], f"{g}:{p}")
+                assert source, (entry["name"], g, p)
+                if isinstance(source, Input):
+                    assert source.key in inputs, (entry["name"], source)
+                by_key.setdefault(port["key"], set()).add(source)
+        # The editor moves a cable between ports with the same key.
+        assert all(len(sources) == 1 for sources in by_key.values()), (entry["name"], by_key)
+        keys_of_type.setdefault(entry["type"], set()).update(by_key)
+    for node_type, outputs in _OUTPUTS.items():
+        assert set(outputs) == keys_of_type[node_type], node_type
+
+
+def test_outputs_stay_where_saved_connections_expect_them():
+    """Projects hold an output's position, so a port that moves breaks them.
+
+    New ports go after the ones listed here.
+    """
+    from app.core import catalog
+
+    saved = {
+        "data_loader": "X y | X | y",
+        "node_loader": "node | data",
+        "model_fitter": "fitted_model | fitted_model X y",
+        "nn_fitter": "fitted_model | fitted_model X y",
+        "predictor": "predictions | fitted_model X predictions",
+        "evaluator": "evaluation_results | model evaluation_results",
+        "preprocessor_fitter": "fitted_preprocessor | fitted_preprocessor data",
+        "preprocessor_transformer": "transformed_data | fitted_preprocessor transformed_data",
+        "fit_transform_preprocessor": "fitted_preprocessor transformed_data",
+        "train_test_splitter": "x_train x_test y_train y_test | train_data test_data"
+        " | x_train x_test | y_train y_test",
+        "splitter": "data_1 data_2 | data_1 data_2 data_3 data_4 | data_1 | data_2 | data_3 | data_4",
+    }
+    for name, layout in saved.items():
+        _, keys = catalog.output_keys(name)
+        for g, group in enumerate(layout.split(" | ")):
+            for p, key in enumerate(group.split()):
+                assert keys.get(f"{g}:{p}") == key, (name, g, p)
+
+
+def test_input_keys_are_the_ones_connections_are_saved_under():
+    """``in_ports`` of saved projects, and the engine, use these: only names may change."""
+    saved = {
+        "save_node": "Node Data",
+        "save_template": "architecture node data",
+        "fit_model": "Model X y",
+        "fit_net": "model X y",
+        "predict": "Fitted Model,X",
+        "extract_features": "Fitted Model,X",
+        "fit_preprocessor": "Fitted Preprocessor,Data",
+        "transform": "Fitted Preprocessor,Data",
+        "fit_transform": "Fitted Preprocessor,Data",
+        "evaluate": "Model X y",
+        "train_test_split": "X y",
+        "compile": "model",
+        "splitter": "data",
+        "joiner": "1 2 3 4",
+    }
+    layers = ("conv2d", "dense", "maxpool2d", "dropout", "flatten", "batchnorm", "sequential")
+    saved |= dict.fromkeys(layers, "layer")
+    for entry in (c for items in CATALOG.values() for c in items):
+        keys = {p["key"] for group in entry["inputs"] or [] for p in group["ports"]}
+        expected = saved.get(entry["type"], "")
+        assert keys == set(expected.split("," if "," in expected else None)), entry["name"]
 
 
 async def test_every_output_group_returns_its_own_data(make_flow):

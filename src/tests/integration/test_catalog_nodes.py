@@ -42,6 +42,19 @@ def test_every_node_is_described_completely():
         assert entry["type"] in NODE_CLASS_REGISTRY, f"{name}: no engine class"
         for field in ("display_name", "description", "family", "task"):
             assert isinstance(entry.get(field), str) and entry[field].strip(), f"{name}: {field}"
+        for side in ("inputs", "outputs"):
+            types = {}
+            for group in entry[side] or []:
+                keys = [port["key"] for port in group["ports"]]
+                assert len(set(keys)) == len(keys), (
+                    f"{name}: a key is used twice in {group['name']}"
+                )
+                for port in group["ports"]:
+                    assert port["key"] == port["key"].strip() and port["key"], f"{name}: {port}"
+                    assert port["name"].strip(), f"{name}: {port}"
+                    assert types.setdefault(port["key"], port["type"]) == port["type"], (
+                        f"{name}: {port['key']} has two types"
+                    )
         for param in entry.get("parameters") or []:
             where = f"{name}.{param.get('name')}"
             assert param["name"] == param["name"].strip() and param["name"], where

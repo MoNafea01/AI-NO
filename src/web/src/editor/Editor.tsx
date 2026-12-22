@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import { api, type ApiNode, type Component, type Workflow } from "../api";
+import { api, type ApiNode, type Component, isActive, type Workflow } from "../api";
 import { loaderOutput, nodeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
@@ -10,6 +10,7 @@ import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
 import { Inspector } from "./Inspector";
 import { type NewNode, Palette } from "./Palette";
+import { ProblemsPopup } from "./Problems";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
@@ -78,6 +79,8 @@ function Bench(props: {
   const flow = useReactFlow();
   const [selected, setSelected] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  // The run whose problems were seen: its popup is closed, and the canvas looks as usual again.
+  const [seenRun, setSeenRun] = useState<string | null>(null);
   const [showPalette, setShowPalette] = useState(() => window.innerWidth > 900);
   const components = useMemo(() => new Map(catalog.map((c) => [c.name, c])), [catalog]);
   const node = nodes?.find((n) => n.id === selected);
@@ -98,6 +101,28 @@ function Bench(props: {
     });
     return () => cancelAnimationFrame(frame);
   }, [flow, selected]);
+
+  /** Select a node and bring it into view. */
+  const showNode = useCallback(
+    (id: string) => {
+      flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
+      setSelected(id);
+      // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
+      setTimeout(() => {
+        const card = flow.getInternalNode(id);
+        if (!card) return;
+        const { x, y } = card.internals.positionAbsolute;
+        const { width = 0, height = 0 } = card.measured;
+        void flow.setCenter(x + width / 2, y + height / 2, { zoom: flow.getZoom(), duration: 300 });
+      }, 80);
+    },
+    [flow],
+  );
+  const lastRun = store.run;
+  const problemRun =
+    lastRun && !isActive(lastRun.status) && lastRun.id !== seenRun && lastRun.steps.some((s) => s.status === "failed")
+      ? lastRun
+      : null;
 
   async function addNode(item: NewNode, at?: { x: number; y: number }) {
     const place = at ?? freePlace(flow, nodes ?? []);
@@ -215,6 +240,7 @@ function Bench(props: {
             <Canvas
               store={store}
               components={components}
+              alerting={!!problemRun}
               onSelect={setSelected}
               onDropNew={(item, at) => void addNode(item, at)}
             />
@@ -233,6 +259,15 @@ function Bench(props: {
               </button>
             </div>
           )}
+          {problemRun && (
+            <ProblemsPopup
+              key={problemRun.id}
+              run={problemRun}
+              nodes={nodes ?? []}
+              onShow={showNode}
+              onClose={() => setSeenRun(problemRun.id)}
+            />
+          )}
         </main>
         {node && (
           <Inspector
@@ -244,7 +279,7 @@ function Bench(props: {
           />
         )}
       </div>
-      {showHistory && <History store={store} onClose={() => setShowHistory(false)} />}
+      {showHistory && <History store={store} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
 }

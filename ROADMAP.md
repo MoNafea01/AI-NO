@@ -49,10 +49,14 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] 2. Drop `nodes.type` and `nodes.task`; take them from the registry by `node_name`
 - [x] 3. One description per node: merge `registry.py` into `components.json`, with a test that
   every node is complete
-- [ ] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names
-- [ ] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
+- [x] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names.
+  Saved connections did not change: inputs were already saved under what is now their key, and an
+  output's position is translated to its key when it is read
+- [ ] Save outputs by key too (`"node_id:key"` instead of `"node_id:group:port"`), so that the
+  catalog's output groups can be reordered. Needs a migration of saved data: postponed until an output really has to move
+- [x] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
   `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,
-  `delete_node_files`): waiting for the user's review
+  `delete_node_files`)
 
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`

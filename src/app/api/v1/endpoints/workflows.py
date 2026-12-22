@@ -7,6 +7,7 @@ every workflow, node, run and snapshot beneath it — belongs to the caller.
 
 import asyncio
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -89,6 +90,7 @@ def _run_state(run) -> dict:
                 "node_type": s.node_type,
                 "status": s.status,
                 "error": s.error,
+                "reused": bool(isinstance(s.result, dict) and s.result.get("reused")),
             }
             for s in (run.steps or [])
         ],
@@ -330,6 +332,28 @@ async def run_workflow(
         "status": "pending",
         "message": "Workflow execution started. Poll GET /workflows/runs/{run_id} for status.",
     }
+
+
+_WITH_ERRORS = ("completed_with_errors", "failed")
+
+
+@workflow_router.delete("/{project_id}/{workflow_id}/runs")
+async def clear_runs(
+    request: Request,
+    project_id: Id,
+    workflow_id: Id,
+    only: Literal["all", "with_errors"] = "all",
+    _project=Depends(require_project),
+):
+    """Forget finished runs: all of them, or those that went wrong. Saved versions stay."""
+    wf_repo = WorkflowRepository(request.app.state.db_client)
+    if not await wf_repo.get_for_project(workflow_id, project_id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    repo = WorkflowRunRepository(request.app.state.db_client)
+    deleted = await repo.clear_finished(
+        workflow_id, _WITH_ERRORS if only == "with_errors" else None
+    )
+    return {"deleted": deleted}
 
 
 @workflow_router.get("/{project_id}/{workflow_id}/runs")

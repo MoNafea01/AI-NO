@@ -40,3 +40,24 @@ def components() -> tuple[dict, ...]:
                 }
             )
     return tuple(sorted(found, key=lambda c: c["order"]))
+
+
+@functools.cache
+def _outputs() -> dict[str, tuple[str, dict[str, str]]]:
+    return {
+        item["name"]: (
+            item["type"],
+            {
+                f"{g}:{p}": port["key"]
+                for g, group in enumerate(item["outputs"] or [])
+                for p, port in enumerate(group["ports"])
+            },
+        )
+        for items in raw().values()
+        for item in items
+    }
+
+
+def output_keys(node_name: str) -> tuple[str, dict[str, str]]:
+    """A node's type, and the key of the output at each ``"group:port"``."""
+    return _outputs().get(node_name, ("", {}))

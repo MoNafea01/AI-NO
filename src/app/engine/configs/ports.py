@@ -1,67 +1,67 @@
-"""What each output port in ``components.json`` refers to.
+"""What each output port in ``components.json`` refers to, by the port's ``key``.
 
 The catalog offers several output groups per node ("X and y", "X only", …), but a
 node's artifact only stores the values it produced, under group 0 (or as one bare
-value).  This table maps every other group onto those values, or onto one of the
-node's own inputs for groups such as "Model and Data" that pass them through.
+value).  This table maps every output onto those values, or onto one of the node's
+own inputs for outputs such as the "X" of a fitter, which pass them through.
+
+Saved connections hold an output's position (``"group:port"``); the catalog says
+which key is there.
 """
 
 from typing import NamedTuple
 
+from app.core import catalog
+
 
 class Stored(NamedTuple):
-    """Values in the artifact; several keys are returned together as a tuple."""
+    """Values in the artifact; several places are returned together as a tuple."""
 
     keys: tuple[str, ...]
 
 
 class Input(NamedTuple):
-    """Whatever is connected to this input port of the node."""
+    """Whatever is connected to the node's input with this key."""
 
-    name: str
+    key: str
 
 
-_ALIASES: dict[str, dict[str, Stored | Input]] = {
-    "data_loader": {
-        "0:1": Stored(("0:1",)),
-        "1:0": Stored(("0:0",)),
-        "2:0": Stored(("0:1",)),
-    },
+_FIRST = Stored(("0:0",))
+
+# By the node's ``type``.  A node that is not listed has one output: its result.
+_OUTPUTS: dict[str, dict[str, Stored | Input]] = {
+    "data_loader": {"X": _FIRST, "y": Stored(("0:1",))},
+    "load_template": {"node": _FIRST, "data": _FIRST},
     "train_test_split": {
-        "0:1": Stored(("0:1",)),
-        "0:2": Stored(("0:2",)),
-        "0:3": Stored(("0:3",)),
-        "1:0": Stored(("0:0", "0:2")),  # train_data = (X train, y train)
-        "1:1": Stored(("0:1", "0:3")),  # test_data = (X test, y test)
-        "2:0": Stored(("0:0",)),
-        "2:1": Stored(("0:1",)),
-        "3:0": Stored(("0:2",)),
-        "3:1": Stored(("0:3",)),
+        "x_train": _FIRST,
+        "x_test": Stored(("0:1",)),
+        "y_train": Stored(("0:2",)),
+        "y_test": Stored(("0:3",)),
+        "train_data": Stored(("0:0", "0:2")),  # (X train, y train)
+        "test_data": Stored(("0:1", "0:3")),  # (X test, y test)
     },
     "splitter": {
-        "0:1": Stored(("0:1",)),
-        "1:0": Stored(("0:0",)),
-        "1:1": Stored(("0:1",)),
-        "1:2": Stored(("0:2",)),
-        "1:3": Stored(("0:3",)),
-        "2:0": Stored(("0:0",)),
-        "3:0": Stored(("0:1",)),
-        "4:0": Stored(("0:2",)),
-        "5:0": Stored(("0:3",)),
+        "data_1": _FIRST,
+        "data_2": Stored(("0:1",)),
+        "data_3": Stored(("0:2",)),
+        "data_4": Stored(("0:3",)),
     },
-    "fit_transform": {"0:1": Stored(("0:1",))},
-    "fit_model": {"1:0": Stored(("0:0",)), "1:1": Input("X"), "1:2": Input("y")},
-    "fit_net": {"1:0": Stored(("0:0",)), "1:1": Input("X"), "1:2": Input("y")},
-    "predict": {"1:0": Input("Fitted Model"), "1:1": Input("X"), "1:2": Stored(("0:0",))},
-    "evaluate": {"1:0": Input("Model"), "1:1": Stored(("0:0",))},
-    "fit_preprocessor": {"1:0": Stored(("0:0",)), "1:1": Input("Data")},
-    "transform": {"1:0": Input("Fitted Preprocessor"), "1:1": Stored(("0:0",))},
-    "load_template": {"1:0": Stored(("0:0",))},
+    "fit_model": {"fitted_model": _FIRST, "X": Input("X"), "y": Input("y")},
+    "fit_net": {"fitted_model": _FIRST, "X": Input("X"), "y": Input("y")},
+    "predict": {"predictions": _FIRST, "fitted_model": Input("Fitted Model"), "X": Input("X")},
+    "evaluate": {"evaluation_results": _FIRST, "model": Input("Model")},
+    "fit_preprocessor": {"fitted_preprocessor": _FIRST, "data": Input("Data")},
+    "transform": {
+        "transformed_data": _FIRST,
+        "fitted_preprocessor": Input("Fitted Preprocessor"),
+    },
+    "fit_transform": {"fitted_preprocessor": _FIRST, "transformed_data": Stored(("0:1",))},
 }
 
 
-def resolve_output(node_type: str, port: str) -> Stored | Input | None:
-    """Translate ``"group:port"``; None if the node has no such output."""
-    if port == "0:0":
-        return Stored(("0:0",))
-    return _ALIASES.get(node_type, {}).get(port)
+def resolve_output(node_name: str, port: str) -> Stored | Input | None:
+    """Translate a saved ``"group:port"``; None if the node has no such output."""
+    if port == "0:0":  # every node's own result, also for one the catalog no longer has
+        return _FIRST
+    node_type, keys = catalog.output_keys(node_name)
+    return _OUTPUTS.get(node_type, {}).get(keys.get(port, ""))

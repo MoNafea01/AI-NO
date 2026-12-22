@@ -16,6 +16,9 @@ export type CardData = {
   result: NodeResult | undefined;
   todo: string;
   outdated: boolean;
+  reused: boolean;
+  /** The last run went wrong and its problems are on show: the failed node stands out. */
+  alert: boolean;
   onTurn: (ids: string[], turn: Turn) => void;
 };
 export type CardNode = Node<CardData, "card">;
@@ -58,8 +61,9 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   const [outSide, inSide] = SIDES[direction];
   useEffect(() => measure(node.id), [measure, node.id, direction, data.inputLayout, data.outputLayout]);
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
+  const reused = state === "completed" && data.reused;
   return (
-    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}`}>
+    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`}>
       <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
         <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
       </NodeToolbar>
@@ -69,8 +73,8 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       </div>
       <ul className="ports in">
         {inputs.map((port) => (
-          <li key={port.name} className={port.carries}>
-            <Handle type="target" position={inSide} id={port.name} aria-label={`Input ${portLabel(port.name)}`} />
+          <li key={port.key} className={port.carries}>
+            <Handle type="target" position={inSide} id={port.key} aria-label={`Input ${portLabel(port.name)}`} />
             {portLabel(port.name)}
           </li>
         ))}
@@ -85,6 +89,11 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       </ul>
       <output className={todo && node.status === "pending" ? "reading todo" : "reading"}>
         {reading(data)}
+        {reused && (
+          <small className="reused" title="Nothing it depends on changed, so the last run's result was kept">
+            Reused
+          </small>
+        )}
       </output>
     </div>
   );

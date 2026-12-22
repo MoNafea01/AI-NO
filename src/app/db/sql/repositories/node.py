@@ -55,24 +55,9 @@ class NodeRepository(BaseRepository[Node]):
             )
             return list(result.scalars().all())
 
-    async def get_by_pk(self, project_id: str, node_id: str) -> Node | None:
-        async with self.session_factory() as session:
-            result = await session.execute(
-                select(Node).where(Node.project_id == project_id, Node.id == node_id)
-            )
-            return result.scalar_one_or_none()
-
     async def get_by_node_id(self, node_id: str, project_id: str | None = None) -> Node | None:
         async with self.session_factory() as session:
             query = select(Node).where(Node.id == node_id)
-            if project_id is not None:
-                query = query.where(Node.project_id == project_id)
-            result = await session.execute(query)
-            return result.scalar_one_or_none()
-
-    async def get_by_node_name(self, node_name: str, project_id: str | None = None) -> Node | None:
-        async with self.session_factory() as session:
-            query = select(Node).where(Node.node_name == node_name)
             if project_id is not None:
                 query = query.where(Node.project_id == project_id)
             result = await session.execute(query)

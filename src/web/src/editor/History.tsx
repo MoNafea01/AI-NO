@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type RunStatus, type Snapshot } from "../api";
-import { errorText, FormDialog, timeAgo } from "../ui";
+import { api, ApiError, isActive, type RunStatus, type Snapshot } from "../api";
+import { errorText, FormDialog, Menu, timeAgo } from "../ui";
+import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
 
 export const RUN_WORDS: Record<RunStatus, string> = {
@@ -14,9 +15,14 @@ export const RUN_WORDS: Record<RunStatus, string> = {
   cancelled: "Stopped",
 };
 
+const wentWrong = (r: { status: RunStatus }) => r.status === "completed_with_errors" || r.status === "failed";
+
 /** Saved versions of the workflow, and its recent runs. */
-export function History({ store, onClose }: { store: WorkflowStore; onClose: () => void }) {
+export function History(props: { store: WorkflowStore; onClose: () => void; onShowNode: (id: string) => void }) {
+  const { store, onClose } = props;
   const { pid, wid } = store;
+  const [opened, setOpened] = useState<string | null>(null);
+  const [clearing, setClearing] = useState<"all" | "with_errors" | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -29,6 +35,7 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
   const [label, setLabel] = useState("");
   const snapshots = useQuery({ queryKey: ["snapshots", wid], queryFn: () => api.snapshots(pid, wid) });
   const runs = useQuery({ queryKey: ["runs", wid], queryFn: () => api.runs(pid, wid) });
+  const finished = (runs.data ?? []).filter((r) => !isActive(r.status));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["snapshots", wid] });
   useEffect(() => ref.current?.showModal(), []);
 
@@ -138,23 +145,91 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
           </ul>
         </section>
         <section>
-          <h3>Recent runs</h3>
+          <div className="section-title">
+            <h3>Recent runs</h3>
+            {finished.length > 0 && (
+              <Menu
+                label="Clear recent runs"
+                text="Clear"
+                items={[
+                  { label: "Clear all runs", run: () => setClearing("all") },
+                  {
+                    label: "Clear runs with errors",
+                    run: () => setClearing("with_errors"),
+                    disabled: !finished.some(wentWrong),
+                  },
+                ]}
+              />
+            )}
+          </div>
           {runs.error && <p className="error">{errorText(runs.error)}</p>}
           {runs.data?.length === 0 && <p className="hint">This workflow has not run yet.</p>}
           <ul className="history-list">
-            {runs.data?.map((r) => (
-              <li key={r.id}>
-                <div>
+            {runs.data?.map((r) => {
+              const words = (
+                <>
                   <span className={`run-word ${r.status}`}>{RUN_WORDS[r.status]}</span>
                   <small>{timeAgo(r.created_at)}</small>
                   {r.error && <small>{r.error}</small>}
-                </div>
-              </li>
-            ))}
+                </>
+              );
+              if (!wentWrong(r)) {
+                return (
+                  <li key={r.id}>
+                    <div>{words}</div>
+                  </li>
+                );
+              }
+              // A run that went wrong opens to the nodes that failed.
+              return (
+                <li key={r.id}>
+                  <details
+                    className="run-details"
+                    open={opened === r.id}
+                    onToggle={(e) => {
+                      const open = e.currentTarget.open;
+                      setOpened((was) => (open ? r.id : was === r.id ? null : was));
+                    }}
+                  >
+                    <summary>{words}</summary>
+                    {opened === r.id && (
+                      <RunProblems
+                        runId={r.id}
+                        nodes={store.nodes ?? []}
+                        onShow={(id) => {
+                          onClose();
+                          props.onShowNode(id);
+                        }}
+                      />
+                    )}
+                  </details>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </dialog>
       {/* Beside the panel, not inside it: a dialog's "close" event reaches its React parents. */}
+      {clearing && (
+        <FormDialog
+          title={clearing === "all" ? "Clear all runs?" : "Clear the runs with errors?"}
+          submit={clearing === "all" ? "Clear all runs" : "Clear runs with errors"}
+          danger
+          onClose={() => setClearing(null)}
+          onSubmit={async () => {
+            await api.clearRuns(pid, wid, clearing);
+            setOpened(null);
+            await queryClient.invalidateQueries({ queryKey: ["runs", wid] });
+          }}
+        >
+          <p>
+            {clearing === "all"
+              ? "Every finished run is removed from this list, with what it recorded."
+              : "Runs that finished with errors or failed are removed from this list. The others stay."}{" "}
+            Saved versions, and the results now on the canvas, are kept. This can't be undone.
+          </p>
+        </FormDialog>
+      )}
       {restoring && (
         <FormDialog
           title={`Restore ${restoring.label || `version ${restoring.version}`}?`}

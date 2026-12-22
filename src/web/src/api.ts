@@ -91,6 +91,9 @@ export interface NodeResult {
 }
 
 export interface PortDef {
+  /** Never changes. An input's is what connections are saved under; outputs with the same key give the same value. */
+  key: string;
+  /** Only for showing. */
   name: string;
   type: string;
 }
@@ -136,6 +139,8 @@ export interface RunStep {
   node_id: string;
   status: NodeStatus;
   error: string | null;
+  /** It took its result from an earlier run, as nothing it depends on had changed. */
+  reused?: boolean;
 }
 export interface Run {
   id: string;
@@ -358,6 +363,9 @@ export const api = {
     json<{ run_id: string }>("POST", `/workflows/${pid}/${wid}/run`, nodeIds),
   runs: (pid: string, wid: string) =>
     json<RunSummary[]>("GET", `/workflows/${pid}/${wid}/runs?limit=20`),
+  clearRuns: (pid: string, wid: string, only: "all" | "with_errors") =>
+    json<{ deleted: number }>("DELETE", `/workflows/${pid}/${wid}/runs${query({ only })}`),
+  runDetails: (id: string) => json<Run>("GET", `/workflows/runs/${id}`),
   cancelRun: (id: string) => json<{ status: RunStatus }>("POST", `/workflows/runs/${id}/cancel`),
 
   snapshots: (pid: string, wid: string) =>
