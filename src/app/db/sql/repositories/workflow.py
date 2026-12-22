@@ -128,7 +128,9 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             )
             return list(result.scalars().all())
 
-    async def clear_finished(self, workflow_id: str, statuses: tuple[str, ...] | None = None) -> int:
+    async def clear_finished(
+        self, workflow_id: str, statuses: tuple[str, ...] | None = None
+    ) -> int:
         """Delete the finished runs of a workflow, or only those in ``statuses``, with their steps.
 
         A run that has not finished is kept: it is still being followed.
