@@ -13,6 +13,7 @@ export interface OutPort {
   carries: Carries;
 }
 export interface InPort {
+  key: string;
   name: string;
   carries: Carries;
 }
@@ -20,7 +21,6 @@ export interface InPort {
 export const carries = (type: string): Carries =>
   type === "data" ? "data" : type === "trigger" ? "done" : "model";
 
-const plain = (name: string) => name.toLowerCase().replaceAll("_", " ").trim();
 export const portLabel = (name: string) => {
   const text = name.replaceAll("_", " ").trim();
   return /^\w(\s|$)/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1); // "y train" stays
@@ -40,16 +40,6 @@ export function layouts(component: Component | undefined, side: "inputs" | "outp
   return component?.[side] ?? [];
 }
 
-/** Two output ports with the same key give the same value, whatever set they are in. */
-function outputKey(component: Component | undefined, g: number, p: number): string {
-  // Splitter layouts refer to the same two or four values, together or one at a time.
-  if (component?.name === "splitter") {
-    const index = g === 0 || g === 1 ? p : g - 2;
-    return ["data 1", "data 2", "data 3", "data 4"][index] ?? "";
-  }
-  return plain(component?.outputs?.[g]?.ports[p]?.name ?? "");
-}
-
 const split = (ref: string) => {
   const [g = -1, p = -1] = ref.split(":").map(Number);
   return [g, p] as const;
@@ -65,10 +55,8 @@ export function findOutput(component: Component | undefined, ref: string): OutPo
 export function sameOutput(component: Component | undefined, layout: number, ref: string): string | undefined {
   const [g, p] = split(ref);
   if (g === layout) return ref;
-  const key = outputKey(component, g, p);
-  const at = (component?.outputs?.[layout]?.ports ?? []).findIndex(
-    (port, i) => key && outputKey(component, layout, i) === key && port.type === component?.outputs?.[g]?.ports[p]?.type,
-  );
+  const key = component?.outputs?.[g]?.ports[p]?.key;
+  const at = component?.outputs?.[layout]?.ports.findIndex((port) => port.key === key) ?? -1;
   return at < 0 ? undefined : `${layout}:${at}`;
 }
 
@@ -89,11 +77,11 @@ export function inputLayout(node: ApiNode, component: Component | undefined): nu
   if (component?.name === "joiner") {
     const wanted = used.length > 2 ? 4 : 2;
     const matching = all.findIndex(
-      (group) => group.ports.length === wanted && used.every((name) => group.ports.some((p) => p.name === name)),
+      (group) => group.ports.length === wanted && used.every((key) => group.ports.some((p) => p.key === key)),
     );
     if (matching >= 0) return matching;
   }
-  return Math.max(0, all.findIndex((g) => used.every((name) => g.ports.some((p) => p.name === name))));
+  return Math.max(0, all.findIndex((g) => used.every((key) => g.ports.some((p) => p.key === key))));
 }
 
 /** The ports of a layout, then any other port that still has a cable. */
@@ -113,18 +101,18 @@ export function mainOutput(component: Component | undefined, layout = 0): Carrie
 
 export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): InPort[] {
   const all = layouts(component, "inputs");
-  const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.name, p]));
+  const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.key, p]));
   for (const port of all.flatMap((g) => g.ports)) {
-    if (used.includes(port.name) && !ports.has(port.name)) ports.set(port.name, port);
+    if (used.includes(port.key) && !ports.has(port.key)) ports.set(port.key, port);
   }
-  return [...ports.values()].map((p) => ({ name: p.name, carries: carries(p.type) }));
+  return [...ports.values()].map((p) => ({ key: p.key, name: p.name, carries: carries(p.type) }));
 }
 
 export interface Connection {
   source: string;
   sourcePort: string;
   target: string;
-  input: string;
+  input: string; // the input port's key
 }
 
 export function connections(nodes: ApiNode[]): Connection[] {
@@ -167,7 +155,7 @@ export function canConnect(
   const from = findOutput(components.get(source.node_name), edge.sourcePort);
   const to = layouts(components.get(target.node_name), "inputs")
     .flatMap((g) => g.ports)
-    .find((p) => p.name === edge.input);
+    .find((p) => p.key === edge.input);
   if (!from || !to || from.carries !== carries(to.type)) return false;
   return !downstream(nodes, target.id).has(source.id); // no cycles
 }
@@ -188,7 +176,7 @@ export function missingInputs(node: ApiNode, component: Component | undefined): 
     return [];
   }
   return inputPorts(component, inputLayout(node, component))
-    .filter((p) => !connected[p.name])
+    .filter((p) => !connected[p.key])
     .map((p) => portLabel(p.name));
 }
 

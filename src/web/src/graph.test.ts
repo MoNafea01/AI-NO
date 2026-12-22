@@ -6,11 +6,16 @@ import {
   withRun,
 } from "./graph";
 
+/** A port is written "name/type", or "key=name/type" when its key is not its name. */
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
   const groups = (all: string[][]) =>
     all.map((ports) => ({
       name: "",
-      ports: ports.map((p) => ({ name: p.split("/")[0]!, type: p.split("/")[1]! })),
+      ports: ports.map((p) => {
+        const [label = "", type = ""] = p.split("/");
+        const [key = "", name = key] = label.split("=");
+        return { key, name, type };
+      }),
     }));
   return {
     id: 0, name, displayed_name: name, description: "", category_name: "", type: "", family: "", order: 0, params: null,
@@ -23,7 +28,7 @@ const node = (id: string, node_name: string, in_ports = {}, status = "completed"
 const loader = component("data_loader", [], [["X/data", "y/data"], ["X/data"], ["y/data"]]);
 const model = component("ridge", [], [["model/node"]]);
 const fit = component("model_fitter", [["Model/node", "X/data", "y/data"]],
-  [["fitted_model/node"], ["Fitted Model/node", "X/data", "y/data"]]);
+  [["fitted_model/node"], ["fitted_model=Fitted Model/node", "X/data", "y/data"]]);
 const catalog = new Map([loader, model, fit].map((c) => [c.name, c]));
 const nodes = [
   node("l", "data_loader"),
@@ -38,7 +43,7 @@ test("a node shows one layout, plus ports that still have a cable", () => {
   expect(refs(2, ["0:1"])).toEqual(["2:0"]); // the same y
   expect(refs(2, ["0:0"])).toEqual(["2:0", "0:0"]);
   const splitting = component("s", [["X/data", "y/data"], ["X/data"], ["y/data"]], []);
-  const names = (layout: number, used: string[] = []) => inputPorts(splitting, layout, used).map((p) => p.name);
+  const names = (layout: number, used: string[] = []) => inputPorts(splitting, layout, used).map((p) => p.key);
   expect(names(0)).toEqual(["X", "y"]);
   expect(names(1)).toEqual(["X"]);
   expect(names(1, ["y"])).toEqual(["X", "y"]);
@@ -60,18 +65,35 @@ test("a cable keeps its value in another layout, or has no port there", () => {
   expect(sameOutput(loader, 1, "0:1")).toBeUndefined();
   expect(sameOutput(fit, 1, "0:0")).toBe("1:0"); // "fitted_model" and "Fitted Model"
   const splitter = component("splitter", [], [
-    ["1/data", "2/data"],
-    ["1/data", "2/data", "3/data", "4/data"],
-    ["data/data"],
-    ["data/data"],
-    ["data/data"],
-    ["data/data"],
+    ["data_1=1/data", "data_2=2/data"],
+    ["data_1=1/data", "data_2=2/data", "data_3=3/data", "data_4=4/data"],
+    ["data_1=data/data"],
+    ["data_2=data/data"],
+    ["data_3=data/data"],
+    ["data_4=data/data"],
   ]);
   expect(sameOutput(splitter, 3, "0:1")).toBe("3:0"); // second half of Dataset x2
   expect(sameOutput(splitter, 2, "1:0")).toBe("2:0"); // first quarter of Dataset x4
   expect(sameOutput(splitter, 4, "1:2")).toBe("4:0"); // third quarter of Dataset x4
   const full = component("train_test_splitter", [], [["X Train/data"], ["train_data/data"]]);
   expect(sameOutput(full, 1, "0:0")).toBeUndefined();
+});
+
+test("ports are matched by key, whatever they are called", () => {
+  const renamed = component("model_fitter", [["Model=Any estimator/node", "X=Features/data"]],
+    [["fitted_model=Trained/node"], ["fitted_model=Result/node", "X=Features/data"]]);
+  const f = node("f", "model_fitter", { Model: "m:0:0" });
+  expect(inputPorts(renamed)).toEqual([
+    { key: "Model", name: "Any estimator", carries: "model" }, { key: "X", name: "Features", carries: "data" },
+  ]);
+  expect(missingInputs(f, renamed)).toEqual(["Features"]); // the saved cable still counts
+  expect(sameOutput(renamed, 1, "0:0")).toBe("1:0");
+  const all = new Map([...catalog, [renamed.name, renamed]]);
+  const edge = { source: "l", sourcePort: "0:0", target: "f", input: "X" };
+  expect(canConnect([nodes[0]!, f], all, edge)).toBe(true);
+  expect(canConnect([nodes[0]!, f], all, { ...edge, input: "Features" })).toBe(false);
+  // The same name does not make it the same value.
+  expect(sameOutput(component("s", [], [["a=data/data"], ["b=data/data"]]), 1, "0:0")).toBeUndefined();
 });
 
 test("the layout is the chosen one, or the first that fits the cables", () => {

@@ -170,7 +170,7 @@ export function useWorkflow(pid: string, wid: string) {
         if (matching >= 0) after.output_group = matching;
         else if (outputs[before.output_group]?.name === named(before.input_group)) after.output_group = 0;
       }
-      const inputs = new Set(layouts(component, "inputs")[after.input_group]?.ports.map((p) => p.name));
+      const inputs = new Set(layouts(component, "inputs")[after.input_group]?.ports.map((p) => p.key));
       const cut = [
         ...all.filter((c) => c.target === id && !inputs.has(c.input)),
         ...used.filter((c) => !sameOutput(component, after.output_group, c.sourcePort)),

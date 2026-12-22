@@ -91,6 +91,9 @@ export interface NodeResult {
 }
 
 export interface PortDef {
+  /** Never changes. An input's is what connections are saved under; outputs with the same key give the same value. */
+  key: string;
+  /** Only for showing. */
   name: string;
   type: string;
 }

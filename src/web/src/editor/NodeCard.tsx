@@ -73,8 +73,8 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       </div>
       <ul className="ports in">
         {inputs.map((port) => (
-          <li key={port.name} className={port.carries}>
-            <Handle type="target" position={inSide} id={port.name} aria-label={`Input ${portLabel(port.name)}`} />
+          <li key={port.key} className={port.carries}>
+            <Handle type="target" position={inSide} id={port.key} aria-label={`Input ${portLabel(port.name)}`} />
             {portLabel(port.name)}
           </li>
         ))}

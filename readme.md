@@ -157,7 +157,7 @@ Nodes communicate through **port references** instead of parent/child relationsh
 "out_ports": {"Fitted Model": "3418586186198404966:0:0"}
 ```
 
-Format: `"node_id:group_idx:port_idx"` — port names must match `components.json` definitions exactly.
+Format: `"node_id:group_idx:port_idx"` — the names on the left are the input ports' `key`s in `components.json`.
 
 ### Unified Node Endpoint
 
@@ -189,7 +189,7 @@ which maps it to the correct engine class. A `type` sent with a node is ignored.
   "family": "linear_models",
   "task": "regression",
   "inputs": null,
-  "outputs": [{"name": "Model", "ports": [{"name": "model", "type": "node"}]}],
+  "outputs": [{"name": "Model", "ports": [{"key": "model", "name": "model", "type": "node"}]}],
   "parameters": [{"name": "alpha", "type": "float", "default": 1.0}]
 }
 ```
@@ -197,6 +197,8 @@ which maps it to the correct engine class. A `type` sent with a node is ignored.
 - `type`: the engine class that runs it (a key of `NODE_CLASS_REGISTRY`); a node's `type` in the
   API is the same value. Inside the engine it is called `node_type`
 - `family`: what kind of node it is; it groups the Models and Prepare data sections of the palette
+- `ports[].key`: identifies the port and never changes (an input's is what `in_ports` uses);
+  `ports[].name` is only for showing
 - `parameters[].default`: what a new node starts with
 - `parameters[].advanced`: `true` for a rarely changed one, shown in the closed Advanced section
 
@@ -369,8 +371,8 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 
 ## Key Conventions
 
-- **`in_ports`/`out_ports`**: `dict[str, str]` — keys are port names from `components.json`, values are `"node_id:group_idx:port_idx"`
-- **Port names** are PascalCase with spaces (`"Model"`, `"Fitted Model"`, `"Data"`, `"X"`, `"y"`)
+- **`in_ports`/`out_ports`**: `dict[str, str]` — keys are input port `key`s from `components.json`, values are `"node_id:group_idx:port_idx"`
+- **Input port keys** are written as they were first saved (`"Model"`, `"Fitted Model"`, `"Data"`, `"X"`, `"y"`)
 - **`type`** in API responses comes from `node_name` → `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`; it is not stored
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)
 - **`gui_meta`** stores `location_x`, `location_y`, `displayed_name`, and the port set shown on the node (`input_group`, `output_group`), and `direction`, the side its outputs are on (no `children`/`parent`)

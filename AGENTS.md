@@ -155,9 +155,12 @@ src/app/
 - Executing a node only ever writes its `payload` and `status`. Name, type, params, ports
   and `gui_meta` belong to the editor — `save_result` must not touch them.
 - Edges are read from both `out_ports` and `in_ports` (`dag.build_dag`).
-- `engine/configs/ports.py` says what each output port in `components.json` returns. Add an
-  entry there with every new output group; a port without one is an error, never the whole
-  result. Load a single output with `EnginePersistence.load_port` / `load_output`.
+- Every port in `components.json` has a `key`; its `name` is only for showing and may change.
+  An input's key is what `in_ports` is saved under and what the engine reads. Outputs with the
+  same key give the same value, whatever group they are in; connections still save an output's
+  position (`group:port`), so never move an existing output: add new ones after it.
+- `engine/configs/ports.py` says what each output key returns. Add an entry there with every
+  new output key; a port without one is an error, never the whole result. Load a single output with `EnginePersistence.load_port` / `load_output`.
 - `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
   editor shows. Connections (`in_ports`) alone decide what runs, so switching needs no new run.
   `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.

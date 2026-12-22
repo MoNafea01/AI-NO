@@ -62,10 +62,10 @@ ruff format src/app
 
 - **Engine classes** are synchronous, wrapped in `asyncio.to_thread()` for async endpoints
 - **Two-phase repository pattern**: async repos for API layer, sync repos for Celery workers
-- **Port-based connections**: `in_ports`/`out_ports` are `dict[str, str]` keyed by port name
+- **Port-based connections**: `in_ports`/`out_ports` are `dict[str, str]` keyed by the input port's `key`
 - **Node PK** is single-column `id` (BigInteger, uuid-based)
 - **No comments** unless explicitly requested
-- **`components.json`** is the source of truth for port names and component definitions
+- **`components.json`** is the source of truth for port keys and component definitions
 
 ## Project Structure
 

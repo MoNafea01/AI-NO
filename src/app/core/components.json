@@ -14,10 +14,12 @@
           "name": "X and y",
           "ports": [
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -27,6 +29,7 @@
           "name": "X only",
           "ports": [
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             }
@@ -36,6 +39,7 @@
           "name": "y only",
           "ports": [
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -99,6 +103,7 @@
           "name": "Node",
           "ports": [
             {
+              "key": "node",
               "name": "Node",
               "type": "node"
             }
@@ -108,6 +113,7 @@
           "name": "Data",
           "ports": [
             {
+              "key": "data",
               "name": "Data",
               "type": "data"
             }
@@ -140,6 +146,7 @@
           "name": "Node",
           "ports": [
             {
+              "key": "Node",
               "name": "Node",
               "type": "node"
             }
@@ -149,6 +156,7 @@
           "name": "Data",
           "ports": [
             {
+              "key": "Data",
               "name": "Data",
               "type": "data"
             }
@@ -182,6 +190,7 @@
           "name": "Architecture",
           "ports": [
             {
+              "key": "architecture",
               "name": "architecture",
               "type": "architecture"
             }
@@ -191,6 +200,7 @@
           "name": "Node",
           "ports": [
             {
+              "key": "node",
               "name": "node",
               "type": "node"
             }
@@ -200,6 +210,7 @@
           "name": "Data",
           "ports": [
             {
+              "key": "data",
               "name": "data",
               "type": "data"
             }
@@ -236,6 +247,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -258,6 +270,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -286,6 +299,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -314,6 +328,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -347,6 +362,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -385,6 +401,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -428,6 +445,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -456,6 +474,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -494,6 +513,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -533,6 +553,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -572,6 +593,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -606,6 +628,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -640,6 +663,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -679,6 +703,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -718,6 +743,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -747,6 +773,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -776,6 +803,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -805,6 +833,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -834,6 +863,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -863,6 +893,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -892,6 +923,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -914,6 +946,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -936,6 +969,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -958,6 +992,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -986,6 +1021,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -1016,6 +1052,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1051,6 +1088,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1080,6 +1118,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1112,6 +1151,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1143,6 +1183,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1176,6 +1217,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1198,6 +1240,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1220,6 +1263,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1242,6 +1286,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1264,6 +1309,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1298,6 +1344,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1326,6 +1373,7 @@
           "name": "Preprocessor",
           "ports": [
             {
+              "key": "preprocessor",
               "name": "preprocessor",
               "type": "node"
             }
@@ -1355,14 +1403,17 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "Model",
               "name": "Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -1374,6 +1425,7 @@
           "name": "Model Only",
           "ports": [
             {
+              "key": "fitted_model",
               "name": "fitted_model",
               "type": "node"
             }
@@ -1383,14 +1435,17 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "fitted_model",
               "name": "Fitted Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -1412,10 +1467,12 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "Fitted Model",
               "name": "Fitted Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             }
@@ -1427,6 +1484,7 @@
           "name": "Predictions Only",
           "ports": [
             {
+              "key": "predictions",
               "name": "Predictions",
               "type": "data"
             }
@@ -1436,14 +1494,17 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "fitted_model",
               "name": "Fitted Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "predictions",
               "name": "Predictions",
               "type": "data"
             }
@@ -1465,10 +1526,12 @@
           "name": "Preprocessor and Data",
           "ports": [
             {
+              "key": "Fitted Preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "Data",
               "name": "Data",
               "type": "data"
             }
@@ -1480,6 +1543,7 @@
           "name": "Fitted Preprocessor Only",
           "ports": [
             {
+              "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             }
@@ -1489,10 +1553,12 @@
           "name": "Preprocessor and Data",
           "ports": [
             {
+              "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "data",
               "name": "Data",
               "type": "data"
             }
@@ -1514,10 +1580,12 @@
           "name": "Preprocessor and Data",
           "ports": [
             {
+              "key": "Fitted Preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "Data",
               "name": "Data",
               "type": "data"
             }
@@ -1529,6 +1597,7 @@
           "name": "Transformed Data Only",
           "ports": [
             {
+              "key": "transformed_data",
               "name": "transformed_data",
               "type": "data"
             }
@@ -1538,10 +1607,12 @@
           "name": "Preprocessor and Transformed Data",
           "ports": [
             {
+              "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "transformed_data",
               "name": "Transformed Data",
               "type": "data"
             }
@@ -1563,10 +1634,12 @@
           "name": "Preprocessor and Data",
           "ports": [
             {
+              "key": "Fitted Preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "Data",
               "name": "Data",
               "type": "data"
             }
@@ -1578,10 +1651,12 @@
           "name": "Fitted Preprocessor and Transformed Data",
           "ports": [
             {
+              "key": "fitted_preprocessor",
               "name": "Fitted Preprocessor",
               "type": "node"
             },
             {
+              "key": "transformed_data",
               "name": "Transformed Data",
               "type": "data"
             }
@@ -1603,14 +1678,17 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "Model",
               "name": "Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -1622,6 +1700,7 @@
           "name": "Evaluation Results Only",
           "ports": [
             {
+              "key": "evaluation_results",
               "name": "evaluation_results",
               "type": "data"
             }
@@ -1631,10 +1710,12 @@
           "name": "Model and Evaluation Results",
           "ports": [
             {
+              "key": "model",
               "name": "Model",
               "type": "node"
             },
             {
+              "key": "evaluation_results",
               "name": "Evaluation Results",
               "type": "data"
             }
@@ -1673,10 +1754,12 @@
           "name": "X and y",
           "ports": [
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -1686,6 +1769,7 @@
           "name": "X only",
           "ports": [
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             }
@@ -1695,6 +1779,7 @@
           "name": "y only",
           "ports": [
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -1706,18 +1791,22 @@
           "name": "Full",
           "ports": [
             {
+              "key": "x_train",
               "name": "X Train",
               "type": "data"
             },
             {
+              "key": "x_test",
               "name": "X Test",
               "type": "data"
             },
             {
+              "key": "y_train",
               "name": "y Train",
               "type": "data"
             },
             {
+              "key": "y_test",
               "name": "y Test",
               "type": "data"
             }
@@ -1727,10 +1816,12 @@
           "name": "Full (merged)",
           "ports": [
             {
+              "key": "train_data",
               "name": "train_data",
               "type": "data"
             },
             {
+              "key": "test_data",
               "name": "test_data",
               "type": "data"
             }
@@ -1740,10 +1831,12 @@
           "name": "X only",
           "ports": [
             {
+              "key": "x_train",
               "name": "X Train",
               "type": "data"
             },
             {
+              "key": "x_test",
               "name": "X Test",
               "type": "data"
             }
@@ -1753,10 +1846,12 @@
           "name": "y only",
           "ports": [
             {
+              "key": "y_train",
               "name": "y Train",
               "type": "data"
             },
             {
+              "key": "y_test",
               "name": "y Test",
               "type": "data"
             }
@@ -1799,6 +1894,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1829,6 +1925,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1840,6 +1937,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1905,6 +2003,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1916,6 +2015,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1956,6 +2056,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -1967,6 +2068,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2015,6 +2117,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2026,6 +2129,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2053,6 +2157,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2064,6 +2169,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2085,6 +2191,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2096,6 +2203,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2117,6 +2225,7 @@
           "name": "Layer",
           "ports": [
             {
+              "key": "layer",
               "name": "layer",
               "type": "node"
             }
@@ -2128,6 +2237,7 @@
           "name": "NN Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -2156,6 +2266,7 @@
           "name": "Model",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             }
@@ -2167,6 +2278,7 @@
           "name": "NN Model",
           "ports": [
             {
+              "key": "compiled_model",
               "name": "compiled model",
               "type": "node"
             }
@@ -2224,14 +2336,17 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "model",
               "name": "model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -2243,6 +2358,7 @@
           "name": "Model Only",
           "ports": [
             {
+              "key": "fitted_model",
               "name": "fitted_model",
               "type": "node"
             }
@@ -2252,14 +2368,17 @@
           "name": "Fitted Model and Data",
           "ports": [
             {
+              "key": "fitted_model",
               "name": "fitted_model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             },
             {
+              "key": "y",
               "name": "y",
               "type": "data"
             }
@@ -2313,10 +2432,12 @@
           "name": "Model and Data",
           "ports": [
             {
+              "key": "Fitted Model",
               "name": "Fitted Model",
               "type": "node"
             },
             {
+              "key": "X",
               "name": "X",
               "type": "data"
             }
@@ -2328,6 +2449,7 @@
           "name": "Features",
           "ports": [
             {
+              "key": "features",
               "name": "Features",
               "type": "data"
             }
@@ -2361,6 +2483,7 @@
           "name": "Dataset",
           "ports": [
             {
+              "key": "data",
               "name": "data",
               "type": "data"
             }
@@ -2372,10 +2495,12 @@
           "name": "Dataset x2",
           "ports": [
             {
+              "key": "data_1",
               "name": "1",
               "type": "data"
             },
             {
+              "key": "data_2",
               "name": "2",
               "type": "data"
             }
@@ -2385,18 +2510,22 @@
           "name": "Dataset x4",
           "ports": [
             {
+              "key": "data_1",
               "name": "1",
               "type": "data"
             },
             {
+              "key": "data_2",
               "name": "2",
               "type": "data"
             },
             {
+              "key": "data_3",
               "name": "3",
               "type": "data"
             },
             {
+              "key": "data_4",
               "name": "4",
               "type": "data"
             }
@@ -2406,6 +2535,7 @@
           "name": "Data 1 Only",
           "ports": [
             {
+              "key": "data_1",
               "name": "data",
               "type": "data"
             }
@@ -2415,6 +2545,7 @@
           "name": "Data 2 Only",
           "ports": [
             {
+              "key": "data_2",
               "name": "data",
               "type": "data"
             }
@@ -2424,6 +2555,7 @@
           "name": "Data 3 Only",
           "ports": [
             {
+              "key": "data_3",
               "name": "data",
               "type": "data"
             }
@@ -2433,6 +2565,7 @@
           "name": "Data 4 Only",
           "ports": [
             {
+              "key": "data_4",
               "name": "data",
               "type": "data"
             }
@@ -2454,18 +2587,22 @@
           "name": "Dataset x4",
           "ports": [
             {
+              "key": "1",
               "name": "1",
               "type": "data"
             },
             {
+              "key": "2",
               "name": "2",
               "type": "data"
             },
             {
+              "key": "3",
               "name": "3",
               "type": "data"
             },
             {
+              "key": "4",
               "name": "4",
               "type": "data"
             }
@@ -2475,10 +2612,12 @@
           "name": "Dataset x2",
           "ports": [
             {
+              "key": "1",
               "name": "1",
               "type": "data"
             },
             {
+              "key": "2",
               "name": "2",
               "type": "data"
             }
@@ -2490,6 +2629,7 @@
           "name": "Merged Dataset",
           "ports": [
             {
+              "key": "data",
               "name": "data",
               "type": "data"
             }
