@@ -41,6 +41,8 @@ export function Canvas(props: {
   components: Map<string, Component>;
   onSelect: (id: string | null) => void;
   onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
+  /** The last run's problems are on show. */
+  alerting: boolean;
 }) {
   const { store, components, onSelect, onDropNew } = props;
   const { theme } = useAppearance();
@@ -110,6 +112,7 @@ export function Canvas(props: {
             todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
             outdated: old.has(node.id),
             reused: reused.has(node.id),
+            alert: props.alerting,
             onTurn: turn,
           },
         };
@@ -141,7 +144,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, results, setCards, setWires, store.run, turn]);
+  }, [components, nodes, results, setCards, setWires, store.run, props.alerting, turn]);
 
   return (
     <ReactFlow

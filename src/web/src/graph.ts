@@ -231,6 +231,27 @@ export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
   });
 }
 
+export interface Problem {
+  id: string;
+  name: string;
+  error: string;
+  /** False once the node has been deleted from the workflow. */
+  present: boolean;
+}
+
+/** What went wrong in a run: the nodes that failed, and the ones skipped because of them. */
+export function runProblems(run: Run, nodes: ApiNode[]): { failed: Problem[]; skipped: Problem[] } {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const listed = (status: string) =>
+    run.steps
+      .filter((s) => s.status === status)
+      .map((s) => {
+        const node = byId.get(s.node_id);
+        return { id: s.node_id, name: node ? nodeTitle(node) : "A deleted node", error: s.error ?? "", present: !!node };
+      });
+  return { failed: listed("failed"), skipped: listed("skipped") };
+}
+
 /**
  * The nodes whose result the last run did not compute: it was kept from an earlier run,
  * as nothing it depends on had changed, or the run did not need the node at all.

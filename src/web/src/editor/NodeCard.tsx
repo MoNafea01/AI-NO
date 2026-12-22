@@ -17,6 +17,8 @@ export type CardData = {
   todo: string;
   outdated: boolean;
   reused: boolean;
+  /** The last run went wrong and its problems are on show: the failed node stands out. */
+  alert: boolean;
   onTurn: (ids: string[], turn: Turn) => void;
 };
 export type CardNode = Node<CardData, "card">;
@@ -61,7 +63,7 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   const reused = state === "completed" && data.reused;
   return (
-    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}`}>
+    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`}>
       <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
         <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
       </NodeToolbar>

@@ -272,6 +272,26 @@ textarea { resize: vertical; }
 .card.running { --state: var(--busy); }
 .card.failed { --state: var(--bad); }
 .card.skipped, .card.cancelled, .card.outdated { border-style: dashed; --state: var(--muted); }
+/* The node that failed is the cause: it stands out. The ones after it did not run, so they fade. */
+.card.failed.alert { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 28%, transparent), 0 0 22px 2px color-mix(in srgb, var(--bad) 45%, transparent), var(--shadow); }
+.card.skipped.alert { opacity: 0.5; }
+.card.skipped.alert:hover, .card.skipped.alert.selected { opacity: 0.85; }
+.problems-popup { position: absolute; z-index: 6; right: 16px; bottom: 16px; width: min(340px, calc(100% - 32px)); padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--bad); border-radius: var(--radius-m); box-shadow: var(--shadow); }
+.problems-popup h3 { margin: 0 0 6px; color: var(--bad); }
+.problems-popup h3 span { color: var(--muted); font-weight: 500; }
+.problems-popup .problem-line { margin: 0 0 4px; font-size: 13px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.problems-popup .hint { margin: 6px 0 0; }
+.problems-popup .problem-line .link { padding: 0; font-weight: 650; color: inherit; }
+.problems-popup .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.run-details > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; cursor: pointer; list-style: none; }
+.run-details > summary::-webkit-details-marker { display: none; }
+.run-details > summary::after { content: "Details"; margin-inline-start: auto; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.run-details[open] > summary::after { content: "Hide"; }
+.run-problems { margin-top: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--bad); }
+.run-problems ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.history-list .run-problems li { display: block; padding: 0; border: 0; }
+.run-problems .link { padding: 0; font-weight: 650; text-align: start; }
+.run-problems p { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 .card.selected { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 .card-head { grid-area: head; --c: var(--data); --on-c: var(--on-data); padding: 7px 12px; background: color-mix(in srgb, var(--c) var(--head-fill), var(--surface)); color: var(--on-c, var(--head-ink)); border-radius: calc(var(--radius-m) - 2px) calc(var(--radius-m) - 2px) 0 0; }
 .card-head.model { --c: var(--model); --on-c: var(--on-model); }

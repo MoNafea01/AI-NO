@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
 import {
   canConnect, connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, sameOutput, slanted, turned, withoutRefs, withRun,
+  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, reusedIn, runProblems, sameOutput, slanted, turned, withoutRefs,
+  withRun,
 } from "./graph";
 
 const component = (name: string, inputs: string[][], outputs: string[][]): Component => {
@@ -189,6 +190,25 @@ test("a run shows which nodes kept their last result", () => {
   expect(reusedIn(null, done).size).toBe(0); // before any run, nothing is marked
   const running = { ...state([{ node_id: "load", status: "completed", error: null, reused: true }]), status: "running" };
   expect([...reusedIn(running as Run, done)]).toEqual(["load"]); // not yet the nodes it has not reached
+});
+
+test("a run's problems name the failed nodes, and the ones skipped because of them", () => {
+  const run = {
+    id: "r",
+    status: "completed_with_errors",
+    error: null,
+    steps: [
+      { node_id: "load", status: "completed", error: null },
+      { node_id: "split", status: "failed", error: "Error: test_size must be above 0" },
+      { node_id: "fit", status: "skipped", error: "Skipped: upstream did not complete: Split" },
+      { node_id: "gone", status: "failed", error: "x" },
+    ],
+  } as Run;
+  const nodes = [node("load", "data_loader"), node("split", "train_test_splitter"), node("fit", "model_fitter")];
+  const { failed, skipped } = runProblems(run, nodes);
+  expect(failed.map((p) => [p.name, p.present])).toEqual([["Train test splitter", true], ["A deleted node", false]]);
+  expect(failed[0]!.error).toBe("Error: test_size must be above 0");
+  expect(skipped.map((p) => p.name)).toEqual(["Model fitter"]);
 });
 
 test("models and preprocessors are shown by family, in catalog order", () => {

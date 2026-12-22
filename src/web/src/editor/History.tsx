@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, timeAgo } from "../ui";
+import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
 
 export const RUN_WORDS: Record<RunStatus, string> = {
@@ -14,9 +15,13 @@ export const RUN_WORDS: Record<RunStatus, string> = {
   cancelled: "Stopped",
 };
 
+const wentWrong = (r: { status: RunStatus }) => r.status === "completed_with_errors" || r.status === "failed";
+
 /** Saved versions of the workflow, and its recent runs. */
-export function History({ store, onClose }: { store: WorkflowStore; onClose: () => void }) {
+export function History(props: { store: WorkflowStore; onClose: () => void; onShowNode: (id: string) => void }) {
+  const { store, onClose } = props;
   const { pid, wid } = store;
+  const [opened, setOpened] = useState<string | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -142,15 +147,47 @@ export function History({ store, onClose }: { store: WorkflowStore; onClose: () 
           {runs.error && <p className="error">{errorText(runs.error)}</p>}
           {runs.data?.length === 0 && <p className="hint">This workflow has not run yet.</p>}
           <ul className="history-list">
-            {runs.data?.map((r) => (
-              <li key={r.id}>
-                <div>
+            {runs.data?.map((r) => {
+              const words = (
+                <>
                   <span className={`run-word ${r.status}`}>{RUN_WORDS[r.status]}</span>
                   <small>{timeAgo(r.created_at)}</small>
                   {r.error && <small>{r.error}</small>}
-                </div>
-              </li>
-            ))}
+                </>
+              );
+              if (!wentWrong(r)) {
+                return (
+                  <li key={r.id}>
+                    <div>{words}</div>
+                  </li>
+                );
+              }
+              // A run that went wrong opens to the nodes that failed.
+              return (
+                <li key={r.id}>
+                  <details
+                    className="run-details"
+                    open={opened === r.id}
+                    onToggle={(e) => {
+                      const open = e.currentTarget.open;
+                      setOpened((was) => (open ? r.id : was === r.id ? null : was));
+                    }}
+                  >
+                    <summary>{words}</summary>
+                    {opened === r.id && (
+                      <RunProblems
+                        runId={r.id}
+                        nodes={store.nodes ?? []}
+                        onShow={(id) => {
+                          onClose();
+                          props.onShowNode(id);
+                        }}
+                      />
+                    )}
+                  </details>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </dialog>
