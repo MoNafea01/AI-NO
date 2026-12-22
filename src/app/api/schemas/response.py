@@ -151,6 +151,7 @@ class SavedResponse(BaseSchema):
     port_type: str | None = None  # the exact kind, such as "fitted_model"
     path: str | None = None  # a full one is a file in a folder of the user's own
     saved_at: datetime | None = None
+    updates: bool = False  # a Node Saver replaces it on every run
     used_in: list[dict[str, Any]] = []
 
 

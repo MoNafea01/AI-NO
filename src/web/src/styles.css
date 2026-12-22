@@ -285,6 +285,7 @@ textarea { resize: vertical; }
   cursor: grab; overflow-wrap: anywhere;
 }
 .palette-item::after { content: ""; position: absolute; inset-block: 7px; inset-inline-end: 7px; width: 4px; border-radius: 2px; background: var(--c); }
+.palette-item .updates { display: block; }
 .palette-item:hover { background: var(--sunken); }
 .palette-item.model { --c: var(--model); }
 .palette-item.done { --c: var(--done); }

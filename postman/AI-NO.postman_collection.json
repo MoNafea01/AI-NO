@@ -1353,7 +1353,7 @@
             "description": "The node must have run. `level` is workflow, project or user.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"node\": \"{{node_fit}}:0:0\",\n  \"name\": \"Iris classifier\",\n  \"description\": \"Fitted in Postman\",\n  \"level\": \"user\",\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\"\n}",
+              "raw": "{\n  \"node\": \"{{node_fit}}:0:0\",\n  \"name\": \"Iris classifier\",\n  \"description\": \"Fitted in Postman\",\n  \"replace\": true,\n  \"level\": \"user\",\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -194,7 +194,7 @@ async def test_a_result_saved_by_hand_is_private_to_its_owner(client, user_b, fl
     made = (await _post(flow, **ref)).json()
     assert (made["port_type"], made["description"]) == ("model", "d")
     await flow.run("m")
-    assert (await _post(flow, **ref)).json()["id"] != made["id"]  # each is kept as it was
+    assert (await _post(flow, **ref)).status_code == 409  # the name is taken
     for bad in ({"name": "  "}, {"node": "x"}, {"node": "x/../y:0:0"}):
         assert (await _post(flow, **(ref | bad))).status_code == 400
     await flow.add("new", "ridge")
@@ -215,3 +215,44 @@ async def test_a_result_saved_by_hand_is_private_to_its_owner(client, user_b, fl
     assert (await client.delete(f"{NODES}/saved/{made['id']}", headers=flow.h)).is_success
     _, steps = await flow.run("use")
     assert "was deleted" in steps["use"][1]
+
+
+async def test_a_name_is_saved_by_hand_once_at_each_level(flow):
+    async def save(name, level="workflow", **body):
+        r = await _post(flow, node=f"{flow.ids['m']}:0:0", name=name, level=level, **body)
+        return r.status_code, r.json()
+
+    async def names():
+        query = {"project_id": flow.pid, "workflow_id": flow.wid}
+        rows = (await flow.c.get(f"{NODES}/saved", params=query, headers=flow.h)).json()
+        return sorted((s["name"], s["updates"]) for s in rows)
+
+    # The Node Saver would write over it.
+    for replace in (False, True):
+        status, body = await save("model", replace=replace)
+        assert status == 409 and "Node Saver" in body["detail"]["message"]
+        assert body["detail"]["by_saver"] and body["detail"]["suggestion"] == "model 2"
+    assert await names() == [("model", True)]
+
+    status, mine = await save("model 2")
+    assert status == 201 and not mine["updates"]
+    assert (await save("model"))[1]["detail"]["suggestion"] == "model 3"
+    assert (await save("model 2", level="project"))[0] == 201  # another level
+
+    await _load(flow, mine["id"])
+    await _alpha(flow, 5.0)
+    status, body = await save("model 2")
+    assert status == 409 and not body["detail"]["by_saver"]
+    assert "It is used in" in body["detail"]["message"]
+    status, again = await save("model 2", replace=True)
+    assert status == 201 and again["id"] == mine["id"]
+    await flow.run("use")
+    assert flow.data("use").alpha == 5.0
+    assert await names() == [("model", True), ("model 2", False), ("model 2", False)]
+
+    # What a saver kept under its earlier name is not updated any more, so it can be replaced.
+    await flow.put("save", params={"file_name": "other"})
+    await flow.run()
+    assert ("model", False) in await names() and ("other", True) in await names()
+    assert (await save("model"))[1]["detail"]["by_saver"] is False
+    assert (await save("model", replace=True))[0] == 201

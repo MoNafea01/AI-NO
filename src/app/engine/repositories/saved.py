@@ -165,10 +165,12 @@ def save(
     path: str | None = None,
     saver_id: str | None = None,
     source: tuple[dict, Any] | None = None,
+    replace: bool = False,
 ) -> str:
     """Keep a node's result; returns the saved node's id.
 
-    A saver that runs again replaces what it saved itself; anything else is a new entry.
+    A saver that runs again replaces what it saved itself, and adds a new entry otherwise.
+    By hand (without ``saver_id``) a name is used once at each level, see ``_taken``.
     Loaders that already ran keep their result until they run again.
     """
     from ..connections import output_kind
@@ -185,16 +187,19 @@ def save(
         rows = session.query(SavedNode).filter_by(
             user_id=_owner(session, project_id), name=name, path=path
         )
-        row = rows.filter_by(saver_id=saver_id).first() if saver_id else None
+        if saver_id:
+            row = rows.filter_by(saver_id=saver_id).first()
+        else:
+            row = _taken(session, _owner(session, project_id), name, place, replace)
         if row is None and is_outside(path):  # one file is one entry
             row = rows.first()
         if row is None:
             row = SavedNode(id=new_id(), user_id=_owner(session, project_id), name=name, **place)
-            row.path = path
             session.add(row)
         elif row.level != level:
             _put(row, place, _uses(session, row.user_id))
         write_pickle(data, path if is_outside(path) else _own_file(row.id))
+        row.path = path
         row.saver_id = saver_id
         row.description = str(description or "")
         row.node_name = node["node_name"]
@@ -204,6 +209,57 @@ def save(
         row.saved_at = datetime.now(timezone.utc)
         session.commit()
         return row.id
+
+
+class NameTakenError(Exception):
+    def __init__(self, message: str, by_saver: bool, suggestion: str):
+        self.by_saver, self.suggestion = by_saver, suggestion
+        super().__init__(message)
+
+
+def _taken(session, user_id: str, name: str, place: dict, replace: bool) -> SavedNode | None:
+    """What a result saved by hand replaces: the entry of this name at this level, if any.
+
+    Only with ``replace``, and never one that a Node Saver would write over in the next run.
+    """
+    there = session.query(SavedNode).filter_by(user_id=user_id, **place)
+    rows = there.order_by(SavedNode.saved_at.desc()).all()
+    rows = [row for row in rows if os.path.isfile(file_of(row))]
+    same = [row for row in rows if row.name == name]
+    if not same:
+        return None
+    updated = _updated(session, user_id)
+    by_saver = any(row.id in updated for row in same)
+    if replace and not by_saver:
+        return same[0]
+
+    names, n = {row.name for row in rows}, 2
+    while f"{name} {n}" in names:
+        n += 1
+    if by_saver:
+        message = (
+            f"A Node Saver already saves {name} here, and replaces it on every run. "
+            "To keep this result as it is now, use another name"
+        )
+    else:
+        message = f"{name} is already saved here. Replace it, or use another name"
+        if used := _used_in(same[0], _uses(session, user_id)):
+            message += f". It is used in {_places(used)}, which will load the new one"
+    raise NameTakenError(message, by_saver, f"{name[:245]} {n}")
+
+
+def _updated(session, user_id: str) -> set[str]:
+    """The entries that a Node Saver replaces on every run: the last one each has saved.
+
+    An earlier one, from before its name was changed, stays as it is.
+    """
+    rows = (
+        session.query(SavedNode.saver_id, SavedNode.id)
+        .join(Node, Node.id == SavedNode.saver_id)
+        .filter(SavedNode.user_id == user_id)
+        .order_by(SavedNode.saved_at)
+    )
+    return set(dict(rows.all()).values())
 
 
 # ── Managing ──────────────────────────────────────────────────────────
@@ -232,9 +288,16 @@ def _used_in(row: SavedNode, uses: list[tuple[dict, dict]]) -> list[dict]:
     return found
 
 
-def _view(row: SavedNode, uses: list[tuple[dict, dict]]) -> dict:
+def _view(row: SavedNode, uses: list[tuple[dict, dict]], updated: set[str]) -> dict:
     fields = "id level name description node_name kind port_type path saved_at"
-    return {f: getattr(row, f) for f in fields.split()} | {"used_in": _used_in(row, uses)}
+    return {f: getattr(row, f) for f in fields.split()} | {
+        "used_in": _used_in(row, uses),
+        "updates": row.id in updated,
+    }
+
+
+def _places(used_in: list[dict]) -> str:
+    return ", ".join(f"{u['project']} / {u['workflow'] or 'no workflow'}" for u in used_in)
 
 
 def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> list[dict]:
@@ -250,7 +313,8 @@ def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> li
             )
         rows = query.order_by(SavedNode.saved_at.desc()).all()
         uses = _uses(session, user_id) if rows else []
-        return [_view(row, uses) for row in rows if os.path.isfile(file_of(row))]
+        updated = _updated(session, user_id)
+        return [_view(row, uses, updated) for row in rows if os.path.isfile(file_of(row))]
 
 
 def _owned(session, user_id: str, saved_id: str) -> SavedNode:
@@ -272,8 +336,7 @@ def download(user_id: str, saved_id: str) -> tuple[str, str]:
 class UsedElsewhereError(Exception):
     def __init__(self, used_in: list[dict]):
         self.used_in = used_in
-        places = [f"{u['project']} / {u['workflow'] or 'no workflow'}" for u in used_in]
-        super().__init__(f"It is used in {', '.join(places)}, where it would no longer be seen")
+        super().__init__(f"It is used in {_places(used_in)}, where it would no longer be seen")
 
 
 def _put(row: SavedNode, place: dict, uses: list[tuple[dict, dict]]) -> None:
@@ -300,7 +363,7 @@ def move(
         if saver := row.saver_id and session.get(Node, row.saver_id):
             saver.params = {**(saver.params or {}), "level": level}
         session.commit()
-        return _view(row, uses)
+        return _view(row, uses, _updated(session, user_id))
 
 
 def copy(
@@ -334,7 +397,7 @@ def copy(
             remove_files([part])
         session.add(made)
         session.commit()
-        return _view(made, [])
+        return _view(made, [], set())
 
 
 def delete(user_id: str, saved_id: str) -> None:

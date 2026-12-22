@@ -253,6 +253,8 @@ export interface Saved {
   /** What its Node Saver called it. A full path is a file in a folder of the user's own. */
   path: string | null;
   saved_at: string | null;
+  /** A Node Saver replaces it on every run. */
+  updates: boolean;
   /** The workflows with a Node Loader that reads it. */
   used_in: { project_id: string; project: string; workflow_id: string | null; workflow: string | null }[];
 }
@@ -483,8 +485,8 @@ export const api = {
   saved: (pid: string, wid = "") =>
     json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
   /** `node` is an output, as "node_id:group:port". */
-  saveResult: (place: Place, node: string, name: string, description: string) =>
-    json<Saved>("POST", "/nodes/saved", { ...place, node, name, description }),
+  saveResult: (place: Place, node: string, name: string, description: string, replace: boolean) =>
+    json<Saved>("POST", "/nodes/saved", { ...place, node, name, description, replace }),
   moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),
   copySaved: (id: string, place: Place, name: string) =>
     json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),

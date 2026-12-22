@@ -73,6 +73,8 @@ class SavedCopy(SavedPlace):
 class SavedCreate(SavedCopy):
     node: str
     description: str = ""
+    # Put it in the place of what was saved by hand under this name, at this level.
+    replace: bool = False
 
 
 # ── Workflow Schemas ──
