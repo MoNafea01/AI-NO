@@ -198,6 +198,7 @@ which maps it to the correct engine class. A `type` sent with a node is ignored.
   API is the same value. Inside the engine it is called `node_type`
 - `family`: what kind of node it is; it groups the Models and Prepare data sections of the palette
 - `parameters[].default`: what a new node starts with
+- `parameters[].advanced`: `true` for a rarely changed one, shown in the closed Advanced section
 
 `engine/configs/registry.py` builds `NODE_REGISTRY` from it (`node_type`, `category`, `task`,
 `defaults`, and the `metadata` a model or preprocessor keeps in its params). Nothing else lists

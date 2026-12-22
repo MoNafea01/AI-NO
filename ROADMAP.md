@@ -38,9 +38,10 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Bug: after a run ends, a node can keep its "running" animation until the page is reloaded,
   although every node finished. Find whether the last update is lost on the server side (SSE) or
   in the UI, and add a test that follows a run to its end
-- [ ] Advanced parameters: mark the less common ones (such as `random_state`) as advanced in
-  `components.json`, and show them in a closed section under the main ones. Which ones are
-  advanced is still to be decided
+- [x] Advanced parameters: the less common ones are marked `"advanced": true` in
+  `components.json` and shown in a closed Advanced section. Every node with randomness has a
+  `random_state` seed there (models, Data Loader, Network Builder, Network Fitter, Train Test
+  Split); an empty seed gives a different result on every run
 
 ### Clean-up of the node catalog
 - [x] 1. The catalog is served from `components.json`; no tables, no `sync-catalog`, no

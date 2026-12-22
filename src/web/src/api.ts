@@ -104,6 +104,8 @@ export interface ParamDef {
   default?: unknown;
   choices?: string[];
   extensions?: string[];
+  /** Rarely changed: shown in the inspector's closed Advanced section. */
+  advanced?: boolean;
 }
 export interface Component {
   id: number;

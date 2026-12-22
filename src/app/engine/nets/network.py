@@ -165,9 +165,13 @@ class _Module(nn.Module):
             self.activations.append(activation)
             self.shapes.append(shape)
 
-    def initialise(self, seed: int) -> None:
-        """Glorot weights and zero biases, the same ones on every run."""
-        generator = torch.Generator().manual_seed(seed)
+    def initialise(self, seed: int | None) -> None:
+        """Glorot weights and zero biases: the same ones on every run, unless ``seed`` is None."""
+        generator = torch.Generator()
+        if seed is None:
+            generator.seed()
+        else:
+            generator.manual_seed(int(seed))
         for module in self.modules():
             if isinstance(module, nn.Linear | nn.Conv2d):
                 nn.init.xavier_uniform_(module.weight, generator=generator)
@@ -220,7 +224,7 @@ def _release(device: torch.device) -> None:
 class Network:
     """A stack of layers that can be compiled, trained and used for predictions."""
 
-    def __init__(self, layers: list[Layer], name: str = "network"):
+    def __init__(self, layers: list[Layer], name: str = "network", seed: int | None = _SEED):
         first, *rest = layers
         shape = first.options.get("shape") or [None]
         shape = shape if isinstance(shape, list | tuple) else [shape]
@@ -235,7 +239,7 @@ class Network:
         self.layers = rest
         self.input_shape = tuple(int(n) for n in shape)
         module = _Module(rest, self.input_shape)
-        module.initialise(_SEED)
+        module.initialise(seed)
         self.output_shape = (None, *module.shapes[-1])
         self._keep(module)
         self.optimizer = self.loss = None
@@ -379,8 +383,13 @@ class Network:
         validation_split: float = 0.0,
         device: str = "auto",
         on_batch: Callable[[], None] | None = None,
+        seed: int | None = _SEED,
     ) -> None:
-        """Train on the rows of ``x``, keeping a share of them aside to measure progress."""
+        """Train on the rows of ``x``, keeping a share of them aside to measure progress.
+
+        ``seed`` fixes which rows are kept aside, the order of the batches and the dropout,
+        so that a run can be repeated; None picks new ones on every run.
+        """
         if not self.loss:
             raise ValueError("Connect a Network Compiler before the fitter")
         batch_size, epochs, share = int(batch_size), int(epochs), float(validation_split or 0)
@@ -392,7 +401,8 @@ class Network:
         if len(x) != len(y):
             raise ValueError(f"X has {len(x)} rows but y has {len(y)}")
 
-        shuffle = np.random.default_rng(_SEED)
+        seed = None if seed is None else int(seed)
+        shuffle = np.random.default_rng(seed)
         rows = shuffle.permutation(len(x))
         held = int(len(x) * share)
         validation, training = rows[:held], rows[held:]
@@ -401,7 +411,8 @@ class Network:
         started = time.monotonic()
         history = []
         try:
-            torch.manual_seed(_SEED)  # for dropout
+            if seed is not None:
+                torch.manual_seed(seed)  # for dropout
             module = self._module(target)
             optimizer = OPTIMIZERS[self.optimizer](module.parameters())
             for _ in range(epochs):

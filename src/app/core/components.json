@@ -76,6 +76,12 @@
           "name": "images_per_class",
           "type": "int",
           "default": 0
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -356,6 +362,12 @@
             "l1",
             "l2"
           ]
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -393,6 +405,12 @@
           "name": "C",
           "type": "float",
           "default": 1.0
+        },
+        {
+          "name": "max_iter",
+          "type": "int",
+          "default": 100,
+          "advanced": true
         }
       ]
     },
@@ -453,6 +471,12 @@
             "l1",
             "l2"
           ]
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -559,6 +583,12 @@
           "name": "max_depth",
           "type": "int",
           "default": 5
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -587,6 +617,12 @@
           "name": "max_depth",
           "type": "int",
           "default": 5
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -620,6 +656,12 @@
           "name": "max_depth",
           "type": "int",
           "default": 5
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -653,6 +695,12 @@
           "name": "max_depth",
           "type": "int",
           "default": 5
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
@@ -676,7 +724,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 18,
@@ -698,7 +753,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 19,
@@ -720,7 +782,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 20,
@@ -742,7 +811,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 21,
@@ -764,7 +840,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 22,
@@ -786,7 +869,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 23,
@@ -936,12 +1026,14 @@
         {
           "name": "with_mean",
           "type": "bool",
-          "default": true
+          "default": true,
+          "advanced": true
         },
         {
           "name": "with_std",
           "type": "bool",
-          "default": true
+          "default": true,
+          "advanced": true
         }
       ]
     },
@@ -969,7 +1061,8 @@
         {
           "name": "copy",
           "type": "bool",
-          "default": true
+          "default": true,
+          "advanced": true
         }
       ]
     },
@@ -1000,7 +1093,8 @@
           "default": [
             25.0,
             75.0
-          ]
+          ],
+          "advanced": true
         }
       ]
     },
@@ -1678,7 +1772,14 @@
         {
           "name": "random_state",
           "type": "int",
-          "default": 42
+          "default": 42,
+          "advanced": true
+        },
+        {
+          "name": "shuffle",
+          "type": "bool",
+          "default": true,
+          "advanced": true
         }
       ]
     }
@@ -1765,7 +1866,8 @@
           "default": [
             1,
             1
-          ]
+          ],
+          "advanced": true
         },
         {
           "name": "padding",
@@ -1886,7 +1988,8 @@
           "default": [
             2,
             2
-          ]
+          ],
+          "advanced": true
         },
         {
           "name": "padding",
@@ -2031,7 +2134,14 @@
           ]
         }
       ],
-      "parameters": null
+      "parameters": [
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
+        }
+      ]
     },
     {
       "component_id": 54,
@@ -2181,6 +2291,12 @@
           "name": "validation_split",
           "type": "float",
           "default": 0.2
+        },
+        {
+          "name": "random_state",
+          "type": "int",
+          "default": 42,
+          "advanced": true
         }
       ]
     },
