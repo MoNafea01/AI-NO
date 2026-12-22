@@ -57,8 +57,13 @@ class WorkflowRepository(BaseRepository[Workflow]):
             )
             return result.scalar_one_or_none()
 
-    async def clone_workflow(self, workflow_id: str, new_name: str = None) -> Workflow | None:
-        """Deep-copy a workflow and all its nodes, generating new node IDs."""
+    async def clone_workflow(
+        self, workflow_id: str, new_name: str = None, new_description: str | None = None
+    ) -> Workflow | None:
+        """Deep-copy a workflow and all its nodes, generating new node IDs.
+
+        The copy keeps the original's description unless it is given one.
+        """
         async with self.session_factory() as session:
             original = await session.get(Workflow, workflow_id)
             if not original:
@@ -67,7 +72,7 @@ class WorkflowRepository(BaseRepository[Workflow]):
             new_wf = Workflow(
                 project_id=original.project_id,
                 name=new_name or f"{original.name} (copy)",
-                description=original.description,
+                description=original.description if new_description is None else new_description,
             )
             session.add(new_wf)
             await session.flush()

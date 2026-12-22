@@ -17,6 +17,7 @@ export interface Project {
 export interface Workflow {
   id: string;
   name: string;
+  description?: string | null;
   project_id: string;
 }
 
@@ -334,12 +335,12 @@ export const api = {
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
   workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
-  createWorkflow: (pid: string, name: string) =>
-    json<Workflow>("POST", `/workflows/${pid}/`, { name }),
-  renameWorkflow: (pid: string, wid: string, name: string) =>
-    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, { name }),
-  cloneWorkflow: (pid: string, wid: string, name: string) =>
-    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name }),
+  createWorkflow: (pid: string, name: string, description = "") =>
+    json<Workflow>("POST", `/workflows/${pid}/`, { name, description }),
+  updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string }) =>
+    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
+  cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
+    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),
   deleteWorkflow: (pid: string, wid: string) => json("DELETE", `/workflows/${pid}/${wid}`),
 
   nodes: (pid: string, wid: string) =>

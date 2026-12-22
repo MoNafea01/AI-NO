@@ -55,6 +55,33 @@ async def test_workflow_clone(client, user_a, project, workflow):
     assert r.json()["id"] != wid
 
 
+async def test_a_workflow_has_a_description_that_its_copy_keeps(client, user_a, project):
+    pid, h = project["id"], user_a["headers"]
+    r = await client.post(
+        f"/api/v1/workflows/{pid}/", json={"name": "W", "description": "Tries SVC"}, headers=h
+    )
+    assert r.status_code == 201 and r.json()["description"] == "Tries SVC"
+    wid = r.json()["id"]
+
+    r = await client.put(
+        f"/api/v1/workflows/{pid}/{wid}", json={"description": "SVC, 64 px"}, headers=h
+    )
+    assert r.json()["description"] == "SVC, 64 px" and r.json()["name"] == "W"
+
+    copy = await client.post(f"/api/v1/workflows/{pid}/{wid}/clone", json={"name": "C"}, headers=h)
+    assert copy.json()["description"] == "SVC, 64 px"  # kept when none is given
+    other = await client.post(
+        f"/api/v1/workflows/{pid}/{wid}/clone", json={"name": "D", "description": ""}, headers=h
+    )
+    assert other.json()["description"] == ""  # an empty one is a choice too
+    listed = (await client.get(f"/api/v1/workflows/{pid}/", headers=h)).json()
+    assert {w["name"]: w["description"] for w in listed} == {
+        "W": "SVC, 64 px",
+        "C": "SVC, 64 px",
+        "D": "",
+    }
+
+
 async def test_snapshot_save_list_restore_undo_redo(client, user_a, project, workflow):
     pid, wid = project["id"], workflow["id"]
     h = user_a["headers"]
@@ -82,7 +109,9 @@ async def test_snapshot_save_list_restore_undo_redo(client, user_a, project, wor
 
 
 async def test_run_status_unknown_run_is_404(client, user_a):
-    r = await client.get("/api/v1/workflows/runs/0192f0c1-2b3a-7c4d-8e5f-000000000001", headers=user_a["headers"])
+    r = await client.get(
+        "/api/v1/workflows/runs/0192f0c1-2b3a-7c4d-8e5f-000000000001", headers=user_a["headers"]
+    )
     assert r.status_code == 404
 
 

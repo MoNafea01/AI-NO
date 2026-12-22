@@ -198,11 +198,16 @@ function Bench(props: {
         {showPalette && <Palette pid={pid} components={catalog} onAdd={(item) => void addNode(item)} />}
         <main className="stage">
           <button
-            className="palette-toggle button"
+            className="palette-toggle"
             aria-expanded={showPalette}
+            aria-label={showPalette ? "Hide nodes" : "Show nodes"}
+            title={showPalette ? "Hide nodes" : "Show nodes"}
             onClick={() => setShowPalette(!showPalette)}
           >
-            {showPalette ? "Hide nodes" : "Add nodes"}
+            {/* Points the way the panel will go. */}
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d={showPalette ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
+            </svg>
           </button>
           {store.error ? (
             <p className="notice">{errorText(store.error)}</p>

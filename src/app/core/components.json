@@ -162,6 +162,57 @@
           "default": ""
         }
       ]
+    },
+    {
+      "component_id": 58,
+      "display_name": "Node Template Saver",
+      "description": "Saves Architectures connected with New Created Architectures can be found at Custom Section",
+      "name": "node_template_saver",
+      "type": "save_template",
+      "family": "saver",
+      "task": "save",
+      "inputs": [
+        {
+          "name": "Architecture",
+          "ports": [
+            {
+              "name": "architecture",
+              "type": "architecture"
+            }
+          ]
+        },
+        {
+          "name": "Node",
+          "ports": [
+            {
+              "name": "node",
+              "type": "node"
+            }
+          ]
+        },
+        {
+          "name": "Data",
+          "ports": [
+            {
+              "name": "data",
+              "type": "data"
+            }
+          ]
+        }
+      ],
+      "outputs": null,
+      "parameters": [
+        {
+          "name": "name",
+          "type": "str",
+          "default": "Custom Architecture"
+        },
+        {
+          "name": "description",
+          "type": "str",
+          "default": "Custom Architecture Description"
+        }
+      ]
     }
   ],
   "Models": [
@@ -2330,57 +2381,6 @@
         }
       ],
       "parameters": null
-    },
-    {
-      "component_id": 58,
-      "display_name": "Node Template Saver",
-      "description": "Saves Architectures connected with New Created Architectures can be found at Custom Section",
-      "name": "node_template_saver",
-      "type": "save_template",
-      "family": "saver",
-      "task": "save",
-      "inputs": [
-        {
-          "name": "Architecture",
-          "ports": [
-            {
-              "name": "architecture",
-              "type": "architecture"
-            }
-          ]
-        },
-        {
-          "name": "Node",
-          "ports": [
-            {
-              "name": "node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "name": "data",
-              "type": "data"
-            }
-          ]
-        }
-      ],
-      "outputs": null,
-      "parameters": [
-        {
-          "name": "name",
-          "type": "str",
-          "default": "Custom Architecture"
-        },
-        {
-          "name": "description",
-          "type": "str",
-          "default": "Custom Architecture Description"
-        }
-      ]
     }
   ]
 }

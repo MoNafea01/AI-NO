@@ -261,7 +261,10 @@ async def clone_workflow(
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    new_wf = await repo.clone_workflow(workflow_id, new_name=body.name if body else None)
+    description = body.description if body and "description" in body.model_fields_set else None
+    new_wf = await repo.clone_workflow(
+        workflow_id, new_name=body.name if body else None, new_description=description
+    )
     return {
         "id": new_wf.id,
         "project_id": new_wf.project_id,
