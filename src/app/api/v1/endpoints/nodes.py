@@ -14,7 +14,7 @@ from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.subflow import SubflowRepository
-from app.services.subflow_update import Use, use_version, uses_of, what_it_cuts
+from app.services.subflow_update import Use, reset_params, use_version, uses_of, what_it_loses
 from app.services.subflow_use import unpack
 
 from ...schemas.request import (
@@ -22,6 +22,7 @@ from ...schemas.request import (
     NodeLoadRequest,
     NodeSaveRequest,
     NodeUpdate,
+    ParamsReset,
     SavedCopy,
     SavedCreate,
     SavedPlace,
@@ -396,6 +397,17 @@ async def _use_of(request: Request, node) -> Use:
     return next(u for u in found if u.node_id == node.id)
 
 
+@nodes_router.post("/{node_pk}/reset-params", response_model=NodeResponse)
+async def reset_node_params(
+    request: Request, body: ParamsReset, node_pk: Id, node=Depends(require_node)
+):
+    """In a used subflow: make parameters that were changed here follow the subflow again."""
+    result = await reset_params(request.app.state.db_client, node.id, set(body.params))
+    if result is None:
+        raise HTTPException(status_code=400, detail="This node is not part of a subflow")
+    return node_response(result)
+
+
 @nodes_router.get("/{node_pk}/subflow-update", response_model=SubflowUpdateResponse)
 async def get_subflow_update(request: Request, node_pk: Id, node=Depends(require_node)):
     """What using the subflow's latest version here would change."""
@@ -407,8 +419,7 @@ async def get_subflow_update(request: Request, node_pk: Id, node=Depends(require
     return {
         "version": versions[0].number,
         "notes": [v for v in versions if v.number > use.version],
-        "cut": await what_it_cuts(db, node.id, versions[0]),
-    }
+    } | await what_it_loses(db, node.id, versions[0])
 
 
 @nodes_router.post("/{node_pk}/subflow-update", response_model=MessageResponse)

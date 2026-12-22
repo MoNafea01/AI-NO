@@ -111,6 +111,15 @@ export function useWorkflow(pid: string, wid: string) {
     [change, save],
   );
 
+  /** In a used subflow: make parameters that were changed here follow the subflow again. */
+  const resetParams = useCallback(
+    async (id: string, names: string[]) => {
+      const node = await save(() => api.resetParams(id, names));
+      if (node) change((nodes) => nodes.map((n) => (n.id === id ? { ...n, params: node.params, status: node.status } : n)));
+    },
+    [change, save],
+  );
+
   const addAll = useCallback(
     async (create: () => Promise<ApiNode[]>) => {
       const added = await save(create, true);
@@ -137,6 +146,11 @@ export function useWorkflow(pid: string, wid: string) {
         const copy = inside.find((c) => c.origin_id === n.origin_id);
         return copy ? [[n.id, copy.id] as const] : [];
       }));
+      // With the parameters that were changed there.
+      for (const n of old) {
+        const copy = inside.find((c) => c.id === copies.get(n.id));
+        if (copy && JSON.stringify(copy.params) !== JSON.stringify(n.params)) patch(copy.id, { params: n.params ?? {} });
+      }
       return { id: frame!.id, copies };
     },
     [addAll, current, patch, pid, wid],
@@ -370,7 +384,7 @@ export function useWorkflow(pid: string, wid: string) {
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
     settled: () => queue.current,
-    patch, add, addAll, addSubflowAgain, connect, disconnect, setLayout, remove, start, cancel,
+    patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();

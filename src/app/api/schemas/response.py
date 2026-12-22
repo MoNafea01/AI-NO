@@ -40,6 +40,10 @@ class SubflowVersionResponse(BaseSchema):
     created_at: datetime
 
 
+class SubflowVersionNodes(SubflowVersionResponse):
+    nodes: list[dict[str, Any]]
+
+
 class SubflowResponse(BaseSchema):
     id: Id  # also its project's
     name: str
@@ -57,10 +61,16 @@ class CutConnection(BaseSchema):
     target: str
 
 
+class LostParams(BaseSchema):
+    node: str
+    params: list[str]
+
+
 class SubflowUpdateResponse(BaseSchema):
     version: int  # the latest
     notes: list[SubflowVersionResponse]  # the versions after the one in use, newest first
     cut: list[CutConnection]  # connections that the latest has no place for
+    lost: list[LostParams]  # changed here, in nodes that the latest does not have
 
 
 class SubflowUseResponse(BaseSchema):
@@ -72,6 +82,7 @@ class SubflowUseResponse(BaseSchema):
     workflow: str
     running: bool  # it cannot be updated until the run ends
     cut: list[CutConnection]  # what updating it would cut
+    lost: list[LostParams]  # and the parameters changed there that would go
 
 
 class SubflowsUpdatedResponse(BaseSchema):

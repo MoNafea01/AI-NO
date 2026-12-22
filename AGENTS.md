@@ -217,6 +217,10 @@ src/app/
   - A use stays on its version until the user moves it (`services/subflow_update.py`): `POST /nodes/{id}/subflow-update` for
     one, `POST /subflows/{id}/update-uses` for all but those running. Nodes are matched by `origin_id`, then by name, and
     keep their results if nothing about them changed. The `GET` of each says which connections would be cut.
+  - The params of the nodes in a use can be changed there with the ordinary `PUT /nodes/{id}`. Nothing extra is stored: a
+    change is what differs from the version in use. An update keeps it, or lists it under `lost` if its node goes.
+    `POST /nodes/{id}/reset-params` goes back to the version's. The frame's `params.files` holds the names that the subflow's
+    files got here, so choosing another file with the same name still counts as a change.
   - Deleting a subflow first turns its uses into ordinary nodes (`let_go`), or is a 409 while one runs. An import or a
     restored history whose subflow or version is gone does the same (`unpack_strays`).
   - A subflow cannot be used in another subflow.

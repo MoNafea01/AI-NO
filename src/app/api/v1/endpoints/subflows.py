@@ -18,7 +18,7 @@ from app.db.sql.repositories.subflow import SubflowRepository
 from app.db.sql.repositories.workflow import WorkflowRepository
 from app.services.subflow_copy import copy_subflow
 from app.services.subflow_fold import FoldError, make_subflow
-from app.services.subflow_update import use_version, uses_of, what_it_cuts
+from app.services.subflow_update import use_version, uses_of, what_it_loses
 from app.services.subflow_use import use_subflow
 from app.services.subflows import blueprint, same
 
@@ -38,6 +38,7 @@ from ...schemas.response import (
     SubflowResponse,
     SubflowsUpdatedResponse,
     SubflowUseResponse,
+    SubflowVersionNodes,
     SubflowVersionResponse,
 )
 from ._helpers import build_snapshot, node_response
@@ -177,6 +178,12 @@ async def publish_subflow(request: Request, body: SubflowPublish, subflow=Depend
         raise HTTPException(status_code=409, detail="This subflow was just published") from None
 
 
+@subflows_router.get("/{subflow_id}/versions/{number}", response_model=SubflowVersionNodes)
+async def show_version(request: Request, number: int, subflow=Depends(require_subflow)):
+    """A published version with its nodes: what a use of it is compared with."""
+    return await get_version(request, subflow.id, number)
+
+
 @subflows_router.delete("/{subflow_id}/versions/{number}", response_model=MessageResponse)
 async def delete_version(request: Request, number: int, subflow=Depends(require_subflow)):
     """Delete a published version, or 409 if a workflow uses it. Its number is not used again."""
@@ -247,8 +254,8 @@ async def list_uses(request: Request, subflow=Depends(require_subflow)):
     found = []
     for use in await uses_of(db, subflow.id, subflow.user_id):
         behind = versions and use.version < versions[0].number
-        cut = await what_it_cuts(db, use.node_id, versions[0]) if behind else []
-        found.append(vars(use) | {"cut": cut})
+        lost = await what_it_loses(db, use.node_id, versions[0]) if behind else {}
+        found.append(vars(use) | {"cut": [], "lost": []} | lost)
     return found
 
 

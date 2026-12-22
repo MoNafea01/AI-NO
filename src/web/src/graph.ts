@@ -540,6 +540,9 @@ export const changedParams = (node: ApiNode, name: string, value: unknown): Para
   [name]: value,
 });
 
+/** Two values of a parameter are the same; one that is missing counts as empty. */
+export const sameParam = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /** A line through the points that cuts its corners at 45 degrees; short steps become one slope. */
 export function slanted(points: readonly (readonly [number, number])[]): string {
   const last = points.length - 1;

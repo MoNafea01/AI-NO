@@ -1,7 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, type CutConnection } from "../api";
+import { api, type CutConnection, type LostParams } from "../api";
+import { portLabel } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 
 /** Workflows that are not on the screen may have changed: ask for them again when they are opened. */
@@ -21,6 +22,23 @@ export function CutList({ cut }: { cut: CutConnection[] }) {
         {cut.map((c, i) => (
           <li key={i}>
             <bdi>{c.source}</bdi> to <bdi>{c.target}</bdi>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Settings changed where a subflow is used, which a version has no place for. */
+export function LostList({ lost }: { lost: LostParams[] }) {
+  if (!lost.length) return null;
+  return (
+    <div className="todo-text">
+      Changed settings will be lost, as their nodes are not in it:
+      <ul className="publish-list">
+        {lost.map((l, i) => (
+          <li key={i}>
+            <bdi>{l.node}</bdi>: {l.params.map(portLabel).join(", ")}
           </li>
         ))}
       </ul>
@@ -83,11 +101,12 @@ function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
               </small>
             </div>
             {u.version < latest && <CutList cut={u.cut} />}
+            {u.version < latest && <LostList lost={u.lost} />}
           </li>
         ))}
       </ul>
       <p className="hint">
-        {behind.length ? "Nodes that did not change keep their results." : "Every place uses the latest version."}
+        {behind.length ? "Nodes that did not change keep their results, and settings that were changed there stay." : "Every place uses the latest version."}
       </p>
     </FormDialog>
   );

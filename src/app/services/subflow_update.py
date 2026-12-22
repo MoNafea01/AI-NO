@@ -21,7 +21,7 @@ from app.db.sql.models.workflow import Workflow, WorkflowRun
 from app.db.sql.repositories.node import remove_artifact
 from app.db.sql.repositories.workflow import ACTIVE_RUN
 from app.engine.connections import given_kind
-from app.services.subflow_use import params_here, unpack
+from app.services.subflow_use import files_of, params_here, unpack
 from app.services.subflows import title
 
 
@@ -156,17 +156,95 @@ async def _loaded(session, frame_id: str) -> tuple[Node, dict[str, Node]]:
     return frame, {n.id: n for n in rows.scalars()}
 
 
-async def what_it_cuts(session_factory, frame_id: str, version: SubflowVersion) -> list[dict]:
-    """The connections that would be lost by using this version."""
+def _changed(params: dict | None, original: dict) -> set[str]:
+    """The parameters that the user changed where the subflow is used."""
+    params = params or {}
+    return {
+        k
+        for k in params.keys() | original.keys()
+        if (k in params) != (k in original) or params.get(k) != original.get(k)
+    }
+
+
+def _with(new: dict, params: dict | None, names: set[str]) -> dict:
+    """The new parameters, but with these as they are in ``params``."""
+    params = params or {}
+    kept = {k: v for k, v in new.items() if k not in names}
+    return kept | {k: params[k] for k in names if k in params}
+
+
+async def _changes(session, frame: Node, here: list[Node]) -> dict[str, set[str]]:
+    """What the user changed in each node of this use, compared with the version it uses."""
+    used = frame.params or {}
+    nodes = await session.scalar(
+        select(SubflowVersion.nodes).where(
+            SubflowVersion.project_id == used.get("subflow_id"),
+            SubflowVersion.number == used.get("version"),
+        )
+    )
+    files = used.get("files") or {}
+    original = {
+        n["id"]: n["params"] | ({"dataset_path": files[n["id"]]} if n["id"] in files else {})
+        for n in nodes or []
+    }
+    return {
+        n.id: _changed(n.params, original[n.origin_id]) if n.origin_id in original else set()
+        for n in here
+    }
+
+
+async def reset_params(session_factory, node_id: str, names: set[str]) -> Node | None:
+    """Make these parameters of a node in a used subflow follow the subflow again."""
+    async with session_factory() as session:
+        node = await session.get(Node, node_id)
+        frame = await session.get(Node, node.parent_id) if node.parent_id else None
+        if frame is None:
+            return None
+        version = await session.scalar(
+            select(SubflowVersion).where(
+                SubflowVersion.project_id == frame.params["subflow_id"],
+                SubflowVersion.number == frame.params["version"],
+            )
+        )
+        origin = next((n for n in version.nodes if n["id"] == node.origin_id), None)
+        if origin is None:
+            return None
+        wanted = {**origin, "params": {k: v for k, v in origin["params"].items() if k in names}}
+        found = await asyncio.to_thread(params_here, [wanted], version.project_id, node.project_id)
+        params = _with(node.params or {}, found[node.origin_id], names)
+        files = (frame.params.get("files") or {}) | files_of(found)
+        frame.params = {**frame.params, "files": files}
+        if params != node.params:
+            node.params, node.status = params, "pending"
+        await session.commit()
+        await session.refresh(node)
+        return node
+
+
+async def what_it_loses(session_factory, frame_id: str, version: SubflowVersion) -> dict:
+    """What using this version would lose: connections, and parameters that the user changed."""
     async with session_factory() as session:
         frame, nodes = await _loaded(session, frame_id)
-        kept = _match([n for n in nodes.values() if n.parent_id == frame.id], version)
+        here = [n for n in nodes.values() if n.parent_id == frame.id]
+        kept = _match(here, version)
         cut = await asyncio.to_thread(_cut, frame, nodes, kept, version)
-        return [names for _, _, names in cut]
+        changes = await _changes(session, frame, here)
+        staying = {row.id for row in kept.values()}
+        return {
+            "cut": [names for _, _, names in cut],
+            "lost": [
+                {"node": title(n), "params": sorted(changes[n.id])}
+                for n in here
+                if n.id not in staying and changes[n.id]
+            ],
+        }
 
 
 async def use_version(session_factory, frame_id: str, version: SubflowVersion) -> None:
-    """Make a use of the subflow like this version; what did not change keeps its result."""
+    """Make a use of the subflow like this version; what did not change keeps its result.
+
+    Parameters that the user changed here stay as they are.
+    """
     async with session_factory() as session:
         frame, nodes = await _loaded(session, frame_id)
         here = [n for n in nodes.values() if n.parent_id == frame.id]
@@ -175,6 +253,7 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
         params = await asyncio.to_thread(
             params_here, version.nodes, version.project_id, frame.project_id
         )
+        changes = await _changes(session, frame, here)
         for node, key, _ in cut:
             node.in_ports = {k: r for k, r in node.in_ports.items() if k != key}
             node.status = "pending"
@@ -183,6 +262,9 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
         for node in version.nodes:
             in_ports = remap_port_refs(node["in_ports"], ids)
             row = kept.get(node["id"])
+            wanted = params[node["id"]]
+            if row is not None:
+                wanted = _with(wanted, row.params, changes[row.id])
             if row is None:
                 row = Node(
                     id=ids[node["id"]],
@@ -196,9 +278,9 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
                 session.add(row)
             elif node["node_name"] == SUBFLOW_INPUT:
                 in_ports = row.in_ports or {}  # what this workflow connected
-            elif (row.params or {}, row.in_ports or {}) != (params[node["id"]], in_ports):
+            elif (row.params or {}, row.in_ports or {}) != (wanted, in_ports):
                 row.status = "pending"
-            row.params, row.in_ports = params[node["id"]], in_ports
+            row.params, row.in_ports = wanted, in_ports
             row.gui_meta, row.origin_id = node["gui_meta"], node["id"]
 
         staying = {row.id for row in kept.values()}
@@ -206,7 +288,11 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
         payloads = [n.payload for n in gone]
         for node in gone:
             await session.delete(node)
-        frame.params = {**frame.params, "version": version.number}
+        frame.params = {
+            **frame.params,
+            "version": version.number,
+            "files": files_of(params),
+        }
         await session.commit()
     for payload in payloads:
         await asyncio.to_thread(remove_artifact, payload)
