@@ -26,6 +26,7 @@ from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
 from app.engine.configs.const_ import SAVING_DIR
+from app.engine.connections import missing_inputs
 from app.engine.dag import (
     build_dag,
     compute_node_hash,
@@ -40,6 +41,11 @@ logger = logging.getLogger(__name__)
 
 # These exist for their side effect, so an unchanged input is no reason to skip them.
 _UNCACHED_TYPES = {"save_node", "save_template"}
+
+
+def _listed(names: list[str]) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def run_workflow_job(
@@ -118,6 +124,13 @@ def run_workflow_job(
                         continue
                     if node.type not in NODE_CLASS_REGISTRY:
                         _record_not_run(run_id, node, "failed", f"Unknown node '{node.node_name}'")
+                        error_count += 1
+                        continue
+                    missing = missing_inputs(node.node_name, node.in_ports, node.params)
+                    if missing:
+                        _record_not_run(
+                            run_id, node, "failed", f"Connect {_listed(missing)} before running it"
+                        )
                         error_count += 1
                         continue
 

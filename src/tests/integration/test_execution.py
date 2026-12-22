@@ -148,6 +148,29 @@ async def test_clearing_runs_keeps_saved_versions_and_can_keep_the_good_runs(mak
     assert [v["label"] for v in versions] == ["keep"]
 
 
+async def test_a_node_missing_inputs_says_what_to_connect(make_flow):
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("fit", "model_fitter")
+    await flow.add("score", "evaluator")
+    await flow.wire(("load", "0:0", "fit", "X"), ("fit", "0:0", "score", "Model"))
+    status, steps = await flow.run()
+    assert steps["fit"] == ("failed", "Connect Model and y before running it")
+    assert steps["score"][0] == "skipped"
+
+
+def test_the_inputs_still_needed_follow_the_editor():
+    from app.engine.connections import missing_inputs
+
+    assert missing_inputs("model_fitter", {}, {}) == ["Model", "X", "y"]
+    assert missing_inputs("model_fitter", {"Model": "a:0:0", "X": "b:0:0", "y": "b:0:1"}, {}) == []
+    assert missing_inputs("model_fitter", {"X": "b:0:0", "y": "b:0:1"}, {"model_path": "m.pkl"}) == []
+    assert missing_inputs("model_compiler", {"nn_model": "a:0:0"}, {}) == []  # an older name
+    # These take part of their inputs, or explain the problem themselves.
+    assert missing_inputs("node_saver", {}, {}) == missing_inputs("joiner", {"1": "a"}, {}) == []
+    assert missing_inputs("dense_layer", {}, {}) == missing_inputs("data_loader", {}, {}) == []
+
+
 async def test_identical_nodes_each_get_an_artifact(make_flow):
     flow = await make_flow()
     await flow.add("a", "lasso")
