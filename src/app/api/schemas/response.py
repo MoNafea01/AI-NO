@@ -87,6 +87,9 @@ class NodeResponse(BaseSchema):
     type: str = "general"
     project_id: Id | None = None
     workflow_id: Id | None = None
+    # In a flow that is used here: its "flow" node, and the node of the flow it is a copy of.
+    parent_id: Id | None = None
+    origin_id: Id | None = None
     gui_meta: dict[str, Any] | None = {}
     in_ports: dict[str, str] | None = {}
     out_ports: dict[str, str] | None = {}

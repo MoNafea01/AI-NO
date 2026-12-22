@@ -1,5 +1,6 @@
 """What Node Savers keep, the look kept with an account, and upgrading a local database."""
 
+import re
 import sqlite3
 
 import joblib
@@ -129,6 +130,13 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         db.execute("ALTER TABLE users DROP COLUMN preferences")
         db.execute("DROP TABLE saved_nodes")
         db.execute("DROP TABLE flow_versions")
+        # A column with a foreign key cannot be dropped, so the empty table is made again.
+        (made,) = db.execute("SELECT sql FROM sqlite_master WHERE name = 'nodes'").fetchone()
+        db.execute("DROP TABLE nodes")
+        lines = [line for line in made.split("\n") if "parent_id" not in line]
+        made = "\n".join(line for line in lines if "origin_id" not in line)
+        db.execute(re.sub(r",\s*\)\s*$", ")", made))
+        db.execute("CREATE INDEX ix_nodes_workflow_id ON nodes (workflow_id)")
         db.execute("ALTER TABLE projects DROP COLUMN kind")
         db.execute(
             "CREATE TABLE node_templates (id CHAR(32) PRIMARY KEY, user_id CHAR(32) NOT NULL"
@@ -200,4 +208,5 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         # A node's type and task now come from the catalog, by its name.
         columns = {r[1] for r in db.execute("PRAGMA table_info(nodes)")}
         assert not {"component_id", "type", "task"} & columns
+        assert {"parent_id", "origin_id"} <= columns
     db.close()

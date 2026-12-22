@@ -63,6 +63,12 @@ class NodeRepository(BaseRepository[Node]):
             result = await session.execute(query)
             return result.scalar_one_or_none()
 
+    async def get_inside(self, frame_id: str) -> list[Node]:
+        """The nodes of a flow used in a workflow."""
+        async with self.session_factory() as session:
+            result = await session.execute(select(Node).where(Node.parent_id == frame_id))
+            return list(result.scalars().all())
+
     # ── Bulk / Clear ──────────────────────────────────────────────────────
 
     async def clear_project_nodes(self, project_id: str) -> int:
@@ -152,7 +158,8 @@ class NodeRepository(BaseRepository[Node]):
         if not node:
             return False
 
-        _remove_artifact(node.payload)
+        for row in (node, *await self.get_inside(node_id)):
+            _remove_artifact(row.payload)
         return await self.delete(node_id)
 
     async def clear_workflow_with_files(

@@ -19,6 +19,8 @@ export type CardData = {
   reused: boolean;
   /** Why the last run computed it again, if it had a result before. */
   recomputed: string | undefined;
+  /** How many of a flow's nodes are done. */
+  progress: string | undefined;
   /** The last run went wrong and its problems are on show: the failed node stands out. */
   alert: boolean;
   onTurn: (ids: string[], turn: Turn) => void;
@@ -33,7 +35,7 @@ const SIDES: Record<Direction, [Position, Position]> = {
   up: [Position.Top, Position.Bottom],
 };
 
-const WORDS: Record<ApiNode["status"], string> = {
+export const WORDS: Record<ApiNode["status"], string> = {
   pending: "Not run yet",
   running: "Running…",
   completed: "Done",
@@ -42,8 +44,8 @@ const WORDS: Record<ApiNode["status"], string> = {
   cancelled: "Stopped",
 };
 
-function reading({ node, result, todo, outdated, outputs: ports }: CardData): string {
-  if (node.status === "running") return WORDS.running;
+function reading({ node, result, todo, outdated, progress, outputs: ports }: CardData): string {
+  if (node.status === "running") return progress ? `Running, ${progress}` : WORDS.running;
   if (node.status === "failed" || node.status === "skipped") return WORDS[node.status];
   if (todo) return todo;
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);

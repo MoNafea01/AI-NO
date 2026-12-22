@@ -3,11 +3,12 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
-import { isFlowPort, loaderOutput, nodeTitle } from "../graph";
+import { cardOf, isFlow as isFlowCard, isFlowPort, loaderOutput, nodeTitle, placeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
+import { FlowInspector } from "./FlowInspector";
 import { Inspector } from "./Inspector";
 import type { NewNode } from "./dnd";
 import { Palette } from "./Palette";
@@ -107,7 +108,8 @@ function Bench(props: {
 
   /** Select a node and bring it into view. */
   const showNode = useCallback(
-    (id: string) => {
+    (wanted: string) => {
+      const id = cardOf(nodes ?? [], wanted); // one in a flow is shown by the flow
       flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
       setSelected(id);
       // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
@@ -119,7 +121,7 @@ function Bench(props: {
         void flow.setCenter(x + width / 2, y + height / 2, { zoom: flow.getZoom(), duration: 300 });
       }, 80);
     },
-    [flow],
+    [flow, nodes],
   );
   const lastRun = store.run;
   const problemRun =
@@ -138,8 +140,12 @@ function Bench(props: {
   }
 
   async function addNode(item: NewNode, at?: { x: number; y: number }) {
-    const place = at ?? freePlace(flow, nodes ?? []);
+    const place = at ?? freePlace(flow, (nodes ?? []).filter((n) => !n.parent_id));
     const location = { location_x: Math.round(place.x), location_y: Math.round(place.y) };
+    if (item.kind === "flow") {
+      await store.addAll(() => api.useFlow(item.id, pid, wid, location));
+      return;
+    }
     if (item.kind === "saved") {
       await add(() =>
         api.createNode(pid, wid, {
@@ -165,14 +171,26 @@ function Bench(props: {
   }
 
   async function duplicate(original: ApiNode) {
+    const beside = {
+      location_x: (original.gui_meta?.location_x ?? 0) + 40,
+      location_y: (original.gui_meta?.location_y ?? 0) + 60,
+    };
+    if (isFlowCard(original)) {
+      const again = await store.addFlowAgain(original, beside, `${nodeTitle(original)} copy`);
+      for (const n of nodes ?? []) {
+        const copy = again?.copies.get(n.id);
+        const source = n.node_name === "flow_input" ? n.in_ports?.Value : undefined;
+        if (copy && source) store.patch(copy, { in_ports: { Value: source } });
+      }
+      return;
+    }
     await add(() =>
       api.createNode(pid, wid, {
         node_name: original.node_name,
         params: original.params ?? {},
         in_ports: original.in_ports ?? {},
         displayed_name: `${nodeTitle(original)} copy`,
-        location_x: (original.gui_meta?.location_x ?? 0) + 40,
-        location_y: (original.gui_meta?.location_y ?? 0) + 60,
+        ...beside,
         input_group: original.gui_meta?.input_group,
         output_group: original.gui_meta?.output_group,
         direction: original.gui_meta?.direction,
@@ -285,7 +303,10 @@ function Bench(props: {
             />
           )}
         </main>
-        {node && (
+        {node && isFlowCard(node) && (
+          <FlowInspector key={node.id} node={node} store={store} onDuplicate={() => void duplicate(node)} />
+        )}
+        {node && !isFlowCard(node) && (
           <Inspector
             key={node.id}
             node={node}
@@ -320,7 +341,7 @@ function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
   const names = run.steps
     .filter((s) => s.status === "pending" || s.status === "running")
     .flatMap((s) => nodes?.find((n) => n.id === s.node_id) ?? [])
-    .map(nodeTitle);
+    .map((n) => placeTitle(nodes ?? [], n));
   const failed = run.steps.filter((s) => s.status === "failed").length;
   let text = RUN_WORDS[run.status];
   if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;

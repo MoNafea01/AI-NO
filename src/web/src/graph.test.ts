@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
-  connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
+  cables, cardOf, connections, downstream, flowParts, flowStatus, realConnection, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
   familyGroups, flowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
@@ -312,4 +312,30 @@ test("a flow's input stands for one kind of thing", () => {
   expect(why("in", "t", "Model")).toBeNull();
   expect(why("iris", "in", "Value")).toBe("'Flow input' needs a model, but 'Iris' gives data");
   expect(why("t", "in", "Value")).toBe("This would make a circle");
+});
+
+test("a flow in a workflow is one card", () => {
+  const inside = (id: string, name: string, in_ports = {}, y = 0) =>
+    ({ ...node(id, name, in_ports), parent_id: "f", gui_meta: { displayed_name: id, location_y: y } }) as ApiNode;
+  const drawn = [
+    node("iris", "data_loader"),
+    node("f", "flow"),
+    inside("y", "flow_input", { Value: "iris:0:1" }, 90),
+    inside("X", "flow_input", { Value: "iris:0:0" }),
+    inside("fit", "model_fitter", { X: "X:0:0", y: "y:0:0" }),
+    inside("out", "flow_output", { Value: "fit:0:0" }),
+    node("test", "predictor", { "Fitted Model": "out:0:0" }),
+  ];
+  const parts = flowParts(drawn).get("f")!;
+  expect(parts.inputs.map((n) => n.id)).toEqual(["X", "y"]); // as drawn, from the top
+  expect(parts.steps.map((n) => n.id)).toEqual(["fit"]);
+  const between = cables(drawn);
+  expect(between.map((c) => `${c.source}/${c.sourcePort}>${c.target}/${c.input}`)).toEqual([
+    "iris/0:1>f/y", "iris/0:0>f/X", "f/out>test/Fitted Model",
+  ]);
+  for (const { real, ...cable } of between) expect(realConnection(drawn, cable)).toEqual(real);
+  expect([cardOf(drawn, "fit"), cardOf(drawn, "iris")]).toEqual(["f", "iris"]);
+  expect(flowStatus(parts.all)).toBe("completed");
+  expect(flowStatus([...parts.all, { ...parts.steps[0]!, status: "skipped" }])).toBe("skipped");
+  expect(flowStatus([])).toBe("pending");
 });

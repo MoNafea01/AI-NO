@@ -4,7 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
-import { connections, directionOf, isVertical, slanted } from "./graph";
+import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
 import { Settings } from "./Settings";
@@ -181,6 +181,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
     queryKey: ["project-nodes", project.id],
     queryFn: () => api.projectNodes(project.id),
   });
+  const count = nodes.data?.filter((n) => !n.parent_id).length;
 
   async function download() {
     try {
@@ -197,7 +198,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         <strong dir="auto">{project.name}</strong>
         {project.description && <p dir="auto">{project.description}</p>}
         <small>
-          {nodes.data ? `${nodes.data.length} ${nodes.data.length === 1 ? "node" : "nodes"}, ` : ""}
+          {count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}
           created {timeAgo(project.created_at)}
         </small>
       </Link>
@@ -271,7 +272,8 @@ const pulled = ([x, y]: readonly [number, number], side: Direction, by: number) 
 export function Schematic({ nodes }: { nodes: ApiNode[] }) {
   const { theme } = useAppearance();
   const first = nodes[0]?.workflow_id;
-  const shown = nodes.filter((n) => n.workflow_id === first);
+  const workflow = nodes.filter((n) => n.workflow_id === first);
+  const shown = workflow.filter((n) => !n.parent_id);
   const at = new Map(
     shown.map((n) => [n.id, [n.gui_meta?.location_x ?? 0, n.gui_meta?.location_y ?? 0] as const]),
   );
@@ -283,7 +285,7 @@ export function Schematic({ nodes }: { nodes: ApiNode[] }) {
   const height = Math.max(260, Math.max(...ys, 0) - y0 + 110);
   return (
     <svg className="schematic" viewBox={`${x0 - 40} ${y0 - 40} ${width + 80} ${height + 80}`} aria-hidden="true">
-      {connections(shown).map((c) => {
+      {cables(workflow).map((c) => {
         const from = facing.get(c.source)!;
         const to = facing.get(c.target)!;
         const [ax, ay] = edgeOf(at.get(c.source)!, from);

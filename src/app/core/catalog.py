@@ -8,6 +8,10 @@ import functools
 import json
 from pathlib import Path
 
+# The ports of a flow, and its place in a workflow that uses it.  That one is not in the file:
+# it is a frame around other nodes and never runs, see ``services/flow_use.py``.
+FLOW_INPUT, FLOW_OUTPUT, FLOW_FRAME = "flow_input", "flow_output", "flow"
+
 PATH = Path(__file__).with_name("components.json")
 
 # What may be connected to an input of each kind, besides an output of the same kind.

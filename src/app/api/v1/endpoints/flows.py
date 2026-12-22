@@ -11,13 +11,20 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.auth import get_current_user
 from app.core.ids import Id
-from app.core.ownership import get_owned_project
+from app.core.ownership import get_owned_project, require_project
 from app.db.sql.repositories.flow import FlowRepository
 from app.db.sql.repositories.node import NodeRepository
+from app.services.flow_use import use_flow
 from app.services.flows import blueprint, same
 
-from ...schemas.request import FlowCreate, FlowPublish
-from ...schemas.response import FlowDetailResponse, FlowResponse, FlowVersionResponse
+from ...schemas.request import FlowCreate, FlowPublish, FlowUse
+from ...schemas.response import (
+    FlowDetailResponse,
+    FlowResponse,
+    FlowVersionResponse,
+    NodeResponse,
+)
+from ._helpers import node_response
 
 flows_router = APIRouter(prefix="/flows", tags=["flows"])
 
@@ -108,3 +115,28 @@ async def publish_flow(request: Request, body: FlowPublish, flow=Depends(require
         )
     except IntegrityError:  # published twice at once
         raise HTTPException(status_code=409, detail="This flow was just published") from None
+
+
+@flows_router.post("/{flow_id}/use", response_model=list[NodeResponse], status_code=201)
+async def use_flow_here(
+    request: Request,
+    body: FlowUse,
+    workflow_id: Id,
+    project=Depends(require_project),
+    flow=Depends(require_flow),
+):
+    """Add a version of the flow to a workflow: its "flow" node, then the nodes in it."""
+    if project.kind == "flow":
+        raise HTTPException(status_code=400, detail="A flow cannot be used inside another flow yet")
+    db = request.app.state.db_client
+    if not await NodeRepository(db).workflow_in_project(workflow_id, project.id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    versions = await _repo(request).versions(flow.id)
+    if not versions:
+        raise HTTPException(status_code=400, detail=f"'{flow.name}' has not been published yet")
+    version = next((v for v in versions if body.version in (None, v.number)), None)
+    if version is None:
+        raise HTTPException(status_code=404, detail=f"There is no version {body.version}")
+    place = (body.location_x, body.location_y)
+    nodes = await use_flow(db, flow, version, project.id, workflow_id, place)
+    return [node_response(n) for n in nodes]

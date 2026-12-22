@@ -56,7 +56,10 @@ export function NameField({ value }: { value: string }) {
 }
 
 /** Everything saved that this workflow can use, by level. Adding one makes a Node Loader that reads it. */
-export function SavedTab({ pid, wid, onAdd }: { pid: string; wid: string; onAdd: (item: NewNode) => void }) {
+export function SavedTab(props: { pid: string; wid: string; isFlow: boolean; onAdd: (item: NewNode) => void }) {
+  const { pid, wid, onAdd } = props;
+  const flows = useQuery({ queryKey: ["flows"], queryFn: api.flows, enabled: !props.isFlow });
+  const published = props.isFlow ? [] : (flows.data ?? []).filter((f) => f.version);
   const saved = useQuery(savedQuery(pid, wid));
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -78,7 +81,29 @@ export function SavedTab({ pid, wid, onAdd }: { pid: string; wid: string; onAdd:
   return (
     <div className="palette-body">
       {saved.error && <p className="error">{errorText(saved.error)}</p>}
-      {saved.data?.length === 0 && (
+      {flows.error && <p className="error">{errorText(flows.error)}</p>}
+      {published.length > 0 && (
+        <details open>
+          <summary>
+            Flows <small>{published.length}</small>
+          </summary>
+          {published.map((f) => {
+            const item: NewNode = { kind: "flow", id: f.id, name: f.name };
+            return (
+              <button
+                key={f.id}
+                className={`palette-item ${carries(f.version!.outputs[0]?.type ?? "data")}`}
+                title={f.description || undefined}
+                onClick={() => onAdd(item)}
+                {...dragged(item)}
+              >
+                <span dir="auto">{f.name}</span> <small>version {f.version!.number}</small>
+              </button>
+            );
+          })}
+        </details>
+      )}
+      {saved.data?.length === 0 && !published.length && (
         <p className="hint">
           Nothing saved yet. Connect a Node Saver, or run a node, select it and choose “Save result”. You can then
           use the result again without running the node.

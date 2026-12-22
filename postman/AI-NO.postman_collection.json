@@ -94,6 +94,10 @@
     {
       "key": "flow_id",
       "value": ""
+    },
+    {
+      "key": "flow_node",
+      "value": ""
     }
   ],
   "item": [
@@ -1762,6 +1766,65 @@
                 }
               }
             }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Use flow in a workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/flows/{{flow_id}}/use?project_id={{project_id}}&workflow_id={{workflow_id}}",
+            "description": "Gives the \"flow\" node, then the nodes in it. Without \"version\" it is the latest. Connect to the flow through its flow_input and flow_output nodes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"location_x\": 0,\n  \"location_y\": 300\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parse = () => pm.response.json();",
+                  "const save = (name, value) => pm.collectionVariables.set(name, String(value));",
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "save('flow_node', parse()[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit in this workflow",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/nodes/{{flow_node}}/unpack",
+            "description": "Turns the flow into ordinary nodes, with their connections and results. They no longer follow the flow."
           },
           "event": [
             {

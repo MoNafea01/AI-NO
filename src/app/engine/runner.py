@@ -85,6 +85,13 @@ def run_workflow_job(
             return {"status": "not_started", "run_id": run_id}
 
         nodes = NodeRepository.sync_get_by_workflow(project_id, workflow_id)
+        # A flow stands for the nodes in it, and is not run itself.
+        frames = {n.id for n in nodes if n.node_name == catalog.FLOW_FRAME}
+        nodes = [n for n in nodes if n.id not in frames]
+        if changed_node_ids:
+            chosen = frames.intersection(changed_node_ids)
+            changed_node_ids = [i for i in changed_node_ids if i not in frames]
+            changed_node_ids += [n.id for n in nodes if n.parent_id in chosen]
 
         dag = build_dag(nodes)
         node_map = {n.id: n for n in nodes}
@@ -129,6 +136,9 @@ def run_workflow_job(
                         continue
                     missing = missing_inputs(node.node_name, node.in_ports, node.params)
                     if missing:
+                        # An input of a flow goes by the name on its card.
+                        if node.parent_id and node.node_name == catalog.FLOW_INPUT:
+                            missing = [_title(node)]
                         _record_not_run(
                             run_id, node, "failed", f"Connect {_listed(missing)} before running it"
                         )

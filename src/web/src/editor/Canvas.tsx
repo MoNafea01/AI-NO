@@ -13,11 +13,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppearance } from "../appearance";
-import { type Component } from "../api";
+import type { ApiNode, Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
-  type Carries, carries as carriedBy, flowKinds, whyNot,
+  cables, type Carries, carries as carriedBy, flowKinds, flowParts, flowStatus, isFlow, nodeTitle, portLabel, realConnection, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
@@ -31,7 +31,7 @@ const FIT = { maxZoom: 1, padding: "48px" } as const;
 const nodeTypes = { card: NodeCard };
 const edgeTypes = { wire: Wire };
 
-const toConnection = (c: FlowConnection | Edge): Connection => ({
+const asDrawn = (c: FlowConnection | Edge): Connection => ({
   source: c.source,
   sourcePort: c.sourceHandle ?? "0:0",
   target: c.target,
@@ -50,6 +50,7 @@ export function Canvas(props: {
   const { theme } = useAppearance();
   const { connect, disconnect, patch, remove, results } = store;
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
+  const toConnection = (c: FlowConnection | Edge) => realConnection(nodes, asDrawn(c));
   const flow = useReactFlow();
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
@@ -84,6 +85,7 @@ export function Canvas(props: {
 
   useEffect(() => {
     const links = connections(nodes);
+    const flows = flowParts(nodes);
     const old = outdated(nodes);
     const through = flowKinds(nodes, components);
     /** An input or output of a flow looks like what goes through it. */
@@ -100,7 +102,43 @@ export function Canvas(props: {
     );
     setCards((previous) => {
       const before = new Map(previous.map((c) => [c.id, c]));
-      return nodes.map((node) => {
+      const ofFlow = (node: ApiNode): CardNode => {
+        const { inputs, outputs, steps, all } = flows.get(node.id)!;
+        const known = before.get(node.id);
+        const port = (n: ApiNode) => ({ name: nodeTitle(n), carries: carriedBy(through.get(n.id)!) });
+        const given = outputs.map((n) => ({ ref: n.id, ...port(n) }));
+        const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
+        const [only] = outputs;
+        const status = flowStatus(all);
+        return {
+          ...known,
+          id: node.id,
+          type: "card" as const,
+          position: known?.dragging
+            ? known.position
+            : { x: node.gui_meta?.location_x ?? 0, y: node.gui_meta?.location_y ?? 0 },
+          data: {
+            node: { ...node, status },
+            title: nodeTitle(node),
+            kind: `Flow, version ${String(node.params?.version)}`,
+            carries: given[0]?.carries ?? "data",
+            inputs: inputs.map((n) => ({ key: n.id, ...port(n) })),
+            outputs: given,
+            inputLayout: 0,
+            outputLayout: 0,
+            result: outputs.length === 1 ? results.get(only!.id) : undefined,
+            todo: open.length ? `Connect ${open.join(", ")}` : "",
+            outdated: all.some((n) => old.has(n.id)),
+            reused: all.every((n) => reused.has(n.id)),
+            recomputed: undefined,
+            progress: `${steps.filter((n) => n.status === "completed").length} of ${steps.length}`,
+            alert: props.alerting,
+            onTurn: turn,
+          },
+        };
+      };
+      return nodes.filter((n) => !n.parent_id).map((node) => {
+        if (isFlow(node)) return ofFlow(node);
         const component = components.get(node.node_name);
         const inLayout = inputLayout(node, component);
         const outLayout = shownLayout.get(node.id)!;
@@ -128,6 +166,7 @@ export function Canvas(props: {
             outdated: old.has(node.id),
             reused: reused.has(node.id),
             recomputed: recomputed.get(node.id),
+            progress: undefined,
             alert: props.alerting,
             onTurn: turn,
           },
@@ -137,21 +176,26 @@ export function Canvas(props: {
     setWires((previous) => {
       const before = new Map(previous.map((w) => [w.id, w]));
       const byId = new Map(nodes.map((n) => [n.id, n]));
-      return links.map((c) => {
+      return cables(nodes).map(({ real: c, ...drawn }) => {
         const id = `${c.target}:${c.input}`;
         const source = byId.get(c.source)!;
         const component = components.get(source.node_name);
         const found = findOutput(component, c.sourcePort);
-        const carries = found ? like(c.source, [found])[0]!.carries : "data";
-        const output = outputAt(results.get(c.source), component, c.sourcePort);
+        const kind = through.get(c.source);
+        const carries = kind ? carriedBy(kind) : (found?.carries ?? "data");
+        const output = kind
+          ? results.get(c.source)?.outputs[0]
+          : outputAt(results.get(c.source), component, c.sourcePort);
         return {
           ...before.get(id),
           id,
           type: "wire" as const,
-          source: c.source,
-          sourceHandle: sameOutput(component, shownLayout.get(c.source)!, c.sourcePort) ?? c.sourcePort,
-          target: c.target,
-          targetHandle: c.input,
+          source: drawn.source,
+          sourceHandle: source.parent_id
+            ? drawn.sourcePort
+            : sameOutput(component, shownLayout.get(c.source)!, c.sourcePort) ?? c.sourcePort,
+          target: drawn.target,
+          targetHandle: drawn.input,
           data: {
             carries,
             reading: output && carries === "data" ? describe(output) : "",

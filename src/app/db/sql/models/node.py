@@ -34,6 +34,13 @@ class Node(SQLAlchemyBase, TimestampMixin):
         index=True,
     )
 
+    # For a node of a flow that is used in this workflow: the flow's frame, and the node of the
+    # flow's version it is a copy of (see services/flow_use.py)
+    parent_id = Column(
+        IdType, ForeignKey("nodes.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    origin_id = Column(IdType, nullable=True)
+
     # Graph connections (stored as JSON dicts: {"port_name": "node_id:group_idx:port_idx"})
     out_ports = Column(JSON, default=dict)
     in_ports = Column(JSON, default=dict)

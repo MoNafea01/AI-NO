@@ -9,10 +9,10 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from app.core import catalog
+from app.core.catalog import FLOW_INPUT as INPUT
+from app.core.catalog import FLOW_OUTPUT as OUTPUT
 from app.core.ports import ref_node_id
 from app.engine.connections import missing_inputs, output_kind, wrong_inputs
-
-INPUT, OUTPUT = "flow_input", "flow_output"
 
 
 @dataclass

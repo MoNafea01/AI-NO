@@ -285,6 +285,8 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | POST | `/api/v1/flows/` | Create a flow; it is also a project, so nodes and runs use the project endpoints |
 | GET | `/api/v1/flows/{id}` | Versions, and what stops or warns about publishing |
 | POST | `/api/v1/flows/{id}/publish` | Keep the flow as its next version |
+| POST | `/api/v1/flows/{id}/use` | Add a version of the flow to a workflow as one node |
+| POST | `/api/v1/nodes/{id}/unpack` | Turn a flow in a workflow into ordinary nodes |
 
 ### Runs
 | Method | Endpoint | Description |

@@ -12,6 +12,24 @@ import { LevelField, NameField } from "./Saved";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
+export function TitleInput({ title, onChange }: { title: string; onChange: (title: string) => void }) {
+  return (
+    <input
+      key={title}
+      className="title-input"
+      aria-label="Node name"
+      dir="auto"
+      defaultValue={title}
+      onBlur={(e) => {
+        const value = e.target.value.trim();
+        if (value && value !== title) onChange(value);
+        else e.target.value = title;
+      }}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
 export function Inspector(props: {
   node: ApiNode;
   component: Component | undefined;
@@ -35,19 +53,7 @@ export function Inspector(props: {
   return (
     <aside className="inspector" aria-label="Selected node">
       <header>
-        <input
-          key={title}
-          className="title-input"
-          aria-label="Node name"
-          dir="auto"
-          defaultValue={title}
-          onBlur={(e) => {
-            const value = e.target.value.trim();
-            if (value && value !== title) store.patch(node.id, { displayed_name: value });
-            else e.target.value = title;
-          }}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        />
+        <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
         {title !== kind && <small>{kind}</small>}
         {component?.description && <p>{component.description}</p>}
       </header>
@@ -415,7 +421,7 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
 
 // ── Results ─────────────────────────────────────────────────────────
 
-function OutputView({ output, name }: { output: Output; name: string }) {
+export function OutputView({ output, name }: { output: Output; name: string }) {
   if (output.kind === "none") return null;
   if (output.kind === "scalar") {
     return (

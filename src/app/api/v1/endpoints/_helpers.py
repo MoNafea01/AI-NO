@@ -29,6 +29,8 @@ def node_response(node) -> NodeResponse:
         type=node.type,
         project_id=node.project_id,
         workflow_id=node.workflow_id,
+        parent_id=node.parent_id,
+        origin_id=node.origin_id,
         gui_meta=gui_meta,
         in_ports=node.in_ports or {},
         out_ports=node.out_ports or {},
