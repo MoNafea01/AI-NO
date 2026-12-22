@@ -46,8 +46,12 @@ async def test_a_connection_of_the_wrong_kind_is_named(
     flow = await make_flow()
     await _with_data(flow)
     await flow.add("n", node_name, displayed_name="My node")
-    data_ports = {"X": "0:0", "y": "0:1", "Data": "0:0"}
-    await flow.wire((source, "0:0", "n", key), *(("load", data_ports[k], "n", k) for k in data))
+    data_ports = {"X": "X", "y": "y", "Data": "X"}
+    given = {"imputer": "preprocessor", "ridge": "model", "load": "X"}[source]
+    await flow.wire(
+        (source, given, "n", key),
+        *(("load", data_ports[k], "n", k) for k in data),
+    )
     _, steps = await flow.run()
     assert steps["n"] == ("failed", message)
 
@@ -57,7 +61,9 @@ async def test_a_preprocessor_that_learns_nothing_needs_no_fitting(make_flow):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("norm", "normalizer")
     await flow.add("t", "preprocessor_transformer")
-    await flow.wire(("norm", "0:0", "t", "Fitted Preprocessor"), ("load", "0:0", "t", "Data"))
+    await flow.wire(
+        ("norm", "preprocessor", "t", "Fitted Preprocessor"), ("load", "X", "t", "Data")
+    )
     status, steps = await flow.run()
     assert status == "completed", steps
 
@@ -69,11 +75,11 @@ async def test_a_loaded_node_is_what_was_saved(make_flow):
     await flow.add("save", "node_saver", params={"file_name": "trained"})
     await flow.add("save2", "node_saver", params={"file_name": "imputer"})
     await flow.wire(
-        ("ridge", "0:0", "fit", "Model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
-        ("fit", "0:0", "save", "Node"),
-        ("imputer", "0:0", "save2", "Node"),
+        ("ridge", "model", "fit", "Model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+        ("fit", "fitted_model", "save", "Node"),
+        ("imputer", "preprocessor", "save2", "Node"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -86,8 +92,8 @@ async def test_a_loaded_node_is_what_was_saved(make_flow):
         await flow.add(name, "node_loader", params={"saved_id": saved[name]["id"]})
         await flow.add(f"predict_{name}", "predictor")
         await flow.wire(
-            (name, "0:0", f"predict_{name}", "Fitted Model"),
-            ("load", "0:0", f"predict_{name}", "X"),
+            (name, "node", f"predict_{name}", "Fitted Model"),
+            ("load", "X", f"predict_{name}", "X"),
         )
     _, steps = await flow.run()
     assert steps["predict_trained"][0] == "completed", steps
@@ -100,7 +106,7 @@ async def test_a_result_deleted_from_the_disk_is_made_again(make_flow, only_the_
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     assert (await flow.run())[0] == "completed"
     os.remove((await flow.get("load"))["payload"]["node_data"])
     status, steps = await flow.run(*(["split"] if only_the_last else []))
@@ -111,7 +117,7 @@ async def test_a_damaged_result_names_its_node(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"}, displayed_name="Flowers")
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     await flow.run("load")
     with open((await flow.get("load"))["payload"]["node_data"], "w") as f:
         f.write("Error: something")

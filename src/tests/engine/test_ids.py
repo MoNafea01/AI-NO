@@ -23,6 +23,6 @@ def test_parse_id():
 
 def test_remap_keeps_unknown_refs():
     old, new = new_id(), new_id()
-    ports = {"a": f"{old}:0:1", "b": "5:0:0", "c": "5"}
-    assert remap_port_refs(ports, {old: new}) == {"a": f"{new}:0:1", "b": "5:0:0", "c": "5"}
-    assert remap_port_refs(ports, {"5": new}) == {"a": f"{old}:0:1", "b": f"{new}:0:0", "c": new}
+    ports = {"a": f"{old}:out", "b": "5:out", "c": "5"}
+    assert remap_port_refs(ports, {old: new}) == {"a": f"{new}:out", "b": "5:out", "c": "5"}
+    assert remap_port_refs(ports, {"5": new}) == {"a": f"{old}:out", "b": f"{new}:out", "c": new}

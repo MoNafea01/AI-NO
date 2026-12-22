@@ -36,7 +36,7 @@ async def test_cancel_stops_before_the_next_node(make_flow, monkeypatch):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
 
     from app.services.node_service import NodeService
 
@@ -75,12 +75,12 @@ async def test_cancel_interrupts_network_training(make_flow):
     await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
     await flow.add("fit", "nn_fitter", params={"epochs": 100_000})
     await flow.wire(
-        ("input", "0:0", "d", "layer"),
-        ("d", "0:0", "net", "layer"),
-        ("net", "0:0", "compile", "model"),
-        ("compile", "0:0", "fit", "model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
+        ("input", "layer", "d", "layer"),
+        ("d", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
     )
     args = await flow.start()
     task = asyncio.create_task(flow.execute(args))

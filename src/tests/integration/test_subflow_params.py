@@ -76,10 +76,7 @@ async def test_changes_in_a_node_that_goes_are_announced(used, drawn):  # noqa: 
     await drawn.c.delete(f"/api/v1/nodes/{drawn.ids['lr']}", headers=drawn.h)
     await drawn.add("svc", "svc", displayed_name="SVC")
     await drawn.wire(
-        ("svc", "0:0", "fit", "Model"),
-        ("X", "0:0", "fit", "X"),
-        ("y", "0:0", "fit", "y"),
-        out_ports=False,
+        ("svc", "model", "fit", "Model"), ("X", "Value", "fit", "X"), ("y", "Value", "fit", "y")
     )
     assert (await _publish(drawn, untested=True)).status_code == 201
     lost = [{"node": "Model", "params": ["C"]}]
@@ -97,7 +94,7 @@ async def test_another_file_with_the_same_name_is_a_change(drawn, make_flow):  #
 
     await upload(drawn, "a,b\n1,2\n3,4\n")
     await drawn.add("table", "data_loader", params={"dataset_path": "table.csv"})
-    await drawn.wire(("table", "0:0", "out", "Value"), out_ports=False)
+    await drawn.wire(("table", "X", "out", "Value"))
     assert (await _publish(drawn, untested=True)).status_code == 201
     f = await make_flow()
     await upload(f, "other\n1\n")

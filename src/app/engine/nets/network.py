@@ -16,7 +16,6 @@ from torch import nn
 from torch.nn import functional as F  # noqa: N812
 
 from ..compute import device_name, pick_device
-from ..repositories.execution import OLD_NETWORK
 
 _SEED = 42
 _PREDICT_BATCH = 64
@@ -500,8 +499,6 @@ def as_network(value) -> Network:
         return value
     if isinstance(value, str):  # how a failed load is reported
         raise ValueError(value)
-    if type(value).__module__.split(".")[0] in ("keras", "tensorflow"):
-        raise ValueError(OLD_NETWORK)
     if value is None:
         raise ValueError("The network has no result yet. Run the node it comes from first")
     raise ValueError(f"A neural network is needed here, not {type(value).__name__}")

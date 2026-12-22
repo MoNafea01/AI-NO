@@ -55,11 +55,11 @@ async def _network(flow):
     await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
     await flow.add("fit", "nn_fitter", params={"epochs": 15, "batch_size": 8, "device": "cpu"})
     keys = [key for key, *_ in layers] + ["net"]
-    return [(a, "0:0", b, "layer") for a, b in zip(keys, keys[1:])] + [
-        ("net", "0:0", "compile", "model"),
-        ("compile", "0:0", "fit", "model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
+    return [(a, "layer", b, "layer") for a, b in zip(keys, keys[1:])] + [
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
     ]
 
 
@@ -75,19 +75,19 @@ async def test_hybrid_of_a_network_and_a_support_vector_classifier(client, make_
     await flow.add("eval net", "evaluator")
     await flow.wire(
         *edges,
-        ("fit", "0:0", "features", "Fitted Model"),
-        ("load", "0:0", "features", "X"),
-        ("fit", "1:0", "wide", "Fitted Model"),
-        ("fit", "1:1", "wide", "X"),
-        ("svc", "0:0", "fit svc", "Model"),
-        ("features", "0:0", "fit svc", "X"),
-        ("load", "0:1", "fit svc", "y"),
-        ("fit svc", "0:0", "eval", "Model"),
-        ("features", "0:0", "eval", "X"),
-        ("load", "0:1", "eval", "y"),
-        ("fit", "0:0", "eval net", "Model"),
-        ("load", "0:0", "eval net", "X"),
-        ("load", "0:1", "eval net", "y"),
+        ("fit", "fitted_model", "features", "Fitted Model"),
+        ("load", "X", "features", "X"),
+        ("fit", "fitted_model", "wide", "Fitted Model"),
+        ("fit", "X", "wide", "X"),
+        ("svc", "model", "fit svc", "Model"),
+        ("features", "features", "fit svc", "X"),
+        ("load", "y", "fit svc", "y"),
+        ("fit svc", "fitted_model", "eval", "Model"),
+        ("features", "features", "eval", "X"),
+        ("load", "y", "eval", "y"),
+        ("fit", "fitted_model", "eval net", "Model"),
+        ("load", "X", "eval net", "X"),
+        ("load", "y", "eval net", "y"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -119,16 +119,16 @@ async def test_classic_models_and_scalers_accept_images(client, make_flow):
     ]:
         await flow.add(key, name)
     await flow.wire(
-        ("svc", "0:0", "fit", "Model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
-        ("fit", "0:0", "predict", "Fitted Model"),
-        ("load", "0:0", "predict", "X"),
-        ("fit", "0:0", "eval", "Model"),
-        ("load", "0:0", "eval", "X"),
-        ("load", "0:1", "eval", "y"),
-        ("scaler", "0:0", "scale", "Fitted Preprocessor"),
-        ("load", "0:0", "scale", "Data"),
+        ("svc", "model", "fit", "Model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+        ("fit", "fitted_model", "predict", "Fitted Model"),
+        ("load", "X", "predict", "X"),
+        ("fit", "fitted_model", "eval", "Model"),
+        ("load", "X", "eval", "X"),
+        ("load", "y", "eval", "y"),
+        ("scaler", "preprocessor", "scale", "Fitted Preprocessor"),
+        ("load", "X", "scale", "Data"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -168,7 +168,7 @@ async def test_files_in_a_zip_cannot_leave_their_folder(client, make_flow):
     assert os.listdir(uploads_dir(flow.pid)) == ["slip.zip"]
 
 
-async def test_a_network_from_the_tensorflow_days_is_explained(make_flow, monkeypatch):
+async def test_a_result_that_cannot_be_read_is_explained(make_flow, monkeypatch):
     import app.engine.repositories.execution as execution
 
     flow = await make_flow()
@@ -177,22 +177,22 @@ async def test_a_network_from_the_tensorflow_days_is_explained(make_flow, monkey
     await flow.add("net", "sequential_model")
     await flow.add("compile", "model_compiler")
     await flow.wire(
-        ("input", "0:0", "d", "layer"),
-        ("d", "0:0", "net", "layer"),
-        ("net", "0:0", "compile", "model"),
+        ("input", "layer", "d", "layer"),
+        ("d", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
     )
     assert (await flow.run())[0] == "completed"
 
-    def no_keras(path):
-        raise ModuleNotFoundError("No module named 'keras'", name="keras.src.models")
+    def damaged(path):
+        raise EOFError
 
-    monkeypatch.setattr(execution.joblib, "load", no_keras)
+    monkeypatch.setattr(execution.joblib, "load", damaged)
     await flow.put(
         "compile", params={"loss": "mean_squared_error", "optimizer": "sgd", "metrics": ["mse"]}
     )
     _, steps = await flow.run("compile")
     assert steps["compile"][0] == "failed"
-    assert "older version" in steps["compile"][1]
+    assert "cannot be read. Run that node again" in steps["compile"][1]
 
 
 @pytest.mark.parametrize("mode", ["cloud", "local"])

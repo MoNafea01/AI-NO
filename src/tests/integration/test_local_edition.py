@@ -98,7 +98,7 @@ async def _train(flow, **params):
     await flow.add("model", "random_forest_classifier", params=params)
     await flow.add("fit", "model_fitter")
     await flow.wire(
-        ("load", "0:0", "fit", "X"), ("load", "0:1", "fit", "y"), ("model", "0:0", "fit", "Model")
+        ("load", "X", "fit", "X"), ("load", "y", "fit", "y"), ("model", "model", "fit", "Model")
     )
     return (await flow.start())["run_id"]
 
@@ -164,7 +164,7 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     params = {"node_path": str(folder), "file_name": "iris x"}
     await flow.add("save", "node_saver", params=params)
-    await flow.wire(("load", "0:0", "save", "Data"))
+    await flow.wire(("load", "X", "save", "Data"))
     await _until(flow, (await flow.start())["run_id"], "completed")
     file = folder / "iris_x.pkl"
     assert file.is_file()

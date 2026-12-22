@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
-  changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
+  changedParams, describe, findOutput, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -137,8 +137,7 @@ const usesImages = (params: ApiNode["params"]) =>
   String(params?.dataset_path ?? "").toLowerCase().endsWith(".zip");
 
 function outputName(output: Output, component: Component | undefined): string {
-  const [g = 0, p = 0] = output.port.split(":").map(Number);
-  const name = portLabel(component?.outputs?.[g]?.ports[p]?.name ?? (p ? String(p + 1) : "Result"));
+  const name = portLabel(findOutput(component, output.port)?.name ?? "Result");
   return output.item === undefined ? name : `${name} ${output.item + 1}`;
 }
 

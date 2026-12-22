@@ -41,7 +41,7 @@ async def flow(make_flow):
     flow = await make_flow()
     await flow.add("m", "ridge", params={"alpha": 1.0})
     await flow.add("save", "node_saver", params={"file_name": "model"})
-    await flow.wire(("m", "0:0", "save", "Node"))
+    await flow.wire(("m", "model", "save", "Node"))
     status, steps = await flow.run()
     assert status == "completed", steps
     return flow
@@ -97,7 +97,7 @@ async def test_a_saver_replaces_only_its_own_and_loaders_keep_their_result(flow)
     # Another saver with the same name does not touch it.
     await flow.add("m2", "ridge", params={"alpha": 7.0})
     await flow.add("save2", "node_saver", params={"file_name": "model", "level": "user"})
-    await flow.wire(("m2", "0:0", "save2", "Node"))
+    await flow.wire(("m2", "model", "save2", "Node"))
     await flow.run()
     await other.run("use")
     assert other.data("use").alpha == 2.0
@@ -149,7 +149,7 @@ async def test_deleting_a_workflow_deletes_or_raises_what_was_saved_in_it(flow):
 
     model = (await _listed(flow))["model"]
     second = await _workflow(flow)
-    r = await _post(flow, node=f"{flow.ids['m']}:0:0", name="gone", level="workflow")
+    r = await _post(flow, node=f"{flow.ids['m']}:model", name="gone", level="workflow")
     assert r.status_code == 201, r.text
     await _post(flow, f"/{model['id']}/move", level="project")
     url = f"/api/v1/workflows/{flow.pid}"
@@ -190,15 +190,15 @@ async def test_a_project_with_only_saved_nodes_is_not_empty(flow):
 
 
 async def test_a_result_saved_by_hand_is_private_to_its_owner(client, user_b, flow):
-    ref = {"node": f"{flow.ids['m']}:0:0", "name": "Mine", "level": "user", "description": "d"}
+    ref = {"node": f"{flow.ids['m']}:model", "name": "Mine", "level": "user", "description": "d"}
     made = (await _post(flow, **ref)).json()
     assert (made["port_type"], made["description"]) == ("model", "d")
     await flow.run("m")
     assert (await _post(flow, **ref)).status_code == 409  # the name is taken
-    for bad in ({"name": "  "}, {"node": "x"}, {"node": "x/../y:0:0"}):
+    for bad in ({"name": "  "}, {"node": "x"}, {"node": "x/../y:model"}):
         assert (await _post(flow, **(ref | bad))).status_code == 400
     await flow.add("new", "ridge")
-    r = await _post(flow, **(ref | {"node": f"{flow.ids['new']}:0:0"}))
+    r = await _post(flow, **(ref | {"node": f"{flow.ids['new']}:model"}))
     assert r.status_code == 400 and "Run it first" in r.text
 
     b = user_b["headers"]
@@ -219,7 +219,7 @@ async def test_a_result_saved_by_hand_is_private_to_its_owner(client, user_b, fl
 
 async def test_a_name_is_saved_by_hand_once_at_each_level(flow):
     async def save(name, level="workflow", **body):
-        r = await _post(flow, node=f"{flow.ids['m']}:0:0", name=name, level=level, **body)
+        r = await _post(flow, node=f"{flow.ids['m']}:model", name=name, level=level, **body)
         return r.status_code, r.json()
 
     async def names():

@@ -18,34 +18,33 @@ class TestExtractNodeIds:
         assert extract_node_ids(None) == []
 
     def test_port_refs(self):
-        ports = {"X": "a:0:0", "y": "b:0:1"}
+        ports = {"X": "a:out", "y": "b:out"}
         assert extract_node_ids(ports) == ["a", "b"]
 
     def test_ids_are_normalised(self):
         node_id = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
-        assert extract_node_ids({"X": f"{node_id.upper()}:0:0"}) == [node_id]
+        assert extract_node_ids({"X": f"{node_id.upper()}:out"}) == [node_id]
 
 
 class TestBuildDag:
-    def _make_node(self, node_id, out_ports):
+    def _make_node(self, node_id, *parents):
         node = MagicMock()
         node.id = node_id
-        node.out_ports = out_ports
-        node.in_ports = {}
+        node.in_ports = {f"p{i}": f"{p}:out" for i, p in enumerate(parents)}
         return node
 
     def test_simple_chain(self):
-        n1 = self._make_node("1", {"p0": "2:0:0"})
-        n2 = self._make_node("2", {"p0": "3:0:0"})
-        n3 = self._make_node("3", {})
+        n1 = self._make_node("1")
+        n2 = self._make_node("2", "1")
+        n3 = self._make_node("3", "2")
         dag = build_dag([n1, n2, n3])
         assert dag == {"1": {"2"}, "2": {"3"}, "3": set()}
 
     def test_diamond(self):
-        n1 = self._make_node("1", {"p0": "2:0:0", "p1": "3:0:0"})
-        n2 = self._make_node("2", {"p0": "4:0:0"})
-        n3 = self._make_node("3", {"p0": "4:0:0"})
-        n4 = self._make_node("4", {})
+        n1 = self._make_node("1")
+        n2 = self._make_node("2", "1")
+        n3 = self._make_node("3", "1")
+        n4 = self._make_node("4", "2", "3")
         dag = build_dag([n1, n2, n3, n4])
         assert dag["1"] == {"2", "3"}
         assert dag["2"] == {"4"}
@@ -53,12 +52,12 @@ class TestBuildDag:
         assert dag["4"] == set()
 
     def test_self_reference_ignored(self):
-        n1 = self._make_node("1", {"p0": "1:0:0"})
+        n1 = self._make_node("1", "1")
         dag = build_dag([n1])
         assert dag["1"] == set()
 
     def test_external_reference_ignored(self):
-        n1 = self._make_node("1", {"p0": "99:0:0"})
+        n1 = self._make_node("1", "99")
         dag = build_dag([n1])
         assert dag["1"] == set()
 
@@ -144,7 +143,6 @@ class TestComputeNodeHash:
         return compute_node_hash(
             node_name=overrides.get("node_name", "test_node"),
             params=params or {},
-            out_ports=overrides.get("out_ports", {}),
             in_ports=overrides.get("in_ports", {}),
             parent_hashes=parent_hashes or {},
         )
@@ -161,11 +159,11 @@ class TestComputeNodeHash:
 
     def test_different_parents(self):
         h1 = self._hash(
-            in_ports={"Data": "10:0:0"},
+            in_ports={"Data": "10:out"},
             parent_hashes={"10": "hash1"},
         )
         h2 = self._hash(
-            in_ports={"Data": "10:0:0"},
+            in_ports={"Data": "10:out"},
             parent_hashes={"10": "hash2"},
         )
         assert h1 != h2
@@ -176,8 +174,8 @@ class TestComputeNodeHash:
         assert h1 != h2
 
     def test_different_topology(self):
-        h1 = self._hash(in_ports={"Data": "1:0:0"})
-        h2 = self._hash(in_ports={"Data": "2:0:0"})
+        h1 = self._hash(in_ports={"Data": "1:out"})
+        h2 = self._hash(in_ports={"Data": "2:out"})
         assert h1 != h2
 
     def test_returns_sha256(self):

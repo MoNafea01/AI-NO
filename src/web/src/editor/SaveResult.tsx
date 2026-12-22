@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError, type Level, type Place } from "../api";
-import { portLabel } from "../graph";
+import { type Port, portLabel } from "../graph";
 import { FormDialog, useToast } from "../ui";
 import { LevelField, NameField } from "./Saved";
 
@@ -9,7 +9,7 @@ import { LevelField, NameField } from "./Saved";
 export function SaveResult(props: {
   nodeId: string;
   title: string;
-  ports: { ref: string; name: string }[];
+  ports: Port[];
   here: Omit<Place, "level">;
   onClose: () => void;
 }) {
@@ -29,7 +29,7 @@ export function SaveResult(props: {
       onClose={props.onClose}
       onSubmit={async ({ description = "", port = "" }) => {
         try {
-          const node = `${props.nodeId}:${port || ports[0]!.ref}`;
+          const node = `${props.nodeId}:${port || ports[0]!.key}`;
           await api.saveResult({ ...props.here, level }, node, name.trim(), description, replace);
         } catch (e) {
           if (e instanceof ApiError && e.status === 409) {
@@ -50,7 +50,7 @@ export function SaveResult(props: {
           Output
           <select name="port">
             {ports.map((p) => (
-              <option key={p.ref} value={p.ref}>
+              <option key={p.key} value={p.key}>
                 {portLabel(p.name)}
               </option>
             ))}

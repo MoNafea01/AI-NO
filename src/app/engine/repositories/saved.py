@@ -125,7 +125,7 @@ def file_for(project_id: str, params: dict | None) -> str:
 
 
 def load_source(port_ref: str, project_id: str) -> tuple[dict, Any]:
-    """Return ``(node metadata, result)`` for ``"node_id[:group:port]"``.
+    """Return ``(node metadata, result)`` for ``"node_id[:key]"``.
 
     With a port, only that output of a multi-output node is returned.
     """

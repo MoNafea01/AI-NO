@@ -80,7 +80,6 @@ class Fit(BaseNode, ActionMixin):
                     "device": self.device,
                     "random_state": self.random_state,
                 },
-                out_ports=self.out_ports,
                 in_ports=self.in_ports,
                 project_id=self.project_id,
                 displayed_name=self.displayed_name,

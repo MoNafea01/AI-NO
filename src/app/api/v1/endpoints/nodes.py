@@ -248,7 +248,7 @@ async def list_saved(
 
 @nodes_router.post("/saved", response_model=SavedResponse, status_code=status.HTTP_201_CREATED)
 async def save_result(request: Request, body: SavedCreate, user: dict = Depends(get_current_user)):
-    """Keep the result of a node that has run. ``node`` is ``node_id[:group:port]``.
+    """Keep the result of a node that has run. ``node`` is ``node_id[:key of an output]``.
 
     A name already used at that level is a 409: ``replace`` it, or use another name if a Node
     Saver keeps it up to date (``by_saver``).

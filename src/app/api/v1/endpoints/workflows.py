@@ -588,7 +588,6 @@ async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
             project_id=project_id,
             workflow_id=workflow_id,
             in_ports=remap_port_refs(entry.get("in_ports", {}), old_to_new),
-            out_ports=remap_port_refs(entry.get("out_ports", {}), old_to_new),
             gui_meta=entry.get("gui_meta", {}),
             parent_id=old_to_new.get(entry.get("parent_id")),
             origin_id=entry.get("origin_id"),

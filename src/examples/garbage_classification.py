@@ -77,7 +77,7 @@ def count_classes(content: bytes) -> int:
 
 
 class Workflow:
-    """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:group:port"``.
+    """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:output"``.
 
     In a subflow it also adds the subflow's inputs and outputs.
     """
@@ -109,10 +109,10 @@ class Workflow:
             row,
             params={"dataset_path": FILE_NAME, "image_size": size, "images_per_class": 0},
         )
-        x, y = f"{images}:0:0", f"{images}:0:1"
+        x, y = f"{images}:X", f"{images}:y"
         if self.is_subflow:
-            x = self.add("subflow_input", "Images", 0, row, {"Value": x}) + ":0:0"
-            y = self.add("subflow_input", "Labels", 0, row + 1, {"Value": y}) + ":0:0"
+            x = self.add("subflow_input", "Images", 0, row, {"Value": x}) + ":Value"
+            y = self.add("subflow_input", "Labels", 0, row + 1, {"Value": y}) + ":Value"
         return self.add(
             "train_test_splitter",
             "Train and test",
@@ -153,7 +153,7 @@ class Workflow:
                 title,
                 per_row - 1 - column if back else column,
                 row,
-                {"layer": f"{previous}:0:0"} if previous else {},
+                {"layer": f"{previous}:layer"} if previous else {},
                 params,
                 "left" if back else "right",
             )
@@ -162,7 +162,7 @@ class Workflow:
             "Compile",
             7,
             2,
-            {"model": f"{previous}:0:0"},
+            {"model": f"{previous}:model"},
             {"optimizer": "adam", "loss": "sparse_categorical_crossentropy"},
         )
         return self.add(
@@ -170,15 +170,19 @@ class Workflow:
             "Train the network",
             2,
             3.6,
-            {"model": f"{compiled}:0:0", "X": f"{split}:0:0", "y": f"{split}:0:2"},
+            {
+                "model": f"{compiled}:compiled_model",
+                "X": f"{split}:x_train",
+                "y": f"{split}:y_train",
+            },
             {"epochs": epochs, "batch_size": 32, "validation_split": 0.1, "device": "auto"},
         )
 
     def score(self, model: str, test: str, split: str, column: float, row: float) -> None:
-        inputs = {"Model": f"{model}:0:0", "X": test, "y": f"{split}:0:3"}
+        inputs = {"Model": f"{model}:fitted_model", "X": test, "y": f"{split}:y_test"}
         for i, (metric, title) in enumerate((("accuracy", "Accuracy"), ("f1", "F1 score"))):
             score = self.add("evaluator", title, column, row + i, inputs, {"metric": metric})
-            self.give(title, f"{score}:0:0", column + 1, row + i)
+            self.give(title, f"{score}:evaluation_results", column + 1, row + i)
 
     def give(self, title: str, value: str, column: float, row: float) -> None:
         """An output of the subflow; a project has none."""
@@ -189,8 +193,8 @@ class Workflow:
 def neural_network(flow: Workflow, classes: int, epochs: int) -> None:
     split = flow.data(3.6)
     fitted = flow.network(split, classes, epochs)
-    flow.score(fitted, f"{split}:0:1", split, 3, 3.6)
-    flow.give("Trained network", f"{fitted}:0:0", 4, 5.6)
+    flow.score(fitted, f"{split}:x_test", split, 3, 3.6)
+    flow.give("Trained network", f"{fitted}:fitted_model", 4, 5.6)
 
 
 def svc(flow: Workflow, classes: int, epochs: int) -> None:
@@ -201,10 +205,10 @@ def svc(flow: Workflow, classes: int, epochs: int) -> None:
         "Train the SVC",
         2,
         0,
-        {"Model": f"{model}:0:0", "X": f"{split}:0:0", "y": f"{split}:0:2"},
+        {"Model": f"{model}:model", "X": f"{split}:x_train", "y": f"{split}:y_train"},
     )
-    flow.score(fitted, f"{split}:0:1", split, 3, 0)
-    flow.give("Trained SVC", f"{fitted}:0:0", 4, 2)
+    flow.score(fitted, f"{split}:x_test", split, 3, 0)
+    flow.give("Trained SVC", f"{fitted}:fitted_model", 4, 2)
 
 
 def hybrid(flow: Workflow, classes: int, epochs: int) -> None:
@@ -216,10 +220,13 @@ def hybrid(flow: Workflow, classes: int, epochs: int) -> None:
             title,
             3,
             row,
-            {"Fitted Model": f"{network}:0:0", "X": f"{split}:0:{port}"},
+            {"Fitted Model": f"{network}:fitted_model", "X": f"{split}:{part}"},
             {"layer": "last_hidden"},
         )
-        for title, port, row in (("Training features", 0, 3.6), ("Test features", 1, 4.8))
+        for title, part, row in (
+            ("Training features", "x_train", 3.6),
+            ("Test features", "x_test", 4.8),
+        )
     ]
     model = flow.add("svc", "SVC", 3, 6, params={"kernel": "rbf", "C": 1.0})
     fitted = flow.add(
@@ -227,11 +234,11 @@ def hybrid(flow: Workflow, classes: int, epochs: int) -> None:
         "Train the SVC",
         4,
         3.6,
-        {"Model": f"{model}:0:0", "X": f"{features[0]}:0:0", "y": f"{split}:0:2"},
+        {"Model": f"{model}:model", "X": f"{features[0]}:features", "y": f"{split}:y_train"},
     )
-    flow.score(fitted, f"{features[1]}:0:0", split, 5, 3.6)
-    flow.give("Trained network", f"{network}:0:0", 6, 5.6)
-    flow.give("Trained SVC", f"{fitted}:0:0", 6, 6.6)
+    flow.score(fitted, f"{features[1]}:features", split, 5, 3.6)
+    flow.give("Trained network", f"{network}:fitted_model", 6, 5.6)
+    flow.give("Trained SVC", f"{fitted}:fitted_model", 6, 6.6)
 
 
 # What draws it, its name, what it does, and the size of the images it takes

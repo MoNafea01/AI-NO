@@ -94,32 +94,13 @@ def input_port(node_name: str, key: str) -> dict | None:
     return next((p for g in groups for p in g["ports"] if p["key"] == key), None)
 
 
-def output_port(node_name: str, port: str) -> dict | None:
-    """The output at ``"group:port"``."""
+def output_port(node_name: str, key: str) -> dict | None:
+    """The output with this key.  One in several groups is the same value in each of them."""
     groups = _by_name().get(node_name, {}).get("outputs") or []
-    try:
-        group, position = (int(n) for n in (port or "0:0").split(":"))
-        return groups[group]["ports"][position]
-    except (ValueError, IndexError):
-        return None
+    return next((p for g in groups for p in g["ports"] if p["key"] == key), None)
 
 
-@functools.cache
-def _outputs() -> dict[str, tuple[str, dict[str, str]]]:
-    return {
-        item["name"]: (
-            item["type"],
-            {
-                f"{g}:{p}": port["key"]
-                for g, group in enumerate(item["outputs"] or [])
-                for p, port in enumerate(group["ports"])
-            },
-        )
-        for items in raw().values()
-        for item in items
-    }
-
-
-def output_keys(node_name: str) -> tuple[str, dict[str, str]]:
-    """A node's type, and the key of the output at each ``"group:port"``."""
-    return _outputs().get(node_name, ("", {}))
+def output_keys(node_name: str) -> list[str]:
+    """The keys of all a node's outputs, those of its first group first."""
+    groups = _by_name().get(node_name, {}).get("outputs") or []
+    return list(dict.fromkeys(p["key"] for g in groups for p in g["ports"]))

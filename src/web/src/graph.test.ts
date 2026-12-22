@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
-  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
+  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, missingInputs, needsData, outdated, outputLayout,
+  familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
 
@@ -23,7 +23,7 @@ const component = (name: string, inputs: string[][], outputs: string[][]): Compo
   };
 };
 const node = (id: string, node_name: string, in_ports = {}, status = "completed") =>
-  ({ id, node_name, in_ports, out_ports: {}, status, params: {} }) as unknown as ApiNode;
+  ({ id, node_name, in_ports, status, params: {} }) as unknown as ApiNode;
 
 const loader = component("data_loader", [], [["X/data", "y/data"], ["X/data"], ["y/data"]]);
 const model = component("ridge", [], [["model/node"]]);
@@ -33,15 +33,15 @@ const catalog = new Map([loader, model, fit].map((c) => [c.name, c]));
 const nodes = [
   node("l", "data_loader"),
   node("m", "ridge"),
-  node("f", "model_fitter", { X: "l:0:0", Model: "m:0:0", y: "gone:0:1" }),
+  node("f", "model_fitter", { X: "l:X", Model: "m:model", y: "gone:y" }),
 ];
 
 test("a node shows one layout, plus ports that still have a cable", () => {
-  const refs = (layout: number, used: string[] = []) => outputPorts(loader, layout, used).map((p) => p.ref);
-  expect(refs(0)).toEqual(["0:0", "0:1"]);
-  expect(refs(2)).toEqual(["2:0"]);
-  expect(refs(2, ["0:1"])).toEqual(["2:0"]); // the same y
-  expect(refs(2, ["0:0"])).toEqual(["2:0", "0:0"]);
+  const keys = (layout: number, used: string[] = []) => outputPorts(loader, layout, used).map((p) => p.key);
+  expect(keys(0)).toEqual(["X", "y"]);
+  expect(keys(2)).toEqual(["y"]);
+  expect(keys(2, ["y"])).toEqual(["y"]);
+  expect(keys(2, ["X", "X", "gone"])).toEqual(["y", "X"]);
   const splitting = component("s", [["X/data", "y/data"], ["X/data"], ["y/data"]], []);
   const names = (layout: number, used: string[] = []) => inputPorts(splitting, layout, used).map((p) => p.key);
   expect(names(0)).toEqual(["X", "y"]);
@@ -60,79 +60,55 @@ test("a node has the colour of what it gives", () => {
   expect(["", "saved/x.pkl", "exports"].some(isFullPath)).toBe(false);
 });
 
-test("a cable keeps its value in another layout, or has no port there", () => {
-  expect(sameOutput(loader, 1, "0:0")).toBe("1:0");
-  expect(sameOutput(loader, 1, "0:1")).toBeUndefined();
-  expect(sameOutput(fit, 1, "0:0")).toBe("1:0"); // "fitted_model" and "Fitted Model"
-  const splitter = component("splitter", [], [
-    ["data_1=1/data", "data_2=2/data"],
-    ["data_1=1/data", "data_2=2/data", "data_3=3/data", "data_4=4/data"],
-    ["data_1=data/data"],
-    ["data_2=data/data"],
-    ["data_3=data/data"],
-    ["data_4=data/data"],
-  ]);
-  expect(sameOutput(splitter, 3, "0:1")).toBe("3:0"); // second half of Dataset x2
-  expect(sameOutput(splitter, 2, "1:0")).toBe("2:0"); // first quarter of Dataset x4
-  expect(sameOutput(splitter, 4, "1:2")).toBe("4:0"); // third quarter of Dataset x4
-  const full = component("train_test_splitter", [], [["X Train/data"], ["train_data/data"]]);
-  expect(sameOutput(full, 1, "0:0")).toBeUndefined();
-});
-
 test("ports are matched by key, whatever they are called", () => {
   const renamed = component("model_fitter", [["Model=Any estimator/node", "X=Features/data"]],
     [["fitted_model=Trained/node"], ["fitted_model=Result/node", "X=Features/data"]]);
-  const f = node("f", "model_fitter", { Model: "m:0:0" });
+  const f = node("f", "model_fitter", { Model: "m:model" });
   expect(inputPorts(renamed)).toEqual([
     { key: "Model", name: "Any estimator", carries: "model" }, { key: "X", name: "Features", carries: "data" },
   ]);
   expect(missingInputs(f, renamed)).toEqual(["Features"]); // the saved cable still counts
-  expect(sameOutput(renamed, 1, "0:0")).toBe("1:0");
+  expect(outputPorts(renamed, 1).map((p) => p.name)).toEqual(["Result", "Features"]);
   const all = new Map([...catalog, [renamed.name, renamed]]);
-  const edge = { source: "l", sourcePort: "0:0", target: "f", input: "X" };
+  const edge = { source: "l", sourcePort: "X", target: "f", input: "X" };
   expect(!whyNot([nodes[0]!, f], all, edge)).toBe(true);
   expect(!whyNot([nodes[0]!, f], all, { ...edge, input: "Features" })).toBe(false);
   // The same name does not make it the same value.
-  expect(sameOutput(component("s", [], [["a=data/data"], ["b=data/data"]]), 1, "0:0")).toBeUndefined();
+  expect(hasOutput(component("s", [], [["a=data/data"], ["b=data/data"]]), 1, "a")).toBe(false);
 });
 
 test("the layout is the chosen one, or the first that fits the cables", () => {
   const plainNode = node("l", "data_loader");
   expect(outputLayout(plainNode, loader, [])).toBe(0);
-  expect(outputLayout(node("f", "model_fitter"), fit, ["1:1"])).toBe(1);
-  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 2 } }, loader, ["0:0"])).toBe(2);
+  expect(outputLayout(node("f", "model_fitter"), fit, ["X"])).toBe(1);
+  expect(outputLayout({ ...plainNode, gui_meta: { output_group: 2 } }, loader, ["X"])).toBe(2);
   expect(outputLayout({ ...plainNode, gui_meta: { output_group: 9 } }, loader, [])).toBe(0);
 });
 
 test("connections skip nodes that no longer exist", () => {
   expect(connections(nodes).map((e) => `${e.source}:${e.sourcePort}>${e.input}`)).toEqual([
-    "l:0:0>X", "m:0:0>Model",
+    "l:X>X", "m:model>Model",
   ]);
-  expect(withoutRefs(nodes[2]!.in_ports, new Set(["l", "gone"]))).toEqual({ Model: "m:0:0" });
+  expect(withoutRefs(nodes[2]!.in_ports, new Set(["l", "gone"]))).toEqual({ Model: "m:model" });
   expect([...downstream(nodes, "m")]).toEqual(["m", "f"]);
 });
 
 test("only matching ports connect, and never in a circle", () => {
   const edge = (source: string, sourcePort: string, target: string, input: string) =>
     !whyNot(nodes, catalog, { source, sourcePort, target, input });
-  expect(edge("l", "0:1", "f", "y")).toBe(true);
-  expect(edge("m", "0:0", "f", "y")).toBe(false);
-  expect(edge("f", "1:1", "f", "X")).toBe(false);
-  const circle = [node("a", "model_fitter", { X: "b:1:1" }), node("b", "model_fitter")];
-  expect(!whyNot(circle, catalog, { source: "a", sourcePort: "1:1", target: "b", input: "X" })).toBe(false);
+  expect(edge("l", "y", "f", "y")).toBe(true);
+  expect(edge("m", "model", "f", "y")).toBe(false);
+  expect(edge("f", "X", "f", "X")).toBe(false);
+  expect(whyNot(nodes, catalog, { source: "l", sourcePort: "0:1", target: "f", input: "y" })).toBe("This port no longer exists");
+  const circle = [node("a", "model_fitter", { X: "b:X" }), node("b", "model_fitter")];
+  expect(!whyNot(circle, catalog, { source: "a", sourcePort: "X", target: "b", input: "X" })).toBe(false);
 });
 
 test("state derived from the graph", () => {
   expect(needsData(node("l", "data_loader"))).toBe(true);
   expect(needsData({ ...node("l", "data_loader"), params: { dataset_name: "iris" } })).toBe(false);
-  expect(missingInputs(node("x", "model_fitter", { X: "l:0:0" }), fit)).toEqual(["Model", "y"]);
+  expect(missingInputs(node("x", "model_fitter", { X: "l:X" }), fit)).toEqual(["Model", "y"]);
   expect([...outdated([node("l", "data_loader", {}, "pending"), ...nodes.slice(1)])]).toEqual(["f"]);
-});
-
-test("an alias port shows the output it stands for", () => {
-  const result = { outputs: [{ port: "0:0", kind: "array" }, { port: "0:1", kind: "scalar" }] } as never;
-  expect(outputAt(result, loader, "2:0")?.port).toBe("0:1");
-  expect(outputAt(result, fit, "1:1")).toBeUndefined();
 });
 
 test("nodes turn and flip", () => {
@@ -260,7 +236,7 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
   const loaded = { ...node("s", "node_loader"), params: { node_path: "saved/x.pkl" } };
   const placed = [node("r", "ridge"), node("i", "simple_imputer"), loaded, node("f", "model_fitter"), node("p", "predictor")];
   const why = (source: string, target: string, input: string, kinds?: Map<string, string>) =>
-    whyNot(placed, all, { source, sourcePort: "0:0", target, input }, kinds);
+    whyNot(placed, all, { source, sourcePort: { r: "model", i: "preprocessor" }[source] ?? "node", target, input }, kinds);
   expect(why("r", "f", "Model")).toBeNull();
   expect(why("i", "f", "Model")).toBe("'Model fitter' needs a model, but 'Simple imputer' gives a preprocessor");
   expect(why("r", "p", "Fitted Model")).toBe("'Predictor' needs a trained model, but 'Ridge' gives an untrained model");
@@ -301,11 +277,11 @@ test("a subflow's input stands for one kind of thing", () => {
     ].map((c) => [c.name, c]),
   );
   const drawn = [
-    node("in", "subflow_input"), node("iris", "iris"), node("t", "train", { Model: "in:0:0" }),
-    node("p", "predict"), node("out", "subflow_output", { Value: "t:0:0" }),
+    node("in", "subflow_input"), node("iris", "iris"), node("t", "train", { Model: "in:Value" }),
+    node("p", "predict"), node("out", "subflow_output", { Value: "t:m" }),
   ];
   const why = (source: string, target: string, input: string) =>
-    whyNot(drawn, kinds, { source, sourcePort: "0:0", target, input });
+    whyNot(drawn, kinds, { source, sourcePort: { iris: "X", t: "m" }[source] ?? "Value", target, input });
   expect(Object.fromEntries(subflowKinds(drawn, kinds))).toEqual({ in: "model", out: "fitted_model" });
   expect(why("in", "t", "X")).toBe("'Train' needs data, but 'Subflow input' is already used as a model");
   expect(why("in", "p", "Model")).toBeNull(); // a trained model suits both
@@ -320,18 +296,18 @@ test("a subflow in a workflow is one card", () => {
   const drawn = [
     node("iris", "data_loader"),
     node("f", "subflow"),
-    inside("y", "subflow_input", { Value: "iris:0:1" }, 90),
-    inside("X", "subflow_input", { Value: "iris:0:0" }),
-    inside("fit", "model_fitter", { X: "X:0:0", y: "y:0:0" }),
-    inside("out", "subflow_output", { Value: "fit:0:0" }),
-    node("test", "predictor", { "Fitted Model": "out:0:0" }),
+    inside("y", "subflow_input", { Value: "iris:y" }, 90),
+    inside("X", "subflow_input", { Value: "iris:X" }),
+    inside("fit", "model_fitter", { X: "X:Value", y: "y:Value" }),
+    inside("out", "subflow_output", { Value: "fit:fitted_model" }),
+    node("test", "predictor", { "Fitted Model": "out:Value" }),
   ];
   const parts = subflowParts(drawn).get("f")!;
   expect(parts.inputs.map((n) => n.id)).toEqual(["X", "y"]); // as drawn, from the top
   expect(parts.steps.map((n) => n.id)).toEqual(["fit"]);
   const between = cables(drawn);
   expect(between.map((c) => `${c.source}/${c.sourcePort}>${c.target}/${c.input}`)).toEqual([
-    "iris/0:1>f/y", "iris/0:0>f/X", "f/out>test/Fitted Model",
+    "iris/y>f/y", "iris/X>f/X", "f/out>test/Fitted Model",
   ]);
   for (const { real, ...cable } of between) expect(realConnection(drawn, cable)).toEqual(real);
   expect([cardOf(drawn, "fit"), cardOf(drawn, "iris")]).toEqual(["f", "iris"]);

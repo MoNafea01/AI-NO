@@ -106,14 +106,12 @@ export interface ApiNode {
     direction?: Direction;
   } | null;
   in_ports: Ports | null;
-  out_ports: Ports | null;
   status: NodeStatus;
 }
 
 export interface NodePatch {
   params?: Params;
   in_ports?: Ports;
-  out_ports?: Ports;
   displayed_name?: string;
   location_x?: number;
   location_y?: number;
@@ -505,7 +503,7 @@ export const api = {
 
   saved: (pid: string, wid = "") =>
     json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
-  /** `node` is an output, as "node_id:group:port". */
+  /** `node` is an output, as "node_id:key". */
   saveResult: (place: Place, node: string, name: string, description: string, replace: boolean) =>
     json<Saved>("POST", "/nodes/saved", { ...place, node, name, description, replace }),
   moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),

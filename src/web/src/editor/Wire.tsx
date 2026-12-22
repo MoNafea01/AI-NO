@@ -2,7 +2,7 @@ import { BaseEdge, type Edge, EdgeLabelRenderer, type EdgeProps, getBezierPath, 
 import { useAppearance } from "../appearance";
 import { type Carries, slanted } from "../graph";
 
-export type WireEdge = Edge<{ carries: Carries; reading: string; flowing: boolean; old: boolean }, "wire">;
+export type WireEdge = Edge<{ carries: Carries; reading: string; flowing: boolean; old: boolean; lane: number }, "wire">;
 
 const OPPOSITE = {
   [Position.Left]: Position.Right,
@@ -14,7 +14,7 @@ const OPPOSITE = {
 /** Straight runs with rounded corners, as in a circuit drawing. */
 function tracePath(props: EdgeProps<WireEdge>) {
   // Cables that leave the same node turn at different points, so that they never lie on each other.
-  const port = Number(props.sourceHandleId?.split(":")[1] ?? 0);
+  const port = props.data?.lane ?? 0;
   const { sourceX, sourceY, targetX, targetY, sourcePosition: from, targetPosition: to } = props;
   const vertical = from === Position.Top || from === Position.Bottom;
   const forward = from === Position.Right || from === Position.Bottom ? 1 : -1;

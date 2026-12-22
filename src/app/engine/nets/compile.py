@@ -16,7 +16,7 @@ class CompileModel(BaseNode, ActionMixin):
 
     def execute(self):
         in_ports = self.in_ports or {}
-        model_ref = in_ports.get("model") or in_ports.get("nn_model")
+        model_ref = in_ports.get("model")
 
         if model_ref:
             model_obj = EnginePersistence.load_port(model_ref, self.project_id)
@@ -50,7 +50,6 @@ class CompileModel(BaseNode, ActionMixin):
                     "optimizer": self.optimizer,
                     "metrics": self.metrics,
                 },
-                out_ports=self.out_ports,
                 in_ports=self.in_ports,
                 project_id=self.project_id,
                 displayed_name=self.displayed_name,

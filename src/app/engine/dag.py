@@ -20,17 +20,10 @@ def extract_node_ids(ports) -> list[str]:
 
 
 def build_dag(nodes: list) -> dict[str, set[str]]:
-    """Map each node id to its children, reading edges from both ends.
-
-    An edge counts if either the source lists it in ``out_ports`` or the target
-    lists it in ``in_ports``, since ``in_ports`` is what execution actually reads.
-    """
+    """Map each node id to its children, from what is connected to each node's inputs."""
     existing = {n.id for n in nodes}
     dag: dict[str, set[str]] = {n.id: set() for n in nodes}
     for n in nodes:
-        for child_id in extract_node_ids(n.out_ports):
-            if child_id in existing and child_id != n.id:
-                dag[n.id].add(child_id)
         for parent_id in extract_node_ids(n.in_ports):
             if parent_id in existing and parent_id != n.id:
                 dag[parent_id].add(n.id)
@@ -123,7 +116,6 @@ ENGINE_VERSION = 2
 def compute_node_hash(
     node_name: str,
     params: dict,
-    out_ports: dict,
     in_ports: dict,
     parent_hashes: dict[str, str],
     node_id: str | None = None,
@@ -149,7 +141,6 @@ def compute_node_hash(
         "engine": ENGINE_VERSION,
         "node_name": node_name,
         "params": params or {},
-        "out_ports": out_ports or {},
         "in_ports": in_ports or {},
         "parent_hashes": parent_hash_list,
         "node_id": node_id,

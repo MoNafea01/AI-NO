@@ -32,11 +32,11 @@ async def test_stream_follows_a_run_to_its_end(app, make_flow, fast_stream):
     await flow.add("model", "logistic_regression", params={"max_iter": 500})
     await flow.add("fit", "model_fitter")
     await flow.wire(
-        ("load", "0:0", "split", "X"),
-        ("load", "0:1", "split", "y"),
-        ("model", "0:0", "fit", "Model"),
-        ("split", "0:0", "fit", "X"),
-        ("split", "0:2", "fit", "y"),
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("model", "model", "fit", "Model"),
+        ("split", "x_train", "fit", "X"),
+        ("split", "y_train", "fit", "y"),
     )
     args = await flow.start()
 

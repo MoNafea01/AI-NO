@@ -94,7 +94,6 @@ async def use_subflow(
         },
         gui_meta={"displayed_name": subflow.name, "location_x": place[0], "location_y": place[1]},
         in_ports={},
-        out_ports={},
         **here,
     )
     inner = [
@@ -104,7 +103,6 @@ async def use_subflow(
             params=params[n["id"]],
             gui_meta=n["gui_meta"],
             in_ports=remap_port_refs(n["in_ports"], ids),
-            out_ports={},
             parent_id=frame.id,
             origin_id=n["id"],
             **here,

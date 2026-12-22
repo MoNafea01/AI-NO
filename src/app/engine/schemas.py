@@ -15,7 +15,6 @@ class NodeContext(BaseModel):
     node_id: str | None = None
     node_name: str | None = None
     in_ports: dict = Field(default_factory=dict)
-    out_ports: dict = Field(default_factory=dict)
     displayed_name: str = ""
     location_x: float = 0.0
     location_y: float = 0.0
@@ -34,7 +33,6 @@ class NodePayload(BaseModel):
     project_id: str | None = None
     workflow_id: str | None = None
     in_ports: dict = Field(default_factory=dict)
-    out_ports: dict = Field(default_factory=dict)
     displayed_name: str = ""
     location_x: float = 0.0
     location_y: float = 0.0

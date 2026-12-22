@@ -102,7 +102,6 @@ class SequentialNet(BaseLayer):
             "node_name": "sequential_model",
             "node_type": "nn_model",
             "in_ports": self.in_ports,
-            "out_ports": self.out_ports,
             "location_x": self.location_x,
             "location_y": self.location_y,
             "displayed_name": self.displayed_name,

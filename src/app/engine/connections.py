@@ -21,8 +21,6 @@ _CHECKED = {
     "fit_model", "predict", "evaluate", "fit_preprocessor", "transform", "fit_transform",
     "compile", "fit_net", "extract_features", "subflow_input", "subflow_output",
 }  # fmt: skip
-# Older names the engine still reads.
-_ALSO = {"model": ("nn_model",)}
 
 
 def _inputs(node_name: str) -> tuple[str, list[dict]]:
@@ -45,7 +43,7 @@ def missing_inputs(node_name: str, in_ports: dict | None, params: dict | None) -
     missing = []
     for port in ports:
         key = port.get("key", port["name"])
-        if key in connected or any(alias in connected for alias in _ALSO.get(key, ())):
+        if key in connected:
             continue
         if port["type"] != "data" and from_file:
             continue
@@ -66,12 +64,12 @@ _NEEDS = {
 _GIVES = {**_NEEDS, "model": "an untrained model", "network": "an untrained network"}
 
 
-def output_kind(project_id: str, node_name: str, params: dict | None, port: str) -> str | None:
+def output_kind(project_id: str, node_name: str, params: dict | None, key: str) -> str | None:
     """What an output gives; None if the catalog has no such output.
 
     A loader gives what was saved, or just "node" when that was not recorded.
     """
-    found = catalog.output_port(node_name, port)
+    found = catalog.output_port(node_name, key)
     if found and node_name == "node_loader" and found["type"] == "node":
         return saved.port_type(project_id, params) or "node"
     return found and found["type"]

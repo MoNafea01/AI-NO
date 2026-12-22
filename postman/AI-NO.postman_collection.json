@@ -509,7 +509,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"in_ports\": {\n    \"X\": \"{{node_load}}:0:0\",\n    \"y\": \"{{node_load}}:0:1\"\n  }\n}",
+              "raw": "{\n  \"in_ports\": {\n    \"X\": \"{{node_load}}:X\",\n    \"y\": \"{{node_load}}:y\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -545,7 +545,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_model}}:0:0\",\n    \"X\": \"{{node_split}}:2:0\",\n    \"y\": \"{{node_split}}:3:0\"\n  }\n}",
+              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_model}}:model\",\n    \"X\": \"{{node_split}}:x_train\",\n    \"y\": \"{{node_split}}:y_train\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -581,7 +581,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_fit}}:0:0\",\n    \"X\": \"{{node_split}}:2:1\",\n    \"y\": \"{{node_split}}:3:1\"\n  }\n}",
+              "raw": "{\n  \"in_ports\": {\n    \"Model\": \"{{node_fit}}:fitted_model\",\n    \"X\": \"{{node_split}}:x_test\",\n    \"y\": \"{{node_split}}:y_test\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1032,7 +1032,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"project_id\": \"{{project_id}}\",\n  \"format\": \"json\"\n}",
+              "raw": "{\n  \"project_id\": \"{{project_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1386,7 +1386,7 @@
             "description": "The node must have run. `level` is workflow, project or user.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"node\": \"{{node_fit}}:0:0\",\n  \"name\": \"Iris classifier\",\n  \"description\": \"Fitted in Postman\",\n  \"replace\": true,\n  \"level\": \"user\",\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\"\n}",
+              "raw": "{\n  \"node\": \"{{node_fit}}:fitted_model\",\n  \"name\": \"Iris classifier\",\n  \"description\": \"Fitted in Postman\",\n  \"replace\": true,\n  \"level\": \"user\",\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

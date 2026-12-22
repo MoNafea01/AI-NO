@@ -32,17 +32,13 @@ class Flow:
         assert r.status_code == 200, r.text
         return r.json()
 
-    async def wire(self, *edges, out_ports=True):
-        """Each edge is ``(source, "group:port", target, target_port_name)``."""
-        ins, outs = {}, {}
+    async def wire(self, *edges):
+        """Each edge is ``(source, output key, target, target_port_name)``."""
+        ins = {}
         for src, port, dst, name in edges:
             ins.setdefault(dst, {})[name] = f"{self.ids[src]}:{port}"
-            outs.setdefault(src, {})[f"{dst}.{name}"] = f"{self.ids[dst]}:0:0"
         for key, ports in ins.items():
             await self.put(key, in_ports=ports)
-        if out_ports:
-            for key, ports in outs.items():
-                await self.put(key, out_ports=ports)
 
     async def start(self, *changed):
         """Create a run without executing it; returns the task's arguments."""

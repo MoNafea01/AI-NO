@@ -50,15 +50,17 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] 3. One description per node: merge `registry.py` into `components.json`, with a test that
   every node is complete
 - [x] 4. A stable `key` for each port, used by the UI and `ports.py` instead of positions and names.
-  Saved connections did not change: inputs were already saved under what is now their key, and an
-  output's position is translated to its key when it is read
-- [ ] Save outputs by key too (`"node_id:key"` instead of `"node_id:group:port"`), so that the
-  catalog's output groups can be reordered. Needs a migration of saved data: postponed until an output really has to move
+- [x] Save outputs by key too (`"node_id:key"` instead of `"node_id:group:port"`), so that a
+  node's outputs can be reordered. A migration converts what was saved, and results stay valid
 - [x] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
   `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,
   `delete_node_files`)
 
-### 2. Installer — next
+### Tidier cables — next
+- [ ] Show a cable as two markers with the output's name, one at each end; pick one for an empty
+  input from a list. Only the drawing changes, not the connection
+
+### 2. Installer — after that
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
 
 ### 3. Cloud deployment

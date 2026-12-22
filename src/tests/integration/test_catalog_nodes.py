@@ -94,9 +94,9 @@ async def test_every_model_fits_with_catalog_defaults(make_flow):
     for name in names:
         fit = f"fit {name}"
         edges += [
-            (name, "0:0", fit, "Model"),
-            ("load", "0:0", fit, "X"),
-            ("load", "0:1", fit, "y"),
+            (name, "model", fit, "Model"),
+            ("load", "X", fit, "X"),
+            ("load", "y", fit, "y"),
         ]
     await flow.wire(*edges)
     status, steps = await flow.run()
@@ -111,9 +111,9 @@ async def test_every_preprocessor_runs_with_catalog_defaults(make_flow):
     for name in names:
         await flow.add(name, name, params=_defaults(name))
         await flow.add(f"fit {name}", "fit_transform_preprocessor")
-        port = "0:1" if name.startswith("label_") else "0:0"
+        port = "y" if name.startswith("label_") else "X"
         edges += [
-            (name, "0:0", f"fit {name}", "Fitted Preprocessor"),
+            (name, "preprocessor", f"fit {name}", "Fitted Preprocessor"),
             ("load", port, f"fit {name}", "Data"),
         ]
     await flow.wire(*edges)
@@ -127,7 +127,9 @@ async def test_list_params_are_accepted_for_ranges(make_flow):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("mm", "minmax_scaler", params={"feature_range": [-1, 1]})
     await flow.add("fit", "fit_transform_preprocessor")
-    await flow.wire(("mm", "0:0", "fit", "Fitted Preprocessor"), ("load", "0:0", "fit", "Data"))
+    await flow.wire(
+        ("mm", "preprocessor", "fit", "Fitted Preprocessor"), ("load", "X", "fit", "Data")
+    )
     status, steps = await flow.run()
     assert status == "completed", steps
     assert flow.data("fit")["0:1"].min() == -1
@@ -150,8 +152,8 @@ async def test_a_seed_reaches_the_data_and_the_model(make_flow):
                        params={"dataset_name": "make_classification", "random_state": seed})  # fmt: skip
     await flow.add("forest", "random_forest_classifier", params={"random_state": 5})
     await flow.add("fit", "model_fitter")
-    await flow.wire(("forest", "0:0", "fit", "Model"), ("load 1", "0:0", "fit", "X"),
-                    ("load 1", "0:1", "fit", "y"))  # fmt: skip
+    await flow.wire(("forest", "model", "fit", "Model"), ("load 1", "X", "fit", "X"),
+                    ("load 1", "y", "fit", "y"))  # fmt: skip
     status, steps = await flow.run()
     assert status == "completed", steps
     assert not (flow.data("load 1")["0:0"] == flow.data("load 2")["0:0"]).all()
@@ -166,16 +168,16 @@ async def test_classification_metrics(make_flow, dataset):
     await flow.add("model", "logistic_regression", params={"max_iter": 500})
     await flow.add("fit", "model_fitter")
     edges = [
-        ("model", "0:0", "fit", "Model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
+        ("model", "model", "fit", "Model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
     ]
     for metric in metrics:
         await flow.add(metric, "evaluator", params={"metric": metric})
         edges += [
-            ("fit", "0:0", metric, "Model"),
-            ("load", "0:0", metric, "X"),
-            ("load", "0:1", metric, "y"),
+            ("fit", "fitted_model", metric, "Model"),
+            ("load", "X", metric, "X"),
+            ("load", "y", metric, "y"),
         ]
     await flow.wire(*edges)
     status, steps = await flow.run()

@@ -1,4 +1,4 @@
-"""Output groups beyond the first, run time limits, and overlapping runs."""
+"""Every output of a node, run time limits, and overlapping runs."""
 
 import asyncio
 import json
@@ -17,8 +17,8 @@ CATALOG = json.loads(
 )
 
 
-def _port(flow, key, port):
-    return EnginePersistence.load_port(f"{flow.ids[key]}:{port}", flow.pid)
+def _port(flow, key, output):
+    return EnginePersistence.load_port(f"{flow.ids[key]}:{output}", flow.pid)
 
 
 # ── Output ports ──────────────────────────────────────────────────────────
@@ -30,47 +30,46 @@ def test_every_catalog_output_port_is_resolvable():
     keys_of_type: dict[str, set] = {}
     for entry in (c for items in CATALOG.values() for c in items):
         inputs = {p["key"] for group in entry["inputs"] or [] for p in group["ports"]}
-        by_key: dict[str, set] = {}
-        for g, group in enumerate(entry["outputs"] or []):
-            for p, port in enumerate(group["ports"]):
-                source = resolve_output(entry["name"], f"{g}:{p}")
-                assert source, (entry["name"], g, p)
+        for group in entry["outputs"] or []:
+            for port in group["ports"]:
+                source = resolve_output(entry["name"], port["key"])
+                assert source, (entry["name"], port)
                 if isinstance(source, Input):
                     assert source.key in inputs, (entry["name"], source)
-                by_key.setdefault(port["key"], set()).add(source)
-        # The editor moves a cable between ports with the same key.
-        assert all(len(sources) == 1 for sources in by_key.values()), (entry["name"], by_key)
-        keys_of_type.setdefault(entry["type"], set()).update(by_key)
+                keys_of_type.setdefault(entry["type"], set()).add(port["key"])
+        assert resolve_output(entry["name"], "0:0") is None
+    keys_of_type["subflow_output"] = {"Value"}
     for node_type, outputs in _OUTPUTS.items():
         assert set(outputs) == keys_of_type[node_type], node_type
 
 
-def test_outputs_stay_where_saved_connections_expect_them():
-    """Projects hold an output's position, so a port that moves breaks them.
-
-    New ports go after the ones listed here.
-    """
+def test_output_keys_are_the_ones_connections_are_saved_under():
+    """Projects hold these keys: ports may move and be renamed, but no key may go."""
     from app.core import catalog
 
     saved = {
-        "data_loader": "X y | X | y",
-        "node_loader": "node | data",
-        "model_fitter": "fitted_model | fitted_model X y",
-        "nn_fitter": "fitted_model | fitted_model X y",
-        "predictor": "predictions | fitted_model X predictions",
-        "evaluator": "evaluation_results | model evaluation_results",
-        "preprocessor_fitter": "fitted_preprocessor | fitted_preprocessor data",
-        "preprocessor_transformer": "transformed_data | fitted_preprocessor transformed_data",
+        "data_loader": "X y",
+        "node_loader": "node data",
+        "ridge": "model",
+        "standard_scaler": "preprocessor",
+        "dense_layer": "layer",
+        "sequential_model": "model",
+        "model_compiler": "compiled_model",
+        "model_fitter": "fitted_model X y",
+        "nn_fitter": "fitted_model X y",
+        "predictor": "predictions fitted_model X",
+        "feature_extractor": "features",
+        "evaluator": "evaluation_results model",
+        "preprocessor_fitter": "fitted_preprocessor data",
+        "preprocessor_transformer": "transformed_data fitted_preprocessor",
         "fit_transform_preprocessor": "fitted_preprocessor transformed_data",
-        "train_test_splitter": "x_train x_test y_train y_test | train_data test_data"
-        " | x_train x_test | y_train y_test",
-        "splitter": "data_1 data_2 | data_1 data_2 data_3 data_4 | data_1 | data_2 | data_3 | data_4",
+        "train_test_splitter": "x_train x_test y_train y_test train_data test_data",
+        "splitter": "data_1 data_2 data_3 data_4",
+        "joiner": "data",
+        "subflow_input": "Value",
     }
-    for name, layout in saved.items():
-        _, keys = catalog.output_keys(name)
-        for g, group in enumerate(layout.split(" | ")):
-            for p, key in enumerate(group.split()):
-                assert keys.get(f"{g}:{p}") == key, (name, g, p)
+    for name, keys in saved.items():
+        assert catalog.output_keys(name) == keys.split(), name
 
 
 def test_input_keys_are_the_ones_connections_are_saved_under():
@@ -100,7 +99,7 @@ def test_input_keys_are_the_ones_connections_are_saved_under():
         assert keys == set(expected.split("," if "," in expected else None)), entry["name"]
 
 
-async def test_every_output_group_returns_its_own_data(make_flow):
+async def test_every_output_returns_its_own_data(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
@@ -112,43 +111,44 @@ async def test_every_output_group_returns_its_own_data(make_flow):
     await flow.add("fit scaler", "preprocessor_fitter")
     await flow.add("transform", "preprocessor_transformer")
     await flow.wire(
-        ("load", "1:0", "split", "X"),  # "X only"
-        ("load", "2:0", "split", "y"),  # "y only"
-        ("split", "2:0", "fit", "X"),
-        ("split", "3:0", "fit", "y"),
-        ("model", "0:0", "fit", "Model"),
-        ("fit", "1:0", "predict", "Fitted Model"),
-        ("split", "2:1", "predict", "X"),
-        ("predict", "1:0", "eval", "Model"),
-        ("predict", "1:1", "eval", "X"),
-        ("split", "3:1", "eval", "y"),
-        ("scaler", "0:0", "fit scaler", "Fitted Preprocessor"),
-        ("load", "1:0", "fit scaler", "Data"),
-        ("fit scaler", "1:0", "transform", "Fitted Preprocessor"),
-        ("fit scaler", "1:1", "transform", "Data"),
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("split", "x_train", "fit", "X"),
+        ("split", "y_train", "fit", "y"),
+        ("model", "model", "fit", "Model"),
+        ("fit", "fitted_model", "predict", "Fitted Model"),
+        ("split", "x_test", "predict", "X"),
+        ("predict", "fitted_model", "eval", "Model"),
+        ("predict", "X", "eval", "X"),
+        ("split", "y_test", "eval", "y"),
+        ("scaler", "preprocessor", "fit scaler", "Fitted Preprocessor"),
+        ("load", "X", "fit scaler", "Data"),
+        ("fit scaler", "fitted_preprocessor", "transform", "Fitted Preprocessor"),
+        ("fit scaler", "data", "transform", "Data"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
 
-    assert _port(flow, "load", "1:0").shape == (150, 4)
-    assert _port(flow, "load", "2:0").shape == (150,)
-    x_train, y_train = _port(flow, "split", "1:0")
+    assert _port(flow, "load", "X").shape == (150, 4)
+    assert _port(flow, "load", "y").shape == (150,)
+    x_train, y_train = _port(flow, "split", "train_data")
     assert len(x_train) == len(y_train) == 105
-    np.testing.assert_array_equal(_port(flow, "fit", "1:1"), x_train)
-    np.testing.assert_array_equal(_port(flow, "fit", "1:2"), y_train)
-    np.testing.assert_array_equal(_port(flow, "predict", "1:2"), _port(flow, "predict", "0:0"))
-    assert type(_port(flow, "transform", "1:0")).__name__ == "StandardScaler"
-    assert abs(_port(flow, "transform", "1:1").mean()) < 1e-9
-    assert _port(flow, "eval", "1:1") == _port(flow, "eval", "0:0") > 0.8
+    np.testing.assert_array_equal(_port(flow, "fit", "X"), x_train)
+    np.testing.assert_array_equal(_port(flow, "fit", "y"), y_train)
+    assert _port(flow, "predict", "predictions").shape == (45,)
+    assert type(_port(flow, "transform", "fitted_preprocessor")).__name__ == "StandardScaler"
+    assert abs(_port(flow, "transform", "transformed_data").mean()) < 1e-9
+    assert _port(flow, "eval", "evaluation_results") > 0.8
 
 
 async def test_unknown_output_port_is_an_error(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "7:0", "split", "X"))
+    await flow.wire(("load", "Z", "split", "X"))
     _, steps = await flow.run()
     assert steps["split"][0] == "failed"
+    assert "no output 'Z'" in steps["split"][1]
 
 
 async def test_evaluating_without_x_is_an_error(make_flow):
@@ -156,7 +156,7 @@ async def test_evaluating_without_x_is_an_error(make_flow):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("model", "gaussian_nb")
     await flow.add("eval", "evaluator")
-    await flow.wire(("model", "0:0", "eval", "Model"), ("load", "0:1", "eval", "y"))
+    await flow.wire(("model", "model", "eval", "Model"), ("load", "y", "eval", "y"))
     _, steps = await flow.run()
     assert steps["eval"][0] == "failed"
     assert "X" in steps["eval"][1]
@@ -172,7 +172,7 @@ async def test_run_over_the_time_limit_is_reported_as_failed(make_flow, monkeypa
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"))
+    await flow.wire(("load", "X", "split", "X"))
     args = await flow.start()
 
     original, at_deadline = NodeService.execute_node, []

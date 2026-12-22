@@ -67,7 +67,6 @@ class Fit(BaseNode, ActionMixin):
                 node_id=self.node_id,
                 project_id=self.project_id,
                 in_ports=self.in_ports,
-                out_ports=self.out_ports,
                 displayed_name=self.displayed_name,
                 location_x=self.location_x,
                 location_y=self.location_y,

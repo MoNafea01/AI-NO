@@ -32,17 +32,17 @@ async def test_training_and_prediction_refuse_missing_values(make_flow, dataset)
     await flow.add("predict", "predictor")
     await flow.add("score", "evaluator", params={"metric": "mse"})
     await flow.wire(
-        ("m", "0:0", "fit_bad", "Model"),
-        ("bad", "0:0", "fit_bad", "X"),
-        ("bad", "0:1", "fit_bad", "y"),
-        ("m", "0:0", "fit", "Model"),
-        ("good", "0:0", "fit", "X"),
-        ("good", "0:1", "fit", "y"),
-        ("fit", "0:0", "predict", "Fitted Model"),
-        ("bad", "0:0", "predict", "X"),
-        ("fit", "0:0", "score", "Model"),
-        ("bad", "0:0", "score", "X"),
-        ("bad", "0:1", "score", "y"),
+        ("m", "model", "fit_bad", "Model"),
+        ("bad", "X", "fit_bad", "X"),
+        ("bad", "y", "fit_bad", "y"),
+        ("m", "model", "fit", "Model"),
+        ("good", "X", "fit", "X"),
+        ("good", "y", "fit", "y"),
+        ("fit", "fitted_model", "predict", "Fitted Model"),
+        ("bad", "X", "predict", "X"),
+        ("fit", "fitted_model", "score", "Model"),
+        ("bad", "X", "score", "X"),
+        ("bad", "y", "score", "y"),
     )
     _, steps = await flow.run()
     assert steps["fit"][0] == "completed", steps
@@ -61,12 +61,12 @@ async def test_networks_refuse_missing_values(make_flow, dataset):
     await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
     await flow.add("fit", "nn_fitter", params={"epochs": 1})
     await flow.wire(
-        ("input", "0:0", "d", "layer"),
-        ("d", "0:0", "net", "layer"),
-        ("net", "0:0", "compile", "model"),
-        ("compile", "0:0", "fit", "model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
+        ("input", "layer", "d", "layer"),
+        ("d", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
     )
     _, steps = await flow.run()
     assert steps["fit"][0] == "failed" and "Simple Imputer" in steps["fit"][1]
@@ -79,11 +79,11 @@ async def test_a_forest_trains_and_predicts_with_missing_values(make_flow, datas
     await flow.add("fit", "model_fitter")
     await flow.add("predict", "predictor")
     await flow.wire(
-        ("m", "0:0", "fit", "Model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
-        ("fit", "0:0", "predict", "Fitted Model"),
-        ("load", "0:0", "predict", "X"),
+        ("m", "model", "fit", "Model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+        ("fit", "fitted_model", "predict", "Fitted Model"),
+        ("load", "X", "predict", "X"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps

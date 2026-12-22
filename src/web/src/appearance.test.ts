@@ -95,9 +95,6 @@ test("one account's look is not given to the next", async () => {
   page.forgetAccount();
   await (await open()).syncAppearance();
   expect(server.copy.updated_at).toBeNull();
-  // A look chosen before accounts kept them is not lost.
-  await (await open({ theme: "metro", mode: "light" })).syncAppearance();
-  expect(server.copy.appearance).toMatchObject({ theme: "metro" });
 });
 
 test("text stays readable on any colour", () => {

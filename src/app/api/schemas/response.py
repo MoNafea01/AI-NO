@@ -135,7 +135,6 @@ class NodeResponse(BaseSchema):
     origin_id: Id | None = None
     gui_meta: dict[str, Any] | None = {}
     in_ports: dict[str, str] | None = {}
-    out_ports: dict[str, str] | None = {}
     status: str = "pending"
     created_at: datetime | None = None
     updated_at: datetime | None = None

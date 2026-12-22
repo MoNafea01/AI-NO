@@ -56,7 +56,6 @@ class Model(BaseNode):
             "task": self.get_type_task()[1],
             "node_type": "model",
             "node_name": self.node_name,
-            "out_ports": self.out_ports,
             "in_ports": self.in_ports,
             "displayed_name": self.displayed_name,
             "location_x": self.location_x,

@@ -52,8 +52,7 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   order; the React Query cache is the only copy of the nodes. `edits.ts` collects the edits of a second into one
   `PUT /nodes/?project_id=`, with the last value of each. Anything else that is sent goes through `save`, or waits
   for `settled()`, so that the collected edits go first.
-- A connection is written to the target's `in_ports` only. Older projects also have it in the
-  source's `out_ports`, and the engine reads both, so deleting one must clean both.
+- A connection is written only to the target's `in_ports`.
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
   so reconnecting is always enough to catch up.
@@ -76,7 +75,7 @@ src/app/
     ownership.py       # require_project / require_node deps — object-level authz
     paths.py           # safe_join() — filesystem path containment
     ids.py             # new_id() / parse_id() / the Id type of API ids
-    ports.py           # remap_port_refs() — pure "node_id:group:port" rewriting
+    ports.py           # remap_port_refs() — pure "node_id:output key" rewriting
     web.py             # Serves the built web UI
     storage.py         # Per-project upload dirs, resolve_dataset_path(), remove_project_files()
   local.py             # Launcher of the local edition
@@ -118,7 +117,6 @@ src/app/
 ```
 
 - **DataLoader**, **Splitter**, **FitTransform** now inherit from `BaseNode` (not standalone).
-- `NodeCompatibilityMapper` is removed — API uses clean field names (`id`, `payload`, `type`, `in_ports`, `out_ports`, `gui_meta`).
 
 ## Two-Phase Repository Architecture
 
@@ -157,11 +155,12 @@ src/app/
 
 - Executing a node only ever writes its `payload` and `status`. Name, type, params, ports
   and `gui_meta` belong to the editor — `save_result` must not touch them.
-- Edges are read from both `out_ports` and `in_ports` (`dag.build_dag`).
+- Edges are read from `in_ports` (`dag.build_dag`); a node does not know what it feeds.
 - Every port in `components.json` has a `key`; its `name` is only for showing and may change.
-  An input's key is what `in_ports` is saved under and what the engine reads. Outputs with the
-  same key give the same value, whatever group they are in; connections still save an output's
-  position (`group:port`), so never move an existing output: add new ones after it.
+  A connection is saved as `in_ports[<input key>] = "<node id>:<output key>"`, so ports can move
+  and be renamed, but a key in use can only change with a migration. Outputs with the same key
+  give the same value, whatever group they are in. The `"0:0"`, `"0:1"` places inside an artifact
+  are private to `engine/configs/ports.py` and the nodes that write them.
 - A port's `type` in `components.json` is the kind of value: `data`, `model`, `fitted_model`, `preprocessor`,
   `fitted_preprocessor`, `layer`, `network`, or `node` (anything but data: savers and loaders). `core/catalog.py::accepts`
   is the one rule of what fits what; the API sends it as each input's `accepts`. The UI refuses other connections
@@ -277,8 +276,7 @@ src/app/
   or the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
   a separate process, because the server never loads PyTorch.
 - Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
-  inputs, or old cached results keep being served. Networks saved with TensorFlow cannot
-  be opened; running the workflow again rebuilds them.
+  inputs, or old cached results keep being served.
 - scikit-learn nodes get images flattened to rows (`utils.as_rows` / `model_input`).
 
 ## Filesystem & config safety
@@ -311,7 +309,7 @@ src/app/
 - **Engine classes** are synchronous, wrapped in `asyncio.to_thread()` for async endpoints
 - **`__init__` extracts metadata + stores inputs**; `execute()` performs DB reads + computation
 - **`self.params`** stores remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
-- **API fields**: `id`, `payload`, `type`, `in_ports`, `out_ports`, `gui_meta`. Legacy names (`node_id`, `node_data`, `cid`, `input_ports`, `output_ports`) are no longer used.
+- **API fields**: `id`, `payload`, `type`, `in_ports`, `gui_meta`.
 - **Model/Preprocessor** explicitly add `model_name`/`model_type`/`task` to `self.params` for DB persistence; `.node_params()` filters these out before passing to sklearn
 - **`node_type`** in `payload_configs()` must match a key in `NODE_CLASS_REGISTRY`
 - **`load_handler`** → `build_payload` → `EnginePersistence.save_result()` is the canonical save flow
@@ -362,7 +360,8 @@ src/app/
 - Migration `b4c5d6e7f8a9` drops `nodes.type` and `nodes.task`: `Node.type` / `Node.task` are
   properties that look the `node_name` up in `NODE_REGISTRY` (`"general"` for an unknown name). Do not
   pass them to `Node(...)`. Its downgrade fills the columns back from a copy of the registry.
-- `.ainoprj` import/export returns **400** (the `jsonAinoConverter.py` helper is not in the repo); only JSON works
+- An export has a `format_version` (`project_transfer.py`); only files of the current one can be imported. Raise it when
+  what is in the file changes: there is no support for older files.
 - Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB. A wrong `type`
   no longer matters; a wrong `node_name` fails with "Unknown node"; recreate those
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl

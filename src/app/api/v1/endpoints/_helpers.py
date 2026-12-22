@@ -7,6 +7,7 @@ from fastapi import HTTPException, Request
 
 from app.core.ids import Id
 from app.db.sql.repositories.workflow import WorkflowStepRepository
+from app.engine.configs.ports import key_of
 
 from ...schemas.response import NodeResponse, NodeResultResponse
 
@@ -33,7 +34,6 @@ def node_response(node) -> NodeResponse:
         origin_id=node.origin_id,
         gui_meta=gui_meta,
         in_ports=node.in_ports or {},
-        out_ports=node.out_ports or {},
         status=node.status,
         created_at=node.created_at,
         updated_at=node.updated_at,
@@ -47,7 +47,6 @@ def build_snapshot(node) -> dict:
         "node_name": node.node_name,
         "params": node.params or {},
         "in_ports": node.in_ports or {},
-        "out_ports": node.out_ports or {},
         "gui_meta": node.gui_meta or {},
         "parent_id": node.parent_id,
         "origin_id": node.origin_id,
@@ -60,7 +59,9 @@ async def node_result(request: Request, node) -> NodeResultResponse:
     if node.status in ("failed", "skipped"):
         step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
         error = step.error if step else None
-    outputs = payload.get("preview") or []
+    outputs = [
+        {**o, "port": key_of(node.node_name, o["port"])} for o in payload.get("preview") or []
+    ]
     return NodeResultResponse(
         node_id=node.id,
         status=node.status,
@@ -128,7 +129,6 @@ async def create_pending_node(
 
     # Ports
     in_ports = body_data.get("in_ports") or {}
-    out_ports = body_data.get("out_ports") or {}
 
     repo = NodeRepository(request.app.state.db_client)
     node = await repo.create(
@@ -138,7 +138,6 @@ async def create_pending_node(
         node_name=node_name,
         gui_meta=gui_meta,
         in_ports=in_ports,
-        out_ports=out_ports,
         status="pending",
     )
     response = node_response(node)

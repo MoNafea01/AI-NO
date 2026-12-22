@@ -20,14 +20,14 @@ async def test_results_are_readable_without_the_artifact(client, user_b, make_fl
     await flow.add("fit", "model_fitter")
     await flow.add("eval", "evaluator")
     await flow.wire(
-        ("load", "0:0", "split", "X"),
-        ("load", "0:1", "split", "y"),
-        ("split", "0:0", "fit", "X"),
-        ("split", "0:2", "fit", "y"),
-        ("model", "0:0", "fit", "Model"),
-        ("fit", "0:0", "eval", "Model"),
-        ("split", "0:1", "eval", "X"),
-        ("split", "0:3", "eval", "y"),
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("split", "x_train", "fit", "X"),
+        ("split", "y_train", "fit", "y"),
+        ("model", "model", "fit", "Model"),
+        ("fit", "fitted_model", "eval", "Model"),
+        ("split", "x_test", "eval", "X"),
+        ("split", "y_test", "eval", "y"),
     )
     pending = await flow.result("eval")
     assert (pending["status"], pending["outputs"], pending["stale"]) == ("pending", [], False)
@@ -39,10 +39,10 @@ async def test_results_are_readable_without_the_artifact(client, user_b, make_fl
     assert score["outputs"][0]["value"] == flow.data("eval")
 
     split = {o["port"]: o for o in (await flow.result("split"))["outputs"]}
-    assert set(split) == {"0:0", "0:1", "0:2", "0:3"}
-    assert split["0:0"]["kind"] == "array"
-    assert split["0:0"]["shape"] == [105, 4]
-    assert len(split["0:0"]["rows"]) == 10 and len(split["0:0"]["rows"][0]) == 4
+    assert set(split) == {"x_train", "x_test", "y_train", "y_test"}
+    assert split["x_train"]["kind"] == "array"
+    assert split["x_train"]["shape"] == [105, 4]
+    assert len(split["x_train"]["rows"]) == 10 and len(split["x_train"]["rows"][0]) == 4
 
     fitted = (await flow.result("fit"))["outputs"][0]
     assert (fitted["kind"], fitted["class"]) == ("model", "LogisticRegression")

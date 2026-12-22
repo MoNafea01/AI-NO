@@ -28,11 +28,11 @@ async def flow(make_flow):
     await flow.add("ridge", "ridge", params={"alpha": 1.0})
     await flow.add("fit", "model_fitter")
     await flow.wire(
-        ("load", "0:0", "split", "X"),
-        ("load", "0:1", "split", "y"),
-        ("split", "0:0", "fit", "X"),
-        ("split", "0:2", "fit", "y"),
-        ("ridge", "0:0", "fit", "Model"),
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("split", "x_train", "fit", "X"),
+        ("split", "y_train", "fit", "y"),
+        ("ridge", "model", "fit", "Model"),
     )
     # The first time there is nothing to explain.
     assert await _reasons(flow) == dict.fromkeys(("load", "split", "ridge", "fit"))
@@ -72,7 +72,9 @@ async def test_a_new_version_of_the_file(flow):
 
 async def test_connections_and_lost_files(flow):
     ports = (await flow.get("fit"))["in_ports"]
-    await flow.put("fit", in_ports={**ports, "X": f"{flow.ids['load']}:0:0", "y": f"{flow.ids['load']}:0:1"})
+    await flow.put(
+        "fit", in_ports={**ports, "X": f"{flow.ids['load']}:X", "y": f"{flow.ids['load']}:y"}
+    )
     assert await _reasons(flow) == {"fit": "Its connections changed"}
     os.remove((await flow.get("ridge"))["payload"]["node_data"])
     # Made again from the same inputs, so what follows can be kept.
@@ -89,7 +91,7 @@ async def test_after_a_failure_the_last_good_run_is_compared(flow):
 
 async def test_a_saver_runs_every_time_and_the_inputs_stay_private(flow):
     await flow.add("save", "node_saver")
-    await flow.wire(("fit", "0:0", "save", "Node"), out_ports=False)
+    await flow.wire(("fit", "fitted_model", "save", "Node"))
     assert await _reasons(flow) == {"save": None}
     assert await _reasons(flow, "save") == {"save": "It saves a file every time it runs"}
     assert "exec_inputs" not in (await flow.get("split"))["payload"]

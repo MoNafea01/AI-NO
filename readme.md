@@ -79,7 +79,7 @@ src/app/
 │   ├── workflows.py          # Workflow CRUD + run trigger
 │   ├── components.py         # Component catalog sync
 │   ├── projects.py           # Project management
-│   ├── io.py                 # Import/export (.ainoprj)
+│   ├── io.py                 # Import/export (JSON)
 │   ├── health.py             # Health check
 │   └── _helpers.py           # Shared node creation logic
 ├── core/                     # Auth, config, middleware, security
@@ -130,7 +130,7 @@ src/app/
 │   ├── models/               # SQLAlchemy ORM models
 │   │   ├── user.py           # User (email, hashed_password)
 │   │   ├── project.py        # Project
-│   │   ├── node.py           # Node (in_ports, out_ports, gui_meta as JSONB)
+│   │   ├── node.py           # Node (in_ports, gui_meta as JSONB)
 │   │   ├── workflow.py       # Workflow, WorkflowRun, WorkflowStep
 │   │   ├── workflow_snapshot.py  # Versioned workflow snapshots
 │   │   ├── component.py      # Component (category_id FK)
@@ -154,11 +154,10 @@ src/app/
 Nodes communicate through **port references** instead of parent/child relationships:
 
 ```json
-"in_ports": {"Model": "1644852298488396063:0:0", "X": "954172899044432124:0:0", "y": "954172899044432124:0:1"}
-"out_ports": {"Fitted Model": "3418586186198404966:0:0"}
+"in_ports": {"Model": "<model id>:model", "X": "<splitter id>:x_train", "y": "<splitter id>:y_train"}
 ```
 
-Format: `"node_id:group_idx:port_idx"` — the names on the left are the input ports' `key`s in `components.json`.
+Format: `"input key": "node_id:output key"` — the `key`s of the ports in `components.json`.
 
 ### Unified Node Endpoint
 
@@ -170,7 +169,7 @@ POST /api/v1/nodes/?project_id={id}&workflow_id={id}
 
 - `node_name`: Node name (e.g., `"data_loader"`, `"linear_regression"`)
 - `params`: Node-specific data (dataset name, model params, etc.)
-- `in_ports` / `out_ports`: Port connections (dict)
+- `in_ports`: What is connected to each input (dict)
 - `gui_node_data`: Frontend metadata (position, display name, selected output)
 
 A node's `type` and `task` are not stored: they follow from its `node_name` through `NODE_REGISTRY`,
@@ -209,9 +208,9 @@ nodes; `test_every_node_is_described_completely` checks that no field is missing
 
 ### Execution Flow
 
-1. Client sends `POST /v1/nodes/` with `node_name` and `in_ports`/`out_ports`
+1. Client sends `POST /v1/nodes/` with `node_name` and `in_ports`
 2. `_helpers.py` resolves `node_name` → `NODE_REGISTRY` → `node_type` + `metadata`
-3. Node is saved to DB with `in_ports`/`out_ports` (no execution yet)
+3. Node is saved to DB with `in_ports` (no execution yet)
 4. Client triggers workflow via `POST /workflows/{id}/run`
 5. `WorkflowExecutor` builds DAG from port connections, runs nodes in topological order
 6. Each node's `execute()` loads upstream data via `EnginePersistence.load_port()`
@@ -241,7 +240,7 @@ NODE_CLASS_REGISTRY = {
 }
 ```
 
-Each engine class extends `BaseNode`. The `__init__` extracts metadata (`project_id`, `workflow_id`, `in_ports`, `out_ports`) and stores remaining kwargs as `self.params`. The `execute()` method performs the actual work.
+Each engine class extends `BaseNode`. The `__init__` extracts metadata (`project_id`, `workflow_id`, `in_ports`) and stores remaining kwargs as `self.params`. The `execute()` method performs the actual work.
 
 ### Node ID Generation
 
@@ -321,8 +320,8 @@ The catalog is `src/app/core/components.json`, read only: it comes with each ver
 |--------|----------|-------------|
 | POST | `/api/v1/projects/` | Create project |
 | GET | `/api/v1/projects/` | List projects |
-| POST | `/api/v1/io/export` | Export project to `.ainoprj` |
-| POST | `/api/v1/io/import` | Import `.ainoprj` file |
+| POST | `/api/v1/io/export-project` | Export a project as JSON |
+| POST | `/api/v1/io/import-project` | Import an exported project |
 
 ## Docker Deployment
 
@@ -391,7 +390,7 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 
 ## Key Conventions
 
-- **`in_ports`/`out_ports`**: `dict[str, str]` — keys are input port `key`s from `components.json`, values are `"node_id:group_idx:port_idx"`
+- **`in_ports`**: `dict[str, str]` — keys are input port `key`s from `components.json`, values are `"node_id:output key"`
 - **Input port keys** are written as they were first saved (`"Model"`, `"Fitted Model"`, `"Data"`, `"X"`, `"y"`)
 - **`type`** in API responses comes from `node_name` → `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`; it is not stored
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)

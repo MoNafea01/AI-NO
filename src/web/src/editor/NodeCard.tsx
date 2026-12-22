@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult } from "../api";
-import { type Carries, describe, directionOf, type InPort, isSubflowPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
+import { type Carries, describe, directionOf, isSubflowPort, isVertical, type Port, portLabel, type Turn } from "../graph";
 import { TurnButtons } from "./Turning";
 
 export type CardData = {
@@ -9,8 +9,8 @@ export type CardData = {
   title: string;
   kind: string;
   carries: Carries;
-  inputs: InPort[];
-  outputs: OutPort[];
+  inputs: Port[];
+  outputs: Port[];
   inputLayout: number;
   outputLayout: number;
   result: NodeResult | undefined;
@@ -91,7 +91,7 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
             <output className={todo && node.status === "pending" ? "todo" : undefined}>{reading(data)}</output>
           </div>
           {outputs.map((port) => (
-            <Handle key={port.ref} type="source" position={outSide} id={port.ref} aria-label={`Output ${portLabel(port.name)}`} />
+            <Handle key={port.key} type="source" position={outSide} id={port.key} aria-label={`Output ${portLabel(port.name)}`} />
           ))}
         </div>
       </div>
@@ -114,9 +114,9 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       </ul>
       <ul className="ports out">
         {outputs.map((port) => (
-          <li key={port.ref} className={port.carries}>
+          <li key={port.key} className={port.carries}>
             {portLabel(port.name)}
-            <Handle type="source" position={outSide} id={port.ref} aria-label={`Output ${portLabel(port.name)}`} />
+            <Handle type="source" position={outSide} id={port.key} aria-label={`Output ${portLabel(port.name)}`} />
           </li>
         ))}
       </ul>

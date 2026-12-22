@@ -40,7 +40,6 @@ def execution_inputs(node, in_ports: dict, parent_hashes: dict[str, str], finger
         "engine": dag.ENGINE_VERSION,
         "params": node.params or {},
         "in_ports": in_ports,
-        "out_ports": node.out_ports or {},
         "parents": {p: parent_hashes[p] for p in parents if p in parent_hashes},
         "fingerprint": fingerprint,
     }
@@ -61,7 +60,7 @@ def _differences(old: dict, new: dict, names: dict[str, str]) -> list[str]:
     # Sorted, as a database may hand the keys back in another order.
     changed = sorted(k for k in {**before, **now} if before.get(k) != now.get(k))
     found += [f"{k} changed from {_shown(before.get(k))} to {_shown(now.get(k))}" for k in changed]
-    if any((old.get(side) or {}) != new[side] for side in ("in_ports", "out_ports")):
+    if (old.get("in_ports") or {}) != new["in_ports"]:
         found.append("its connections changed")
     parents = old.get("parents") or {}
     found += sorted(
@@ -90,7 +89,7 @@ def recompute_reason(
         reasons = ["it saves a file every time it runs"]
     elif not os.path.exists(artifact):
         reasons = ["its result file was missing"]
-    elif old is None:  # made before the inputs were kept
+    elif old is None:  # stopped right after its result was written
         return None
     else:
         reasons = _differences(old, inputs, names)

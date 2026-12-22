@@ -1,9 +1,5 @@
 """I/O endpoints (project export/import).
 
-Export/import operate only on JSON.  The legacy ``.ainoprj`` binary format
-depended on a ``jsonAinoConverter.py`` helper that is not part of this
-repository, so requesting it returns 400 rather than a 500.
-
 All filesystem access is confined to ``ARTIFACT_DIR`` via ``safe_join`` — a
 caller may choose a filename, never a location — and every project lookup is
 scoped to the authenticated user.
@@ -44,9 +40,6 @@ async def export_project(
     user: dict = Depends(get_current_user),
 ):
     """Export a project to JSON."""
-    if (body.format or "json").lower() != "json":
-        raise HTTPException(status_code=400, detail="Only 'json' export is supported")
-
     project = await get_owned_project(request, body.project_id, user)
 
     node_repo = NodeRepository(request.app.state.db_client)
@@ -74,9 +67,6 @@ async def export_project(
 def _read_export(user: dict, body: ImportProjectRequest):
     if not body.path:
         raise HTTPException(status_code=400, detail="Either 'data' or 'path' is required")
-    extension = os.path.splitext(body.path.lower())[1].lstrip(".")
-    if (extension if body.format == "auto" else body.format) != "json":
-        raise HTTPException(status_code=400, detail="Only 'json' import is supported")
     file_path = safe_join(_io_dir(user), body.path)
     if not os.path.isfile(file_path):
         raise HTTPException(status_code=404, detail="Import file not found")

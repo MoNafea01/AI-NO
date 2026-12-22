@@ -24,7 +24,7 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
     for key in ("X", "y", "m"):
         await flow.add(key, "node_saver", params={"file_name": "الموديل.pkl"} if key == "m" else {})
     await flow.wire(
-        ("load", "0:0", "X", "Data"), ("load", "0:1", "y", "Data"), ("model", "0:0", "m", "Node")
+        ("load", "X", "X", "Data"), ("load", "y", "y", "Data"), ("model", "model", "m", "Node")
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -60,7 +60,7 @@ async def test_a_server_never_saves_outside_the_project(make_flow, tmp_path):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("save", "node_saver", params={"node_path": str(tmp_path / "out")})
-    await flow.wire(("load", "0:0", "save", "Data"))
+    await flow.wire(("load", "X", "save", "Data"))
     _, steps = await flow.run()
     assert steps["save"][0] == "failed"
     assert not (tmp_path / "out").exists() and not await _saved(flow)
@@ -71,16 +71,17 @@ async def test_split_and_join_two_or_four(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
+    parts = ["x_train", "x_test", "y_train", "y_test"]
     for key, count in (("two", 2), ("four", 4)):
         await flow.add(f"join {key}", "joiner")
         await flow.add(f"parts {key}", "splitter")
         await flow.wire(
-            *[("split", f"0:{i}", f"join {key}", str(i + 1)) for i in range(count)], out_ports=False
+            *[("split", part, f"join {key}", str(i + 1)) for i, part in enumerate(parts[:count])]
         )
-        await flow.wire((f"join {key}", "0:0", f"parts {key}", "data"), out_ports=False)
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"), out_ports=False)
+        await flow.wire((f"join {key}", "data", f"parts {key}", "data"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     await flow.add("three", "joiner")
-    await flow.wire(*[("split", f"0:{i}", "three", str(i + 1)) for i in range(3)], out_ports=False)
+    await flow.wire(*[("split", part, "three", str(i + 1)) for i, part in enumerate(parts[:3])])
     _, steps = await flow.run()
     assert steps["parts two"][0] == steps["parts four"][0] == "completed", steps
     assert steps["three"][0] == "failed" and "two or four" in steps["three"][1]
@@ -90,10 +91,8 @@ async def test_split_and_join_two_or_four(make_flow):
     def port(key, ref):
         return EnginePersistence.load_port(f"{flow.ids[key]}:{ref}", flow.pid)
 
-    for i in range(4):  # the same part, in "x4" and on its own
-        expected = port("split", f"0:{i}").shape
-        assert port("parts four", f"1:{i}").shape == expected
-        assert port("parts four", f"{i + 2}:0").shape == expected
+    for i, part in enumerate(parts, start=1):
+        assert port("parts four", f"data_{i}").shape == port("split", part).shape
 
 
 async def test_the_newer_look_is_kept(client, user_a, user_b):
@@ -128,6 +127,7 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         db.execute("ALTER TABLE nodes ADD COLUMN task VARCHAR(255)")
         db.execute("ALTER TABLE nodes ADD COLUMN type VARCHAR(255)")
         db.execute("ALTER TABLE users DROP COLUMN preferences")
+        db.execute("ALTER TABLE nodes ADD COLUMN out_ports JSON")
         db.execute("DROP TABLE saved_nodes")
         db.execute("DROP TABLE subflow_versions")
         # A column with a foreign key cannot be dropped, so the empty table is made again.
