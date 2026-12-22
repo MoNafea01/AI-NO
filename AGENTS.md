@@ -177,7 +177,8 @@ src/app/
   or with "Save result". `project_id` / `workflow_id` give the **level**: both set (one workflow, the default), only
   the project, or neither (all of the user's projects). The level decides where one is *offered*; a `node_loader`
   names it by `saved_id` and may read any that its owner has, so copied workflows and restored versions keep working.
-  - "Save result" always makes a new entry, which never changes. A Node Saver saves on every run, and replaces only
+  - "Save result" keeps the result as it is. A name it already used at that level is a 409: `replace` it, or use
+    another name if a Node Saver keeps it up to date (`updates`). A Node Saver saves on every run, and replaces only
     what it saved itself. Loaders that ran keep their result until they run again. The saver's `level` parameter and
     the level in the Saved tab are kept the same.
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.

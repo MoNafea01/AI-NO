@@ -8,7 +8,8 @@ import {
 import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
-import { LevelField, NameField } from "./Saved";
+import { LevelField } from "./Saved";
+import { SaveResult } from "./SaveResult";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -20,8 +21,6 @@ export function Inspector(props: {
 }) {
   const { node, component, store } = props;
   const [saving, setSaving] = useState(false);
-  const queryClient = useQueryClient();
-  const toast = useToast();
   const result = store.results.get(node.id);
   const kind = component?.displayed_name ?? node.node_name;
   const name = node.gui_meta?.displayed_name;
@@ -111,37 +110,13 @@ export function Inspector(props: {
       </footer>
 
       {saving && (
-        <FormDialog
-          title="Save result"
-          submit="Save"
+        <SaveResult
+          nodeId={node.id}
+          title={title}
+          ports={ports}
+          here={{ project_id: store.pid, workflow_id: store.wid }}
           onClose={() => setSaving(false)}
-          onSubmit={async ({ name: typed = "", description = "", port = "", level }) => {
-            const place = { level: level as Level, project_id: store.pid, workflow_id: store.wid };
-            await api.saveResult(place, `${node.id}:${port || ports[0]!.ref}`, typed.trim(), description);
-            await queryClient.invalidateQueries({ queryKey: ["saved"] });
-            toast(`Saved ${typed.trim()}. Find it under Saved.`);
-          }}
-        >
-          <p>Keeps this node's current result as it is now, so you can use it again without running the node.</p>
-          <NameField value={title} />
-          {ports.length > 1 && (
-            <label className="field">
-              Output
-              <select name="port">
-                {ports.map((p) => (
-                  <option key={p.ref} value={p.ref}>
-                    {portLabel(p.name)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <LevelField />
-          <label className="field">
-            Description <small>Optional</small>
-            <textarea name="description" dir="auto" rows={2} />
-          </label>
-        </FormDialog>
+        />
       )}
     </aside>
   );

@@ -196,7 +196,7 @@ async def load_node(
 async def _saved(call, *args, **kwargs):
     """Run one of the engine's saved-node functions; what is wrong becomes a response."""
     from app.engine.exceptions import EngineError, SavedNodeError
-    from app.engine.repositories.saved import UsedElsewhereError
+    from app.engine.repositories.saved import NameTakenError, UsedElsewhereError
 
     try:
         return await asyncio.to_thread(call, *args, **kwargs)
@@ -205,6 +205,9 @@ async def _saved(call, *args, **kwargs):
     except UsedElsewhereError as exc:
         detail = {"message": str(exc), "used_in": exc.used_in}
         raise HTTPException(status_code=409, detail=jsonable_encoder(detail)) from exc
+    except NameTakenError as exc:
+        detail = {"message": str(exc), "by_saver": exc.by_saver, "suggestion": exc.suggestion}
+        raise HTTPException(status_code=409, detail=detail) from exc
     except EngineError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -235,7 +238,11 @@ async def list_saved(
 
 @nodes_router.post("/saved", response_model=SavedResponse, status_code=status.HTTP_201_CREATED)
 async def save_result(request: Request, body: SavedCreate, user: dict = Depends(get_current_user)):
-    """Keep the result of a node that has run. ``node`` is ``node_id[:group:port]``."""
+    """Keep the result of a node that has run. ``node`` is ``node_id[:group:port]``.
+
+    A name already used at that level is a 409: ``replace`` it, or use another name if a Node
+    Saver keeps it up to date (``by_saver``).
+    """
     from app.engine.repositories import saved
 
     await _check_place(request, body, user)
@@ -247,6 +254,7 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
         level=body.level,
         workflow_id=body.workflow_id,
         description=body.description,
+        replace=body.replace,
     )
     listed = await _saved(saved.listing, user["id"], body.project_id, body.workflow_id)
     return next(s for s in listed if s["id"] == saved_id)

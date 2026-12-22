@@ -90,7 +90,7 @@ export function FormDialog(props: {
 
   return (
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onChange={() => setError("")}>
         <h2 id={titleId}>{props.title}</h2>
         {props.children}
         {error && (

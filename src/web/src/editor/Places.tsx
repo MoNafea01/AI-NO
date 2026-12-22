@@ -72,6 +72,7 @@ export function SavedPicker(props: {
                 {here.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
+                    {s.updates && " (updates on every run)"}
                   </option>
                 ))}
               </optgroup>

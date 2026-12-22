@@ -46,11 +46,20 @@ export function LevelField(props: {
   );
 }
 
-export function NameField({ value }: { value: string }) {
+/** With `onChange`, what is typed now. Otherwise the form reads it. */
+export function NameField({ value, onChange }: { value: string; onChange?: (name: string) => void }) {
   return (
     <label className="field">
       Name
-      <input name="name" dir="auto" required maxLength={255} pattern=".*\S.*" defaultValue={value} autoFocus />
+      <input
+        name="name"
+        dir="auto"
+        required
+        maxLength={255}
+        pattern=".*\S.*"
+        autoFocus
+        {...(onChange ? { value, onChange: (e) => onChange(e.target.value) } : { defaultValue: value })}
+      />
     </label>
   );
 }
@@ -104,6 +113,7 @@ export function SavedTab({ pid, wid, onAdd }: { pid: string; wid: string; onAdd:
                     {...dragged(item)}
                   >
                     <span dir="auto">{s.name}</span> <small>{timeAgo(s.saved_at)}</small>
+                    {s.updates && <small className="updates">Updates on every run</small>}
                   </button>
                   <Menu
                     label={`Actions for ${s.name}`}
