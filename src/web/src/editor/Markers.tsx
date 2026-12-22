@@ -17,8 +17,10 @@ export const MarkerActions = createContext<{
   light: (ids: string[]) => void;
   /** Go to the other end: of the next cable, if there are several. */
   follow: (ids: string[], to: "source" | "target") => void;
+  /** Select one of the cables, without moving. */
+  select: (ids: string[]) => void;
   show: (id: string, asMarkers: boolean) => void;
-}>({ lit: [], light: () => {}, follow: () => {}, show: () => {} });
+}>({ lit: [], light: () => {}, follow: () => {}, select: () => {}, show: () => {} });
 
 const OUTWARD: Record<Position, [number, number, string]> = {
   [Position.Right]: [9, 0, "translate(0, -50%)"],
@@ -42,13 +44,14 @@ export function MarkerChip(props: {
   alone?: boolean;
 }) {
   const { end, side, marker } = props;
-  const { lit, light, follow, show } = useContext(MarkerActions);
+  const { lit, light, follow, select, show } = useContext(MarkerActions);
   const ids = end === "source" ? marker.group : [props.id];
   const [dx, dy, shift] = OUTWARD[side];
+  const go = () => follow(ids, end === "source" ? "target" : "source");
   const upright = side === Position.Top || side === Position.Bottom;
   const several = ids.length > 1;
   const where = end === "target" ? `From ${marker.from}` : several ? `To ${ids.length} nodes` : `To ${marker.to}`;
-  const text = `${where}${props.reading && `, ${props.reading}`}. Click to go ${several ? "to the next one" : "there"}`;
+  const text = `${where}${props.reading && `, ${props.reading}`}. Double-click to go ${several ? "to the next one" : "there"}`;
   return (
     <div
       className={`marker nodrag nopan${upright ? " upright" : ""}`}
@@ -63,7 +66,9 @@ export function MarkerChip(props: {
         onPointerLeave={() => light([])}
         onFocus={(e) => e.currentTarget.matches(":focus-visible") && light(ids)}
         onBlur={() => light([])}
-        onClick={() => follow(ids, end === "source" ? "target" : "source")}
+        // One click only selects, so that the canvas does not jump by accident. Enter has no second click.
+        onClick={(e) => (e.detail === 0 ? go() : select(ids))}
+        onDoubleClick={go}
       >
         <bdi>{marker.label}</bdi>
         {end === "source" && several && <small>×{ids.length}</small>}
