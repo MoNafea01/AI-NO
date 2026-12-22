@@ -113,7 +113,12 @@ export function SubflowInspector(props: { node: ApiNode; store: WorkflowStore; o
       )}
 
       <footer>
-        <button className="button" disabled={store.running} onClick={() => void store.start([node.id])}>
+        <button
+          className="button"
+          disabled={store.running}
+          title="Runs what this needs and has not run yet, then this, then what comes after it"
+          onClick={() => void store.start([node.id])}
+        >
           Run from here
         </button>
         <button className="button quiet" onClick={props.onDuplicate}>

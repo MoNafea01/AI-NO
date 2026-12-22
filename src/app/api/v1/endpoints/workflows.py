@@ -307,7 +307,8 @@ async def run_workflow(
 
     * Empty ``changed_node_ids`` → runs every node that has not completed
       (pending, failed or skipped) and its dependents, in DAG order.
-    * Specific node IDs → re-runs those nodes + their downstream dependents.
+    * Specific node IDs → re-runs those nodes + their downstream dependents, after
+      whatever they need that has not completed.
     Returns the ``run_id`` immediately.  Follow it with
     ``GET /workflows/runs/{run_id}/stream`` or poll ``GET /workflows/runs/{run_id}``.
     Returns 409 while another run of this workflow is active.

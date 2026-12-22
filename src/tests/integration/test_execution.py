@@ -164,7 +164,9 @@ def test_the_inputs_still_needed_follow_the_editor():
 
     assert missing_inputs("model_fitter", {}, {}) == ["Model", "X", "y"]
     assert missing_inputs("model_fitter", {"Model": "a:0:0", "X": "b:0:0", "y": "b:0:1"}, {}) == []
-    assert missing_inputs("model_fitter", {"X": "b:0:0", "y": "b:0:1"}, {"model_path": "m.pkl"}) == []
+    assert (
+        missing_inputs("model_fitter", {"X": "b:0:0", "y": "b:0:1"}, {"model_path": "m.pkl"}) == []
+    )
     assert missing_inputs("model_compiler", {"nn_model": "a:0:0"}, {}) == []  # an older name
     # These take part of their inputs, or explain the problem themselves.
     assert missing_inputs("node_saver", {}, {}) == missing_inputs("joiner", {"1": "a"}, {}) == []
@@ -206,11 +208,11 @@ async def test_failure_skips_dependents_even_with_old_artifacts(make_flow):
     assert steps["model"][0] == "completed"  # independent branch is unaffected
     for key in ("split", "fit", "eval"):
         assert steps[key][0] == "skipped"
-    assert "data_loader" in steps["split"][1]
+    assert steps["split"][1] == "Skipped: upstream did not complete: My data"
 
     # Running only a dependent must not silently use the old upstream artifact.
     status, steps = await flow.run("split")
-    assert steps["split"][0] == "skipped"
+    assert (steps["load"][0], steps["split"][0]) == ("failed", "skipped")
 
     # An empty run picks failed + skipped nodes up again.
     await flow.put("load", params={"dataset_name": "iris"})
