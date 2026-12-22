@@ -144,6 +144,8 @@ export interface RunStep {
   error: string | null;
   /** It took its result from an earlier run, as nothing it depends on had changed. */
   reused?: boolean;
+  /** Why a node that had a result was computed again; null the first time. */
+  reason?: string | null;
 }
 export interface Run {
   id: string;

@@ -13,6 +13,9 @@ from ...schemas.response import NodeResponse, NodeResultResponse
 logger = logging.getLogger(__name__)
 
 
+_INTERNAL = {"preview", "exec_inputs"}
+
+
 def node_response(node) -> NodeResponse:
     """The public view of a node; its preview is served by ``/nodes/{id}/result``."""
     gui_meta = node.gui_meta or {}
@@ -20,7 +23,7 @@ def node_response(node) -> NodeResponse:
         id=node.id,
         node_name=node.node_name,
         message=gui_meta.get("message", "Done"),
-        payload={k: v for k, v in (node.payload or {}).items() if k != "preview"},
+        payload={k: v for k, v in (node.payload or {}).items() if k not in _INTERNAL},
         params=node.params,
         task=node.task,
         type=node.type,

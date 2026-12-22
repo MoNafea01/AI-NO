@@ -91,6 +91,7 @@ def _run_state(run) -> dict:
                 "status": s.status,
                 "error": s.error,
                 "reused": bool(isinstance(s.result, dict) and s.result.get("reused")),
+                "reason": s.result.get("reason") if isinstance(s.result, dict) else None,
             }
             for s in (run.steps or [])
         ],

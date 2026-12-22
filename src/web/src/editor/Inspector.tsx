@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, ApiError, type ApiNode, type Component, type Output, type ParamDef, type Training } from "../api";
 import {
-  changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, showParam,
+  changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
+  showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
@@ -26,6 +27,7 @@ export function Inspector(props: {
   const title = !name || name === node.node_name ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
+  const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
 
   return (
@@ -67,6 +69,11 @@ export function Inspector(props: {
 
       {!!result?.outputs.length && (
         <Section title="Result">
+          {node.status === "completed" && !stale && ranAgain && (
+            <p className="hint" dir="auto">
+              Ran again: {ranAgain}
+            </p>
+          )}
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}

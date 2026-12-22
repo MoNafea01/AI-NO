@@ -16,7 +16,7 @@ import { useAppearance } from "../appearance";
 import { api, type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, reusedIn, sameOutput, type Turn, turned,
+  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
   whyNot,
 } from "../graph";
 import { useToast } from "../ui";
@@ -86,6 +86,7 @@ export function Canvas(props: {
     const links = connections(nodes);
     const old = outdated(nodes);
     const reused = reusedIn(store.run, nodes);
+    const recomputed = recomputedIn(store.run);
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
     for (const c of links) used.get(c.source)!.add(c.sourcePort);
     const shownLayout = new Map(
@@ -120,6 +121,7 @@ export function Canvas(props: {
             todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
             outdated: old.has(node.id),
             reused: reused.has(node.id),
+            recomputed: recomputed.get(node.id),
             alert: props.alerting,
             onTurn: turn,
           },

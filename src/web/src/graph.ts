@@ -279,6 +279,11 @@ export function reusedIn(run: Run | null, nodes: ApiNode[]): Set<string> {
   );
 }
 
+/** Why the last run computed a node again, for the nodes that already had a result. */
+export function recomputedIn(run: Run | null): Map<string, string> {
+  return new Map((run?.steps ?? []).flatMap((s) => (s.reason ? [[s.node_id, s.reason] as const] : [])));
+}
+
 /** Sections of the palette whose nodes are shown by family. */
 const BY_FAMILY = new Set(["models", "preprocessors"]);
 const FAMILIES = new Map([
