@@ -92,6 +92,7 @@ export const lookOf = ({ gui_meta }: ApiNode) => ({
   direction: gui_meta?.direction,
   input_order: gui_meta?.input_order,
   output_order: gui_meta?.output_order,
+  marked_inputs: gui_meta?.marked_inputs,
 });
 
 /** The ports of a layout, then any other port that still has a cable. */
@@ -272,6 +273,42 @@ export function realConnection(nodes: ApiNode[], cable: Connection): Connection 
       ? { target: cable.input, input: "Value" }
       : { target: cable.target, input: cable.input }),
   };
+}
+
+// ── Markers ─────────────────────────────────────────────────────────
+
+/** The cable to this input is not drawn: a marker at each end stands for it. */
+export const isMarked = (node: ApiNode | undefined, input: string): boolean =>
+  !!node?.gui_meta?.marked_inputs?.includes(input);
+
+/** An output with cables drawn as markers. All of them have its name. */
+export interface Marker {
+  source: string;
+  sourcePort: string;
+  label: string;
+  /** The card it is on. */
+  from: string;
+}
+
+/** The markers of a workflow by "<node>:<output>". Two outputs with one name also get their card's. */
+export function markersOf(nodes: ApiNode[], components: Map<string, Component>): Map<string, Marker> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const found = new Map<string, Marker>();
+  for (const { real } of cables(nodes)) {
+    const source = byId.get(real.source)!;
+    if (!isMarked(byId.get(real.target), real.input)) continue;
+    const port = findOutput(components.get(source.node_name), real.sourcePort)?.name ?? real.sourcePort;
+    found.set(`${real.source}:${real.sourcePort}`, {
+      source: real.source,
+      sourcePort: real.sourcePort,
+      label: isSubflowPort(source) ? nodeTitle(source) : portLabel(port),
+      from: nodeTitle(byId.get(source.parent_id ?? "") ?? source),
+    });
+  }
+  const all = [...found.values()];
+  const shared = new Set(all.map((m) => m.label).filter((label, i, labels) => labels.indexOf(label) !== i));
+  for (const marker of all) if (shared.has(marker.label) && marker.from !== marker.label) marker.label += ` (${marker.from})`;
+  return found;
 }
 
 /** What a Node Loader reads: a saved node's id, or a file's path. */

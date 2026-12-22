@@ -112,6 +112,8 @@ export interface ApiNode {
     /** Keys of its ports as they are shown; those not listed come after. */
     input_order?: string[];
     output_order?: string[];
+  /** Inputs whose cable is drawn as a marker at each end. */
+  marked_inputs?: string[];
   } | null;
   in_ports: Ports | null;
   status: NodeStatus;
@@ -128,6 +130,8 @@ export interface NodePatch {
   direction?: Direction;
   input_order?: string[];
   output_order?: string[];
+  /** Inputs whose cable is drawn as a marker at each end. */
+  marked_inputs?: string[];
 }
 
 export interface Output {

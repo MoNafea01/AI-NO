@@ -280,7 +280,11 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
             elif (row.params or {}, row.in_ports or {}) != (wanted, in_ports):
                 row.status = "pending"
             row.params, row.in_ports = wanted, in_ports
-            row.gui_meta, row.origin_id = node["gui_meta"], node["id"]
+            gui = node["gui_meta"]
+            if node["node_name"] == SUBFLOW_INPUT:
+                # The cable to it is of this workflow, so how it is drawn is too.
+                gui = {**gui, "marked_inputs": (row.gui_meta or {}).get("marked_inputs") or []}
+            row.gui_meta, row.origin_id = gui, node["id"]
 
         staying = {row.id for row in kept.values()}
         gone = [n for n in here if n.id not in staying]

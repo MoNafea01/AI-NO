@@ -58,11 +58,11 @@ The user installs one application. It starts a local server and opens the UI in 
   `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,
   `delete_node_files`)
 
-### Tidier cables — next
-- [ ] Show a cable as two markers with the output's name, one at each end; pick one for an empty
+### Tidier cables ✅
+- [x] Show a cable as two markers with the output's name, one at each end; pick one for an empty
   input from a list. Only the drawing changes, not the connection
 
-### 2. Installer — after that
+### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
 
 ### 3. Cloud deployment

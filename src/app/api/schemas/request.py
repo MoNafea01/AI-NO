@@ -11,8 +11,8 @@ from .base import BaseSchema, EmailStr
 Direction = Literal["right", "down", "left", "up"]
 
 
-# The keys of a node's ports, in the order the editor shows them. An empty list is the catalog's order.
-PortOrder = Annotated[list[str], Field(max_length=50)]
+# Keys of a node's ports. As an order it is the one the editor shows them in, and an empty list is the catalog's.
+PortKeys = Annotated[list[str], Field(max_length=50)]
 
 
 class NodeCreate(BaseSchema):
@@ -29,8 +29,10 @@ class NodeCreate(BaseSchema):
     input_group: int | None = Field(None, ge=0)
     output_group: int | None = Field(None, ge=0)
     direction: Direction | None = None
-    input_order: PortOrder | None = None
-    output_order: PortOrder | None = None
+    input_order: PortKeys | None = None
+    output_order: PortKeys | None = None
+    # The inputs whose cable is drawn as a marker at each end.
+    marked_inputs: PortKeys | None = None
     message: str = "Done"
 
 
@@ -45,8 +47,10 @@ class NodeUpdate(BaseSchema):
     input_group: int | None = Field(None, ge=0)
     output_group: int | None = Field(None, ge=0)
     direction: Direction | None = None
-    input_order: PortOrder | None = None
-    output_order: PortOrder | None = None
+    input_order: PortKeys | None = None
+    output_order: PortKeys | None = None
+    # The inputs whose cable is drawn as a marker at each end.
+    marked_inputs: PortKeys | None = None
     message: str | None = None
     gui_meta: dict[str, Any] | None = None
 

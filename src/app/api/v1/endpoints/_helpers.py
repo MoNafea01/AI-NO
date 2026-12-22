@@ -72,6 +72,10 @@ async def node_result(request: Request, node) -> NodeResultResponse:
     )
 
 
+# How the editor draws a node, besides its name and place.
+_LOOK = ("input_group", "output_group", "direction", "input_order", "output_order", "marked_inputs")
+
+
 async def create_pending_node(
     request: Request,
     node_name: str,
@@ -123,7 +127,7 @@ async def create_pending_node(
         "location_x": float(location_x),
         "location_y": float(location_y),
     }
-    for key in ("input_group", "output_group", "direction", "input_order", "output_order"):
+    for key in _LOOK:
         if body_data.get(key) is not None:
             gui_meta[key] = body_data[key]
 

@@ -452,6 +452,25 @@ input[type="checkbox"]:checked::before {
 .react-flow__connection-path { stroke: var(--muted); stroke-width: var(--cable); fill: none; }
 .wire-reading { position: absolute; pointer-events: none; padding: 2px 6px; border-radius: var(--radius-s); font: 10.5px/1.3 var(--mono); color: var(--data); background: var(--canvas); white-space: nowrap; }
 .wire-reading.old { opacity: 0.55; }
+.wire.of-markers { pointer-events: none; }
+.wire.of-markers:not(.flowing) { stroke-dasharray: 2 6; stroke-linecap: round; }
+.wire-action { position: absolute; z-index: 2; pointer-events: all; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.wire-action:hover { background: var(--sunken); }
+.marker { position: absolute; pointer-events: all; }
+.marker:has(.wire-action) { z-index: 2; }
+.marker .wire-action { top: calc(100% + 4px); inset-inline-end: 0; }
+.marker-chip { --c: var(--data); display: flex; align-items: center; gap: 5px; max-width: 170px; padding: 1px 7px; border: 1.5px solid var(--c); border-radius: 99px; background: color-mix(in srgb, var(--c) 16%, var(--canvas)); color: var(--c); font: 600 10.5px/1.35 var(--mono); white-space: nowrap; }
+.marker-chip.model { --c: var(--model); }
+.marker-chip.done { --c: var(--done); }
+.marker-chip.old { border-style: dashed; }
+.marker-chip bdi { overflow: hidden; text-overflow: ellipsis; }
+.marker-chip small { font-size: inherit; opacity: 0.75; }
+.marker-chip.lit, .marker-chip:hover { background: color-mix(in srgb, var(--c) 38%, var(--canvas)); color: var(--ink); }
+.marker.upright .marker-chip { writing-mode: vertical-rl; max-width: none; max-height: 130px; padding: 7px 1px; }
+.menu-items.marker-picker { z-index: 30; inset-inline-end: auto; max-width: 222px; max-height: 260px; overflow: auto; }
+.marker-picker > small { display: block; padding: 4px 10px; color: var(--muted); }
+.marker-picker button { overflow: hidden; text-overflow: ellipsis; }
+.marker-picker button small { color: var(--muted); }
 
 .react-flow__controls { border-radius: var(--radius-l); overflow: hidden; box-shadow: var(--shadow); }
 .react-flow__controls-button { width: 30px; height: 30px; padding: 8px; border: 0; background: var(--surface); fill: var(--ink); }

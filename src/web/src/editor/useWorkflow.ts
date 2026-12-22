@@ -3,17 +3,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import { Edits } from "../edits";
 import {
-  cables, type Connection, connections, hasOutput, inputLayout, isSubflow, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
+  cables, type Connection, connections, hasOutput, inputLayout, isMarked, isSubflow, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
 
 function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
-  const { displayed_name, location_x, location_y, input_group, output_group, direction, input_order, output_order, ...rest } = patch;
+  const { displayed_name, location_x, location_y, input_group, output_group, direction, input_order, output_order, marked_inputs, ...rest } =
+    patch;
   const gui = Object.fromEntries(
     Object.entries({
       displayed_name, location_x, location_y, input_group, output_group, direction, input_order, output_order,
+      marked_inputs,
     }).filter(([, v]) => v !== undefined),
   );
   const rerun = rest.params !== undefined || rest.in_ports !== undefined;
@@ -24,6 +26,11 @@ function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
     status: rerun ? "pending" : node.status,
   };
 }
+
+const marking = (node: ApiNode, input: string, on: boolean): string[] => [
+  ...(node.gui_meta?.marked_inputs ?? []).filter((key) => key !== input),
+  ...(on ? [input] : []),
+];
 
 /**
  * One workflow: its nodes, their results and its current run.
@@ -197,9 +204,22 @@ export function useWorkflow(pid: string, wid: string) {
   );
 
   const connect = useCallback(
-    ({ source, sourcePort, target, input }: Connection) => {
+    ({ source, sourcePort, target, input }: Connection, asMarkers = false) => {
       const node = current().find((n) => n.id === target);
-      if (node) patch(target, { in_ports: { ...node.in_ports, [input]: `${source}:${sourcePort}` } });
+      if (!node) return;
+      patch(target, {
+        in_ports: { ...node.in_ports, [input]: `${source}:${sourcePort}` },
+        ...(isMarked(node, input) !== asMarkers && { marked_inputs: marking(node, input, asMarkers) }),
+      });
+    },
+    [current, patch],
+  );
+
+  /** Draw a connection as a marker at each end, or as a cable. */
+  const showAsMarkers = useCallback(
+    ({ target, input }: Connection, on: boolean) => {
+      const node = current().find((n) => n.id === target);
+      if (node) patch(target, { marked_inputs: marking(node, input, on) });
     },
     [current, patch],
   );
@@ -224,6 +244,7 @@ export function useWorkflow(pid: string, wid: string) {
       const node = current().find((n) => n.id === id);
       if (!node) return;
       const all = connections(current());
+      const marked = new Set(all.filter((c) => isMarked(current().find((n) => n.id === c.target), c.input)));
       const used = all.filter((c) => c.source === id);
       const before = {
         input_group: inputLayout(node, component),
@@ -251,7 +272,7 @@ export function useWorkflow(pid: string, wid: string) {
           label: "Undo",
           run: () => {
             patch(id, before);
-            cut.forEach(connect);
+            cut.forEach((c) => connect(c, marked.has(c)));
           },
         },
       });
@@ -267,6 +288,7 @@ export function useWorkflow(pid: string, wid: string) {
       const deleted = current().filter((n) => gone.has(n.id));
       if (!deleted.length) return;
       const cut = connections(current()).filter((c) => gone.has(c.source) !== gone.has(c.target));
+      const before = new Map(current().map((n) => [n.id, n]));
       for (const node of current()) {
         if (gone.has(node.id)) continue;
         const in_ports = withoutRefs(node.in_ports, gone);
@@ -300,7 +322,8 @@ export function useWorkflow(pid: string, wid: string) {
         }
         const inner = cables(deleted).map((c) => c.real);
         for (const c of [...inner, ...cut]) {
-          connect({ ...c, source: renamed.get(c.source) ?? c.source, target: renamed.get(c.target) ?? c.target });
+          const again = { ...c, source: renamed.get(c.source) ?? c.source, target: renamed.get(c.target) ?? c.target };
+          connect(again, isMarked(before.get(c.target), c.input));
         }
       }
       toast(ids.length === 1 ? `Deleted ${nodeTitle(deleted.find((n) => chosen.has(n.id))!)}` : `Deleted ${ids.length} nodes`, {
@@ -412,7 +435,7 @@ export function useWorkflow(pid: string, wid: string) {
     running: run !== null && isActive(run.status),
     /** Resolves once every edit made so far has reached the server. */
     settled,
-    patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, setLayout, remove, start, cancel,
+    patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, remove, start, cancel,
     reload: async () => {
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();

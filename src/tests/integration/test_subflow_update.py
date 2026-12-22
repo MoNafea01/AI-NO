@@ -148,6 +148,7 @@ async def test_a_new_version_keeps_what_did_not_change(used, drawn):  # noqa: F8
     await drawn.put("lr", params={**(await drawn.get("lr"))["params"], "C": 0.25})
     await drawn.put("fit", displayed_name="Fit")
     await _publish(drawn, untested=True, note="Weaker")
+    await f.put("Features", marked_inputs=["Value"])
     kept = {k: f.ids[k] for k in ("Features", "Target", "Model", "Train", "Output 1")}
 
     seen = await _update(f, 2)
@@ -157,6 +158,8 @@ async def test_a_new_version_keeps_what_did_not_change(used, drawn):  # noqa: F8
     assert nodes[f.ids["frame"]]["params"]["version"] == 2
     assert nodes[kept["Model"]]["params"]["C"] == 0.25
     assert nodes[kept["Train"]]["gui_meta"]["displayed_name"] == "Fit"
+    # How this workflow draws its own cables stays.
+    assert nodes[kept["Features"]]["gui_meta"]["marked_inputs"] == ["Value"]
     status = {k: nodes[i]["status"] for k, i in kept.items()}
     assert status.pop("Model") == "pending"
     assert set(status.values()) == {"completed"}
