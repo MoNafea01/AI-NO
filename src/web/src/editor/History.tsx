@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type SubflowSource, isActive, type RunStatus, type Snapshot } from "../api";
+import { api, ApiError, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
 import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
+import { DeleteVersion } from "./DeleteVersion";
 import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -36,6 +37,7 @@ export function History(props: {
   const [restoring, setRestoring] = useState<Snapshot | null>(null);
   const [deleting, setDeleting] = useState<Snapshot | null>(null);
   const [copying, setCopying] = useState<{ source: SubflowSource; from: string } | null>(null);
+  const [dropping, setDropping] = useState<SubflowVersion | null>(null);
   const published = useQuery({ queryKey: ["subflow", pid], queryFn: () => api.subflow(pid), enabled: !!subflow, staleTime: 0 });
   const [pendingSave, setPendingSave] = useState<{
     label: string;
@@ -179,6 +181,9 @@ export function History(props: {
                     >
                       Make a copy
                     </button>
+                    <button className="button danger" onClick={() => setDropping(v)}>
+                      Delete
+                    </button>
                   </div>
                 </li>
               ))}
@@ -272,6 +277,14 @@ export function History(props: {
         </FormDialog>
       )}
       {copying && subflow && <CopySubflow subflow={subflow} {...copying} onClose={() => setCopying(null)} />}
+      {dropping && (
+        <DeleteVersion
+          id={pid}
+          version={dropping}
+          only={published.data?.versions.length === 1}
+          onClose={() => setDropping(null)}
+        />
+      )}
       {restoring && (
         <FormDialog
           title={`Restore ${restoring.label || `version ${restoring.version}`}?`}

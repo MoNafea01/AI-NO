@@ -286,6 +286,7 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | POST | `/api/v1/subflows/` | Create a subflow; it is also a project, so nodes and runs use the project endpoints |
 | GET | `/api/v1/subflows/{id}` | Versions, and what stops or warns about publishing |
 | POST | `/api/v1/subflows/{id}/publish` | Keep the subflow as its next version |
+| DELETE | `/api/v1/subflows/{id}/versions/{number}` | Delete a published version that no workflow uses |
 | POST | `/api/v1/subflows/{id}/use` | Add a version of the subflow to a workflow as one node |
 | POST | `/api/v1/subflows/{id}/copy` | Make another subflow of the canvas, a published version, or a saved one |
 | POST | `/api/v1/subflows/from-nodes` | Make a subflow of chosen nodes, and optionally use it in their place |

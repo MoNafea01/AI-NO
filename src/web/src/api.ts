@@ -64,6 +64,8 @@ export interface Subflow {
 /** A subflow, and what publishing it as it is now would say. */
 export interface SubflowDetails extends Subflow {
   versions: SubflowVersion[];
+  /** The number that publishing gives; those of deleted versions are not used again. */
+  next_version: number;
   /** Since the latest version. */
   changed: boolean;
   problems: string[];
@@ -443,6 +445,7 @@ export const api = {
   updateSubflow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/subflow-update`, { version }),
   /** Turn a subflow in a workflow into ordinary nodes. */
   unpackSubflow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
+  deleteVersion: (id: string, number: number) => json("DELETE", `/subflows/${id}/versions/${number}`),
   publishSubflow: (id: string, note: string, untested: boolean) =>
     json<SubflowVersion>("POST", `/subflows/${id}/publish`, { note, untested }),
 
