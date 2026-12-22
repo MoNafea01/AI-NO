@@ -10,6 +10,7 @@ from .base import BaseSchema
 
 class ProjectResponse(BaseSchema):
     id: Id
+    kind: str = "project"  # or "flow"
     name: str
     description: str | None = ""
     model: str | None = None
@@ -20,6 +21,40 @@ class ProjectResponse(BaseSchema):
 
 class ProjectDetailResponse(ProjectResponse):
     content: list[Any] = []
+
+
+# ── Flow ──
+
+
+class FlowPort(BaseSchema):
+    id: Id
+    name: str
+    type: str  # the kind it takes or gives, like a port of the catalog; "any" if unknown
+
+
+class FlowVersionResponse(BaseSchema):
+    number: int
+    note: str
+    inputs: list[FlowPort]
+    outputs: list[FlowPort]
+    created_at: datetime
+
+
+class FlowResponse(BaseSchema):
+    id: Id  # also its project's
+    name: str
+    description: str | None = ""
+    created_at: datetime | None = None
+    version: FlowVersionResponse | None = None  # the latest
+
+
+class FlowDetailResponse(FlowResponse):
+    versions: list[FlowVersionResponse]
+    changed: bool  # since the latest version
+    problems: list[str]  # why it cannot be published
+    untested: list[str]  # nodes that have not run since they changed
+    # Nodes that do not lead to a Flow Output, so they are not published.
+    left_out: list[str]
 
 
 # ── Workflow ──

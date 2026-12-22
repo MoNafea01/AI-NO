@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import { api, type ApiNode, type Component, isActive, type Workflow } from "../api";
-import { loaderOutput, nodeTitle } from "../graph";
+import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
+import { isFlowPort, loaderOutput, nodeTitle } from "../graph";
 import { Settings } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
@@ -12,6 +12,7 @@ import { Inspector } from "./Inspector";
 import type { NewNode } from "./dnd";
 import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
+import { Publish } from "./Publish";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
@@ -43,7 +44,7 @@ export default function Editor() {
   return (
     <ReactFlowProvider key={workflow.id}>
       <Bench
-        projectName={project.data.name}
+        project={project.data}
         workflow={workflow}
         workflows={workflows.data}
         catalog={components.data}
@@ -67,12 +68,13 @@ function openWorkflows(pid: string): Promise<Workflow[]> {
 }
 
 function Bench(props: {
-  projectName: string;
+  project: Project;
   workflow: Workflow;
   workflows: Workflow[];
   catalog: Component[];
 }) {
-  const { workflow, catalog } = props;
+  const { workflow, catalog, project } = props;
+  const isFlow = project.kind === "flow";
   const pid = workflow.project_id;
   const wid = workflow.id;
   const store = useWorkflow(pid, wid);
@@ -125,6 +127,16 @@ function Bench(props: {
       ? lastRun
       : null;
 
+  /** A name for a new input or output of a flow; each needs its own. */
+  function portName(name: string): string | undefined {
+    const word = { flow_input: "Input", flow_output: "Output" }[name];
+    if (!word) return;
+    const taken = new Set((nodes ?? []).filter(isFlowPort).map(nodeTitle));
+    let number = 1;
+    while (taken.has(`${word} ${number}`)) number += 1;
+    return `${word} ${number}`;
+  }
+
   async function addNode(item: NewNode, at?: { x: number; y: number }) {
     const place = at ?? freePlace(flow, nodes ?? []);
     const location = { location_x: Math.round(place.x), location_y: Math.round(place.y) };
@@ -145,7 +157,7 @@ function Bench(props: {
     await add(() =>
       api.createNode(pid, wid, {
         node_name: name,
-        displayed_name: isFile ? item.name : (components.get(name)?.displayed_name ?? name),
+        displayed_name: isFile ? item.name : (portName(name) ?? components.get(name)?.displayed_name ?? name),
         params: isFile ? { dataset_path: item.name } : {},
         ...location,
       }),
@@ -185,13 +197,18 @@ function Bench(props: {
   return (
     <div className="bench">
       <header className="topbar">
-        <Link to="/" className="brand" aria-label="All projects" title="All projects">
+        <Link
+          to={isFlow ? "/flows" : "/"}
+          className="brand"
+          aria-label={isFlow ? "All flows" : "All projects"}
+          title={isFlow ? "All flows" : "All projects"}
+        >
           <Mark />
         </Link>
         <strong className="project-name" dir="auto">
-          {props.projectName}
+          {project.name}
         </strong>
-        <WorkflowTabs workflow={workflow} workflows={props.workflows} />
+        {isFlow ? <span className="flow-mark">Flow</span> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
         <span className={`save-state ${store.saveState}`} role="status">
           {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
         </span>
@@ -200,6 +217,7 @@ function Bench(props: {
           History
         </button>
         <Settings />
+        {isFlow && <Publish id={pid} store={store} />}
         {running ? (
           <button className="button danger" onClick={() => void store.cancel()}>
             {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
@@ -216,7 +234,9 @@ function Bench(props: {
         )}
       </header>
       <div className={`work${showPalette ? " with-palette" : ""}${node ? " with-inspector" : ""}`}>
-        {showPalette && <Palette pid={pid} wid={wid} components={catalog} onAdd={(item) => void addNode(item)} />}
+        {showPalette && (
+          <Palette pid={pid} wid={wid} isFlow={isFlow} components={catalog} onAdd={(item) => void addNode(item)} />
+        )}
         <main className="stage">
           <button
             className="palette-toggle"

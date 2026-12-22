@@ -152,6 +152,17 @@ class _SourceNode(BaseNode):
         return payload
 
 
+class FlowPort(_SourceNode):
+    """An input or output of a flow: it hands over what is connected to it."""
+
+    source_ports = ("Value",)
+    reported_task = "flow_port"
+
+    def execute(self):
+        data = EnginePersistence.load_output(self._source_ref(), self.project_id)
+        return self._finish("Passed on", data)
+
+
 def _on_this_computer(path: str) -> bool:
     """A full path chosen by the user of the local edition, whose computer this is.
 

@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { api, session } from "./api";
 import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Login } from "./Login";
+import { Flows } from "./Flows";
 import { Projects } from "./Projects";
 
 const Editor = lazy(() => import("./editor/Editor"));
@@ -68,6 +69,7 @@ export function App() {
       <Suspense fallback={<p className="notice">Opening…</p>}>
         <Routes>
           <Route path="/" element={<Projects />} />
+          <Route path="/flows" element={<Flows />} />
           <Route path="/projects/:projectId/:workflowId?" element={<Editor />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

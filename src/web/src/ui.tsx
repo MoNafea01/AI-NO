@@ -63,6 +63,8 @@ export function FormDialog(props: {
   title: string;
   submit: string;
   danger?: boolean;
+  /** Something must be put right first, so there is nothing to submit. */
+  blocked?: boolean;
   onClose: () => void;
   onSubmit: (values: Record<string, string>) => Promise<unknown>;
   children: ReactNode;
@@ -100,7 +102,7 @@ export function FormDialog(props: {
           <button type="button" className="button quiet" onClick={props.onClose}>
             Cancel
           </button>
-          <button className={`button ${props.danger ? "danger" : "primary"}`} disabled={busy}>
+          <button className={`button ${props.danger ? "danger" : "primary"}`} disabled={busy || props.blocked}>
             {props.submit}
           </button>
         </div>

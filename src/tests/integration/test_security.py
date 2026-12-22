@@ -172,9 +172,18 @@ async def test_saved_nodes_check_project_ownership(client, user_a, user_b):
 async def test_the_catalog_comes_with_the_code_and_cannot_be_changed(client, user_a):
     h = user_a["headers"]
     listed = (await client.get("/api/v1/components/", headers=h)).json()
-    assert len(listed) == 60
+    assert len(listed) == 62
     assert [c["order"] for c in listed] == sorted(c["order"] for c in listed)
-    sections = {"inputs", "preprocessors", "core", "models", "networks", "custom", "outputs"}
+    sections = {
+        "inputs",
+        "preprocessors",
+        "core",
+        "models",
+        "networks",
+        "custom",
+        "outputs",
+        "flow",
+    }
     assert {c["category_name"] for c in listed} == sections  # the palette's sections
     saver = next(c for c in listed if c["name"] == "node_saver")
     assert saver["outputs"] is None
@@ -203,5 +212,3 @@ async def test_a_node_is_created_from_its_name_alone(client, user_a):
         headers=user_a["headers"],
     )
     assert r.status_code == 201, r.text
-
-

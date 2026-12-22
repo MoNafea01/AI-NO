@@ -128,6 +128,8 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         db.execute("ALTER TABLE nodes ADD COLUMN type VARCHAR(255)")
         db.execute("ALTER TABLE users DROP COLUMN preferences")
         db.execute("DROP TABLE saved_nodes")
+        db.execute("DROP TABLE flow_versions")
+        db.execute("ALTER TABLE projects DROP COLUMN kind")
         db.execute(
             "CREATE TABLE node_templates (id CHAR(32) PRIMARY KEY, user_id CHAR(32) NOT NULL"
             " REFERENCES users (id) ON DELETE CASCADE, name VARCHAR(255) NOT NULL,"

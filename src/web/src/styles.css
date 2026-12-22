@@ -166,7 +166,9 @@ textarea { resize: vertical; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; text-decoration: none; }
 .projects main { max-width: 1120px; margin: 0 auto; padding: 24px; }
 .projects-head { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
-.projects-head h1 { flex: 1; font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
+.projects-head nav { flex: 1; display: flex; gap: 22px; }
+.projects-head nav a { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; text-decoration: none; color: var(--muted); }
+.projects-head nav a:is(:hover, .active) { color: var(--ink); }
 .first-project { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 30px; max-width: 560px; }
 .first-project h2 { font-size: 22px; }
 .first-project p { margin: 8px 0 18px; }
@@ -199,6 +201,12 @@ textarea { resize: vertical; }
 /* ── Editor frame ── */
 .bench { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+.flow-mark { flex: 1; opacity: 0.75; font-size: 14px; }
+.publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
+.versions { margin-top: 14px; }
+.versions summary { cursor: pointer; font-weight: 550; }
+.versions ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.versions li { padding: 8px 0; border-top: 1px solid var(--line); }
 .project-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflow-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
 .workflow-tab { display: flex; align-items: center; min-width: 0; border-radius: var(--radius-s); }

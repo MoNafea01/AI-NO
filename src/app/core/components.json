@@ -2594,5 +2594,64 @@
       ],
       "parameters": null
     }
+  ],
+  "Flow": [
+    {
+      "component_id": 61,
+      "display_name": "Flow Input",
+      "description": "Something the flow takes from the workflow that uses it. Give it a name, and connect something to it to try the flow.",
+      "name": "flow_input",
+      "type": "flow_input",
+      "family": "flow",
+      "task": "flow_input",
+      "inputs": [
+        {
+          "name": "Test value",
+          "ports": [
+            {
+              "key": "Value",
+              "name": "Test value",
+              "type": "any"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Value",
+          "ports": [
+            {
+              "key": "Value",
+              "name": "Value",
+              "type": "any"
+            }
+          ]
+        }
+      ],
+      "parameters": null
+    },
+    {
+      "component_id": 62,
+      "display_name": "Flow Output",
+      "description": "Something the flow gives to the workflow that uses it. Only what leads to a Flow Output is published.",
+      "name": "flow_output",
+      "type": "flow_output",
+      "family": "flow",
+      "task": "flow_output",
+      "inputs": [
+        {
+          "name": "Result",
+          "ports": [
+            {
+              "key": "Value",
+              "name": "Result",
+              "type": "any"
+            }
+          ]
+        }
+      ],
+      "outputs": null,
+      "parameters": null
+    }
   ]
 }

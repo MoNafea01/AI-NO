@@ -183,6 +183,18 @@ src/app/
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one written by `POST /nodes/save`.
+- **Flows** (`services/flows.py`, `/flows`, table `flow_versions`) are groups of nodes with inputs and outputs. A flow
+  *is* a project with `kind="flow"` and one workflow, so the editor, runs, history and files need nothing special, and
+  it is renamed and deleted through `/projects`. `ProjectRepository`'s lists and "delete empty" leave flows out.
+  - Its `flow_input` and `flow_output` nodes are its ports; a version names them by the node's id and by
+    its name, unique among the flow's inputs or outputs. Restoring history gives nodes new ids, but keeps names. They
+    hand over what is connected to them. What is connected to a Flow Input is only there to try the flow.
+  - `POST /flows/{id}/publish` keeps what leads to a Flow Output as the next numbered version, which never changes.
+    Mistakes in the design are a 400 with `problems`; nodes without a result since the last change are a 409 with
+    `untested`, unless the request says `untested: true`. `GET /flows/{id}` gives both beforehand.
+  - A Flow Input's kind comes from what uses it, the strictest if several do. The port kind `any` exists only for these
+    two nodes (`catalog.accepts`); `connections.py` and `whyNot` in `graph.ts` look through a Flow Input.
+  - Workflows cannot use a flow yet.
 - Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
@@ -293,6 +305,7 @@ src/app/
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
+| `app/api/v1/endpoints/flows.py` | Flows: list, create, publish |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 

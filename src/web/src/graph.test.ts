@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { type ApiNode, type Component, readEvents, type Run, type RunStep } from "./api";
+import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
   connections, downstream, inputPorts, missingInputs, needsData, outdated, outputAt, outputLayout,
-  familyGroups, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
+  familyGroups, flowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, sameOutput, slanted, turned, whyNot, withoutRefs,
   withRun,
 } from "./graph";
 
@@ -282,4 +282,34 @@ test("a run says why it computed a node again", () => {
     ["split", "test_size changed from 0.2 to 0.5"],
   ]);
   expect(recomputedIn(null).size).toBe(0);
+});
+
+test("a flow's input stands for one kind of thing", () => {
+  const port = (key: string, type: string, accepts?: string[]) => ({ key, name: key, type, accepts });
+  const make = (name: string, ins: PortDef[], outs: PortDef[]): Component => ({
+    ...component(name, [], []), inputs: [{ name: "", ports: ins }], outputs: [{ name: "", ports: outs }],
+  });
+  const all = ["any", "data", "model", "fitted_model"];
+  const kinds = new Map(
+    [
+      make("flow_input", [port("Value", "any", all)], [port("Value", "any")]),
+      make("flow_output", [port("Value", "any", all)], []),
+      make("iris", [], [port("X", "data")]),
+      make("train", [port("Model", "model", ["model", "fitted_model", "any"]), port("X", "data", ["data", "any"])],
+        [port("m", "fitted_model")]),
+      make("predict", [port("Model", "fitted_model", ["fitted_model", "any"])], []),
+    ].map((c) => [c.name, c]),
+  );
+  const drawn = [
+    node("in", "flow_input"), node("iris", "iris"), node("t", "train", { Model: "in:0:0" }),
+    node("p", "predict"), node("out", "flow_output", { Value: "t:0:0" }),
+  ];
+  const why = (source: string, target: string, input: string) =>
+    whyNot(drawn, kinds, { source, sourcePort: "0:0", target, input });
+  expect(Object.fromEntries(flowKinds(drawn, kinds))).toEqual({ in: "model", out: "fitted_model" });
+  expect(why("in", "t", "X")).toBe("'Train' needs data, but 'Flow input' is already used as a model");
+  expect(why("in", "p", "Model")).toBeNull(); // a trained model suits both
+  expect(why("in", "t", "Model")).toBeNull();
+  expect(why("iris", "in", "Value")).toBe("'Flow input' needs a model, but 'Iris' gives data");
+  expect(why("t", "in", "Value")).toBe("This would make a circle");
 });

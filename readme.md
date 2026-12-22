@@ -278,6 +278,14 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | POST | `/api/v1/workflows/{id}/snapshots` | Save snapshot |
 | POST | `/api/v1/workflows/{id}/snapshots/restore` | Restore snapshot (new node IDs + port remapping) |
 
+### Flows
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/flows/` | List flows, each with its latest version |
+| POST | `/api/v1/flows/` | Create a flow; it is also a project, so nodes and runs use the project endpoints |
+| GET | `/api/v1/flows/{id}` | Versions, and what stops or warns about publishing |
+| POST | `/api/v1/flows/{id}/publish` | Keep the flow as its next version |
+
 ### Runs
 | Method | Endpoint | Description |
 |--------|----------|-------------|

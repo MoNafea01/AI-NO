@@ -17,7 +17,7 @@ from app.engine.repositories import saved
 # Engine classes that need all their inputs.
 _CHECKED = {
     "fit_model", "predict", "evaluate", "fit_preprocessor", "transform", "fit_transform",
-    "compile", "fit_net", "extract_features",
+    "compile", "fit_net", "extract_features", "flow_input", "flow_output",
 }  # fmt: skip
 # Older names the engine still reads.
 _ALSO = {"model": ("nn_model",)}
@@ -83,6 +83,11 @@ def wrong_inputs(node, nodes: dict, project_id: str) -> str | None:
         wanted = catalog.input_port(node.node_name, key)
         if source is None or wanted is None:
             continue
+        seen = {node.id}
+        while source.node_name == "flow_input" and source.id not in seen:  # it hands on what it got
+            seen.add(source.id)
+            before, _, port = str((source.in_ports or {}).get("Value") or "").partition(":")
+            source = nodes.get(before, source)
         kind = output_kind(project_id, source.node_name, source.params, port)
         if kind is None or kind in catalog.accepts(wanted["type"]):
             continue

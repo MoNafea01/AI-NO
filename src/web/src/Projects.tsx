@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { type ReactNode, useRef, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
@@ -10,12 +10,45 @@ import { useSavedFate } from "./editor/Saved";
 import { Settings } from "./Settings";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
+/** The page around the list of projects and the list of flows. */
+export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
+  const { signOut } = useAccount();
+  return (
+    <div className="projects">
+      <header>
+        <span className="brand">
+          <Mark /> AI-NO
+        </span>
+        <span className="header-actions">
+          <Settings />
+          {signOut && (
+            <button className="button quiet" onClick={signOut}>
+              Sign out
+            </button>
+          )}
+        </span>
+      </header>
+      <main>
+        <div className="projects-head">
+          <nav aria-label="Your work">
+            <NavLink to="/" end>
+              Projects
+            </NavLink>
+            <NavLink to="/flows">Flows</NavLink>
+          </nav>
+          {actions}
+        </div>
+        {children}
+      </main>
+    </div>
+  );
+}
+
 export function Projects() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
-  const { signOut } = useAccount();
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,23 +87,9 @@ export function Projects() {
   );
 
   return (
-    <div className="projects">
-      <header>
-        <span className="brand">
-          <Mark /> AI-NO
-        </span>
-        <span className="header-actions">
-          <Settings />
-          {signOut && (
-            <button className="button quiet" onClick={signOut}>
-              Sign out
-            </button>
-          )}
-        </span>
-      </header>
-      <main>
-        <div className="projects-head">
-          <h1>Projects</h1>
+    <Home
+      actions={
+        <>
           <button className="button quiet" onClick={() => fileInput.current?.click()}>
             Import
           </button>
@@ -88,8 +107,9 @@ export function Projects() {
               e.target.value = "";
             }}
           />
-        </div>
-
+        </>
+      }
+    >
         {projects.error && (
           <p className="error" role="alert">
             {errorText(projects.error)}{" "}
@@ -120,7 +140,6 @@ export function Projects() {
             Add the iris example
           </button>
         )}
-      </main>
 
       {creating && (
         <FormDialog
@@ -136,11 +155,11 @@ export function Projects() {
           <ProjectFields />
         </FormDialog>
       )}
-    </div>
+    </Home>
   );
 }
 
-function ProjectFields({ project }: { project?: Project }) {
+export function ProjectFields({ project }: { project?: { name: string; description: string | null } }) {
   return (
     <>
       <label className="field">
@@ -204,19 +223,27 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         </FormDialog>
       )}
       {dialog === "delete" && (
-        <DeleteProject project={project} onClose={() => setDialog(null)} onDeleted={onChanged} />
+        <DeleteProject project={project} what="project" onClose={() => setDialog(null)} onDeleted={onChanged}>
+          Its workflows, results and uploaded files are deleted too. This can't be undone.
+        </DeleteProject>
       )}
     </li>
   );
 }
 
-function DeleteProject(props: { project: Project; onClose: () => void; onDeleted: () => void }) {
+export function DeleteProject(props: {
+  project: { id: string; name: string };
+  what: "project" | "flow";
+  onClose: () => void;
+  onDeleted: () => void;
+  children: ReactNode;
+}) {
   const { project } = props;
   const saved = useSavedFate(project.id);
   return (
     <FormDialog
       title={`Delete ${project.name}?`}
-      submit="Delete project"
+      submit={`Delete ${props.what}`}
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
@@ -224,7 +251,7 @@ function DeleteProject(props: { project: Project; onClose: () => void; onDeleted
         props.onDeleted();
       }}
     >
-      <p>Its workflows, results and uploaded files are deleted too. This can't be undone.</p>
+      <p>{props.children}</p>
       {saved.fields}
     </FormDialog>
   );
@@ -241,7 +268,7 @@ const pulled = ([x, y]: readonly [number, number], side: Direction, by: number) 
   (({ right: [x + by, y], left: [x - by, y], down: [x, y + by], up: [x, y - by] }) as const)[side];
 
 /** The project's own graph in miniature: easier to recognise than a name. */
-function Schematic({ nodes }: { nodes: ApiNode[] }) {
+export function Schematic({ nodes }: { nodes: ApiNode[] }) {
   const { theme } = useAppearance();
   const first = nodes[0]?.workflow_id;
   const shown = nodes.filter((n) => n.workflow_id === first);
