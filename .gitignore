@@ -59,3 +59,7 @@ chatbot/credentials/google_credentials.json
 
 # AI coding-assistant local plans
 .opencode/
+
+####
+postman/*.csv
+*.mp4

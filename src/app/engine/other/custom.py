@@ -174,13 +174,14 @@ def _on_this_computer(path: str) -> bool:
 
     The server edition only ever uses paths inside the project's own directory.
     """
-    if not settings.is_local or not os.path.isabs(path):
+    if not settings.is_local:
         return False
+    # Checked first: on Linux and macOS a Windows network address is not a full path.
     if path.startswith(("\\\\", "//")):
         # An imported project could name a file on someone else's server, and opening
         # a saved result runs the code in it.
         raise ValidationError(["Choose a folder on this computer, not a network address"])
-    return True
+    return os.path.isabs(path)
 
 
 def _file_name(wanted: str, node: dict, saver_id: str) -> str:
