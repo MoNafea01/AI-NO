@@ -77,7 +77,6 @@ def test_input_keys_are_the_ones_connections_are_saved_under():
     """``in_ports`` of saved projects, and the engine, use these: only names may change."""
     saved = {
         "save_node": "Node Data",
-        "save_template": "architecture node data",
         "fit_model": "Model X y",
         "fit_net": "model X y",
         "predict": "Fitted Model,X",

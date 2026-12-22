@@ -70,26 +70,19 @@ class NodeResultResponse(BaseSchema):
     outputs: list[dict[str, Any]] = []
 
 
-class NodeTemplateResponse(BaseSchema):
+class SavedResponse(BaseSchema):
+    """A result kept to be used again: ``kind`` is ``data`` or ``model``."""
+
     id: Id
+    level: str  # "workflow", "project" or "user"
     name: str
     description: str = ""
-    node_name: str
-    type: str
-    params: dict[str, Any] = {}
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
-
-
-class SavedResponse(BaseSchema):
-    """A file a Node Saver wrote: ``kind`` is ``data`` or ``model``."""
-
-    path: str
+    node_name: str = ""
     kind: str
     port_type: str | None = None  # the exact kind, such as "fitted_model"
-    name: str
-    node_name: str = ""
-    saved_at: str | None = None
+    path: str | None = None  # a full one is a file in a folder of the user's own
+    saved_at: datetime | None = None
+    used_in: list[dict[str, Any]] = []
 
 
 class FolderResponse(BaseSchema):

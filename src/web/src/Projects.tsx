@@ -6,6 +6,7 @@ import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
 import { connections, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
+import { useSavedFate } from "./editor/Saved";
 import { Settings } from "./Settings";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
@@ -203,20 +204,29 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         </FormDialog>
       )}
       {dialog === "delete" && (
-        <FormDialog
-          title={`Delete ${project.name}?`}
-          submit="Delete project"
-          danger
-          onClose={() => setDialog(null)}
-          onSubmit={async () => {
-            await api.deleteProject(project.id);
-            onChanged();
-          }}
-        >
-          <p>Its workflows, results and uploaded files are deleted too. This can't be undone.</p>
-        </FormDialog>
+        <DeleteProject project={project} onClose={() => setDialog(null)} onDeleted={onChanged} />
       )}
     </li>
+  );
+}
+
+function DeleteProject(props: { project: Project; onClose: () => void; onDeleted: () => void }) {
+  const { project } = props;
+  const saved = useSavedFate(project.id);
+  return (
+    <FormDialog
+      title={`Delete ${project.name}?`}
+      submit="Delete project"
+      danger
+      onClose={props.onClose}
+      onSubmit={async (values) => {
+        await api.deleteProject(project.id, saved.keep(values));
+        props.onDeleted();
+      }}
+    >
+      <p>Its workflows, results and uploaded files are deleted too. This can't be undone.</p>
+      {saved.fields}
+    </FormDialog>
   );
 }
 

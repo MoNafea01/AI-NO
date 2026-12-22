@@ -156,9 +156,13 @@ const NEEDS: Record<string, string> = {
 };
 const GIVES: Record<string, string> = { ...NEEDS, model: "an untrained model", network: "an untrained network" };
 
+/** What a Node Loader reads: a saved node's id, or a file's path. */
+export const savedName = (params: ApiNode["params"]) =>
+  String(params?.saved_id || params?.node_path || "");
+
 /**
  * Why two ports cannot be connected, or null if they can. `savedKinds` holds the kind of each
- * saved node by its path, since a loader gives whatever was saved.
+ * saved node by what a loader names it, since a loader gives whatever was saved.
  */
 export function whyNot(
   nodes: ApiNode[],
@@ -176,11 +180,11 @@ export function whyNot(
     .flatMap((group) => group.ports)
     .find((port) => port.key === edge.input);
   if (!from || !to) return "This port no longer exists";
-  const saved = from.type === "node" ? savedKinds.get(String(source.params?.node_path ?? "")) : undefined;
+  const saved = from.type === "node" ? savedKinds.get(savedName(source.params)) : undefined;
   const kind = saved ?? from.type;
   if (!(to.accepts ?? [to.type]).includes(kind)) {
     const [needs, gives] = [NEEDS[to.type] ?? to.type, GIVES[kind] ?? kind];
-    return `${portLabel(to.name)} needs ${needs}, but ${nodeTitle(source)} gives ${gives}`;
+    return `'${nodeTitle(target)}' needs ${needs}, but '${nodeTitle(source)}' gives ${gives}`;
   }
   return downstream(nodes, target.id).has(source.id) ? "This would make a circle" : null;
 }
@@ -196,7 +200,7 @@ export function withoutRefs(ports: Ports | null, ids: Set<string>): Ports {
 export function missingInputs(node: ApiNode, component: Component | undefined): string[] {
   const connected = node.in_ports ?? {};
   // Without a chosen layout, one cable is enough for nodes that can work with part of their inputs.
-  const anyOne = ["node_saver", "node_template_saver", "train_test_splitter"];
+  const anyOne = ["node_saver", "train_test_splitter"];
   if (node.gui_meta?.input_group == null && anyOne.includes(node.node_name) && Object.keys(connected).length) {
     return [];
   }
@@ -370,7 +374,7 @@ export function outputAt(
 // ── Parameters ──────────────────────────────────────────────────────
 
 /** Parameters the engine keeps for itself; the user never edits them. */
-const INTERNAL = new Set(["model_name", "model_type", "preprocessor_name", "preprocessor_type", "task"]);
+const INTERNAL = new Set(["model_name", "model_type", "preprocessor_name", "preprocessor_type", "task", "saved_id"]);
 
 export const isInternalParam = (name: string) => INTERNAL.has(name);
 

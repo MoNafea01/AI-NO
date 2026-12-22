@@ -76,7 +76,7 @@
       "value": ""
     },
     {
-      "key": "template_id",
+      "key": "saved_id",
       "value": ""
     },
     {
@@ -1249,7 +1249,7 @@
       "description": ""
     },
     {
-      "name": "6. Nodes and templates",
+      "name": "6. Nodes and saved nodes",
       "item": [
         {
           "name": "List nodes",
@@ -1332,7 +1332,7 @@
           ]
         },
         {
-          "name": "Save result as template",
+          "name": "Save a result",
           "request": {
             "method": "POST",
             "header": [
@@ -1341,11 +1341,11 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/nodes/save-template",
-            "description": "The node must have run.",
+            "url": "{{base_url}}/api/v1/nodes/saved",
+            "description": "The node must have run. `level` is workflow, project or user.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"node\": \"{{node_fit}}\",\n  \"project_id\": \"{{project_id}}\",\n  \"params\": {\n    \"name\": \"Iris classifier\",\n    \"description\": \"Fitted in Postman\"\n  }\n}",
+              "raw": "{\n  \"node\": \"{{node_fit}}:0:0\",\n  \"name\": \"Iris classifier\",\n  \"description\": \"Fitted in Postman\",\n  \"level\": \"user\",\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1364,7 +1364,7 @@
                   "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
                   "if (pm.response.code < 300) {",
                   "  const data = parse();",
-                  "  save('template_id', data.id);",
+                  "  save('saved_id', data.id);",
                   "}"
                 ]
               }
@@ -1372,11 +1372,11 @@
           ]
         },
         {
-          "name": "List templates",
+          "name": "List saved nodes",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/nodes/templates",
+            "url": "{{base_url}}/api/v1/nodes/saved?project_id={{project_id}}&workflow_id={{workflow_id}}",
             "description": ""
           },
           "event": [
@@ -1394,7 +1394,7 @@
           ]
         },
         {
-          "name": "Add a node from the template",
+          "name": "Add a node that loads it",
           "request": {
             "method": "POST",
             "header": [
@@ -1403,11 +1403,11 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/v1/nodes/load-template",
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}&workflow_id={{workflow_id}}",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"project_id\": \"{{project_id}}\",\n  \"workflow_id\": \"{{workflow_id}}\",\n  \"params\": {\n    \"template_id\": \"{{template_id}}\"\n  }\n}",
+              "raw": "{\n  \"node_name\": \"node_loader\",\n  \"params\": {\n    \"saved_id\": \"{{saved_id}}\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1678,11 +1678,11 @@
           ]
         },
         {
-          "name": "Delete template",
+          "name": "Delete saved node",
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "{{base_url}}/api/v1/nodes/templates/{{template_id}}",
+            "url": "{{base_url}}/api/v1/nodes/saved/{{saved_id}}",
             "description": ""
           },
           "event": [

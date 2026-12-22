@@ -71,8 +71,7 @@ def output_kind(project_id: str, node_name: str, params: dict | None, port: str)
     """
     found = catalog.output_port(node_name, port)
     if found and node_name == "node_loader" and found["type"] == "node":
-        path = (params or {}).get("node_path")
-        return (path and saved.port_type(project_id, str(path))) or "node"
+        return saved.port_type(project_id, params) or "node"
     return found and found["type"]
 
 
@@ -87,9 +86,9 @@ def wrong_inputs(node, nodes: dict, project_id: str) -> str | None:
         kind = output_kind(project_id, source.node_name, source.params, port)
         if kind is None or kind in catalog.accepts(wanted["type"]):
             continue
-        name = catalog.title(source.node_name, (source.gui_meta or {}).get("displayed_name"))
-        return (
-            f"{wanted['name'].replace('_', ' ')} needs {_NEEDS[wanted['type']]}, "
-            f"but {name} gives {_GIVES[kind]}"
+        here, there = (
+            catalog.title(n.node_name, (n.gui_meta or {}).get("displayed_name"))
+            for n in (node, source)
         )
+        return f"'{here}' needs {_NEEDS[wanted['type']]}, but '{there}' gives {_GIVES[kind]}"
     return None

@@ -58,17 +58,21 @@ class NodeLoadRequest(BaseSchema):
     workflow_id: Id | None = None
 
 
-class NodeTemplateSaveRequest(BaseSchema):
-    node: JSONOrId
-    params: dict[str, Any]
+class SavedPlace(BaseSchema):
+    """Where a saved node can be seen; the ids say which project and workflow are meant."""
+
+    level: Literal["workflow", "project", "user"]
     project_id: Id | None = None
     workflow_id: Id | None = None
 
 
-class NodeTemplateLoadRequest(BaseSchema):
-    params: dict[str, Any] = {}
-    project_id: Id | None = None
-    workflow_id: Id | None = None
+class SavedCopy(SavedPlace):
+    name: str = Field(..., max_length=255)
+
+
+class SavedCreate(SavedCopy):
+    node: str
+    description: str = ""
 
 
 # ── Workflow Schemas ──

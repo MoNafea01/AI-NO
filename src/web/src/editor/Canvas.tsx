@@ -13,16 +13,16 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppearance } from "../appearance";
-import { api, type Component } from "../api";
+import { type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
+  isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
   whyNot,
 } from "../graph";
 import { useToast } from "../ui";
-import { DRAG_TYPE } from "./dnd";
+import { DRAG_TYPE, type NewNode } from "./dnd";
 import { type CardNode, NodeCard } from "./NodeCard";
-import type { NewNode } from "./Palette";
+import { savedQuery } from "./Saved";
 import { useTurnKeys } from "./Turning";
 import type { WorkflowStore } from "./useWorkflow";
 import { Wire, type WireEdge } from "./Wire";
@@ -52,9 +52,9 @@ export function Canvas(props: {
   const nodes = useMemo(() => store.nodes ?? [], [store.nodes]);
   const flow = useReactFlow();
   const toast = useToast();
-  const saved = useQuery({ queryKey: ["saved", store.pid], queryFn: () => api.saved(store.pid) }).data;
+  const saved = useQuery(savedQuery(store.pid, store.wid)).data;
   const savedKinds = useMemo(
-    () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [[s.path, s.port_type] as const] : []))),
+    () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [s.id, isFullPath(s.path ?? "") ? s.path! : s.id].map((name) => [name, s.port_type!] as const) : []))),
     [saved],
   );
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the

@@ -4,27 +4,27 @@ import asyncio
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 
 from app.core.auth import get_current_user
-from app.core.ids import Id, parse_id
+from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
-from app.db.sql.repositories.node_template import NodeTemplateRepository
 
 from ...schemas.request import (
     NodeCreate,
     NodeLoadRequest,
     NodeSaveRequest,
-    NodeTemplateLoadRequest,
-    NodeTemplateSaveRequest,
     NodeUpdate,
+    SavedCopy,
+    SavedCreate,
+    SavedPlace,
 )
 from ...schemas.response import (
     MessageResponse,
     NodeResponse,
     NodeResultResponse,
-    NodeTemplateResponse,
     SavedResponse,
 )
 from ._helpers import create_pending_node, node_response, node_result
@@ -190,144 +190,110 @@ async def load_node(
     return {**node.model_dump(), "node_id": node.id}
 
 
-# ── What Node Savers wrote ──
+# ── Saved nodes ──
 
 
-def _saved_file(project_id: Id, path: str) -> str | None:
-    """The file behind an entry of the saved list, or None if it cannot be reached."""
-    from app.core.config import settings
-
-    if os.path.isabs(path):  # only the local edition saves outside the project
-        return path if settings.is_local else None
-    try:
-        return _artifact_path(project_id, path)
-    except HTTPException:
-        return None
-
-
-@nodes_router.get("/saved", response_model=list[SavedResponse])
-async def list_saved(project_id: Id, _project=Depends(require_project)):
-    """What this project's Node Savers wrote, newest first."""
-    from app.engine.repositories import saved
-
-    def exists(path: str) -> bool:
-        file = _saved_file(project_id, path)
-        return bool(file) and os.path.isfile(file)
-
-    return await asyncio.to_thread(saved.listing, project_id, exists=exists)
-
-
-@nodes_router.get("/saved/download", response_class=FileResponse)
-async def download_saved(project_id: Id, path: str, _project=Depends(require_project)):
-    """One file of the saved list."""
-    from app.engine.repositories import saved
-
-    def find() -> str | None:
-        listed = any(e["path"] == path for e in saved.listing(project_id, exists=lambda _: True))
-        file = _saved_file(project_id, path) if listed else None
-        return file if file and os.path.isfile(file) else None
-
-    file = await asyncio.to_thread(find)
-    if not file:
-        raise HTTPException(status_code=404, detail="Not in the saved list")
-    return FileResponse(file, filename=os.path.basename(file))
-
-
-@nodes_router.delete("/saved", response_model=MessageResponse)
-async def forget_saved(project_id: Id, path: str, _project=Depends(require_project)):
-    """Take a file off the list. A file inside the project is deleted too; one elsewhere is kept."""
-    from app.engine.repositories import saved
-
-    if not await asyncio.to_thread(saved.forget, project_id, path):
-        raise HTTPException(status_code=404, detail="Not in the saved list")
-    file = _saved_file(project_id, path)
-    if file and not os.path.isabs(path) and os.path.isfile(file):
-        await asyncio.to_thread(os.remove, file)
-    return MessageResponse(message=f"Removed {path}")
-
-
-# ── Templates ──
-
-
-@nodes_router.get("/templates", response_model=list[NodeTemplateResponse])
-async def list_templates(
-    request: Request, skip: int = 0, limit: int = 100, user: dict = Depends(get_current_user)
-):
-    """List the caller's own templates."""
-    repo = NodeTemplateRepository(request.app.state.db_client)
-    return await repo.get_all(user_id=user["id"], skip=skip, limit=limit)
-
-
-@nodes_router.delete("/templates/{template_id}", response_model=MessageResponse)
-async def delete_template(
-    request: Request, template_id: Id, user: dict = Depends(get_current_user)
-):
-    from app.engine.repositories.templates import delete_template_file
-
-    repo = NodeTemplateRepository(request.app.state.db_client)
-    if not await repo.delete(template_id, user_id=user["id"]):
-        raise HTTPException(status_code=404, detail="Template not found")
-    delete_template_file(template_id)
-    return MessageResponse(message="Template deleted")
-
-
-@nodes_router.post("/save-template", response_model=NodeTemplateResponse)
-async def save_template(
-    request: Request,
-    body: NodeTemplateSaveRequest,
-    user: dict = Depends(get_current_user),
-):
-    """Save a node that has run as a reusable template.
-
-    ``node`` is the node's id; ``params`` takes ``name`` and ``description``.
-    Saving under an existing name replaces that template.
-    """
-    from app.engine.exceptions import EngineError
-    from app.engine.repositories.templates import save_template as save
-
-    if body.project_id is None:
-        raise HTTPException(status_code=400, detail="project_id is required")
-    await get_owned_project(request, body.project_id, user)
+async def _saved(call, *args, **kwargs):
+    """Run one of the engine's saved-node functions; what is wrong becomes a response."""
+    from app.engine.exceptions import EngineError, SavedNodeError
+    from app.engine.repositories.saved import UsedElsewhereError
 
     try:
-        template_id = await asyncio.to_thread(
-            save,
-            body.project_id,
-            str(body.node),
-            body.params.get("name"),
-            body.params.get("description"),
-        )
+        return await asyncio.to_thread(call, *args, **kwargs)
+    except SavedNodeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UsedElsewhereError as exc:
+        detail = {"message": str(exc), "used_in": exc.used_in}
+        raise HTTPException(status_code=409, detail=jsonable_encoder(detail)) from exc
     except EngineError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return await NodeTemplateRepository(request.app.state.db_client).get_by_id(template_id)
 
 
-@nodes_router.post("/load-template", response_model=NodeResponse)
-async def load_template(
-    request: Request,
-    body: NodeTemplateLoadRequest,
-    user: dict = Depends(get_current_user),
-):
-    """Add a node to a project that outputs a template's saved result."""
+async def _check_place(request: Request, body: SavedPlace, user: dict) -> None:
     if body.project_id is None:
         raise HTTPException(status_code=400, detail="project_id is required")
     await get_owned_project(request, body.project_id, user)
     await _check_workflow(request, body.workflow_id, body.project_id)
 
-    template_id = parse_id(body.params.get("template_id"))
-    if not template_id:
-        raise HTTPException(status_code=400, detail="params.template_id is required")
-    repo = NodeTemplateRepository(request.app.state.db_client)
-    template = await repo.get_by_id(template_id, user_id=user["id"])
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    return await create_pending_node(
-        request,
-        "node_loader",
-        {"params": {"template_id": template.id}, "displayed_name": template.name},
-        project_id=body.project_id,
+
+@nodes_router.get("/saved", response_model=list[SavedResponse])
+async def list_saved(
+    request: Request,
+    project_id: Id,
+    workflow_id: Id | None = None,
+    user: dict = Depends(get_current_user),
+    _project=Depends(require_project),
+):
+    """What can be used in a workflow, newest first: its own, its project's and the user's.
+
+    Without a workflow, what belongs to any workflow of the project is listed too.
+    """
+    from app.engine.repositories import saved
+
+    return await _saved(saved.listing, user["id"], project_id, workflow_id)
+
+
+@nodes_router.post("/saved", response_model=SavedResponse, status_code=status.HTTP_201_CREATED)
+async def save_result(request: Request, body: SavedCreate, user: dict = Depends(get_current_user)):
+    """Keep the result of a node that has run. ``node`` is ``node_id[:group:port]``."""
+    from app.engine.repositories import saved
+
+    await _check_place(request, body, user)
+    saved_id = await _saved(
+        saved.save,
+        body.project_id,
+        body.node,
+        body.name,
+        level=body.level,
         workflow_id=body.workflow_id,
+        description=body.description,
     )
+    listed = await _saved(saved.listing, user["id"], body.project_id, body.workflow_id)
+    return next(s for s in listed if s["id"] == saved_id)
+
+
+@nodes_router.get("/saved/{saved_id}/download", response_class=FileResponse)
+async def download_saved(saved_id: Id, user: dict = Depends(get_current_user)):
+    from app.engine.repositories import saved
+
+    file, name = await _saved(saved.download, user["id"], saved_id)
+    return FileResponse(file, filename=f"{name}.pkl")
+
+
+@nodes_router.post("/saved/{saved_id}/move", response_model=SavedResponse)
+async def move_saved(
+    request: Request, saved_id: Id, body: SavedPlace, user: dict = Depends(get_current_user)
+):
+    """Change its level. 409 if something outside the new one uses it."""
+    from app.engine.repositories import saved
+
+    await _check_place(request, body, user)
+    return await _saved(
+        saved.move, user["id"], saved_id, body.level, body.project_id, body.workflow_id
+    )
+
+
+@nodes_router.post(
+    "/saved/{saved_id}/copy", response_model=SavedResponse, status_code=status.HTTP_201_CREATED
+)
+async def copy_saved(
+    request: Request, saved_id: Id, body: SavedCopy, user: dict = Depends(get_current_user)
+):
+    from app.engine.repositories import saved
+
+    await _check_place(request, body, user)
+    return await _saved(
+        saved.copy, user["id"], saved_id, body.name, body.level, body.project_id, body.workflow_id
+    )
+
+
+@nodes_router.delete("/saved/{saved_id}", response_model=MessageResponse)
+async def delete_saved(saved_id: Id, user: dict = Depends(get_current_user)):
+    """Forget it. Its file goes too, unless it is in a folder of the user's own."""
+    from app.engine.repositories import saved
+
+    await _saved(saved.delete, user["id"], saved_id)
+    return MessageResponse(message="Saved node deleted")
 
 
 # ── Dynamic paths AFTER static paths ──

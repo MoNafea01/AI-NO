@@ -1,9 +1,9 @@
 from .base import SQLAlchemyBase, TimestampMixin
 from .execution_cache import ExecutionCache
 from .node import Node
-from .node_template import NodeTemplate
 from .project import Project
 from .refresh_token import RefreshToken
+from .saved_node import SavedNode
 from .user import User
 from .workflow import Workflow, WorkflowRun, WorkflowStep
 from .workflow_snapshot import WorkflowSnapshot
@@ -13,7 +13,7 @@ __all__ = [
     "TimestampMixin",
     "Project",
     "Node",
-    "NodeTemplate",
+    "SavedNode",
     "Workflow",
     "WorkflowRun",
     "WorkflowStep",

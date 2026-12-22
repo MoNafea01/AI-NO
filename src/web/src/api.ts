@@ -168,26 +168,34 @@ export interface Snapshot {
   created_at: string | null;
   last_used_at: string;
 }
-export interface Template {
-  id: string;
-  name: string;
-  description: string;
-  node_name: string;
-}
 export interface DataFile {
   name: string;
   size: number;
 }
 
-/** A result kept by a Node Saver. */
+/** Where a saved node can be seen: one workflow, a whole project, or all of the user's projects. */
+export type Level = "workflow" | "project" | "user";
+/** A level, with the project and workflow that are meant by "this" one. */
+export interface Place {
+  level: Level;
+  project_id: string;
+  workflow_id: string;
+}
+/** A result kept to be used again. */
 export interface Saved {
-  path: string;
-  kind: "data" | "model";
-  /** The exact kind, like a port's type; null for a file saved before it was recorded. */
-  port_type: string | null;
+  id: string;
+  level: Level;
   name: string;
+  description: string;
   node_name: string;
+  kind: "data" | "model";
+  /** The exact kind, like a port's type; null if it was not recorded. */
+  port_type: string | null;
+  /** What its Node Saver called it. A full path is a file in a folder of the user's own. */
+  path: string | null;
   saved_at: string | null;
+  /** The workflows with a Node Loader that reads it. */
+  used_in: { project_id: string; project: string; workflow_id: string | null; workflow: string | null }[];
 }
 /** A folder of this computer; only the local edition can show one. */
 export interface Folder {
@@ -339,7 +347,9 @@ export const api = {
     json<Project>("POST", "/projects/", { name, description }),
   updateProject: (id: string, patch: { name?: string; description?: string }) =>
     json<Project>("PUT", `/projects/${id}`, patch),
-  deleteProject: (id: string) => json("DELETE", `/projects/${id}`),
+  /** What is saved in it is deleted too, unless it moves up to the level `keep`. */
+  deleteProject: (id: string, keep?: Level) =>
+    json("DELETE", `/projects/${id}${keep ? query({ keep_saved: keep }) : ""}`),
   exportProject: async (id: string) =>
     (await send("/io/export-project", {
       method: "POST",
@@ -355,7 +365,8 @@ export const api = {
     json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
   cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
     json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),
-  deleteWorkflow: (pid: string, wid: string) => json("DELETE", `/workflows/${pid}/${wid}`),
+  deleteWorkflow: (pid: string, wid: string, keep?: Level) =>
+    json("DELETE", `/workflows/${pid}/${wid}${keep ? query({ keep_saved: keep }) : ""}`),
 
   nodes: (pid: string, wid: string) =>
     json<ApiNode[]>("GET", `/nodes/${query({ project_id: pid, workflow_id: wid })}`),
@@ -387,26 +398,16 @@ export const api = {
   deleteSnapshot: (pid: string, wid: string, id: string) =>
     json("DELETE", `/workflows/${pid}/${wid}/snapshots/${id}`),
 
-  templates: () => json<Template[]>("GET", "/nodes/templates"),
-  saveTemplate: (pid: string, nodeId: string, name: string, description: string) =>
-    json<Template>("POST", "/nodes/save-template", {
-      node: nodeId,
-      project_id: pid,
-      params: { name, description },
-    }),
-  loadTemplate: (pid: string, wid: string, id: string) =>
-    json<ApiNode>("POST", "/nodes/load-template", {
-      project_id: pid,
-      workflow_id: wid,
-      params: { template_id: id },
-    }),
-  deleteTemplate: (id: string) => json("DELETE", `/nodes/templates/${id}`),
-
-  saved: (pid: string) => json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid })}`),
-  downloadSaved: async (pid: string, path: string) =>
-    (await send(`/nodes/saved/download${query({ project_id: pid, path })}`)).blob(),
-  forgetSaved: (pid: string, path: string) =>
-    json("DELETE", `/nodes/saved${query({ project_id: pid, path })}`),
+  saved: (pid: string, wid = "") =>
+    json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
+  /** `node` is an output, as "node_id:group:port". */
+  saveResult: (place: Place, node: string, name: string, description: string) =>
+    json<Saved>("POST", "/nodes/saved", { ...place, node, name, description }),
+  moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),
+  copySaved: (id: string, place: Place, name: string) =>
+    json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
+  downloadSaved: async (id: string) => (await send(`/nodes/saved/${id}/download`)).blob(),
+  deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
   folder: (path: string, extensions = "") =>
     json<Folder>("GET", `/folders/${query({ path, extensions })}`),
 

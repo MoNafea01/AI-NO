@@ -89,7 +89,7 @@ src/app/
     other/             # DataLoader, Splitter, Joiner, etc.
     repositories/      # EnginePersistence (sync, worker)
       execution.py     # EnginePersistence: save_result, load_data, load_node_meta, load_node_data
-      templates.py     # Saving / loading per-user node templates
+      saved.py         # Saved nodes: their files, levels, moving, copying, deleting
       db.py            # get_sync_session, NodeModel, ComponentModel (sync SQLAlchemy)
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
     workflow_executor.py  # Creates a run and hands it to Celery or the local runner
@@ -128,8 +128,8 @@ src/app/
 ## Authorization (object-level)
 
 - `Project` anchors everything below it (workflow, node, run, snapshot, cache), which is
-  owned transitively. `NodeTemplate` is the one other model with a `user_id`: templates
-  belong to a user and are reusable across their projects.
+  owned transitively. `SavedNode` is the one other model with a `user_id`: saved
+  nodes belong to a user and can be used across their projects.
 - API routes get ownership via `Depends` on `app/core/ownership.py`:
   - `require_project` — resolves `project_id` (path or query) to a project owned by the
     caller; **400** if `project_id` missing, **404** (never 403) if not owned.
@@ -139,7 +139,7 @@ src/app/
 - Adding a project-scoped route? Add `_project=Depends(require_project)` (or
   `node=Depends(require_node)`) — don't hand-roll the check.
 
-- A project id that arrives in a request **body** (export, templates) is checked with
+- A project id that arrives in a request **body** (export, saved nodes) is checked with
   `get_owned_project(request, project_id, user)`, not `require_project`.
 - The node catalog is `core/components.json`, served read only by `/components/` through
   `core/catalog.py`. It is not in the database: a new version brings its nodes, with
@@ -164,7 +164,7 @@ src/app/
   `fitted_preprocessor`, `layer`, `network`, or `node` (anything but data: savers and loaders). `core/catalog.py::accepts`
   is the one rule of what fits what; the API sends it as each input's `accepts`. The UI refuses other connections
   (`graph.ts::whyNot`) and so does the runner (`connections.py::wrong_inputs`), for imports and the API. A Node Saver
-  records the kind in `saved.json` (`port_type`), which is what a `node_loader` then gives.
+  records the kind (`SavedNode.port_type`), which is what a `node_loader` then gives.
 - `engine/configs/ports.py` says what each output key returns. Add an entry there with every
   new output key; a port without one is an error, never the whole result. Load a single output with `EnginePersistence.load_port` / `load_output`.
 - `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the
@@ -172,10 +172,18 @@ src/app/
   `gui_meta.direction` (`right`, `down`, `left`, `up`) is the side the outputs are on.
 - A data loader may be created without a dataset; running it without one is the error.
 - A **Node Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
-  computer, picked with `GET /folders/` (which only exists there); on a server it is always inside the project's
-  artifacts. `repositories/saved.py` lists what was written (`GET /nodes/saved`), and the UI shows data in the Data
-  tab and models under "Saved nodes". A `node_loader` takes the listed path as its `node_path`.
-- Nodes that work for their side effect (`node_saver`, `node_template_saver`) have `"outputs": null` in the catalog.
+  computer, picked with `GET /folders/` (which only exists there); on a server the folder is only part of its name.
+- **Saved nodes** (`saved_nodes`, `engine/repositories/saved.py`) are results kept to be used again, by a Node Saver
+  or with "Save result". `project_id` / `workflow_id` give the **level**: both set (one workflow, the default), only
+  the project, or neither (all of the user's projects). The level decides where one is *offered*; a `node_loader`
+  names it by `saved_id` and may read any that its owner has, so copied workflows and restored versions keep working.
+  - "Save result" always makes a new entry, which never changes. A Node Saver saves on every run, and replaces only
+    what it saved itself. Loaders that ran keep their result until they run again. The saver's `level` parameter and
+    the level in the Saved tab are kept the same.
+  - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
+  - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
+  - A loader's `node_path` is a file instead: one picked on this computer, or one written by `POST /nodes/save`.
+- Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
@@ -195,10 +203,10 @@ src/app/
 - A completed node whose `.pkl` was deleted from outside runs again when a run needs it.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
-  Templates (`ARTIFACT_DIR/_templates/<id>.pkl`) are the one exception, and are opened only
-  when the project's owner also owns the template.
-- `save_node` / `save_template` nodes are never cached. Files a node reads (`dataset_path`,
-  `node_path`, `template_id`) are part of its cache key.
+  Saved nodes (`ARTIFACT_DIR/_saved/<id>.pkl`) are opened only when the project's owner also owns
+  them. In the local edition, a file the user saved or picked on this computer is opened too.
+- `save_node` nodes are never cached. Files a node reads (`dataset_path`,
+  `node_path`, `saved_id`) are part of its cache key.
 - `GET /nodes/{id}/result` serves `payload.preview`, built by the worker when it saves the
   result. The API never unpickles. Other node responses strip the preview: build them with
   `_helpers.node_response`, never `node.__dict__`.
@@ -250,7 +258,7 @@ src/app/
 
 ## Key Conventions
 
-- **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and templates are UUIDv7
+- **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and saved nodes are UUIDv7
   strings from `core.ids.new_id()`. They sort by creation time, so `order_by(id)` is
   chronological, and they never clash between computers. Type them `Id` in endpoints and
   schemas. Catalog entries keep their integer `component_id` from `components.json`.
@@ -284,7 +292,7 @@ src/app/
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
-| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, templates |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 

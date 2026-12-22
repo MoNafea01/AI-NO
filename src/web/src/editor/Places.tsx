@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type Folder } from "../api";
+import { api, type Folder, type Level } from "../api";
 import { useAccount } from "../App";
 import { isFullPath } from "../graph";
 import { errorText } from "../ui";
+import { LEVELS, savedQuery } from "./Saved";
 
 const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.pkl$/i, "");
 const join = (folder: string, name: string) =>
@@ -16,8 +17,7 @@ export function SavePlace({ value, onChange }: { value: string; onChange: (value
   if (!isLocal) {
     return (
       <p className="hint field">
-        Kept with the project. Data is listed in the Data tab, and models under Saved nodes. You can
-        download them from there.
+        Listed in the Saved tab, where you can download it.
       </p>
     );
   }
@@ -25,7 +25,7 @@ export function SavePlace({ value, onChange }: { value: string; onChange: (value
     <div className="field">
       Save in
       <div className="place">
-        <input key={value} aria-label="Folder to save in" dir="ltr" defaultValue={value} placeholder="With the project"
+        <input key={value} aria-label="Folder to save in" dir="ltr" defaultValue={value} placeholder="With AI-NO's own files"
           onBlur={(e) => e.target.value.trim() !== value && onChange(e.target.value.trim())}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
@@ -43,25 +43,40 @@ export function SavePlace({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-/** What a Node Loader reads: something this project saved, or in the local edition any saved file. */
-export function SavedPicker(props: { pid: string; value: string; onChange: (value: string) => void }) {
+/** What a Node Loader reads: a saved node this workflow can use, or in the local edition any saved file. */
+export function SavedPicker(props: {
+  pid: string;
+  wid: string;
+  /** The id of a saved node, or the path of a file. */
+  value: string;
+  onChange: (id: string, path: string) => void;
+}) {
   const { value, onChange } = props;
   const { isLocal } = useAccount();
   const [browsing, setBrowsing] = useState(false);
-  const saved = useQuery({ queryKey: ["saved", props.pid], queryFn: () => api.saved(props.pid) });
+  const saved = useQuery(savedQuery(props.pid, props.wid));
   const items = saved.data ?? [];
+  const chosen = items.find((s) => s.id === value || (isFullPath(value) && s.path === value));
+  const isPath = /[\\/]/.test(value);
   return (
     <div className="field">
-      Saved result
+      Saved node
       <div className="place">
-        <select aria-label="Saved result" value={value} onChange={(e) => onChange(e.target.value)}>
+        <select aria-label="Saved node" value={chosen?.id ?? value} onChange={(e) => onChange(e.target.value, "")}>
           <option value="">Choose…</option>
-          {value && !items.some((s) => s.path === value) && <option value={value}>{baseName(value)}</option>}
-          {items.map((s) => (
-            <option key={s.path} value={s.path}>
-              {s.name}
-            </option>
-          ))}
+          {value && !chosen && <option value={value}>{isPath ? baseName(value) : "Saved in another workflow"}</option>}
+          {(Object.keys(LEVELS) as Level[]).map((level) => {
+            const here = items.filter((s) => s.level === level);
+            return here.length > 0 && (
+              <optgroup key={level} label={LEVELS[level]}>
+                {here.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
         </select>
         {isLocal && (
           <button type="button" className="button" onClick={() => setBrowsing(true)}>
@@ -69,12 +84,12 @@ export function SavedPicker(props: { pid: string; value: string; onChange: (valu
           </button>
         )}
       </div>
-      <small className="saved-to">{value || "Results appear here after a Node Saver has run"}</small>
+      <small className="saved-to">{isPath ? value : value ? chosen?.description : "Saved nodes of this workflow, its project and all your projects"}</small>
       {browsing && (
         <FolderDialog
           file
           start={isFullPath(value) ? value.replace(/[\\/][^\\/]*$/, "") : ""}
-          onPick={onChange}
+          onPick={(path) => onChange("", path)}
           onClose={() => setBrowsing(false)}
         />
       )}

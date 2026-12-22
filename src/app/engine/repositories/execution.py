@@ -102,9 +102,7 @@ class EnginePersistence:
         # ── Save to file system ──
         save_path = None
         if path and to_path:
-            file_name = (
-                f"{node_name}.pkl" if task == "save_template" else f"{node_name}_{node_id}.pkl"
-            )
+            file_name = f"{node_name}_{node_id}.pkl"
             # Create the directory first: on Windows a path can resolve differently
             # before and after it exists, and parallel nodes share this one.
             os.makedirs(path, exist_ok=True)

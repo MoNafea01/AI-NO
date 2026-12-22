@@ -1,74 +1,374 @@
-"""The list of what a project's Node Savers wrote, so the editor can offer it again.
+"""Saved nodes: results kept to be used again, by Node Savers and by the user.
 
-Kept as ``saved.json`` in the project's artifact directory.  ``kind`` is ``data``
-when the saver was given data, and ``model`` when it was given a whole node; ``port_type``
-is the exact kind of the output it came from ("fitted_model", "preprocessor", …).
+The database says what they are and where they can be seen (``SavedNode``).  A result is a
+pickle the engine wrote itself, ``ARTIFACT_DIR/_saved/<id>.pkl``, unless the user of the
+local edition saved it in a folder of their own.  It is only ever opened for its owner.
 """
 
-import json
+import logging
 import os
+import shutil
 import threading
+import uuid
 from datetime import datetime, timezone
+from typing import Any
 
-from ..configs.const_ import SAVING_DIR
+from fastapi import HTTPException
 
+from app.core.config import settings
+from app.core.ids import new_id, parse_id
+from app.core.paths import safe_join
+from app.db.sql.models.node import Node
+from app.db.sql.models.project import Project
+from app.db.sql.models.saved_node import SavedNode
+from app.db.sql.models.workflow import Workflow
+from app.engine.configs.const_ import SAVING_DIR
+from app.engine.exceptions import DataLoadError, SavedNodeError, ValidationError
+
+from .db import get_sync_session
+from .execution import EnginePersistence, write_pickle
+
+logger = logging.getLogger(__name__)
+
+LEVELS = ("workflow", "project", "user")
+# Two savers with one name must not both add a new entry.
 _lock = threading.Lock()
 
 
-def _index(project_id) -> str:
-    return os.path.join(SAVING_DIR, str(project_id), "saved.json")
+# ── Files ─────────────────────────────────────────────────────────────
 
 
-def _read(project_id) -> list[dict]:
+def _own_file(saved_id: str) -> str:
+    return os.path.join(SAVING_DIR, "_saved", f"{saved_id}.pkl")
+
+
+def is_outside(path: str | None) -> bool:
+    """Whether the result is in a folder of the user's own, which we never delete from."""
+    return bool(path) and (os.path.isabs(path) or path.startswith(("\\\\", "//")))
+
+
+def _project_file(project_id, path: str) -> str | None:
     try:
-        with open(_index(project_id), encoding="utf-8") as f:
-            entries = json.load(f)
-        return entries if isinstance(entries, list) else []
-    except (OSError, ValueError):
-        return []
+        return safe_join(os.path.join(SAVING_DIR, str(project_id)), path)
+    except HTTPException:  # it points out of the project
+        return None
 
 
-def _write(project_id, entries: list[dict]) -> None:
-    path = _index(project_id)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = f"{path}.{os.getpid()}.{threading.get_ident()}"
-    with open(temporary, "w", encoding="utf-8") as f:
-        json.dump(entries, f, ensure_ascii=False, indent=1)
-    os.replace(temporary, path)
+def file_of(row: SavedNode) -> str:
+    """Where the result is. It may not exist."""
+    if is_outside(row.path):
+        # A network address in an imported project could be anyone's: opening it runs its code.
+        ours = settings.is_local and not row.path.startswith(("\\\\", "//"))
+        return row.path if ours else ""
+    return _own_file(row.id)
 
 
-def record(
-    project_id, *, path: str, kind: str, name: str, node_name: str, port_type: str | None = None
-) -> None:
-    """Add a saved file, or move it to the top if it was saved before."""
-    entry = {
-        "path": path,
-        "kind": kind,
-        "name": name,
-        "node_name": node_name,
-        "port_type": port_type,
-        "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+def remove_files(files: list[str]) -> None:
+    for file in files:
+        try:
+            os.remove(file)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.warning("Could not remove %s: %s", file, e)
+
+
+# ── Finding ───────────────────────────────────────────────────────────
+
+
+def _owner(session, project_id: str) -> str:
+    owner = session.query(Project.user_id).filter_by(id=project_id).scalar()
+    if owner is None:
+        raise ValidationError(["Project not found"])
+    return owner
+
+
+def find(project_id: str, params: dict | None) -> SavedNode | None:
+    """The saved node that a loader of this project reads, if its owner has it.
+
+    Its level is not checked: that decides where it is offered, and a copied workflow or a
+    restored version must keep working.
+    """
+    params = params or {}
+    wanted, path = params.get("saved_id"), str(params.get("node_path") or "")
+    saved_id = parse_id(wanted)
+    if not saved_id and (wanted or not is_outside(path)):
+        return None
+    with get_sync_session() as session:
+        rows = session.query(SavedNode).filter_by(user_id=_owner(session, project_id))
+        if saved_id:
+            return rows.filter_by(id=saved_id).first()
+        # A file the user picked can be one that a Node Saver wrote.
+        return rows.filter_by(path=path).order_by(SavedNode.saved_at.desc()).first()
+
+
+def port_type(project_id: str, params: dict | None) -> str | None:
+    """The kind of what a loader gives; None if it was not recorded."""
+    row = find(project_id, params)
+    return row.port_type if row else None
+
+
+def file_for(project_id: str, params: dict | None) -> str:
+    """The file a loader reads; empty if it names none that may be read."""
+    params = params or {}
+    path = str(params.get("node_path") or "")
+    if row := find(project_id, params):
+        return file_of(row)
+    if params.get("saved_id") or not path or path.startswith(("\\\\", "//")):
+        return ""
+    if is_outside(path):
+        return path if settings.is_local else ""
+    return _project_file(project_id, path) or ""
+
+
+# ── Saving ────────────────────────────────────────────────────────────
+
+
+def load_source(port_ref: str, project_id: str) -> tuple[dict, Any]:
+    """Return ``(node metadata, result)`` for ``"node_id[:group:port]"``.
+
+    With a port, only that output of a multi-output node is returned.
+    """
+    node_id, _, port = str(port_ref).partition(":")
+    if not parse_id(node_id):
+        raise ValidationError([f"Invalid node reference: {port_ref}"])
+    success, node = EnginePersistence.load_node_data(node_id=node_id, project_id=project_id)
+    if not success:
+        raise DataLoadError(str(node))
+    data = node.pop("node_data")
+    if data is None:
+        raise DataLoadError("This node has no result yet. Run it first.")
+    if port:
+        data = EnginePersistence.load_output(port_ref, project_id)
+    return node, data
+
+
+def _place(level: str, project_id: str | None, workflow_id: str | None) -> dict:
+    if level not in LEVELS:
+        raise ValidationError([f"Choose one of these levels: {', '.join(LEVELS)}"])
+    if (level != "user" and not project_id) or (level == "workflow" and not workflow_id):
+        raise ValidationError([f"Choose a {level} to keep it in"])
+    return {
+        "project_id": None if level == "user" else project_id,
+        "workflow_id": workflow_id if level == "workflow" else None,
     }
-    with _lock:
-        entries = [e for e in _read(project_id) if e.get("path") != path]
-        _write(project_id, [entry, *entries][:500])
 
 
-def listing(project_id, *, exists) -> list[dict]:
-    """The saved files that are still there, newest first. ``exists(path)`` decides."""
-    return [e for e in _read(project_id) if e.get("path") and exists(e["path"])]
+def save(
+    project_id: str,
+    port_ref: str,
+    name: str,
+    *,
+    level: str = "workflow",
+    workflow_id: str | None = None,
+    description: str = "",
+    path: str | None = None,
+    saver_id: str | None = None,
+    source: tuple[dict, Any] | None = None,
+) -> str:
+    """Keep a node's result; returns the saved node's id.
+
+    A saver that runs again replaces what it saved itself; anything else is a new entry.
+    Loaders that already ran keep their result until they run again.
+    """
+    from ..connections import output_kind
+
+    name = str(name or "").strip()
+    if not name or len(name) > 255:
+        raise ValidationError(["A name of 1 to 255 characters is required"])
+    place = _place(level, project_id, workflow_id)
+    node, data = source or load_source(port_ref, project_id)
+    port = str(port_ref).partition(":")[2]
+    kind = output_kind(project_id, node["node_name"], node["params"], port) if port else None
+
+    with _lock, get_sync_session() as session:
+        rows = session.query(SavedNode).filter_by(
+            user_id=_owner(session, project_id), name=name, path=path
+        )
+        row = rows.filter_by(saver_id=saver_id).first() if saver_id else None
+        if row is None and is_outside(path):  # one file is one entry
+            row = rows.first()
+        if row is None:
+            row = SavedNode(id=new_id(), user_id=_owner(session, project_id), name=name, **place)
+            row.path = path
+            session.add(row)
+        elif row.level != level:
+            _put(row, place, _uses(session, row.user_id))
+        write_pickle(data, path if is_outside(path) else _own_file(row.id))
+        row.saver_id = saver_id
+        row.description = str(description or "")
+        row.node_name = node["node_name"]
+        row.params = node["params"] or {}
+        row.port_type = kind
+        row.kind = "data" if kind == "data" else "model"
+        row.saved_at = datetime.now(timezone.utc)
+        session.commit()
+        return row.id
 
 
-def port_type(project_id, path: str) -> str | None:
-    """The kind of the saved result; None for a file saved before kinds were recorded."""
-    return next((e.get("port_type") for e in _read(project_id) if e.get("path") == path), None)
+# ── Managing ──────────────────────────────────────────────────────────
 
 
-def forget(project_id, path: str) -> bool:
-    with _lock:
-        entries = _read(project_id)
-        kept = [e for e in entries if e.get("path") != path]
-        if len(kept) == len(entries):
-            return False
-        _write(project_id, kept)
-        return True
+def _uses(session, user_id: str) -> list[tuple[dict, dict]]:
+    """Every Node Loader of the user: ``(its params, where it is)``."""
+    loaders = (
+        session.query(Node.params, Project.id, Project.name, Workflow.id, Workflow.name)
+        .join(Project, Node.project_id == Project.id)
+        .outerjoin(Workflow, Node.workflow_id == Workflow.id)
+        .filter(Project.user_id == user_id, Node.node_name == "node_loader")
+        .order_by(Project.name, Workflow.name)
+    )
+    keys = ("project_id", "project", "workflow_id", "workflow")
+    return [(params or {}, dict(zip(keys, where))) for params, *where in loaders]
+
+
+def _used_in(row: SavedNode, uses: list[tuple[dict, dict]]) -> list[dict]:
+    found = []
+    for params, where in uses:
+        wanted = params.get("saved_id")
+        by_path = is_outside(row.path) and params.get("node_path") == row.path
+        if (wanted == row.id or (not wanted and by_path)) and where not in found:
+            found.append(where)
+    return found
+
+
+def _view(row: SavedNode, uses: list[tuple[dict, dict]]) -> dict:
+    fields = "id level name description node_name kind port_type path saved_at"
+    return {f: getattr(row, f) for f in fields.split()} | {"used_in": _used_in(row, uses)}
+
+
+def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> list[dict]:
+    """What can be seen from a workflow, newest first; without one, from all of the project's."""
+    with get_sync_session() as session:
+        query = session.query(SavedNode).filter(
+            SavedNode.user_id == user_id,
+            SavedNode.project_id.is_(None) | (SavedNode.project_id == project_id),
+        )
+        if workflow_id:
+            query = query.filter(
+                SavedNode.workflow_id.is_(None) | (SavedNode.workflow_id == workflow_id)
+            )
+        rows = query.order_by(SavedNode.saved_at.desc()).all()
+        uses = _uses(session, user_id) if rows else []
+        return [_view(row, uses) for row in rows if os.path.isfile(file_of(row))]
+
+
+def _owned(session, user_id: str, saved_id: str) -> SavedNode:
+    row = session.query(SavedNode).filter_by(id=saved_id, user_id=user_id).first()
+    if row is None:
+        raise SavedNodeError("Saved node not found")
+    return row
+
+
+def download(user_id: str, saved_id: str) -> tuple[str, str]:
+    """``(its file, its name)``."""
+    with get_sync_session() as session:
+        row = _owned(session, user_id, saved_id)
+        if not os.path.isfile(file_of(row)):
+            raise SavedNodeError("The saved file is missing")
+        return file_of(row), row.name
+
+
+class UsedElsewhereError(Exception):
+    def __init__(self, used_in: list[dict]):
+        self.used_in = used_in
+        places = [f"{u['project']} / {u['workflow'] or 'no workflow'}" for u in used_in]
+        super().__init__(f"It is used in {', '.join(places)}, where it would no longer be seen")
+
+
+def _put(row: SavedNode, place: dict, uses: list[tuple[dict, dict]]) -> None:
+    """Change the level, unless a loader outside the new one uses it."""
+    outside = [
+        use
+        for use in _used_in(row, uses)
+        if any(value and use[key] != value for key, value in place.items())
+    ]
+    if outside:
+        raise UsedElsewhereError(outside)
+    row.project_id, row.workflow_id = place["project_id"], place["workflow_id"]
+
+
+def move(
+    user_id: str, saved_id: str, level: str, project_id: str | None, workflow_id: str | None
+) -> dict:
+    """Change the level, also in its Node Saver, which would otherwise change it back."""
+    place = _place(level, project_id, workflow_id)
+    with get_sync_session() as session:
+        row = _owned(session, user_id, saved_id)
+        uses = _uses(session, user_id)
+        _put(row, place, uses)
+        if saver := row.saver_id and session.get(Node, row.saver_id):
+            saver.params = {**(saver.params or {}), "level": level}
+        session.commit()
+        return _view(row, uses)
+
+
+def copy(
+    user_id: str,
+    saved_id: str,
+    name: str,
+    level: str,
+    project_id: str | None,
+    workflow_id: str | None,
+) -> dict:
+    """Another saved node with the same result, that no saver replaces."""
+    name = str(name or "").strip()
+    if not name or len(name) > 255:
+        raise ValidationError(["A name of 1 to 255 characters is required"])
+    place = _place(level, project_id, workflow_id)
+    with get_sync_session() as session:
+        row = _owned(session, user_id, saved_id)
+        file = file_of(row)
+        if not os.path.isfile(file):
+            raise SavedNodeError("The saved file is missing")
+        same = ("user_id", "description", "node_name", "params", "kind", "port_type")
+        made = SavedNode(id=new_id(), name=name, **place, **{f: getattr(row, f) for f in same})
+        made.saved_at = datetime.now(timezone.utc)
+        target = _own_file(made.id)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        part = os.path.join(os.path.dirname(target), f".{uuid.uuid4().hex[:12]}.tmp")
+        try:
+            shutil.copyfile(file, part)
+            os.replace(part, target)
+        finally:
+            remove_files([part])
+        session.add(made)
+        session.commit()
+        return _view(made, [])
+
+
+def delete(user_id: str, saved_id: str) -> None:
+    """Forget it. Its file goes too, except in a folder of the user's own."""
+    with get_sync_session() as session:
+        row = _owned(session, user_id, saved_id)
+        files = [] if is_outside(row.path) else [file_of(row)]
+        session.delete(row)
+        session.commit()
+    remove_files(files)
+
+
+def release(
+    user_id: str,
+    *,
+    project_ids: list[str] | None = None,
+    workflow_id: str | None = None,
+    keep: str | None = None,
+) -> list[str]:
+    """Before a workflow or projects are deleted: move what is saved there up to ``keep``.
+
+    Otherwise the entries go with them, and the files to remove afterwards are returned.
+    """
+    with get_sync_session() as session:
+        query = session.query(SavedNode).filter(SavedNode.user_id == user_id)
+        if workflow_id:
+            rows = query.filter(SavedNode.workflow_id == workflow_id).all()
+        else:
+            rows = query.filter(SavedNode.project_id.in_(project_ids or [])).all()
+        if keep is None:
+            return [file_of(row) for row in rows if not is_outside(row.path)]
+        for row in rows:
+            row.workflow_id = None
+            if keep == "user":
+                row.project_id = None
+        session.commit()
+        return []

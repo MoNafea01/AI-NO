@@ -24,9 +24,8 @@ from app.engine.nets import (
 )
 from app.engine.other.custom import (
     Joiner,
+    NodeLoader,
     NodeSaver,
-    NodeTemplateLoader,
-    NodeTemplateSaver,
     Splitter,
 )
 from app.engine.other.dataLoader import DataLoader
@@ -63,8 +62,7 @@ NODE_CLASS_REGISTRY = {
     "fit_net": FitNet,
     "extract_features": FeatureExtractor,
     "save_node": NodeSaver,
-    "save_template": NodeTemplateSaver,
-    "load_template": NodeTemplateLoader,
+    "load_template": NodeLoader,
 }
 
 

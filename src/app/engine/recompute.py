@@ -7,9 +7,30 @@ A hash only says that something changed.  So the runner also keeps what went int
 import os
 from typing import Any
 
+from app.core.storage import resolve_dataset_path
 from app.engine import dag
+from app.engine.repositories import saved
 
-_FILE_PARAMS = ("dataset_path", "node_path", "template_id")
+_FILE_PARAMS = ("dataset_path", "node_path", "saved_id")
+
+
+def file_fingerprint(project_id: str, params: dict) -> str:
+    """Identify the current version of the files a node reads, so edits invalidate the cache."""
+    paths = []
+    if params.get("dataset_path"):
+        try:
+            paths.append(resolve_dataset_path(str(params["dataset_path"]), project_id))
+        except (PermissionError, FileNotFoundError):
+            pass  # the loader reports it
+    if params.get("saved_id") or params.get("node_path"):
+        paths.append(saved.file_for(project_id, params))
+
+    versions = []
+    for path in paths:
+        if os.path.exists(path):
+            stat = os.stat(path)
+            versions.append(f"{stat.st_mtime_ns}:{stat.st_size}")
+    return "|".join(versions)
 
 
 def execution_inputs(node, parent_hashes: dict[str, str], fingerprint: str) -> dict:
