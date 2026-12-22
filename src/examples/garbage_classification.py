@@ -4,11 +4,17 @@
 
 For one that runs in Docker, add ``--url http://127.0.0.1:8080``; it asks for your account.
 
-It makes one project with three workflows over the same images, to compare them:
+It recognises the images in three ways, to compare them:
 
 1. Neural network  - a small convolutional network takes the decision.
 2. SVC             - a support vector classifier looks at the raw pixels.
 3. Hybrid          - the network learns to see, the classifier takes the decision.
+
+It asks what to make of them, unless ``--as`` says it:
+
+project - one project with a workflow for each way.
+flow    - a published flow for each way, to use as one node in any workflow. They take
+          images and labels, and give the scores and what was trained.
 
 A folder is only read: a random sample of it is shrunk and packed into a zip file that
 is uploaded to the project.
@@ -25,6 +31,7 @@ import zipfile
 import httpx
 
 IMAGE_SIZE = 128
+SVC_IMAGE_SIZE = 64  # it compares every pixel with every image, so small ones save minutes
 FILE_NAME = "garbage_images.zip"
 EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
@@ -70,16 +77,13 @@ def count_classes(content: bytes) -> int:
 
 
 class Workflow:
-    """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:group:port"``."""
+    """Adds nodes to one workflow; ``inputs`` maps a port name to ``"node:group:port"``.
 
-    def __init__(self, api: httpx.Client, project_id: str, name: str):
-        self.api, self.project_id = api, project_id
-        self.id = self._post(f"workflows/{project_id}/", {"name": name})["id"]
+    In a flow it also adds the flow's inputs and outputs.
+    """
 
-    def _post(self, path: str, body: dict) -> dict:
-        response = self.api.post(path, json=body)
-        response.raise_for_status()
-        return response.json()
+    def __init__(self, api: httpx.Client, project_id: str, id: str, is_flow: bool = False):
+        self.api, self.project_id, self.id, self.is_flow = api, project_id, id, is_flow
 
     def add(self, name, title, column, row, inputs=None, params=None, direction="right") -> str:
         body = {
@@ -92,7 +96,7 @@ class Workflow:
             "direction": direction,
         }
         query = f"?project_id={self.project_id}&workflow_id={self.id}"
-        return self._post(f"nodes/{query}", body)["id"]
+        return post(self.api, f"nodes/{query}", json=body)["id"]
 
     # ── Parts that the workflows share ──
 
@@ -100,17 +104,21 @@ class Workflow:
         """The images, split into training and test rows; returns the splitter."""
         images = self.add(
             "data_loader",
-            "Images",
-            0,
+            "Test images" if self.is_flow else "Images",
+            -1 if self.is_flow else 0,
             row,
             params={"dataset_path": FILE_NAME, "image_size": size, "images_per_class": 0},
         )
+        x, y = f"{images}:0:0", f"{images}:0:1"
+        if self.is_flow:
+            x = self.add("flow_input", "Images", 0, row, {"Value": x}) + ":0:0"
+            y = self.add("flow_input", "Labels", 0, row + 1, {"Value": y}) + ":0:0"
         return self.add(
             "train_test_splitter",
             "Train and test",
             1,
             row,
-            {"X": f"{images}:0:0", "y": f"{images}:0:1"},
+            {"X": x, "y": y},
             {"test_size": 0.2, "random_state": 42},
         )
 
@@ -169,33 +177,24 @@ class Workflow:
     def score(self, model: str, test: str, split: str, column: float, row: float) -> None:
         inputs = {"Model": f"{model}:0:0", "X": test, "y": f"{split}:0:3"}
         for i, (metric, title) in enumerate((("accuracy", "Accuracy"), ("f1", "F1 score"))):
-            self.add("evaluator", title, column, row + i, inputs, {"metric": metric})
+            score = self.add("evaluator", title, column, row + i, inputs, {"metric": metric})
+            self.give(title, f"{score}:0:0", column + 1, row + i)
+
+    def give(self, title: str, value: str, column: float, row: float) -> None:
+        """An output of the flow; a project has none."""
+        if self.is_flow:
+            self.add("flow_output", title, column, row, {"Value": value})
 
 
-def build(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
-    response = api.post(
-        "projects/",
-        json={
-            "name": "Garbage classification",
-            "description": "One set of images, three ways to recognise them",
-        },
-    )
-    response.raise_for_status()
-    project_id = response.json()["id"]
-    upload = api.post(
-        f"files/?project_id={project_id}",
-        files={"file": (FILE_NAME, content, "application/zip")},
-    )
-    upload.raise_for_status()
-
-    flow = Workflow(api, project_id, "1. Neural network")
+def neural_network(flow: Workflow, classes: int, epochs: int) -> None:
     split = flow.data(3.6)
     fitted = flow.network(split, classes, epochs)
     flow.score(fitted, f"{split}:0:1", split, 3, 3.6)
+    flow.give("Trained network", f"{fitted}:0:0", 4, 5.6)
 
-    flow = Workflow(api, project_id, "2. SVC")
-    # It compares every pixel with every training image, so smaller images save minutes.
-    split = flow.data(0, size=64)
+
+def svc(flow: Workflow, classes: int, epochs: int) -> None:
+    split = flow.data(0, size=SVC_IMAGE_SIZE)
     model = flow.add("svc", "SVC", 1, 1.2, params={"kernel": "rbf", "C": 1.0})
     fitted = flow.add(
         "model_fitter",
@@ -205,8 +204,10 @@ def build(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
         {"Model": f"{model}:0:0", "X": f"{split}:0:0", "y": f"{split}:0:2"},
     )
     flow.score(fitted, f"{split}:0:1", split, 3, 0)
+    flow.give("Trained SVC", f"{fitted}:0:0", 4, 2)
 
-    flow = Workflow(api, project_id, "3. Hybrid")
+
+def hybrid(flow: Workflow, classes: int, epochs: int) -> None:
     split = flow.data(3.6)
     network = flow.network(split, classes, epochs)
     features = [
@@ -229,7 +230,64 @@ def build(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
         {"Model": f"{model}:0:0", "X": f"{features[0]}:0:0", "y": f"{split}:0:2"},
     )
     flow.score(fitted, f"{features[1]}:0:0", split, 5, 3.6)
-    return project_id
+    flow.give("Trained network", f"{network}:0:0", 6, 5.6)
+    flow.give("Trained SVC", f"{fitted}:0:0", 6, 6.6)
+
+
+# What draws it, its name, what it does, and the size of the images it takes
+WAYS = (
+    (neural_network, "Neural network", "A small convolutional network decides", IMAGE_SIZE),
+    (svc, "SVC", "A support vector classifier looks at the raw pixels", SVC_IMAGE_SIZE),
+    (hybrid, "Hybrid", "The network learns to see, an SVC decides", IMAGE_SIZE),
+)
+
+
+def post(api: httpx.Client, path: str, **body) -> dict:
+    response = api.post(path, **body)
+    response.raise_for_status()
+    return response.json()
+
+
+def upload(api: httpx.Client, project_id: str, content: bytes) -> None:
+    file = (FILE_NAME, content, "application/zip")
+    post(api, f"files/?project_id={project_id}", files={"file": file})
+
+
+def build_project(api: httpx.Client, content: bytes, classes: int, epochs: int) -> str:
+    """One project with a workflow for each way; returns its page."""
+    about = "One set of images, three ways to recognise them"
+    body = {"name": "Garbage classification", "description": about}
+    project_id = post(api, "projects/", json=body)["id"]
+    upload(api, project_id, content)
+    for number, (draw, name, _, _) in enumerate(WAYS, start=1):
+        body = {"name": f"{number}. {name}"}
+        workflow_id = post(api, f"workflows/{project_id}/", json=body)["id"]
+        draw(Workflow(api, project_id, workflow_id), classes, epochs)
+    return f"projects/{project_id}"
+
+
+def build_flows(api: httpx.Client, content: bytes, classes: int, epochs: int) -> list[str]:
+    """A published flow for each way, with the images connected to try it; returns their pages."""
+    pages = []
+    for draw, name, about, size in WAYS:
+        about += f". Takes images of {size} × {size}"
+        about += "" if draw is svc else f" in {classes} classes"
+        body = {"name": f"Garbage: {name}", "description": about}
+        flow_id = post(api, "flows/", json=body)["id"]
+        upload(api, flow_id, content)
+        # A new flow has a workflow with an input and an output; this one draws its own.
+        nodes = api.get("nodes/", params={"project_id": flow_id})
+        nodes.raise_for_status()
+        for node in nodes.json():
+            api.delete(f"nodes/{node['id']}").raise_for_status()
+        workflows = api.get(f"workflows/{flow_id}/")
+        workflows.raise_for_status()
+        workflow_id = workflows.json()[0]["id"]
+        draw(Workflow(api, flow_id, workflow_id, is_flow=True), classes, epochs)
+        note = {"note": "Made by the example, not run yet", "untested": True}
+        post(api, f"flows/{flow_id}/publish", json=note)
+        pages.append(f"projects/{flow_id}")
+    return pages
 
 
 def sign_in(api: httpx.Client, email: str | None) -> None:
@@ -245,14 +303,36 @@ def sign_in(api: httpx.Client, email: str | None) -> None:
     api.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
 
 
+def ask_kind() -> str:
+    """What to make; a project if there is nobody to ask."""
+    print("What should the example make?")
+    print("  1. project: one project with three workflows")
+    print("  2. flow: three flows, each one node in the workflows that use it")
+    answers = {"": "project", "1": "project", "project": "project", "2": "flow", "flow": "flow"}
+    try:
+        while (answer := input("1 or 2 [1]: ").strip().lower()) not in answers:
+            print("Type 1 or 2")
+    except EOFError:
+        print()
+        return "project"
+    return answers[answer]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("images", help="folder or zip file with one folder of images per class")
+    parser.add_argument(
+        "--as",
+        dest="kind",
+        choices=("project", "flow"),
+        help="make one project with three workflows, or three flows; asks if left out",
+    )
     parser.add_argument("--per-class", type=int, default=200, help="images taken of each class")
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--url", default="http://127.0.0.1:8900", help="address of AI-NO")
     parser.add_argument("--email", help="your account, on a server that has accounts")
     args = parser.parse_args()
+    kind = args.kind or ask_kind()
 
     if os.path.isdir(args.images):
         print(f"Packing up to {args.per_class} images of each class:")
@@ -272,8 +352,14 @@ def main() -> None:
                 f"AI-NO is not running at {args.url}. Start it, or give its address with --url"
             )
         sign_in(api, args.email)
-        project_id = build(api, content, classes, args.epochs)
-    print(f"Done: {args.url}/projects/{project_id}")
+        if kind == "flow":
+            pages = build_flows(api, content, classes, args.epochs)
+        else:
+            pages = [build_project(api, content, classes, args.epochs)]
+    for page in pages:
+        print(f"Done: {args.url}/{page}")
+    if kind == "flow":
+        print("They are under Flows in the Saved tab of every workflow.")
 
 
 if __name__ == "__main__":
