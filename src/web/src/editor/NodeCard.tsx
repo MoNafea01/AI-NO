@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult } from "../api";
-import { type Carries, describe, directionOf, type InPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
+import { type Carries, describe, directionOf, type InPort, isFlowPort, isVertical, type OutPort, portLabel, type Turn } from "../graph";
 import { TurnButtons } from "./Turning";
 
 export type CardData = {
@@ -66,11 +66,40 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   useEffect(() => measure(node.id), [measure, node.id, direction, data.inputLayout, data.outputLayout]);
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   const reused = state === "completed" && data.reused;
+  const look = `card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`;
+  const toolbar = (
+    <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
+      <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
+    </NodeToolbar>
+  );
+  if (isFlowPort(node)) {
+    // Not a step but an end of the flow, so it does not look like one: a small capsule.
+    const isInput = node.node_name === "flow_input";
+    return (
+      <div className={`${look} ports flow-port`}>
+        {toolbar}
+        <div className={`capsule ${data.carries}`} title={title === kind ? kind : `${kind}: ${title}`}>
+          {inputs.map((port) => (
+            <Handle key={port.key} type="target" position={inSide} id={port.key} aria-label={`Input ${portLabel(port.name)}`} />
+          ))}
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d={isInput ? "M9 2.5h4.5v11H9M2 8h7.5M6.5 5l3 3-3 3" : "M7 2.5H2.5v11H7M6 8h7.5M10.5 5l3 3-3 3"} />
+          </svg>
+          <div>
+            <small>{isInput ? "Input" : "Output"}</small>
+            <strong dir="auto">{title}</strong>
+            <output className={todo && node.status === "pending" ? "todo" : undefined}>{reading(data)}</output>
+          </div>
+          {outputs.map((port) => (
+            <Handle key={port.ref} type="source" position={outSide} id={port.ref} aria-label={`Output ${portLabel(port.name)}`} />
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={`card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`}>
-      <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
-        <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
-      </NodeToolbar>
+    <div className={look}>
+      {toolbar}
       <div className={`card-head ${data.carries}`}>
         <strong dir="auto">{title}</strong>
         {title !== kind && <span>{kind}</span>}

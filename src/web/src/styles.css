@@ -360,8 +360,21 @@ textarea { resize: vertical; }
 .ports .model .react-flow__handle::before { content: ""; position: absolute; inset: 0; border: 2.5px solid var(--c); border-radius: 1px; background: var(--surface); rotate: 45deg; }
 .ports .done .react-flow__handle { border-radius: 1px; }
 .ports .react-flow__handle::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* a larger target */
-.ports li:not(.model) .react-flow__handle.connectingto, .ports .model .react-flow__handle.connectingto::before { background: var(--bad); }
-.ports li:not(.model) .react-flow__handle.valid, .ports .model .react-flow__handle.valid::before { background: var(--c); }
+.ports :not(.model) > .react-flow__handle.connectingto, .ports .model .react-flow__handle.connectingto::before { background: var(--bad); }
+.ports :not(.model) > .react-flow__handle.valid, .ports .model .react-flow__handle.valid::before { background: var(--c); }
+/* An input or output of a flow. */
+.card.flow-port { display: block; width: 172px; min-width: 0; border-radius: 999px; }
+.capsule { --c: var(--data); position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 16px 6px 14px; border-radius: inherit; background: color-mix(in srgb, var(--c) 20%, var(--surface)); }
+.capsule.model { --c: var(--model); }
+.capsule.done { --c: var(--done); }
+.capsule > div:not(.react-flow__handle) { min-width: 0; line-height: 1.25; }
+.capsule svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.capsule small { display: block; font-size: 10px; color: var(--c); }
+.capsule strong { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capsule output { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px/1.35 var(--mono); color: var(--muted); }
+.capsule output.todo { color: var(--done); }
+.card.failed .capsule output { color: var(--bad); }
+.card.running .capsule output { color: var(--busy); }
 .reading { grid-area: read; display: block; padding: 6px 12px; border-top: 1px solid var(--line); font: 11px/1.4 var(--mono); overflow-wrap: anywhere; }
 .reading.todo { color: var(--done); }
 .card.failed .reading { color: var(--bad); }
