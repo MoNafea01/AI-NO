@@ -61,8 +61,7 @@ function load(): Kept {
   const time = data?.updatedAt;
   return {
     ...parseAppearance(data),
-    // A choice made before accounts kept them has no time: any saved one is newer.
-    updatedAt: typeof time === "string" ? time : data && time === undefined ? new Date(0).toISOString() : null,
+    updatedAt: typeof time === "string" ? time : null,
   };
 }
 

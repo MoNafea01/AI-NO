@@ -1,6 +1,5 @@
 """Tests for app.engine.schemas — NodePayload, NodeContext."""
 
-
 from app.engine.schemas import NodeContext, NodePayload
 
 PROJECT = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
@@ -19,7 +18,6 @@ class TestNodePayload:
         assert payload.node_type == "general"
         assert payload.params == {}
         assert payload.in_ports == {}
-        assert payload.out_ports == {}
 
     def test_node_id_generated(self):
         p1 = NodePayload(message="a", node_name="n")
@@ -60,7 +58,6 @@ class TestNodeContext:
         assert ctx.workflow_id is None
         assert ctx.node_id is None
         assert ctx.in_ports == {}
-        assert ctx.out_ports == {}
 
     def test_custom_values(self):
         ctx = NodeContext(project_id="1", workflow_id="2", node_id="3", node_name="test")

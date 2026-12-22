@@ -26,13 +26,12 @@ async def drawn(make_flow):
     await f.add("lr", "logistic_regression", displayed_name="Model")
     await f.add("fit", "model_fitter", displayed_name="Train")
     await f.wire(
-        ("iris", "0:0", "X", "Value"),
-        ("iris", "0:1", "y", "Value"),
-        ("lr", "0:0", "fit", "Model"),
-        ("X", "0:0", "fit", "X"),
-        ("y", "0:0", "fit", "y"),
-        ("fit", "0:0", "out", "Value"),
-        out_ports=False,
+        ("iris", "X", "X", "Value"),
+        ("iris", "y", "y", "Value"),
+        ("lr", "model", "fit", "Model"),
+        ("X", "Value", "fit", "X"),
+        ("y", "Value", "fit", "y"),
+        ("fit", "fitted_model", "out", "Value"),
     )
     return f
 
@@ -108,16 +107,17 @@ async def test_what_cannot_work_is_not_published(drawn):
 
     ids = f.ids
     await f.put(
-        "fit", in_ports={"Model": f"{ids['y']}:0:0", "X": f"{ids['X']}:0:0", "y": f"{ids['y']}:0:0"}
+        "fit",
+        in_ports={"Model": f"{ids['y']}:Value", "X": f"{ids['X']}:Value", "y": f"{ids['y']}:Value"},
     )
     assert "'Target' is used for different kinds: data, model" in await problem()
 
-    await f.put("fit", in_ports={"Model": f"{ids['lr']}:0:0", "X": f"{ids['X']}:0:0"})
+    await f.put("fit", in_ports={"Model": f"{ids['lr']}:model", "X": f"{ids['X']}:Value"})
     assert "'Train' has nothing connected to y" in await problem()
 
     await f.put(
         "fit",
-        in_ports={"Model": f"{ids['iris']}:0:0", "X": f"{ids['X']}:0:0", "y": f"{ids['y']}:0:0"},
+        in_ports={"Model": f"{ids['iris']}:X", "X": f"{ids['X']}:Value", "y": f"{ids['y']}:Value"},
     )
     assert "'Train' needs a model, but 'Iris' gives data" in await problem()
 
@@ -131,14 +131,14 @@ async def test_an_input_takes_the_strictest_kind_its_users_need(drawn):
     await f.add("predict", "predictor")
     await f.add("out2", "subflow_output", displayed_name="Predictions")
     await f.wire(
-        ("m", "0:0", "predict", "Fitted Model"),
-        ("X", "0:0", "predict", "X"),
-        ("predict", "0:0", "out2", "Value"),
-        out_ports=False,
+        ("m", "Value", "predict", "Fitted Model"),
+        ("X", "Value", "predict", "X"),
+        ("predict", "predictions", "out2", "Value"),
     )
     ids = f.ids
     await f.put(
-        "fit", in_ports={"Model": f"{ids['m']}:0:0", "X": f"{ids['X']}:0:0", "y": f"{ids['y']}:0:0"}
+        "fit",
+        in_ports={"Model": f"{ids['m']}:Value", "X": f"{ids['X']}:Value", "y": f"{ids['y']}:Value"},
     )
     r = await _publish(f, untested=True)
     assert r.status_code == 201, r.text
@@ -147,7 +147,9 @@ async def test_an_input_takes_the_strictest_kind_its_users_need(drawn):
 
 async def test_test_data_of_the_wrong_kind_fails_in_the_run(drawn):
     f = drawn
-    await f.put("fit", in_ports={**(await f.get("fit"))["in_ports"], "Model": f"{f.ids['X']}:0:0"})
+    await f.put(
+        "fit", in_ports={**(await f.get("fit"))["in_ports"], "Model": f"{f.ids['X']}:Value"}
+    )
     status, steps = await f.run()
     assert steps["fit"] == ("failed", "'Train' needs a model, but 'Iris' gives data")
 

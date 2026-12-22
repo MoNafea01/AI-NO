@@ -115,20 +115,16 @@ class NodeRepository(BaseRepository[Node]):
     async def upsert_from_payload(self, data: dict) -> Node:
         """Create or update a node from a full payload dict.
 
-        Normalizes legacy field names (``node_id`` → ``id``, ``node_data``
-        → ``payload``) before persisting.  Returns the created/updated Node.
-
         ``payload`` is ignored: it holds a server file path that only the
         engine may set.  A workflow outside the node's project is dropped.
         """
-        node_id = data.get("id") or data.get("node_id") or new_id()
+        node_id = data.get("id") or new_id()
 
         node_name = data.get("node_name", "")
         project_id = data.get("project_id")
         params = data.get("params", {})
         workflow_id = data.get("workflow_id")
         in_ports = data.get("in_ports") or {}
-        out_ports = data.get("out_ports") or {}
         gui_meta = data.get("gui_meta") or {}
 
         if "location_x" in data:
@@ -148,7 +144,6 @@ class NodeRepository(BaseRepository[Node]):
                 params=params,
                 workflow_id=workflow_id,
                 in_ports=in_ports,
-                out_ports=out_ports,
                 gui_meta=gui_meta,
                 status="pending",
             )
@@ -161,7 +156,6 @@ class NodeRepository(BaseRepository[Node]):
                 project_id=project_id,
                 workflow_id=workflow_id,
                 in_ports=in_ports,
-                out_ports=out_ports,
                 gui_meta=gui_meta,
                 status="pending",
             )

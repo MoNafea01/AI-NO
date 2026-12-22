@@ -5,8 +5,8 @@ node's artifact only stores the values it produced, under group 0 (or as one bar
 value).  This table maps every output onto those values, or onto one of the node's
 own inputs for outputs such as the "X" of a fitter, which pass them through.
 
-Saved connections hold an output's position (``"group:port"``); the catalog says
-which key is there.
+Connections name an output by its key.  The places in the artifact (``"0:0"``, ``"0:1"``, …)
+are known only here and to the nodes that write them.
 """
 
 from typing import NamedTuple
@@ -56,12 +56,25 @@ _OUTPUTS: dict[str, dict[str, Stored | Input]] = {
         "fitted_preprocessor": Input("Fitted Preprocessor"),
     },
     "fit_transform": {"fitted_preprocessor": _FIRST, "transformed_data": Stored(("0:1",))},
+    # Not in the catalog, as only what uses the subflow takes it.
+    "subflow_output": {"Value": _FIRST},
 }
 
 
-def resolve_output(node_name: str, port: str) -> Stored | Input | None:
-    """Translate a saved ``"group:port"``; None if the node has no such output."""
-    if port == "0:0":  # every node's own result, also for one the catalog no longer has
+def resolve_output(node_name: str, key: str) -> Stored | Input | None:
+    """Where the output with this key is; None if the node has no such output."""
+    item = catalog.component(node_name)
+    if item is None:  # one the catalog no longer has still gives its result
         return _FIRST
-    node_type, keys = catalog.output_keys(node_name)
-    return _OUTPUTS.get(node_type, {}).get(keys.get(port, ""))
+    if item["type"] in _OUTPUTS:
+        return _OUTPUTS[item["type"]].get(key)
+    return _FIRST if key in catalog.output_keys(node_name) else None
+
+
+def key_of(node_name: str, place: str) -> str:
+    """The key of the output that is kept at ``place`` in the artifact."""
+    item = catalog.component(node_name) or {}
+    for key, source in _OUTPUTS.get(item.get("type", ""), {}).items():
+        if source == Stored((place,)):
+            return key
+    return next(iter(catalog.output_keys(node_name)), "")

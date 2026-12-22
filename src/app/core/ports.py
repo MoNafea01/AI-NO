@@ -1,8 +1,8 @@
 """Port-reference helpers.
 
-A port reference is the string ``"node_id:group_idx:port_idx"`` stored in a
-node's ``in_ports`` / ``out_ports``.  These helpers are pure string work with
-no engine or DB dependencies.
+A port reference is the string ``"node_id:key"`` stored in a node's ``in_ports``:
+an output of that node, by its key in the catalog.
+These helpers are pure string work with no engine or DB dependencies.
 """
 
 from app.core.ids import parse_id

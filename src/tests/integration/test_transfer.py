@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from app.core.ids import new_id
+
 from .flow import Flow
 
 IO = "/api/v1/io"
@@ -16,7 +18,7 @@ async def _small_flow(make_flow):
         "load", "data_loader", params={"dataset_name": "iris"}, location_x=12, displayed_name="Iris"
     )
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     assert (await flow.run())[0] == "completed"
     return flow
 
@@ -62,40 +64,40 @@ async def test_exported_project_can_be_imported_and_run(client, user_b, make_flo
     assert len(steps) == 2
 
 
-async def test_legacy_export_without_workflow_list_is_importable(client, user_a):
-    node = {
-        "id": 5,
-        "node_name": "ridge",
-        "type": "loader",  # types saved by old versions are unreliable
-        "workflow_id": 77,
-        "payload": {"node_data": "C:/secret"},
-    }
-    r = await client.post(
-        f"{IO}/import-project", json={"data": [node], "name": "Old"}, headers=user_a["headers"]
-    )
+async def test_bad_import_is_rejected_and_creates_nothing(client, user_a):
+    w, n = new_id(), new_id()
+    node = {"id": n, "node_name": "ridge", "workflow_id": w}
+    good = {"format_version": 3, "workflows": [{"id": w, "name": "W"}], "nodes": [node]}
+    bad = [
+        {**good, "format_version": 2},
+        {k: v for k, v in good.items() if k != "format_version"},
+        {**good, "workflows": []},
+        *(
+            {**good, "nodes": nodes}
+            for nodes in (
+                [],
+                ["x"],
+                {"a": 1},
+                [{**node, "node_name": None}],
+                [node, {**node, "id": new_id(), "node_name": "no_such_node"}],
+                [node, node],
+                [{**node, "id": 1}],
+                [{**node, "workflow_id": None}],
+                [{**node, "params": [1]}],
+            )
+        ),
+    ]
+    url, headers = f"{IO}/import-project", user_a["headers"]
+    for data in bad:
+        r = await client.post(url, json={"data": data}, headers=headers)
+        assert r.status_code == 400, (data, r.text)
+    assert (await client.get("/api/v1/projects/", headers=headers)).json() == []
+    # Never what only the engine may write.
+    node["payload"] = {"node_data": "C:/secret"}
+    r = await client.post(url, json={"data": good}, headers=headers)
     assert r.status_code == 200, r.text
-    _, wfs, nodes = await _open(client, user_a["headers"], r.json()["project_id"])
-    assert len(wfs) == 1
-    assert nodes["ridge"]["type"] == "model"
+    _, _, nodes = await _open(client, headers, r.json()["project_id"])
     assert not nodes["ridge"]["payload"]
-
-
-@pytest.mark.parametrize(
-    "data",
-    [
-        {"nodes": []},
-        {"nodes": ["x"]},
-        {"nodes": [{"id": 1}]},
-        {"nodes": [{"id": 1, "node_name": "ridge"}, {"id": 2, "node_name": "no_such_node"}]},
-        {"nodes": [{"id": [1], "node_name": "ridge"}]},
-        {"nodes": [{"id": 1, "node_name": "ridge", "params": [1]}]},
-        {"nodes": {"a": 1}},
-    ],
-)
-async def test_bad_import_is_rejected_and_creates_nothing(client, user_a, data):
-    r = await client.post(f"{IO}/import-project", json={"data": data}, headers=user_a["headers"])
-    assert r.status_code == 400, r.text
-    assert (await client.get("/api/v1/projects/", headers=user_a["headers"])).json() == []
 
 
 async def test_import_needs_a_source(client, user_a):
@@ -110,7 +112,7 @@ async def test_node_saver_and_loader_nodes(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("save", "node_saver", params={"node_path": "exports"})
-    await flow.wire(("load", "0:1", "save", "Data"))
+    await flow.wire(("load", "y", "save", "Data"))
     status, steps = await flow.run()
     assert status == "completed", steps
     assert flow.data("save").startswith("exports/")

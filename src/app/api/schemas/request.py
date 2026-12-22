@@ -15,7 +15,6 @@ class NodeCreate(BaseSchema):
     node_name: str = Field(..., max_length=255)
     params: dict[str, Any] | None = None
     in_ports: dict[str, str] | None = None
-    out_ports: dict[str, str] | None = None
     selected_output: str | None = None
     project_id: Id | None = None
     workflow_id: Id | None = None
@@ -33,7 +32,6 @@ class NodeUpdate(BaseSchema):
     node_name: str | None = None
     params: dict[str, Any] | None = None
     in_ports: dict[str, str] | None = None
-    out_ports: dict[str, str] | None = None
     selected_output: str | None = None
     location_x: float | None = None
     location_y: float | None = None
@@ -158,18 +156,14 @@ class BulkProjectDelete(BaseSchema):
 class ExportProjectRequest(BaseSchema):
     project_id: Id
     folder_path: str | None = ""
-    format: str | None = Field("json", pattern="^(json|ainoprj)$")
     file_name: str | None = ""
-    password: str | None = ""
 
 
 class ImportProjectRequest(BaseSchema):
     """Give either ``data`` (the exported JSON itself) or ``path`` (a server-side export)."""
 
-    data: dict[str, Any] | list[Any] | None = None
+    data: dict[str, Any] | None = None
     path: str | None = None
-    format: str = Field("auto", pattern="^(auto|json|ainoprj)$")
-    password: str | None = ""
     name: str | None = ""
     description: str | None = ""
     project_id: Id | None = None

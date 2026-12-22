@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
 import { Edits } from "../edits";
 import {
-  cables, type Connection, connections, inputLayout, isSubflow, layouts, nodeTitle, outputLayout, sameOutput, withoutRefs, withRun,
+  cables, type Connection, connections, hasOutput, inputLayout, isSubflow, layouts, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
 import { errorText, useToast } from "../ui";
 
@@ -214,14 +214,6 @@ export function useWorkflow(pid: string, wid: string) {
           in_ports: Object.fromEntries(Object.entries(node.in_ports ?? {}).filter(([k]) => !inputs.has(k))),
         });
       }
-      // Older projects store each connection at both ends, and either end counts when running.
-      const left = connections(current());
-      for (const { source, target } of removed) {
-        if (left.some((c) => c.source === source && c.target === target)) continue;
-        const node = current().find((n) => n.id === source);
-        const out_ports = withoutRefs(node?.out_ports ?? null, new Set([target]));
-        if (node && out_ports !== (node.out_ports ?? out_ports)) patch(source, { out_ports });
-      }
     },
     [current, patch],
   );
@@ -249,7 +241,7 @@ export function useWorkflow(pid: string, wid: string) {
       const inputs = new Set(layouts(component, "inputs")[after.input_group]?.ports.map((p) => p.key));
       const cut = [
         ...all.filter((c) => c.target === id && !inputs.has(c.input)),
-        ...used.filter((c) => !sameOutput(component, after.output_group, c.sourcePort)),
+        ...used.filter((c) => !hasOutput(component, after.output_group, c.sourcePort)),
       ];
       patch(id, after);
       if (!cut.length) return;
@@ -278,9 +270,7 @@ export function useWorkflow(pid: string, wid: string) {
       for (const node of current()) {
         if (gone.has(node.id)) continue;
         const in_ports = withoutRefs(node.in_ports, gone);
-        const out_ports = withoutRefs(node.out_ports, gone);
         if (in_ports !== (node.in_ports ?? in_ports)) patch(node.id, { in_ports });
-        if (out_ports !== (node.out_ports ?? out_ports)) patch(node.id, { out_ports });
       }
       change((nodes) => nodes.filter((n) => !gone.has(n.id)));
       for (const id of ids) void save(() => api.deleteNode(id));

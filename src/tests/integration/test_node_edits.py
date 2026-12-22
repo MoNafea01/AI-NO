@@ -13,7 +13,7 @@ async def test_several_nodes_are_saved_together(make_flow):
     f = await make_flow()
     await f.add("load", "data_loader", params={"dataset_name": "iris"}, displayed_name="Iris")
     await f.add("split", "train_test_splitter", location_x=5, location_y=6)
-    await f.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await f.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     assert (await f.run())[0] == "completed"
 
     r = await _edit(

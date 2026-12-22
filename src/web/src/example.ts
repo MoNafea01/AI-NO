@@ -19,20 +19,20 @@ export async function createExample(): Promise<{ pid: string; wid: string }> {
     "train_test_splitter",
     "Split",
     [320, 40],
-    { X: `${data}:0:0`, y: `${data}:0:1` },
+    { X: `${data}:X`, y: `${data}:y` },
     { test_size: 0.3, random_state: 42 },
   );
   const model = await add("logistic_regression", "Logistic regression", [320, 330], {}, { max_iter: 500 });
   const fit = await add("model_fitter", "Train", [660, 300], {
-    Model: `${model}:0:0`,
-    X: `${split}:0:0`,
-    y: `${split}:0:2`,
+    Model: `${model}:model`,
+    X: `${split}:x_train`,
+    y: `${split}:y_train`,
   });
   await add(
     "evaluator",
     "Accuracy",
     [1000, 40],
-    { Model: `${fit}:0:0`, X: `${split}:0:1`, y: `${split}:0:3` },
+    { Model: `${fit}:fitted_model`, X: `${split}:x_test`, y: `${split}:y_test` },
     { metric: "accuracy" },
   );
   return { pid: project.id, wid: workflow.id };

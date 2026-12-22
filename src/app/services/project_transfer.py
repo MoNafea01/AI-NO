@@ -22,9 +22,13 @@ class ImportDataError(ValueError):
     """The import data is unusable; the message is safe to show to the user."""
 
 
+# Changes with what an export looks like; only files of this one can be imported.
+_FORMAT = 3
+
+
 def build_export(project: Project, workflows: list[Workflow], nodes: list[Node]) -> dict:
     return {
-        "format_version": 2,
+        "format_version": _FORMAT,
         "project_id": project.id,
         "project_name": project.name,
         "project_description": project.description or "",
@@ -46,18 +50,19 @@ def build_export(project: Project, workflows: list[Workflow], nodes: list[Node])
                 "origin_id": n.origin_id,
                 "gui_meta": n.gui_meta or {},
                 "in_ports": n.in_ports or {},
-                "out_ports": n.out_ports or {},
             }
             for n in nodes
+            if n.workflow_id  # others can be neither seen nor run
         ],
     }
 
 
 def _old_id(value: Any, what: str) -> str:
-    """An id inside the file only links its parts; older files use integers."""
-    if isinstance(value, bool) or not isinstance(value, int | str) or not str(value).strip():
+    """An id inside the file, which only links its parts."""
+    found = parse_id(value)
+    if not found:
         raise ImportDataError(f"{what} must be an id, got {value!r}")
-    return parse_id(value) or str(value).strip()
+    return found
 
 
 def _dict(node: dict, key: str, index: int) -> dict:
@@ -79,22 +84,17 @@ def _parse_nodes(items: Any) -> list[dict]:
         if not isinstance(node, dict):
             raise ImportDataError(f"Node {index} is not an object")
         name = node.get("node_name")
-        # The registry decides the type: old exports may carry a wrong one.
         entry = resolve_node(name) if isinstance(name, str) else None
         if not entry and name != SUBFLOW_FRAME:
             raise ImportDataError(f"Node {index}: unknown node '{name}'")
-        old_id = node.get("id", node.get("node_id"))
-        old_id = _old_id(old_id, f"Node {index}: id") if old_id is not None else None
-        if old_id is not None and old_id in seen:
+        old_id = _old_id(node.get("id"), f"Node {index}: id")
+        if old_id in seen:
             raise ImportDataError(f"Node {index}: duplicate id {old_id}")
         seen.add(old_id)
-        workflow_id = node.get("workflow_id")
-        if workflow_id is not None:
-            workflow_id = _old_id(workflow_id, f"Node {index}: workflow_id")
         parsed.append(
             {
                 "old_id": old_id,
-                "workflow_id": workflow_id,
+                "workflow_id": _old_id(node.get("workflow_id"), f"Node {index}: workflow_id"),
                 "node_name": name,
                 "parent_id": _old_id(node["parent_id"], f"Node {index}: parent_id")
                 if node.get("parent_id") is not None
@@ -103,17 +103,16 @@ def _parse_nodes(items: Any) -> list[dict]:
                 "params": {**_dict(node, "params", index), **(entry["metadata"] if entry else {})},
                 "gui_meta": _dict(node, "gui_meta", index),
                 "in_ports": _ports(node, "in_ports", index),
-                "out_ports": _ports(node, "out_ports", index),
             }
         )
     return parsed
 
 
-def _parse_workflows(items: Any, nodes: list[dict]) -> dict[str | None, dict]:
-    """Map each old workflow id to its name; files from old versions list none."""
+def _parse_workflows(items: Any, nodes: list[dict]) -> dict[str, dict]:
+    """Map each old workflow id to its name."""
     if not isinstance(items, list):
         raise ImportDataError("'workflows' must be a list")
-    workflows: dict[str | None, dict] = {}
+    workflows: dict[str, dict] = {}
     for item in items:
         if not isinstance(item, dict):
             raise ImportDataError("Each workflow must be an object")
@@ -121,12 +120,9 @@ def _parse_workflows(items: Any, nodes: list[dict]) -> dict[str | None, dict]:
             "name": str(item.get("name") or "Untitled")[:255],
             "description": str(item.get("description") or ""),
         }
-    for node in nodes:
+    for index, node in enumerate(nodes, 1):
         if node["workflow_id"] not in workflows:
-            # Nodes outside any workflow can be neither seen nor run, so they
-            # are gathered in one too.
-            name = f"Workflow {len(workflows) + 1}"
-            workflows[node["workflow_id"]] = {"name": name, "description": ""}
+            raise ImportDataError(f"Node {index} is in a workflow that is not in the file")
     return workflows
 
 
@@ -139,10 +135,8 @@ async def import_project(
     description: str | None = None,
 ) -> dict:
     """Import into ``project_id`` (already checked to be the user's) or a new project."""
-    if isinstance(data, list):
-        data = {"nodes": data}
-    if not isinstance(data, dict):
-        raise ImportDataError("Import data must be a JSON object")
+    if not isinstance(data, dict) or data.get("format_version") != _FORMAT:
+        raise ImportDataError("This is not a project exported by this version of AI-NO")
     nodes = _parse_nodes(data.get("nodes"))
     workflows = _parse_workflows(data.get("workflows") or [], nodes)
 
@@ -168,12 +162,8 @@ async def import_project(
         await session.flush()
 
         new_ids = [new_id() for _ in nodes]
-        mapping = {n["old_id"]: i for n, i in zip(nodes, new_ids) if n["old_id"] is not None}
-        frames = {
-            n["old_id"]: n["workflow_id"]
-            for n in nodes
-            if n["node_name"] == SUBFLOW_FRAME and n["old_id"] is not None
-        }
+        mapping = {n["old_id"]: i for n, i in zip(nodes, new_ids)}
+        frames = {n["old_id"]: n["workflow_id"] for n in nodes if n["node_name"] == SUBFLOW_FRAME}
         # A subflow's frame goes first, as the nodes in it refer to it.
         ordered = sorted(
             zip(nodes, new_ids), key=lambda pair: pair[0]["node_name"] != SUBFLOW_FRAME
@@ -189,7 +179,6 @@ async def import_project(
                     params=node["params"],
                     gui_meta=node["gui_meta"],
                     in_ports=remap_port_refs(node["in_ports"], mapping),
-                    out_ports=remap_port_refs(node["out_ports"], mapping),
                     project_id=project.id,
                     workflow_id=rows[node["workflow_id"]].id,
                     parent_id=mapping[frame_id] if inside else None,

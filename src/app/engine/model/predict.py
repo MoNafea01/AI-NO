@@ -68,7 +68,6 @@ class Predict(BaseNode, ActionMixin):
                 node_type="predictor",
                 task="predict",
                 node_id=self.node_id,
-                out_ports=self.out_ports,
                 in_ports=self.in_ports,
                 project_id=self.project_id,
                 displayed_name=self.displayed_name,

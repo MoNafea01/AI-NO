@@ -21,7 +21,7 @@ class Joiner(BaseNode):
 
     def execute(self):
         in_ports = self.in_ports or {}
-        refs = [in_ports.get(str(i)) or in_ports.get(f"data_{i}") for i in range(1, 5)]
+        refs = [in_ports.get(str(i)) for i in range(1, 5)]
         positions = [index for index, ref in enumerate(refs, start=1) if ref]
         selected = [refs[index - 1] for index in positions]
         self.data = [EnginePersistence.load_port(ref, self.project_id) for ref in selected]
@@ -49,7 +49,6 @@ class Joiner(BaseNode):
                 node_id=self.node_id,
                 project_id=self.project_id,
                 in_ports=self.in_ports,
-                out_ports=self.out_ports,
                 displayed_name=self.displayed_name,
                 location_x=self.location_x,
                 location_y=self.location_y,
@@ -104,7 +103,6 @@ class Splitter(BaseNode):
                 node_id=self.node_id,
                 project_id=self.project_id,
                 in_ports=self.in_ports,
-                out_ports=self.out_ports,
                 displayed_name=self.displayed_name,
                 location_x=self.location_x,
                 location_y=self.location_y,

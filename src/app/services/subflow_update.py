@@ -272,7 +272,6 @@ async def use_version(session_factory, frame_id: str, version: SubflowVersion) -
                     project_id=frame.project_id,
                     workflow_id=frame.workflow_id,
                     parent_id=frame.id,
-                    out_ports={},
                     status="pending",
                 )
                 session.add(row)

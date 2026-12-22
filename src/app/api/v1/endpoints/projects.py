@@ -153,11 +153,7 @@ async def multi_project_nodes(
         node_repo = NodeRepository(request.app.state.db_client)
         project_results = []
         for node_data in nodes:
-            node_data.pop("project", None)
-            node_data.pop("model", None)
             node_data["project_id"] = project_id
-            if "node_id" in node_data:
-                node_data["id"] = node_data.pop("node_id")
             try:
                 created = await node_repo.upsert_from_payload(node_data)
                 project_results.append({"id": created.id, "status": "created"})

@@ -17,7 +17,7 @@ import { useAppearance } from "../appearance";
 import { api, type ApiNode, type Component } from "../api";
 import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  isFullPath, mainOutput, needsData, outdated, outputAt, outputLayout, outputPorts, recomputedIn, reusedIn, sameOutput, type Turn, turned,
+  isFullPath, mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isSubflow, nodeTitle, portLabel, realConnection, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
@@ -49,7 +49,7 @@ const edgeTypes = { wire: Wire };
 
 const asDrawn = (c: FlowConnection | Edge): Connection => ({
   source: c.source,
-  sourcePort: c.sourceHandle ?? "0:0",
+  sourcePort: c.sourceHandle ?? "",
   target: c.target,
   input: c.targetHandle ?? "",
 });
@@ -127,7 +127,7 @@ export function Canvas(props: {
         const { inputs, outputs, steps, all } = subflows.get(node.id)!;
         const known = before.get(node.id);
         const port = (n: ApiNode) => ({ name: nodeTitle(n), carries: carriedBy(through.get(n.id)!) });
-        const given = outputs.map((n) => ({ ref: n.id, ...port(n) }));
+        const given = outputs.map((n) => ({ key: n.id, ...port(n) }));
         const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
         const [only] = outputs;
         const status = subflowStatus(all);
@@ -203,20 +203,19 @@ export function Canvas(props: {
         const id = `${c.target}:${c.input}`;
         const source = byId.get(c.source)!;
         const component = components.get(source.node_name);
-        const found = findOutput(component, c.sourcePort);
         const kind = through.get(c.source);
-        const carries = kind ? carriedBy(kind) : (found?.carries ?? "data");
-        const output = kind
-          ? results.get(c.source)?.outputs[0]
-          : outputAt(results.get(c.source), component, c.sourcePort);
+        const carries = carriedBy(kind ?? findOutput(component, c.sourcePort)?.type ?? "data");
+        const shown = source.parent_id
+          ? subflows.get(source.parent_id)!.outputs.map((n) => n.id)
+          : outputPorts(component, shownLayout.get(c.source), used.get(c.source)).map((p) => p.key);
+        const given = results.get(c.source)?.outputs;
+        const output = kind ? given?.[0] : given?.find((o) => o.port === c.sourcePort);
         return {
           ...before.get(id),
           id,
           type: "wire" as const,
           source: drawn.source,
-          sourceHandle: source.parent_id
-            ? drawn.sourcePort
-            : sameOutput(component, shownLayout.get(c.source)!, c.sourcePort) ?? c.sourcePort,
+          sourceHandle: drawn.sourcePort,
           target: drawn.target,
           targetHandle: drawn.input,
           data: {
@@ -224,6 +223,7 @@ export function Canvas(props: {
             reading: output && carries === "data" ? describe(output) : "",
             flowing: byId.get(c.target)!.status === "running",
             old: source.status !== "completed" || old.has(source.id),
+            lane: Math.max(0, shown.indexOf(drawn.sourcePort)),
           },
         };
       });

@@ -34,7 +34,6 @@ class InputLayer(BaseLayer):
             "node_name": "input_layer",
             "node_type": "layer",
             "in_ports": self.in_ports,
-            "out_ports": self.out_ports,
             "location_x": self.location_x,
             "location_y": self.location_y,
             "displayed_name": self.displayed_name,

@@ -15,13 +15,12 @@ async def plain(make_flow):
     await f.add("fit", "model_fitter", displayed_name="Train", location_x=600, location_y=100)
     await f.add("test", "evaluator", params={"metric": "accuracy"}, displayed_name="Test")
     await f.wire(
-        ("data", "0:0", "fit", "X"),
-        ("data", "0:1", "fit", "y"),
-        ("lr", "0:0", "fit", "Model"),
-        ("fit", "0:0", "test", "Model"),
-        ("data", "0:0", "test", "X"),
-        ("data", "0:1", "test", "y"),
-        out_ports=False,
+        ("data", "X", "fit", "X"),
+        ("data", "y", "fit", "y"),
+        ("lr", "model", "fit", "Model"),
+        ("fit", "fitted_model", "test", "Model"),
+        ("data", "X", "test", "X"),
+        ("data", "y", "test", "y"),
     )
     return f
 
@@ -56,11 +55,11 @@ async def test_nodes_become_a_subflow_and_keep_their_results(plain):
         "Digits": (None, {}),
         "Trainer": (None, {}),
         "Model": ("Trainer", {}),
-        "X": ("Trainer", {"Value": "Digits:0:0"}),
-        "y": ("Trainer", {"Value": "Digits:0:1"}),
-        "Train": ("Trainer", {"Model": "Model:0:0", "X": "X:0:0", "y": "y:0:0"}),
-        "fitted model": ("Trainer", {"Value": "Train:0:0"}),
-        "Test": (None, {"Model": "fitted model:0:0", "X": "Digits:0:0", "y": "Digits:0:1"}),
+        "X": ("Trainer", {"Value": "Digits:X"}),
+        "y": ("Trainer", {"Value": "Digits:y"}),
+        "Train": ("Trainer", {"Model": "Model:model", "X": "X:Value", "y": "y:Value"}),
+        "fitted model": ("Trainer", {"Value": "Train:fitted_model"}),
+        "Test": (None, {"Model": "fitted model:Value", "X": "Digits:X", "y": "Digits:y"}),
     }
     frame = next(n for n in nodes if n["id"] == subflow["node_id"])
     assert (frame["gui_meta"]["location_x"], frame["gui_meta"]["location_y"]) == (600, 100)
@@ -135,13 +134,12 @@ async def test_a_new_version_says_what_it_cuts(used, drawn):  # noqa: F811
     # The target now comes from inside, and the output gives data instead of the model.
     await drawn.add("guess", "predictor", displayed_name="Guess")
     await drawn.wire(
-        ("lr", "0:0", "fit", "Model"),
-        ("X", "0:0", "fit", "X"),
-        ("iris", "0:1", "fit", "y"),
-        ("fit", "0:0", "guess", "Fitted Model"),
-        ("X", "0:0", "guess", "X"),
-        ("guess", "0:0", "out", "Value"),
-        out_ports=False,
+        ("lr", "model", "fit", "Model"),
+        ("X", "Value", "fit", "X"),
+        ("iris", "y", "fit", "y"),
+        ("fit", "fitted_model", "guess", "Fitted Model"),
+        ("X", "Value", "guess", "X"),
+        ("guess", "predictions", "out", "Value"),
     )
     r = await _publish(drawn, untested=True)
     assert r.status_code == 201, r.text
@@ -156,8 +154,8 @@ async def test_a_new_version_says_what_it_cuts(used, drawn):  # noqa: F811
     assert sorted((await _update(f, 2))["cut"], key=str) == cut
     shape = _shape(await _nodes(f))
     assert "Target" not in shape and "Iris" in shape and "Guess" in shape
-    assert shape["Test"][1] == {"X": "Digits:0:0", "y": "Digits:0:1"}
-    assert shape["Features"][1] == {"Value": "Digits:0:0"}
+    assert shape["Test"][1] == {"X": "Digits:X", "y": "Digits:y"}
+    assert shape["Features"][1] == {"Value": "Digits:X"}
 
 
 async def test_restored_history_of_the_subflow_still_matches(used, drawn):  # noqa: F811
@@ -202,7 +200,10 @@ async def test_deleting_the_subflow_leaves_its_nodes_where_it_was_used(used, dra
     assert r.status_code == 200, r.text
     expected = _shape(await _nodes(f))
     assert set(expected) == {"Model", "Train", "Digits", "Test"}
-    assert expected["Test"] == (None, {"Model": "Train:0:0", "X": "Digits:0:0", "y": "Digits:0:1"})
+    assert expected["Test"] == (
+        None,
+        {"Model": "Train:fitted_model", "X": "Digits:X", "y": "Digits:y"},
+    )
     assert (await f.result("test"))["outputs"] == before["outputs"]
 
     # A version of the workflow or a file from before it was deleted cannot bring the subflow back.
@@ -231,7 +232,7 @@ async def test_what_a_use_loads_outlives_the_subflow(drawn, make_flow):  # noqa:
     assert r.status_code in (200, 201), r.text
     saved_id = r.json()["id"]
     await drawn.add("load", "node_loader", params={"saved_id": saved_id})
-    await drawn.wire(("load", "0:0", "out", "Value"), out_ports=False)
+    await drawn.wire(("load", "node", "out", "Value"))
     assert (await _publish(drawn, untested=True)).status_code == 201
     f = await make_flow()
     await _use(f, drawn.pid)

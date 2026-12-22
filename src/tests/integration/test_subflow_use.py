@@ -39,12 +39,11 @@ async def used(drawn, make_flow, user_a):  # noqa: F811
     await f.add("digits", "data_loader", params={"dataset_name": "digits"}, displayed_name="Digits")
     await f.add("test", "evaluator", params={"metric": "accuracy"}, displayed_name="Test")
     await f.wire(
-        ("digits", "0:0", "Features", "Value"),
-        ("digits", "0:1", "Target", "Value"),
-        ("Output 1", "0:0", "test", "Model"),
-        ("digits", "0:0", "test", "X"),
-        ("digits", "0:1", "test", "y"),
-        out_ports=False,
+        ("digits", "X", "Features", "Value"),
+        ("digits", "y", "Target", "Value"),
+        ("Output 1", "Value", "test", "Model"),
+        ("digits", "X", "test", "X"),
+        ("digits", "y", "test", "y"),
     )
     return f
 
@@ -76,7 +75,7 @@ async def test_two_uses_do_not_share_anything(used):
 async def test_a_wrong_connection_is_found_through_the_subflow(used):
     f = used
     await f.put(
-        "test", in_ports={**(await f.get("test"))["in_ports"], "X": f"{f.ids['Output 1']}:0:0"}
+        "test", in_ports={**(await f.get("test"))["in_ports"], "X": f"{f.ids['Output 1']}:Value"}
     )
     _, steps = await f.run()
     assert steps["test"][1] == "'Test' needs data, but 'Train' gives a trained model"
@@ -105,11 +104,11 @@ async def test_edit_in_this_workflow_keeps_connections_and_results(used):
     assert all(n["parent_id"] is None and n["status"] == "completed" for n in left.values())
     digits, train = f.ids["digits"], f.ids["Train"]
     assert left["Train"]["in_ports"] == {
-        "Model": f"{f.ids['Model']}:0:0",
-        "X": f"{digits}:0:0",
-        "y": f"{digits}:0:1",
+        "Model": f"{f.ids['Model']}:model",
+        "X": f"{digits}:X",
+        "y": f"{digits}:y",
     }
-    assert left["Test"]["in_ports"]["Model"] == f"{train}:0:0"
+    assert left["Test"]["in_ports"]["Model"] == f"{train}:fitted_model"
     gui = [n["gui_meta"] for n in (left["Model"], left["Train"])]
     assert (min(g["location_x"] for g in gui), min(g["location_y"] for g in gui)) == (100, 50)
     f.ids = {k: v for k, v in f.ids.items() if k in ("Model", "Train", "digits", "test")}
@@ -171,7 +170,7 @@ async def test_files_of_the_subflow_come_along(drawn, make_flow):  # noqa: F811
     await upload(drawn, "a,b\n1,2\n3,4\n")
     await drawn.add("table", "data_loader", params={"dataset_path": "table.csv"})
     await drawn.add("rows", "subflow_output", displayed_name="Rows")
-    await drawn.wire(("table", "0:0", "rows", "Value"), out_ports=False)
+    await drawn.wire(("table", "X", "rows", "Value"))
     assert (await _publish(drawn, untested=True)).status_code == 201
 
     f = await make_flow()

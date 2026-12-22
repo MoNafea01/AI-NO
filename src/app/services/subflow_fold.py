@@ -77,7 +77,7 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
             groups = catalog.component(node.node_name)["outputs"]
             group = (node.gui_meta or {}).get("output_group") or 0
             group = group if group < len(groups) else 0
-            given += [f"{node.id}:{group}:{p}" for p in range(len(groups[group]["ports"]))]
+            given += [f"{node.id}:{p['key']}" for p in groups[group]["ports"]]
     by_id = {n.id: n for n in chosen}
     name = _namer()
     for ref in dict.fromkeys(given):
@@ -142,7 +142,7 @@ async def make_subflow(
 
         def moved(in_ports: dict | None) -> dict:
             found = {
-                k: f"{takes[r].id}:0:0" if r in takes else r for k, r in (in_ports or {}).items()
+                k: f"{takes[r].id}:Value" if r in takes else r for k, r in (in_ports or {}).items()
             }
             return remap_port_refs(found, ids)
 
@@ -163,7 +163,7 @@ async def make_subflow(
         drawn += [*takes.values(), *gives.values()]
         for node in drawn:
             node.project_id, node.workflow_id = subflow.id, canvas.id
-            node.out_ports, node.status = {}, "pending"
+            node.status = "pending"
         made = await asyncio.to_thread(blueprint, drawn, project_id)
         if made.problems:
             raise FoldError(". ".join(made.problems))
@@ -216,22 +216,16 @@ async def make_subflow(
             gives_here = {ref: copy(ref, origin) for ref, origin in gives.items()}
             for node in (frame, *takes_here.values(), *gives_here.values()):
                 node.project_id, node.workflow_id = project_id, workflow_id
-                node.out_ports, node.status = {}, "pending"
+                node.status = "pending"
             session.add_all([*takes_here.values(), *gives_here.values()])
             for group, through in ((chosen, takes_here), (others, gives_here)):
                 for node in group:
                     found = {
-                        k: f"{through[r].id}:0:0" if r in through else r
+                        k: f"{through[r].id}:Value" if r in through else r
                         for k, r in (node.in_ports or {}).items()
                     }
                     if found != (node.in_ports or {}):
                         node.in_ports = found
-                    # Each connection is now only where it arrives.
-                    node.out_ports = {
-                        k: r
-                        for k, r in (node.out_ports or {}).items()
-                        if (ref_node_id(r) in inside) == (node.id in inside)
-                    }
             origins = {n["id"]: n for n in version.nodes}
             for node in chosen:
                 node.parent_id, node.origin_id = frame_id, ids[node.id]

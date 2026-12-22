@@ -24,14 +24,12 @@ class BaseNode:
     def __init__(self, **kwargs):
         self.project_id = kwargs.pop("project_id", None)
         self.workflow_id = kwargs.pop("workflow_id", None)
-        kwargs.pop("component_id", None)  # older results name the catalog row they came from
         self.displayed_name = kwargs.pop("displayed_name", "")
         self.location_x = kwargs.pop("location_x", 0.0)
         self.location_y = kwargs.pop("location_y", 0.0)
 
         # Port-based connections
         self.in_ports = kwargs.pop("in_ports", {}) or {}
-        self.out_ports = kwargs.pop("out_ports", {}) or {}
 
         # Set attributes that may be read-only properties on subclasses
         for attr in ("node_id", "node_name"):
@@ -121,7 +119,6 @@ class BaseNode:
             project_id=self.project_id,
             workflow_id=self.workflow_id,
             in_ports=self.in_ports or {},
-            out_ports=self.out_ports or {},
             displayed_name=self.displayed_name or "",
             location_x=self.location_x or 0.0,
             location_y=self.location_y or 0.0,

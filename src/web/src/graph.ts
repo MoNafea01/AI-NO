@@ -1,18 +1,14 @@
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
 import {
-  type ApiNode, type Component, type Direction, isActive, type NodeResult, type NodeStatus, type Output, type Params, type PortDef,
+  type ApiNode, type Component, type Direction, isActive, type NodeStatus, type Output, type Params, type PortDef,
   type PortGroup, type Ports, type Run,
 } from "./api";
 
 export type Carries = "data" | "model" | "done";
 
-export interface OutPort {
-  ref: string; // "group:port", as used in connections
-  name: string;
-  carries: Carries;
-}
-export interface InPort {
+/** An input or an output. Connections name it by its key. */
+export interface Port {
   key: string;
   name: string;
   carries: Carries;
@@ -40,33 +36,22 @@ export function layouts(component: Component | undefined, side: "inputs" | "outp
   return component?.[side] ?? [];
 }
 
-const split = (ref: string) => {
-  const [g = -1, p = -1] = ref.split(":").map(Number);
-  return [g, p] as const;
-};
+const asPort = ({ key, name, type }: PortDef): Port => ({ key, name, carries: carries(type) });
 
-export function findOutput(component: Component | undefined, ref: string): OutPort | undefined {
-  const [g, p] = split(ref);
-  const port = component?.outputs?.[g]?.ports[p];
-  return port && { ref, name: port.name, carries: carries(port.type) };
-}
+/** The output with this key. One in several layouts gives the same value in each of them. */
+export const findOutput = (component: Component | undefined, key: string): PortDef | undefined =>
+  layouts(component, "outputs").flatMap((g) => g.ports).find((p) => p.key === key);
 
-/** The port of a layout that gives the same value as `ref`, if the layout has one. */
-export function sameOutput(component: Component | undefined, layout: number, ref: string): string | undefined {
-  const [g, p] = split(ref);
-  if (g === layout) return ref;
-  const key = component?.outputs?.[g]?.ports[p]?.key;
-  const at = component?.outputs?.[layout]?.ports.findIndex((port) => port.key === key) ?? -1;
-  return at < 0 ? undefined : `${layout}:${at}`;
-}
+export const hasOutput = (component: Component | undefined, layout: number, key: string): boolean =>
+  !!layouts(component, "outputs")[layout]?.ports.some((p) => p.key === key);
 
 /** The layout chosen for a node, or else the first one that has every port in use. */
 export function outputLayout(node: ApiNode, component: Component | undefined, used: Iterable<string>): number {
   const all = layouts(component, "outputs");
   const chosen = node.gui_meta?.output_group;
   if (chosen != null && all[chosen]) return chosen;
-  const refs = [...used];
-  return Math.max(0, all.findIndex((_, g) => refs.every((ref) => sameOutput(component, g, ref))));
+  const keys = [...used];
+  return Math.max(0, all.findIndex((_, g) => keys.every((key) => hasOutput(component, g, key))));
 }
 
 export function inputLayout(node: ApiNode, component: Component | undefined): number {
@@ -85,10 +70,12 @@ export function inputLayout(node: ApiNode, component: Component | undefined): nu
 }
 
 /** The ports of a layout, then any other port that still has a cable. */
-export function outputPorts(component: Component | undefined, layout = 0, used: Iterable<string> = []): OutPort[] {
-  const refs = (component?.outputs?.[layout]?.ports ?? []).map((_, p) => `${layout}:${p}`);
-  const others = [...used].filter((ref) => !sameOutput(component, layout, ref));
-  return [...new Set([...refs, ...others])].flatMap((ref) => findOutput(component, ref) ?? []);
+export function outputPorts(component: Component | undefined, layout = 0, used: Iterable<string> = []): Port[] {
+  const others = [...new Set(used)].filter((key) => !hasOutput(component, layout, key));
+  return [
+    ...(layouts(component, "outputs")[layout]?.ports ?? []),
+    ...others.flatMap((key) => findOutput(component, key) ?? []),
+  ].map(asPort);
 }
 
 /** What a node is for, which gives it its colour: a node without outputs does something, such as saving. */
@@ -99,18 +86,18 @@ export function mainOutput(component: Component | undefined, layout = 0): Carrie
   return (shown.size === 1 ? only : outputPorts(component)[0]?.carries) ?? "done";
 }
 
-export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): InPort[] {
+export function inputPorts(component: Component | undefined, layout = 0, used: string[] = []): Port[] {
   const all = layouts(component, "inputs");
   const ports = new Map<string, PortDef>((all[layout]?.ports ?? []).map((p) => [p.key, p]));
   for (const port of all.flatMap((g) => g.ports)) {
     if (used.includes(port.key) && !ports.has(port.key)) ports.set(port.key, port);
   }
-  return [...ports.values()].map((p) => ({ key: p.key, name: p.name, carries: carries(p.type) }));
+  return [...ports.values()].map(asPort);
 }
 
 export interface Connection {
   source: string;
-  sourcePort: string;
+  sourcePort: string; // the output port's key
   target: string;
   input: string; // the input port's key
 }
@@ -119,10 +106,8 @@ export function connections(nodes: ApiNode[]): Connection[] {
   const ids = new Set(nodes.map((n) => n.id));
   return nodes.flatMap((node) =>
     Object.entries(node.in_ports ?? {}).flatMap(([input, ref]) => {
-      const [source = "", ...port] = ref.split(":");
-      return ids.has(source)
-        ? [{ source, sourcePort: port.join(":") || "0:0", target: node.id, input }]
-        : [];
+      const [source = "", sourcePort = ""] = ref.split(":");
+      return ids.has(source) ? [{ source, sourcePort, target: node.id, input }] : [];
     }),
   );
 }
@@ -177,12 +162,11 @@ export function subflowKinds(nodes: ApiNode[], components: Map<string, Component
     if (before.includes(node)) return;
     const used = node.node_name === "subflow_input" ? usersOf(nodes, components, node.id)[0]?.type : undefined;
     if (used) return used;
-    const [id = "", ...port] = (node.in_ports?.Value ?? "").split(":");
+    const [id = "", key = ""] = (node.in_ports?.Value ?? "").split(":");
     const source = byId.get(id);
     if (!source) return;
     if (isSubflowPort(source)) return kindOf(source, [...before, node]);
-    const [g, p] = split(port.join(":"));
-    return components.get(source.node_name)?.outputs?.[g]?.ports[p]?.type;
+    return findOutput(components.get(source.node_name), key)?.type;
   };
   for (const node of nodes) if (isSubflowPort(node)) found.set(node.id, kindOf(node) ?? "any");
   return found;
@@ -256,7 +240,7 @@ export function realConnection(nodes: ApiNode[], cable: Connection): Connection 
   const subflows = new Set(nodes.filter(isSubflow).map((n) => n.id));
   return {
     ...(subflows.has(cable.source)
-      ? { source: cable.sourcePort, sourcePort: "0:0" }
+      ? { source: cable.sourcePort, sourcePort: "Value" }
       : { source: cable.source, sourcePort: cable.sourcePort }),
     ...(subflows.has(cable.target)
       ? { target: cable.input, input: "Value" }
@@ -282,11 +266,10 @@ export function whyNot(
   const target = nodes.find((n) => n.id === edge.target);
   if (!source || !target) return "This port no longer exists";
   if (source === target) return "A node cannot be connected to itself";
-  const [g, p] = split(edge.sourcePort);
   const from =
     source.node_name === "subflow_output"
       ? { type: subflowKinds(nodes, components).get(source.id)! }
-      : components.get(source.node_name)?.outputs?.[g]?.ports[p];
+      : findOutput(components.get(source.node_name), edge.sourcePort);
   const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
   const saved = from.type === "node" ? savedKinds.get(savedName(source.params)) : undefined;
@@ -485,18 +468,6 @@ export function describe(output: Output): string {
     default:
       return "empty";
   }
-}
-
-/** The stored output behind a port. Results are stored under the first layout. */
-export function outputAt(
-  result: NodeResult | undefined,
-  component: Component | undefined,
-  ref: string,
-): Output | undefined {
-  const direct = result?.outputs.find((o) => o.port === ref);
-  if (direct || !result) return direct;
-  const same = sameOutput(component, 0, ref);
-  return result.outputs.find((o) => o.port === same);
 }
 
 // ── Parameters ──────────────────────────────────────────────────────

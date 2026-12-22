@@ -82,7 +82,6 @@ class BaseLayer(BaseNode):
             project_id=self.project_id,
             workflow_id=self.workflow_id,
             in_ports=self.in_ports or {},
-            out_ports=self.out_ports or {},
             displayed_name=self.displayed_name or "",
             location_x=self.location_x or 0.0,
             location_y=self.location_y or 0.0,

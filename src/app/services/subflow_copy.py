@@ -61,8 +61,7 @@ async def copy_subflow(
         }
 
     rows = [
-        Node(**moved(n), project_id=made.id, workflow_id=canvas.id, out_ports={}, status="pending")
-        for n in nodes
+        Node(**moved(n), project_id=made.id, workflow_id=canvas.id, status="pending") for n in nodes
     ]
     version = published and SubflowVersion(
         project_id=made.id,

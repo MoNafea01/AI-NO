@@ -75,7 +75,6 @@ class FitTransform(BaseNode, ActionMixin):
                 location_x=self.location_x,
                 location_y=self.location_y,
                 in_ports=self.in_ports,
-                out_ports=self.out_ports,
                 displayed_name=self.displayed_name,
             )
 

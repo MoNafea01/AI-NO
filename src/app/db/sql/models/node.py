@@ -41,8 +41,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
     )
     origin_id = Column(IdType, nullable=True)
 
-    # Graph connections (stored as JSON dicts: {"port_name": "node_id:group_idx:port_idx"})
-    out_ports = Column(JSON, default=dict)
+    # Graph connections (stored as JSON dicts: {"port_name": "node_id:output key"})
     in_ports = Column(JSON, default=dict)
 
     # Execution status  (pending / running / completed / failed / skipped)

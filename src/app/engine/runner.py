@@ -175,13 +175,11 @@ def run_workflow_job(
                         project_id=project_id,
                         workflow_id=workflow_id,
                         in_ports=node.in_ports or {},
-                        out_ports=node.out_ports or {},
                         run_id=run_id,
                         payload=node.payload or {},
                         node_hash=compute_node_hash(
                             node_name=node.node_name,
                             params=node.params or {},
-                            out_ports=node.out_ports or {},
                             in_ports=arriving,
                             parent_hashes=parent_hashes,
                             node_id=node_id,
@@ -269,7 +267,6 @@ def _execute_node(
     project_id: str,
     workflow_id: str,
     in_ports: dict,
-    out_ports: dict,
     run_id: str,
     payload: dict,
     node_hash: str,
@@ -319,7 +316,6 @@ def _execute_node(
         node_id=node_id,
         node_name=node_name,
         in_ports=in_ports,
-        out_ports=out_ports,
     )
 
     try:

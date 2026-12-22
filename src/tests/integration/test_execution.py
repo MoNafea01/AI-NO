@@ -2,8 +2,6 @@
 
 import os
 
-import pytest
-
 from .flow import Flow
 
 
@@ -21,21 +19,21 @@ async def _pipeline(flow):
     await flow.add("fit", "model_fitter")
     await flow.add("eval", "evaluator")
     await flow.wire(
-        ("load", "0:0", "split", "X"),
-        ("load", "0:1", "split", "y"),
-        ("split", "0:0", "fit", "X"),
-        ("split", "0:2", "fit", "y"),
-        ("model", "0:0", "fit", "Model"),
-        ("fit", "0:0", "eval", "Model"),
-        ("split", "0:1", "eval", "X"),
-        ("split", "0:3", "eval", "y"),
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("split", "x_train", "fit", "X"),
+        ("split", "y_train", "fit", "y"),
+        ("model", "model", "fit", "Model"),
+        ("fit", "fitted_model", "eval", "Model"),
+        ("split", "x_test", "eval", "X"),
+        ("split", "y_test", "eval", "y"),
     )
     return flow
 
 
 async def test_run_keeps_node_identity_and_can_be_rerun(make_flow):
     flow = await _pipeline(await make_flow())
-    fields = ("node_name", "type", "task", "params", "gui_meta", "in_ports", "out_ports")
+    fields = ("node_name", "type", "task", "params", "gui_meta", "in_ports")
     before = {k: await flow.get(k) for k in flow.ids}
 
     status, steps = await flow.run()
@@ -109,7 +107,7 @@ async def test_a_run_says_which_results_it_reused(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter")
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
 
     async def reused(*changed):
         args = await flow.start(*changed)
@@ -153,7 +151,7 @@ async def test_a_node_missing_inputs_says_what_to_connect(make_flow):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("fit", "model_fitter")
     await flow.add("score", "evaluator")
-    await flow.wire(("load", "0:0", "fit", "X"), ("fit", "0:0", "score", "Model"))
+    await flow.wire(("load", "X", "fit", "X"), ("fit", "fitted_model", "score", "Model"))
     status, steps = await flow.run()
     assert steps["fit"] == ("failed", "Connect Model and y before running it")
     assert steps["score"][0] == "skipped"
@@ -163,11 +161,8 @@ def test_the_inputs_still_needed_follow_the_editor():
     from app.engine.connections import missing_inputs
 
     assert missing_inputs("model_fitter", {}, {}) == ["Model", "X", "y"]
-    assert missing_inputs("model_fitter", {"Model": "a:0:0", "X": "b:0:0", "y": "b:0:1"}, {}) == []
-    assert (
-        missing_inputs("model_fitter", {"X": "b:0:0", "y": "b:0:1"}, {"model_path": "m.pkl"}) == []
-    )
-    assert missing_inputs("model_compiler", {"nn_model": "a:0:0"}, {}) == []  # an older name
+    assert missing_inputs("model_fitter", {"Model": "a:model", "X": "b:X", "y": "b:y"}, {}) == []
+    assert missing_inputs("model_fitter", {"X": "b:X", "y": "b:y"}, {"model_path": "m.pkl"}) == []
     # These take part of their inputs, or explain the problem themselves.
     assert missing_inputs("node_saver", {}, {}) == missing_inputs("joiner", {"1": "a"}, {}) == []
     assert missing_inputs("dense_layer", {}, {}) == missing_inputs("data_loader", {}, {}) == []
@@ -221,11 +216,11 @@ async def test_failure_skips_dependents_even_with_old_artifacts(make_flow):
     assert set(steps) == {"load", "split", "fit", "eval"}
 
 
-async def test_in_ports_alone_define_the_order(make_flow):
+async def test_connections_define_the_order(make_flow):
     flow = await make_flow()
     await flow.add("split", "train_test_splitter")
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"), out_ports=False)
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     status, steps = await flow.run()
     assert status == "completed", steps
 
@@ -236,7 +231,7 @@ async def test_split_honours_params_and_keeps_rows_aligned(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("split", "train_test_splitter", params={"test_size": 0.5, "random_state": None})
-    await flow.wire(("load", "0:0", "split", "X"), ("load", "0:1", "split", "y"))
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
     status, steps = await flow.run()
     assert status == "completed", steps
     out = flow.data("split")
@@ -264,8 +259,7 @@ async def test_params_do_not_leak_between_nodes(make_flow):
     assert PREPROCESSORS["standard_scaler"]["params"] == {"with_mean": True, "with_std": True}
 
 
-@pytest.mark.parametrize("compile_port", ["model", "nn_model"])
-async def test_neural_network_trains(make_flow, compile_port):
+async def test_neural_network_trains(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("input", "input_layer", params={"shape": [4]})
@@ -276,16 +270,16 @@ async def test_neural_network_trains(make_flow, compile_port):
     await flow.add("fit", "nn_fitter", params={"epochs": 1})
     await flow.add("eval", "evaluator")
     await flow.wire(
-        ("input", "0:0", "d1", "layer"),
-        ("d1", "0:0", "d2", "layer"),
-        ("d2", "0:0", "net", "layer"),
-        ("net", "0:0", "compile", compile_port),
-        ("compile", "0:0", "fit", "model"),
-        ("load", "0:0", "fit", "X"),
-        ("load", "0:1", "fit", "y"),
-        ("fit", "0:0", "eval", "Model"),
-        ("load", "0:0", "eval", "X"),
-        ("load", "0:1", "eval", "y"),
+        ("input", "layer", "d1", "layer"),
+        ("d1", "layer", "d2", "layer"),
+        ("d2", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+        ("fit", "fitted_model", "eval", "Model"),
+        ("load", "X", "eval", "X"),
+        ("load", "y", "eval", "y"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -296,7 +290,7 @@ async def test_network_must_start_with_an_input_layer(make_flow):
     flow = await make_flow()
     await flow.add("d", "dense_layer")
     await flow.add("net", "sequential_model")
-    await flow.wire(("d", "0:0", "net", "layer"))
+    await flow.wire(("d", "layer", "net", "layer"))
     _, steps = await flow.run()
     assert steps["net"][0] == "failed"
     assert "Input layer" in steps["net"][1]
@@ -309,10 +303,10 @@ async def test_convolutional_network_builds(make_flow):
     previous, edges = "input", []
     for name in chain:
         await flow.add(name, name, params={"units": 16} if name == "dense_layer" else {})
-        edges.append((previous, "0:0", name, "layer"))
+        edges.append((previous, "layer", name, "layer"))
         previous = name
     await flow.add("net", "sequential_model")
-    await flow.wire(*edges, (previous, "0:0", "net", "layer"))
+    await flow.wire(*edges, (previous, "layer", "net", "layer"))
     status, steps = await flow.run()
     assert status == "completed", steps["net"]
     assert flow.data("net").output_shape == (None, 16)

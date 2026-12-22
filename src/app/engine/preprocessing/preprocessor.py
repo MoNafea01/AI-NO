@@ -61,7 +61,6 @@ class Preprocessor(BaseNode):
             "node_type": "preprocessor",
             "node_name": self.node_name,
             "in_ports": self.in_ports,
-            "out_ports": self.out_ports,
             "location_x": self.location_x,
             "location_y": self.location_y,
             "displayed_name": self.displayed_name,

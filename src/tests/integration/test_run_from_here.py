@@ -9,19 +9,19 @@ async def flow(make_flow):
     f = await make_flow()
     await f.add("load", "data_loader", params={"dataset_name": "iris"}, displayed_name="Iris")
     await f.add("split", "train_test_splitter", displayed_name="Split")
-    edges = [("load", "0:0", "split", "X"), ("load", "0:1", "split", "y")]
+    edges = [("load", "X", "split", "X"), ("load", "y", "split", "y")]
     for k in ("a", "b"):
         await f.add(f"model {k}", "ridge_classifier")
         await f.add(f"fit {k}", "model_fitter", displayed_name=f"Fit {k}")
         await f.add(f"predict {k}", "predictor")
         edges += [
-            (f"model {k}", "0:0", f"fit {k}", "Model"),
-            ("split", "0:0", f"fit {k}", "X"),
-            ("split", "0:2", f"fit {k}", "y"),
-            (f"fit {k}", "0:0", f"predict {k}", "Fitted Model"),
-            ("split", "0:1", f"predict {k}", "X"),
+            (f"model {k}", "model", f"fit {k}", "Model"),
+            ("split", "x_train", f"fit {k}", "X"),
+            ("split", "y_train", f"fit {k}", "y"),
+            (f"fit {k}", "fitted_model", f"predict {k}", "Fitted Model"),
+            ("split", "x_test", f"predict {k}", "X"),
         ]
-    await f.wire(*edges, out_ports=False)
+    await f.wire(*edges)
     return f
 
 

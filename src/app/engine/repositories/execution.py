@@ -29,19 +29,6 @@ from .db import NodeModel, get_sync_session
 
 logger = logging.getLogger(__name__)
 
-OLD_NETWORK = (
-    "This network was made by an older version of AI-NO, with TensorFlow. "
-    "Run the whole workflow again to build it with PyTorch"
-)
-
-
-def _load_problem(error: Exception) -> str:
-    missing = (getattr(error, "name", None) or "").split(".")[0]
-    if missing in ("keras", "tensorflow"):
-        return OLD_NETWORK
-    logger.warning("Unreadable result", exc_info=error)
-    return "its saved result cannot be read. Run that node again"
-
 
 def write_pickle(data, path: str) -> None:
     """Write-then-rename, so a crash never leaves a half-written artifact."""
@@ -96,7 +83,6 @@ class EnginePersistence:
         location_x = payload.get("location_x", 0.0)
         location_y = payload.get("location_y", 0.0)
         in_ports = payload.get("in_ports") or {}
-        out_ports = payload.get("out_ports") or {}
         displayed_name = payload.get("displayed_name", "default")
 
         # ── Save to file system ──
@@ -140,7 +126,6 @@ class EnginePersistence:
                         type=node_type,
                         project_id=project_id,
                         workflow_id=workflow_id,
-                        out_ports=out_ports,
                         in_ports=in_ports,
                         gui_meta=gui_meta,
                     )
@@ -159,7 +144,6 @@ class EnginePersistence:
             "location_x": location_x,
             "location_y": location_y,
             "in_ports": in_ports,
-            "out_ports": out_ports,
             "displayed_name": displayed_name,
         }
 
@@ -168,8 +152,6 @@ class EnginePersistence:
     @staticmethod
     def load_data(*args, project_id=None):
         """Load deserialized node data from one or more references.
-
-        Replaces ``NodeDataExtractor()(*args, project_id=project_id)``.
 
         Accepts str (node_id), dict (with ``node_id`` key), or str (file path).
         Returns a single value if one arg, or a list if multiple args.
@@ -265,7 +247,6 @@ class EnginePersistence:
                     "location_y": gui.get("location_y", 0.0),
                     "displayed_name": gui.get("displayed_name", ""),
                     "in_ports": entry.in_ports or {},
-                    "out_ports": entry.out_ports or {},
                 }
                 return True, payload
 
@@ -319,12 +300,13 @@ class EnginePersistence:
                 try:
                     if node_path and os.path.exists(node_path):
                         node_data = joblib.load(node_path)
-                except Exception as e:
-                    problem = _load_problem(e)
-                    if problem != OLD_NETWORK:
-                        name = catalog.title(entry.node_name, gui.get("displayed_name"))
-                        problem = f"{name}: {problem}"
-                    return False, problem
+                except Exception:
+                    logger.warning("Unreadable result", exc_info=True)
+                    name = catalog.title(entry.node_name, gui.get("displayed_name"))
+                    return (
+                        False,
+                        f"{name}: its saved result cannot be read. Run that node again",
+                    )
 
                 payload = {
                     "node_id": entry.id,
@@ -338,7 +320,6 @@ class EnginePersistence:
                     "location_y": gui.get("location_y", 0.0),
                     "displayed_name": gui.get("displayed_name", ""),
                     "in_ports": entry.in_ports or {},
-                    "out_ports": entry.out_ports or {},
                 }
 
                 if return_path:
@@ -374,7 +355,6 @@ class EnginePersistence:
             "node_type": "loader",
             "project_id": project_id,
             "in_ports": {},
-            "out_ports": {},
         }
 
     # ── Serialize for output ──────────────────────────────────────────────
@@ -403,7 +383,7 @@ class EnginePersistence:
 
     @staticmethod
     def load_port(port_ref: str, project_id: str = None):
-        """Load the output named by 'node_id:group_idx:port_idx'; None if there is no reference."""
+        """Load the output named by 'node_id:key'; None if there is no reference."""
         return EnginePersistence.load_output(port_ref, project_id) if port_ref else None
 
     @staticmethod
@@ -414,7 +394,7 @@ class EnginePersistence:
         does not have is an error, never a stand-in: handing over something else
         would silently produce wrong results downstream.
         """
-        node_id, _, port = str(port_ref).partition(":")
+        node_id, _, key = str(port_ref).partition(":")
         success, node = EnginePersistence.load_node_data(node_id=node_id, project_id=project_id)
         if not success:
             raise DataLoadError(str(node))
@@ -422,20 +402,18 @@ class EnginePersistence:
         if data is None:
             name = catalog.title(node["node_name"], node["displayed_name"])
             raise DataLoadError(f"The result of {name} is missing. Run the workflow again")
-        if not port:
+        if not key:
             return data
 
         keyed = isinstance(data, dict) and "0:0" in data
-        if keyed and port in data:
-            return data[port]
-        source = resolve_output(node["node_name"], port)
+        source = resolve_output(node["node_name"], key)
         if isinstance(source, Input):
             upstream = node["in_ports"].get(source.key)
             if not upstream:
                 raise DataLoadError(f"input '{source.key}' is not connected")
             return EnginePersistence.load_output(upstream, project_id)
         if source is None or (keyed and not all(k in data for k in source.keys)):
-            raise DataLoadError(f"{node['node_name']} has no output {port}")
+            raise DataLoadError(f"{node['node_name']} has no output '{key}'")
         if not keyed:
             return data
         values = tuple(data[k] for k in source.keys)
