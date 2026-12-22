@@ -68,7 +68,10 @@ export function SelectionInspector(props: {
           <ProjectFields />
           <label className="field check">
             <input type="checkbox" name="replace" defaultChecked />
-            Use it here in place of these nodes
+            <span>
+              Use it here in place of these nodes
+              <small>Otherwise they stay as they are, and the subflow is only saved.</small>
+            </span>
           </label>
           <p className="hint">
             What the nodes take from outside becomes its inputs, and what others take from them its outputs. What

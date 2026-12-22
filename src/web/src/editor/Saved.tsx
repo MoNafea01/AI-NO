@@ -114,7 +114,8 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
       )}
       {!props.isSubflow && (
         <p className="hint">
-          To make a subflow from nodes of this workflow, hold Shift, drag around them, then choose Save as subflow.
+          To make a subflow from nodes of this workflow, press Select nodes at the
+          bottom right of the canvas, drag around them, then choose Save as subflow.
         </p>
       )}
       {saved.data?.length === 0 && !published.length && (
