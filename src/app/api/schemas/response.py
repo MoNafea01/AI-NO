@@ -81,6 +81,7 @@ class SubflowsUpdatedResponse(BaseSchema):
 
 class SubflowDetailResponse(SubflowResponse):
     versions: list[SubflowVersionResponse]
+    next_version: int  # the number that publishing gives
     changed: bool  # since the latest version
     problems: list[str]  # why it cannot be published
     untested: list[str]  # nodes that have not run since they changed

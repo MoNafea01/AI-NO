@@ -138,6 +138,7 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         db.execute(re.sub(r",\s*\)\s*$", ")", made))
         db.execute("CREATE INDEX ix_nodes_workflow_id ON nodes (workflow_id)")
         db.execute("ALTER TABLE projects DROP COLUMN kind")
+        db.execute("ALTER TABLE projects DROP COLUMN deleted_version")
         db.execute(
             "CREATE TABLE node_templates (id CHAR(32) PRIMARY KEY, user_id CHAR(32) NOT NULL"
             " REFERENCES users (id) ON DELETE CASCADE, name VARCHAR(255) NOT NULL,"

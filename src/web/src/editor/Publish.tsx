@@ -33,14 +33,13 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
     refetchOnWindowFocus: false,
   });
   const { data } = subflow;
-  const next = (data?.version?.number ?? 0) + 1;
   const problems = data?.changed ? data.problems : [];
   const ready = !!data?.changed && !problems.length;
   const untested = ready ? data.untested : [];
 
   return (
     <FormDialog
-      title={data ? (data.changed ? `Publish version ${next}` : `Version ${next - 1} is up to date`) : "Publish"}
+      title={data ? (data.changed ? `Publish version ${data.next_version}` : `Version ${data.version?.number} is up to date`) : "Publish"}
       submit={untested.length ? "Publish anyway" : "Publish"}
       blocked={!ready}
       onClose={onClose}

@@ -72,3 +72,10 @@ class SubflowRepository(BaseRepository[SubflowVersion]):
                 .order_by(SubflowVersion.number.desc())
             )
             return list(rows.scalars().all())
+
+    async def delete_version(self, version: SubflowVersion) -> None:
+        async with self.session_factory() as session:
+            subflow = await session.get(Project, version.project_id)
+            subflow.deleted_version = max(subflow.deleted_version, version.number)
+            await session.delete(version)
+            await session.commit()

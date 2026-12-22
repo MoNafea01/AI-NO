@@ -31,6 +31,7 @@ from ...schemas.request import (
     SubflowUse,
 )
 from ...schemas.response import (
+    MessageResponse,
     NodeResponse,
     SubflowDetailResponse,
     SubflowFromNodesResponse,
@@ -67,6 +68,10 @@ async def get_version(request: Request, subflow_id: str, number: int):
     if version is None:
         raise HTTPException(status_code=404, detail=f"There is no version {number}")
     return version
+
+
+def _next_number(subflow, versions) -> int:
+    return max(subflow.deleted_version, versions[0].number if versions else 0) + 1
 
 
 def _subflow(subflow, version) -> dict:
@@ -123,6 +128,7 @@ async def get_subflow(request: Request, subflow=Depends(require_subflow)):
     changed = not versions or not same(drawn.nodes, versions[0].nodes)
     return _subflow(subflow, versions[0] if versions else None) | {
         "versions": versions,
+        "next_version": _next_number(subflow, versions),
         "changed": changed,
         "problems": drawn.problems,
         "untested": drawn.untested,
@@ -161,7 +167,7 @@ async def publish_subflow(request: Request, body: SubflowPublish, subflow=Depend
     try:
         return await _repo(request).create(
             project_id=subflow.id,
-            number=versions[0].number + 1 if versions else 1,
+            number=_next_number(subflow, versions),
             note=body.note.strip(),
             nodes=drawn.nodes,
             inputs=drawn.inputs,
@@ -169,6 +175,19 @@ async def publish_subflow(request: Request, body: SubflowPublish, subflow=Depend
         )
     except IntegrityError:  # published twice at once
         raise HTTPException(status_code=409, detail="This subflow was just published") from None
+
+
+@subflows_router.delete("/{subflow_id}/versions/{number}", response_model=MessageResponse)
+async def delete_version(request: Request, number: int, subflow=Depends(require_subflow)):
+    """Delete a published version, or 409 if a workflow uses it. Its number is not used again."""
+    version = await get_version(request, subflow.id, number)
+    uses = await uses_of(request.app.state.db_client, subflow.id, subflow.user_id)
+    if places := list(dict.fromkeys(u.place for u in uses if u.version == number)):
+        raise HTTPException(
+            status_code=409, detail=f"Version {number} is used in {', '.join(places)}"
+        )
+    await _repo(request).delete_version(version)
+    return {"message": f"Version {number} deleted"}
 
 
 @subflows_router.post("/{subflow_id}/copy", response_model=SubflowResponse, status_code=201)

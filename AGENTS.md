@@ -198,6 +198,8 @@ src/app/
   - `connections.py` and `whyNot` look through a Subflow Output in the same way.
   - `POST /subflows/{id}/copy` (`services/subflow_copy.py`) makes an independent subflow of the canvas, of a published `version`,
     or of a `snapshot_id` of its history. It is published at once if it gives what a published version gives.
+  - `DELETE /subflows/{id}/versions/{number}` is a 409 while a workflow uses that version. `Project.deleted_version` keeps
+    its number from being used again, as history may still name it (`_next_number`).
 - **A subflow in a workflow** (`services/subflow_use.py`, `POST /subflows/{id}/use`) is a `subflow` node, only a frame, plus a real
   copy of each node of the version. `nodes.parent_id` names the frame and `origin_id` the version's node.
   - Cables go to the copies of the subflow's ports, never to the frame. `runner.py` leaves frames out, and a run that
@@ -328,7 +330,7 @@ src/app/
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
-| `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, use in a workflow, update uses |
+| `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
 
