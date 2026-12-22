@@ -19,6 +19,7 @@ from app.services.subflow_use import unpack
 
 from ...schemas.request import (
     NodeCreate,
+    NodeEdit,
     NodeLoadRequest,
     NodeSaveRequest,
     NodeUpdate,
@@ -32,6 +33,7 @@ from ...schemas.response import (
     MessageResponse,
     NodeResponse,
     NodeResultResponse,
+    NodesUpdated,
     SavedResponse,
     SubflowUpdateResponse,
 )
@@ -326,38 +328,47 @@ async def get_node_result(request: Request, node_pk: Id, node=Depends(require_no
     return await node_result(request, node)
 
 
-@nodes_router.put("/{node_pk}", response_model=NodeResponse)
-async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depends(require_node)):
-    repo = _get_repo(request)
-    kwargs = body.model_dump(exclude_unset=True)
+_GUI_FIELDS = {
+    "location_x",
+    "location_y",
+    "displayed_name",
+    "message",
+    "input_group",
+    "output_group",
+    "direction",
+}
 
-    gui_keys = {
-        "location_x",
-        "location_y",
-        "displayed_name",
-        "message",
-        "input_group",
-        "output_group",
-        "direction",
-    }
-    gui_updates = {k: kwargs.pop(k) for k in list(kwargs) if k in gui_keys}
+
+def _node_changes(node, body: NodeUpdate) -> dict:
+    """The columns of the node that an edit changes."""
+    kwargs = body.model_dump(exclude_unset=True, exclude={"id"})
+    gui_updates = {k: kwargs.pop(k) for k in list(kwargs) if k in _GUI_FIELDS}
     selected_output = kwargs.pop("selected_output", None)
-
-    if gui_updates or selected_output is not None:
-        if gui_updates:
-            current_gui = dict(node.gui_meta or {})
-            current_gui.update(gui_updates)
-            kwargs["gui_meta"] = current_gui
-        if selected_output is not None:
-            current_params = dict(node.params or {})
-            current_params["selected_output"] = selected_output
-            kwargs["params"] = current_params
+    if gui_updates:
+        kwargs["gui_meta"] = {**(node.gui_meta or {}), **gui_updates}
+    if selected_output is not None:
+        kwargs["params"] = {**(node.params or {}), "selected_output": selected_output}
 
     # A node whose inputs changed has to run again before anything can use it.
     if any(k in kwargs and kwargs[k] != getattr(node, k) for k in ("params", "in_ports")):
         kwargs["status"] = "pending"
+    return kwargs
 
-    result = await repo.update(node_pk, **kwargs)
+
+@nodes_router.put("/", response_model=NodesUpdated)
+async def update_nodes(
+    request: Request, body: list[NodeEdit], project_id: Id, _project=Depends(require_project)
+):
+    """Save edits of several nodes of a project at once."""
+    updated = await _get_repo(request).update_many(
+        project_id, {edit.id: edit for edit in body}, _node_changes
+    )
+    return {"updated": updated}
+
+
+@nodes_router.put("/{node_pk}", response_model=NodeResponse)
+async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depends(require_node)):
+    result = await _get_repo(request).update(node_pk, **_node_changes(node, body))
     if not result:
         raise HTTPException(status_code=404, detail="Node not found")
     return node_response(result)

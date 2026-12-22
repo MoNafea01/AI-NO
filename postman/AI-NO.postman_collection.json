@@ -1308,6 +1308,35 @@
           ]
         },
         {
+          "name": "Edit several nodes",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/nodes/?project_id={{project_id}}",
+            "description": "One item for each node, with only what changed. The answer lists the nodes that were found.",
+            "body": {
+              "mode": "raw",
+              "raw": "[{\"id\": \"{{node_fit}}\", \"location_x\": 40, \"location_y\": 60}]"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Change parameters",
           "request": {
             "method": "PUT",

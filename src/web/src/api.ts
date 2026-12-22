@@ -475,7 +475,9 @@ export const api = {
     json<ApiNode[]>("GET", `/nodes/${query({ project_id: pid, workflow_id: wid })}`),
   createNode: (pid: string, wid: string, node: { node_name: string } & NodePatch) =>
     json<ApiNode>("POST", `/nodes/${query({ project_id: pid, workflow_id: wid })}`, node),
-  updateNode: (id: string, patch: NodePatch) => json<ApiNode>("PUT", `/nodes/${id}`, patch),
+  /** Save edits of several nodes; those that are gone are missing from the answer. */
+  updateNodes: (pid: string, edits: (NodePatch & { id: string })[]) =>
+    json<{ updated: string[] }>("PUT", `/nodes/${query({ project_id: pid })}`, edits),
   deleteNode: (id: string) => json("DELETE", `/nodes/${id}`),
 
   results: (pid: string, wid: string) =>

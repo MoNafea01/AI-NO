@@ -49,7 +49,9 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 - One UI for both editions: `/health` → `mode` decides whether to show the login page.
 - `api.ts` is the only file that talks to the API; `graph.ts` holds the pure graph logic
   (tested). `editor/useWorkflow.ts` owns one workflow: edits apply at once and are saved in
-  order; the React Query cache is the only copy of the nodes.
+  order; the React Query cache is the only copy of the nodes. `edits.ts` collects the edits of a second into one
+  `PUT /nodes/?project_id=`, with the last value of each. Anything else that is sent goes through `save`, or waits
+  for `settled()`, so that the collected edits go first.
 - A connection is written to the target's `in_ports` only. Older projects also have it in the
   source's `out_ports`, and the engine reads both, so deleting one must clean both.
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
