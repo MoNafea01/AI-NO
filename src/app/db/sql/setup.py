@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event, inspect
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 logger = logging.getLogger(__name__)
@@ -43,15 +43,9 @@ def make_async_engine(url: str, **options) -> AsyncEngine:
 
 
 def prepare_local_database(url: str) -> None:
-    """Create the local edition's database, or upgrade an existing one.
-
-    A new database is created straight from the models: the migrations up to
-    this point were written for PostgreSQL.  Later ones run on both.
-    """
+    """Create the local edition's database, or upgrade an existing one."""
     from alembic import command
     from alembic.config import Config
-
-    from app.db.sql.models import SQLAlchemyBase
 
     folder = Path(__file__).parent
     config = Config(str(folder / "alembic.ini"))
@@ -65,12 +59,7 @@ def prepare_local_database(url: str) -> None:
             connection.commit()
             with connection.begin():
                 config.attributes["connection"] = connection
-                if inspect(connection).has_table("alembic_version"):
-                    command.upgrade(config, "head")
-                else:
-                    SQLAlchemyBase.metadata.create_all(connection)
-                    command.stamp(config, "head")
-                    logger.info("Created the local database")
+                command.upgrade(config, "head")
             broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
             connection.exec_driver_sql("PRAGMA foreign_keys = ON")
             connection.commit()

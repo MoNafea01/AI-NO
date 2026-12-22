@@ -17,8 +17,8 @@ split, authorization rules, and known pitfalls. Read it first.
   snapshot, and undo/redo skip version-number gaps.
 - **Destructive endpoint removed**: `DELETE /api/v1/nodes/clear-all` (wiped all
   users' data) and its repo methods are gone.
-- **Path containment**: `app/core/paths.py::safe_join` guards `/nodes/save`,
-  `/nodes/load`, `io` paths, and `DataLoader.dataset_path`.
+- **Path containment**: `app/core/paths.py::safe_join` guards a loader's
+  `node_path`, `io` paths, and `DataLoader.dataset_path`.
 - **Config**: `debug=False` default; `SECRET_KEY` / CORS start-up validator;
   `ARTIFACT_DIR` (absolute, volume-backed) replaces the `debug`-driven save dir;
   rate limits on auth + run endpoints.

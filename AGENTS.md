@@ -35,8 +35,10 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   `db/sql/column_types.py` (`IdType`, `JsonB`, `UtcDateTime`) and `WorkflowRunRepository`'s
   `_lock_workflow` instead of `FOR UPDATE`.
 - Create engines with `db/sql/setup.py`; it turns on foreign keys and WAL for SQLite.
-- New migrations must run on both databases (SQLite goes through alembic batch mode). New
-  local databases are created from the models and stamped, so the old ones never run there.
+- Migrations run on both databases (SQLite goes through alembic batch mode). The first one,
+  `c1d2e3f4a5b6`, creates every table; `test_migrations.py` checks that together they make what
+  the models describe. The local edition migrates with SQLite's foreign keys off (rebuilding a
+  table would otherwise run cascades) and checks them all afterwards.
 - The local API has no login; `LocalOnlyMiddleware` rejects foreign `Host` / `Origin` headers
   so that other websites cannot use it. Never bind it to anything but 127.0.0.1.
 - The local runner executes one run at a time (`LOCAL_WORKERS`), kills a worker that outlives
@@ -105,7 +107,7 @@ src/app/
       user.py          # User model (email, hashed_password, is_active)
       refresh_token.py # RefreshToken model (DB-stored for revocation)
     repositories/      # Async CRUD (API layer)
-      node.py          # NodeRepository: async CRUD + delete_with_files, upsert_from_payload
+      node.py          # NodeRepository: async CRUD + delete_with_files
       workflow.py      # WorkflowRepository.get_for_project(wf_id, project_id) — the ownership-safe fetch
       component.py     # ComponentRepository: async CRUD + clear_all
       user.py          # UserRepository: get_by_email()
@@ -184,7 +186,7 @@ src/app/
     the level in the Saved tab are kept the same.
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
-  - A loader's `node_path` is a file instead: one picked on this computer, or one written by `POST /nodes/save`.
+  - A loader's `node_path` is a file instead: one picked on this computer, or one in the project's artifact folder.
 - **Subflows** (`services/subflows.py`, `/subflows`, table `subflow_versions`) are groups of nodes with inputs and outputs. A subflow
   *is* a project with `kind="subflow"` and one workflow, so the editor, runs, history and files need nothing special, and
   it is renamed and deleted through `/projects`. `ProjectRepository`'s lists and "delete empty" leave subflows out.
@@ -284,7 +286,7 @@ src/app/
 - `ARTIFACT_DIR` (setting, absolute, default `data/artifacts`) is the only place node
   `.pkl` artifacts are written. `engine/configs/const_.py::SAVING_DIR` = `abspath(ARTIFACT_DIR)`;
   **not** derived from `debug` anymore. Docker sets it under the `aino_data` volume.
-- Any caller-supplied path fragment (`/nodes/save|load` `node_path`, `io` paths) must go
+- Any caller-supplied path fragment (a loader's `node_path`, `io` paths) must go
   through `core.paths.safe_join(base, *parts)` — it rejects absolute paths and `..` and
   returns HTTP 400. `dataset_path` goes through `core.storage.resolve_dataset_path`.
 - Uploads (`/files`, csv/tsv/xlsx and zips of images, which are never unpacked to disk) live in `FILE_STORAGE_PATH/projects/<project_id>/`
@@ -328,14 +330,14 @@ src/app/
 | `app/engine/exceptions.py` | Error hierarchy |
 | `app/engine/action_mixin.py` | Shared action resolution mixin |
 | `app/engine/configs/const_.py` | NODES_ORDERING, DICT_NODES, MULTI_CHANNEL_NODES |
-| `app/db/sql/repositories/node.py` | Async NodeRepository (CRUD, upsert_from_payload, delete_with_files) |
+| `app/db/sql/repositories/node.py` | Async NodeRepository (CRUD, delete_with_files) |
 | `app/services/node_service.py` | NODE_CLASS_REGISTRY |
 | `app/core/auth.py` | JWT authentication |
 | `app/core/ownership.py` | `require_project` / `require_node` authz dependencies |
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
-| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/save` `/load`, saved nodes |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, saved nodes |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |
@@ -345,26 +347,17 @@ src/app/
 - `@property node_name` on Model/Preprocessor blocks `setattr` — BaseNode handles this with property check
 - JWT auth required on all endpoints except `/health` (cloud edition)
 - `project_id` is now **required and ownership-checked** on node + workflow routes
-  (`list_nodes`, `create_node`, `clear-project`, `clear-workflow`, `/save`, `/load`);
+  (`list_nodes`, `create_node`, `clear-project`, `clear-workflow`);
   a missing one is 422/400, someone else's is 404
 - `DELETE /api/v1/nodes/clear-all` and `NodeRepository.clear_all` / `clear_all_with_files`
   were **removed** (they wiped every user's data). Use `clear-project` / `clear-workflow`.
 - `WorkflowRepository` has no `.get()` — use `.get_by_id()` or `.get_for_project()`
 - Exports hold the design only (no results, no dataset files). Ids in them only link the
-  file's own parts (older files have integers); import always creates new ones.
-- Migration `d9e0f1a2b3c4` replaced integer ids by UUIDs and renames artifact and upload
-  folders, so run it where `ARTIFACT_DIR` / `FILE_STORAGE_PATH` are mounted. No downgrade.
-- Migration `a3b4c5d6e7f8` drops the catalog tables and `nodes.component_id`; its downgrade brings the
-  tables back empty. The local edition migrates with SQLite's foreign keys off (a table rebuild would
-  otherwise run cascades) and checks them all afterwards.
-- Migration `b4c5d6e7f8a9` drops `nodes.type` and `nodes.task`: `Node.type` / `Node.task` are
-  properties that look the `node_name` up in `NODE_REGISTRY` (`"general"` for an unknown name). Do not
-  pass them to `Node(...)`. Its downgrade fills the columns back from a copy of the registry.
+  file's own parts; import always creates new ones.
+- `Node.type` / `Node.task` are properties that look the `node_name` up in `NODE_REGISTRY`
+  (`"general"` for an unknown name). Do not pass them to `Node(...)`.
 - An export has a `format_version` (`project_transfer.py`); only files of the current one can be imported. Raise it when
   what is in the file changes: there is no support for older files.
-- Nodes executed before 2026-12-20 had `type` / `node_name` overwritten in the DB. A wrong `type`
-  no longer matters; a wrong `node_name` fails with "Unknown node"; recreate those
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
-- Snapshot LRU tracking uses `workflow_snapshots.last_used_at`; migration
-  `f2a3b4c5d6e7_snapshot_lru` backfills existing rows from `created_at`.
+- Snapshot LRU tracking uses `workflow_snapshots.last_used_at`.

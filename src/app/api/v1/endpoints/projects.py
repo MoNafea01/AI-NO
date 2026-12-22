@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.auth import get_current_user
-from app.core.ids import Id, parse_id
+from app.core.ids import Id
 from app.core.storage import remove_project_files
 from app.db.sql.repositories.project import ProjectRepository
 from app.services.subflow_update import RunningError, let_go
@@ -115,70 +115,6 @@ async def list_project_datasets(request: Request, user: dict = Depends(get_curre
 
     datasets = await repo.get_distinct_datasets(user_id=user_id)
     return {"success": True, "datasets": datasets, "count": len(datasets)}
-
-
-@projects_router.post("/multi-project-nodes")
-async def multi_project_nodes(
-    request: Request, body: list[dict], user: dict = Depends(get_current_user)
-):
-    """Create or update nodes across multiple projects owned by the caller."""
-    import logging
-
-    from app.db.sql.repositories.node import NodeRepository
-
-    logger = logging.getLogger(__name__)
-
-    user_id = user.get("id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid user session")
-
-    results = {}
-    for project_obj in body:
-        project_id = project_obj.get("id")
-        nodes = project_obj.get("content", [])
-        if not project_id:
-            continue
-        project_id = parse_id(project_id)
-        project_name = project_obj.get("project_name", f"Project_{project_id}")
-        project_description = project_obj.get("project_description", "No description provided")
-
-        repo = _get_repo(request)
-        project = await repo.get_by_id(project_id, user_id=user_id) if project_id else None
-        if not project:
-            project = await repo.create(
-                name=project_name, description=project_description, user_id=user_id
-            )
-            project_id = project.id
-
-        node_repo = NodeRepository(request.app.state.db_client)
-        project_results = []
-        for node_data in nodes:
-            node_data["project_id"] = project_id
-            try:
-                created = await node_repo.upsert_from_payload(node_data)
-                project_results.append({"id": created.id, "status": "created"})
-            except Exception as e:
-                logger.warning(
-                    "Failed to create node %s in project %s: %s",
-                    node_data.get("id"),
-                    project_id,
-                    e,
-                )
-                project_results.append(
-                    {
-                        "id": node_data.get("id"),
-                        "status": "failed",
-                        "error": str(e),
-                    }
-                )
-
-        results[str(project_id)] = {
-            "project_name": project_name,
-            "nodes_processed": len(project_results),
-            "results": project_results,
-        }
-
-    return results
 
 
 @projects_router.get("/{project_id}", response_model=ProjectDetailResponse)

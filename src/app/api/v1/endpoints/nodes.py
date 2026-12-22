@@ -1,7 +1,6 @@
 """Node CRUD + I/O endpoints."""
 
 import asyncio
-import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -20,8 +19,6 @@ from app.services.subflow_use import unpack
 from ...schemas.request import (
     NodeCreate,
     NodeEdit,
-    NodeLoadRequest,
-    NodeSaveRequest,
     NodeUpdate,
     ParamsReset,
     SavedCopy,
@@ -49,14 +46,6 @@ def _get_repo(request: Request) -> NodeRepository:
 async def _check_workflow(request: Request, workflow_id: Id | None, project_id: Id) -> None:
     if workflow_id and not await _get_repo(request).workflow_in_project(workflow_id, project_id):
         raise HTTPException(status_code=404, detail="Workflow not found")
-
-
-def _artifact_path(project_id: Id, node_path: str) -> str:
-    """Resolve a caller-named artifact file inside the project's artifact dir."""
-    from app.core.paths import safe_join
-    from app.engine.configs.const_ import SAVING_DIR
-
-    return safe_join(SAVING_DIR, str(project_id), node_path)
 
 
 # ── CRUD ─────────────────────────────────────────────────────────────────
@@ -131,73 +120,6 @@ async def clear_workflow_nodes(
     else:
         count = await repo.clear_workflow_nodes(workflow_id, project_id)
     return MessageResponse(message=f"Cleared {count} nodes from workflow {workflow_id}")
-
-
-# ── I/O endpoints (moved from io.py) ──
-
-
-@nodes_router.post("/save")
-async def save_node(
-    request: Request,
-    body: NodeSaveRequest,
-    project_id: Id,
-    _project=Depends(require_project),
-):
-    """Save a node payload to disk (inside the project's artifact directory)."""
-    from app.engine.repositories.execution import EnginePersistence
-
-    payload = body.node
-    raw_path = body.params.get("node_path", "")
-    if not raw_path:
-        return {"message": "Path is required", "error": True}
-    path = _artifact_path(project_id, raw_path)
-
-    if isinstance(payload, str):
-        success, payload = await asyncio.to_thread(
-            EnginePersistence.load_node_data, node_id=payload, project_id=project_id
-        )
-        if not success:
-            return {"message": payload, "error": True}
-        if payload.get("node_data") is None:
-            return {"message": "This node has no result yet. Run it first.", "error": True}
-    elif not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail="node must be a node id or an object")
-
-    # Only a file is written. The payload may come from the caller, so it must
-    # never reach the nodes table, where its ids could name someone else's node.
-    return await asyncio.to_thread(
-        EnginePersistence.save_result,
-        {**payload, "project_id": project_id},
-        path=path,
-        to_db=False,
-    )
-
-
-@nodes_router.post("/load")
-async def load_node(
-    request: Request,
-    body: NodeLoadRequest,
-    project_id: Id,
-    _project=Depends(require_project),
-):
-    """Add a node that outputs a file previously written by ``/nodes/save``."""
-    await _check_workflow(request, body.workflow_id, project_id)
-    raw_path = body.params.get("node_path", "")
-    if not raw_path:
-        return {"message": "Path is required", "error": True}
-    path = _artifact_path(project_id, raw_path)
-
-    if not os.path.isfile(path):
-        return {"message": f"Saved node not found: {raw_path}", "error": True}
-
-    node = await create_pending_node(
-        request,
-        "node_loader",
-        {"params": {"node_path": raw_path}, "displayed_name": os.path.basename(raw_path)},
-        project_id=project_id,
-        workflow_id=body.workflow_id,
-    )
-    return {**node.model_dump(), "node_id": node.id}
 
 
 # ── Saved nodes ──

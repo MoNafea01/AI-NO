@@ -5,7 +5,6 @@ import os
 
 from sqlalchemy import delete, select
 
-from app.core.ids import new_id
 from app.core.paths import is_within
 from app.db.sql.models.node import Node
 from app.db.sql.models.workflow import Workflow
@@ -111,54 +110,6 @@ class NodeRepository(BaseRepository[Node]):
                 )
             )
             return result.scalar_one_or_none() is not None
-
-    async def upsert_from_payload(self, data: dict) -> Node:
-        """Create or update a node from a full payload dict.
-
-        ``payload`` is ignored: it holds a server file path that only the
-        engine may set.  A workflow outside the node's project is dropped.
-        """
-        node_id = data.get("id") or new_id()
-
-        node_name = data.get("node_name", "")
-        project_id = data.get("project_id")
-        params = data.get("params", {})
-        workflow_id = data.get("workflow_id")
-        in_ports = data.get("in_ports") or {}
-        gui_meta = data.get("gui_meta") or {}
-
-        if "location_x" in data:
-            gui_meta["location_x"] = data["location_x"]
-        if "location_y" in data:
-            gui_meta["location_y"] = data["location_y"]
-        if "displayed_name" in data:
-            gui_meta["displayed_name"] = data["displayed_name"]
-
-        if workflow_id is not None and not await self.workflow_in_project(workflow_id, project_id):
-            workflow_id = None
-
-        existing = await self.get_by_node_id(node_id, project_id)
-        if existing:
-            kwargs = dict(
-                node_name=node_name,
-                params=params,
-                workflow_id=workflow_id,
-                in_ports=in_ports,
-                gui_meta=gui_meta,
-                status="pending",
-            )
-            return await self.update(node_id, **kwargs)
-        else:
-            return await self.create(
-                id=node_id,
-                node_name=node_name,
-                params=params,
-                project_id=project_id,
-                workflow_id=workflow_id,
-                in_ports=in_ports,
-                gui_meta=gui_meta,
-                status="pending",
-            )
 
     # ── Delete ────────────────────────────────────────────────────────────
 
