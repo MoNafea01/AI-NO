@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { api, ApiError, type ApiNode, type Component, type Output, type ParamDef, type Training } from "../api";
+import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, formatValue, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
-  showParam,
+  outputPorts, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
+import { LevelField, NameField } from "./Saved";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -18,7 +19,7 @@ export function Inspector(props: {
   onDuplicate: () => void;
 }) {
   const { node, component, store } = props;
-  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [saving, setSaving] = useState(false);
   const queryClient = useQueryClient();
   const toast = useToast();
   const result = store.results.get(node.id);
@@ -27,6 +28,7 @@ export function Inspector(props: {
   const title = !name || name === node.node_name ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
+  const ports = outputPorts(component, node.gui_meta?.output_group ?? 0);
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
 
@@ -95,9 +97,9 @@ export function Inspector(props: {
         <button className="button quiet" onClick={props.onDuplicate}>
           Duplicate
         </button>
-        {node.status === "completed" && (
-          <button className="button quiet" onClick={() => setSavingTemplate(true)}>
-            Save as template
+        {node.status === "completed" && ports.length > 0 && (
+          <button className="button quiet" onClick={() => setSaving(true)}>
+            Save result
           </button>
         )}
         <button className="button quiet danger-text" onClick={() => store.remove([node.id])}>
@@ -105,22 +107,33 @@ export function Inspector(props: {
         </button>
       </footer>
 
-      {savingTemplate && (
+      {saving && (
         <FormDialog
-          title="Save as template"
-          submit="Save template"
-          onClose={() => setSavingTemplate(false)}
-          onSubmit={async ({ name: typed = "", description = "" }) => {
-            await api.saveTemplate(store.pid, node.id, typed.trim(), description);
-            await queryClient.invalidateQueries({ queryKey: ["templates"] });
-            toast(`Saved ${typed.trim()}. Find it under Templates.`);
+          title="Save result"
+          submit="Save"
+          onClose={() => setSaving(false)}
+          onSubmit={async ({ name: typed = "", description = "", port = "", level }) => {
+            const place = { level: level as Level, project_id: store.pid, workflow_id: store.wid };
+            await api.saveResult(place, `${node.id}:${port || ports[0]!.ref}`, typed.trim(), description);
+            await queryClient.invalidateQueries({ queryKey: ["saved"] });
+            toast(`Saved ${typed.trim()}. Find it under Saved.`);
           }}
         >
-          <p>Keeps this node's current result, so you can use it in any project without running it again.</p>
-          <label className="field">
-            Name
-            <input name="name" dir="auto" required maxLength={255} pattern=".*\S.*" defaultValue={title} autoFocus />
-          </label>
+          <p>Keeps this node's current result as it is now, so you can use it again without running the node.</p>
+          <NameField value={title} />
+          {ports.length > 1 && (
+            <label className="field">
+              Output
+              <select name="port">
+                {ports.map((p) => (
+                  <option key={p.ref} value={p.ref}>
+                    {portLabel(p.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <LevelField />
           <label className="field">
             Description <small>Optional</small>
             <textarea name="description" dir="auto" rows={2} />
@@ -173,8 +186,15 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
       return <SavePlace key={p.name} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
     }
     if (p.type === "path_file") {
-      if (values.template_id) return null; // this loader reads a template instead
-      return <SavedPicker key={p.name} pid={store.pid} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
+      // One or the other: a saved node, or a file of the user's own.
+      const { saved_id: _saved, ...others } = values;
+      return (
+        <SavedPicker key={p.name} pid={store.pid} wid={store.wid} value={savedName(values)}
+          onChange={(id, path) =>
+            store.patch(node.id, { params: { ...others, ...(id ? { saved_id: id } : {}), [p.name]: path } })
+          }
+        />
+      );
     }
     // A file replaces the built-in dataset, so this choice would have no effect.
     if (p.name === "dataset_name" && values.dataset_path) return null;
@@ -185,6 +205,9 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
     }
     if (p.name === "device") {
       return <DevicePicker key={p.name} value={String(value)} onChange={(v) => set(p.name, v)} />;
+    }
+    if (p.name === "level") {
+      return <LevelField key={p.name} value={String(value) as Level} onChange={(v) => set(p.name, v)} />;
     }
     return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
   };
@@ -209,7 +232,7 @@ function Params({ node, component, store }: { node: ApiNode; component?: Compone
   );
 }
 
-const NEWER = new Set(["file_name", "device", "layer", "image_size", "images_per_class", "shuffle", "max_iter"]);
+const NEWER = new Set(["file_name", "device", "layer", "image_size", "images_per_class", "shuffle", "max_iter", "level"]);
 /** These always used the seed 42, before it could be changed. */
 const SEEDED = new Set(["data_loader", "sequential_model", "nn_fitter"]);
 const usedBefore = (node: string, param: string) =>

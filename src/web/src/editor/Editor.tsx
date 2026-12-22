@@ -9,7 +9,8 @@ import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
 import { Inspector } from "./Inspector";
-import { type NewNode, Palette } from "./Palette";
+import type { NewNode } from "./dnd";
+import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
@@ -75,7 +76,7 @@ function Bench(props: {
   const pid = workflow.project_id;
   const wid = workflow.id;
   const store = useWorkflow(pid, wid);
-  const { add, nodes, patch, running, start } = store;
+  const { add, nodes, running, start } = store;
   const flow = useReactFlow();
   const [selected, setSelected] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -127,17 +128,12 @@ function Bench(props: {
   async function addNode(item: NewNode, at?: { x: number; y: number }) {
     const place = at ?? freePlace(flow, nodes ?? []);
     const location = { location_x: Math.round(place.x), location_y: Math.round(place.y) };
-    if (item.kind === "template") {
-      const made = await add(() => api.loadTemplate(pid, wid, item.id));
-      if (made) patch(made.id, location);
-      return;
-    }
     if (item.kind === "saved") {
       await add(() =>
         api.createNode(pid, wid, {
           node_name: "node_loader",
           displayed_name: item.name,
-          params: { node_path: item.path },
+          params: { saved_id: item.id },
           output_group: loaderOutput(components.get("node_loader"), item.carries),
           ...location,
         }),
@@ -220,7 +216,7 @@ function Bench(props: {
         )}
       </header>
       <div className={`work${showPalette ? " with-palette" : ""}${node ? " with-inspector" : ""}`}>
-        {showPalette && <Palette pid={pid} components={catalog} onAdd={(item) => void addNode(item)} />}
+        {showPalette && <Palette pid={pid} wid={wid} components={catalog} onAdd={(item) => void addNode(item)} />}
         <main className="stage">
           <button
             className="palette-toggle"

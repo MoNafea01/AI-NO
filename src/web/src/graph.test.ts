@@ -262,11 +262,13 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
   const why = (source: string, target: string, input: string, kinds?: Map<string, string>) =>
     whyNot(placed, all, { source, sourcePort: "0:0", target, input }, kinds);
   expect(why("r", "f", "Model")).toBeNull();
-  expect(why("i", "f", "Model")).toBe("Model needs a model, but Simple imputer gives a preprocessor");
-  expect(why("r", "p", "Fitted Model")).toBe("Fitted Model needs a trained model, but Ridge gives an untrained model");
+  expect(why("i", "f", "Model")).toBe("'Model fitter' needs a model, but 'Simple imputer' gives a preprocessor");
+  expect(why("r", "p", "Fitted Model")).toBe("'Predictor' needs a trained model, but 'Ridge' gives an untrained model");
   expect(why("s", "p", "Fitted Model")).toBeNull(); // saved before kinds were recorded
   expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "fitted_model"]]))).toBeNull();
   expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "preprocessor"]]))).toContain("gives a preprocessor");
+  loaded.params = { node_path: "", saved_id: "7" } as never;
+  expect(why("s", "p", "Fitted Model", new Map([["7", "preprocessor"]]))).toContain("gives a preprocessor");
 });
 
 test("a run says why it computed a node again", () => {

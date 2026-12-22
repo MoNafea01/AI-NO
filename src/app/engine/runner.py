@@ -21,12 +21,9 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from app.core import catalog
 from app.core.config import settings
-from app.core.ids import parse_id
-from app.core.storage import resolve_dataset_path
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
-from app.engine.configs.const_ import SAVING_DIR
 from app.engine.connections import missing_inputs, wrong_inputs
 from app.engine.dag import (
     build_dag,
@@ -35,14 +32,13 @@ from app.engine.dag import (
     find_parents,
     topological_levels,
 )
-from app.engine.recompute import execution_inputs, recompute_reason
+from app.engine.recompute import execution_inputs, file_fingerprint, recompute_reason
 from app.engine.repositories.execution import EnginePersistence
-from app.engine.repositories.templates import template_path
 
 logger = logging.getLogger(__name__)
 
 # These exist for their side effect, so an unchanged input is no reason to skip them.
-_UNCACHED_TYPES = {"save_node", "save_template"}
+_UNCACHED_TYPES = {"save_node"}
 
 
 def _listed(names: list[str]) -> str:
@@ -144,7 +140,7 @@ def run_workflow_job(
                         error_count += 1
                         continue
 
-                    fingerprint = _file_fingerprint(project_id, node.params or {})
+                    fingerprint = file_fingerprint(project_id, node.params or {})
                     future = executor.submit(
                         _execute_node,
                         node_id=node_id,
@@ -234,27 +230,6 @@ def _record_not_run(run_id: str, node, status: str, reason: str) -> None:
     WorkflowStepRepository.sync_create(run_id, node.id, node.type)
     WorkflowStepRepository.sync_update(run_id, node.id, status, error=reason)
     NodeRepository.sync_set_status(node.id, status)
-
-
-def _file_fingerprint(project_id: str, params: dict) -> str:
-    """Identify the current version of the files a node reads, so edits invalidate the cache."""
-    paths = []
-    if params.get("dataset_path"):
-        try:
-            paths.append(resolve_dataset_path(str(params["dataset_path"]), project_id))
-        except (PermissionError, FileNotFoundError):
-            pass  # the loader reports it
-    if template_id := parse_id(params.get("template_id")):
-        paths.append(template_path(template_id))
-    if params.get("node_path") and not str(params["node_path"]).startswith(("\\\\", "//")):
-        paths.append(os.path.join(SAVING_DIR, str(project_id), str(params["node_path"])))
-
-    versions = []
-    for path in paths:
-        if os.path.exists(path):
-            stat = os.stat(path)
-            versions.append(f"{stat.st_mtime_ns}:{stat.st_size}")
-    return "|".join(versions)
 
 
 # ── Per-node execution (runs inside a thread) ─────────────────────────────

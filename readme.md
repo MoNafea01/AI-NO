@@ -121,7 +121,7 @@ src/app/
 │   ├── other/
 │   │   ├── dataLoader.py     # DataLoader (datasets, CSV, images, pkl)
 │   │   ├── train_test_split.py
-│   │   └── custom.py         # Joiner, Splitter, Template nodes
+│   │   └── custom.py         # Joiner, Splitter, Node Saver / Loader
 │   └── repositories/
 │       ├── execution.py      # EnginePersistence (sync .pkl + DB)
 │       └── db.py             # get_sync_session, NodeModel, ComponentModel

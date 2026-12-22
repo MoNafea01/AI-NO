@@ -40,14 +40,16 @@ class ProjectRepository(BaseRepository[Project]):
             return deleted
 
     async def delete_empty_projects(self, user_id: str) -> list[str]:
-        """Delete the user's projects that have no nodes; returns their ids."""
+        """Delete the user's projects without nodes or saved nodes; returns their ids."""
         async with self.session_factory() as session:
             from app.db.sql.models.node import Node
+            from app.db.sql.models.saved_node import SavedNode
 
+            kept = select(SavedNode.project_id).where(SavedNode.project_id.is_not(None))
             subq = select(Node.project_id).where(Node.project_id.is_not(None))
             statement = (
                 delete(Project)
-                .where(Project.user_id == user_id, Project.id.notin_(subq))
+                .where(Project.user_id == user_id, Project.id.notin_(subq), Project.id.notin_(kept))
                 .returning(Project.id)
             )
             result = await session.execute(statement)

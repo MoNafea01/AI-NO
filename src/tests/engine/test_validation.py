@@ -139,8 +139,5 @@ class TestValidateNoOp:
     def test_sequential(self):
         assert validate_params("sequential", {}) == []
 
-    def test_save_template(self):
-        assert validate_params("save_template", {}) == []
-
     def test_load_template(self):
         assert validate_params("load_template", {}) == []

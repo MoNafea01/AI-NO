@@ -43,7 +43,7 @@ class EvaluationError(EngineError):
     """Raised when metric evaluation fails."""
 
 
-class TemplateError(EngineError):
+class SavedNodeError(EngineError):
     """Raised when template save/load fails."""
 
 

@@ -136,7 +136,7 @@
     {
       "component_id": 2,
       "display_name": "Node Saver",
-      "description": "Keeps the result of the connected node, to be used again with a Node Loader. Saved results are listed in the Data tab (data) and under Saved nodes (models).",
+      "description": "Saves the result of the connected node on every run, in place of the one it saved before. Find it in the Saved tab, to use it again without running the node.",
       "name": "node_saver",
       "type": "save_node",
       "family": "saver",
@@ -174,60 +174,16 @@
           "name": "file_name",
           "type": "str",
           "default": ""
-        }
-      ]
-    },
-    {
-      "component_id": 58,
-      "display_name": "Node Template Saver",
-      "description": "Keeps the connected network, node or data as a template, under the name and description you give it. Templates are listed in the Templates tab, ready to add to any workflow.",
-      "name": "node_template_saver",
-      "type": "save_template",
-      "family": "saver",
-      "task": "save",
-      "inputs": [
-        {
-          "name": "Architecture",
-          "ports": [
-            {
-              "key": "architecture",
-              "name": "architecture",
-              "type": "node"
-            }
-          ]
         },
         {
-          "name": "Node",
-          "ports": [
-            {
-              "key": "node",
-              "name": "node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "key": "data",
-              "name": "data",
-              "type": "data"
-            }
-          ]
-        }
-      ],
-      "outputs": null,
-      "parameters": [
-        {
-          "name": "name",
+          "name": "level",
           "type": "str",
-          "default": "Custom Architecture"
-        },
-        {
-          "name": "description",
-          "type": "str",
-          "default": "Custom Architecture Description"
+          "default": "workflow",
+          "choices": [
+            "workflow",
+            "project",
+            "user"
+          ]
         }
       ]
     }

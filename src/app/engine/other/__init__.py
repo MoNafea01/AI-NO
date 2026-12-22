@@ -1,4 +1,4 @@
-from .custom import Joiner, NodeSaver, NodeTemplateLoader, NodeTemplateSaver, Splitter
+from .custom import Joiner, NodeLoader, NodeSaver, Splitter
 from .dataLoader import DataLoader
 from .train_test_split import TrainTestSplit
 
@@ -8,6 +8,5 @@ __all__ = [
     "Joiner",
     "Splitter",
     "NodeSaver",
-    "NodeTemplateSaver",
-    "NodeTemplateLoader",
+    "NodeLoader",
 ]

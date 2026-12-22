@@ -192,8 +192,7 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     assert (await flow.result("back"))["outputs"][0]["shape"] == [150, 4]
 
     # Taking it off the list leaves the user's own file alone.
-    query = {"project_id": flow.pid, "path": str(file)}
-    assert (await flow.c.delete("/api/v1/nodes/saved", params=query)).is_success
+    assert (await flow.c.delete(f"/api/v1/nodes/saved/{saved[0]['id']}")).is_success
     assert file.is_file()
 
 

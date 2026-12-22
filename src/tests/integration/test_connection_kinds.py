@@ -27,17 +27,17 @@ async def _with_data(flow):
     "source, node_name, key, data, message",
     [
         ("imputer", "model_fitter", "Model", ("X", "y"),
-         "Model needs a model, but My imputer gives a preprocessor"),
+         "'My node' needs a model, but 'My imputer' gives a preprocessor"),
         ("ridge", "predictor", "Fitted Model", ("X",),
-         "Fitted Model needs a trained model, but Ridge Regression gives an untrained model"),
+         "'My node' needs a trained model, but 'Ridge Regression' gives an untrained model"),
         ("ridge", "fit_transform_preprocessor", "Fitted Preprocessor", ("Data",),
-         "Preprocessor needs a preprocessor, but Ridge Regression gives an untrained model"),
+         "'My node' needs a preprocessor, but 'Ridge Regression' gives an untrained model"),
         ("imputer", "preprocessor_transformer", "Fitted Preprocessor", ("Data",),
-         "Fitted Preprocessor needs a fitted preprocessor, but My imputer gives a preprocessor"),
+         "'My node' needs a fitted preprocessor, but 'My imputer' gives a preprocessor"),
         ("load", "model_fitter", "Model", ("X", "y"),
-         "Model needs a model, but Data Loader gives data"),
+         "'My node' needs a model, but 'Data Loader' gives data"),
         ("ridge", "nn_fitter", "model", ("X", "y"),
-         "model needs a neural network, but Ridge Regression gives an untrained model"),
+         "'My node' needs a neural network, but 'Ridge Regression' gives an untrained model"),
     ],
 )  # fmt: skip
 async def test_a_connection_of_the_wrong_kind_is_named(
@@ -45,7 +45,7 @@ async def test_a_connection_of_the_wrong_kind_is_named(
 ):
     flow = await make_flow()
     await _with_data(flow)
-    await flow.add("n", node_name)
+    await flow.add("n", node_name, displayed_name="My node")
     data_ports = {"X": "0:0", "y": "0:1", "Data": "0:0"}
     await flow.wire((source, "0:0", "n", key), *(("load", data_ports[k], "n", k) for k in data))
     _, steps = await flow.run()
@@ -83,7 +83,7 @@ async def test_a_loaded_node_is_what_was_saved(make_flow):
     assert kinds == {"trained": "fitted_model", "imputer": "preprocessor"}
 
     for name in saved:
-        await flow.add(name, "node_loader", params={"node_path": saved[name]["path"]})
+        await flow.add(name, "node_loader", params={"saved_id": saved[name]["id"]})
         await flow.add(f"predict_{name}", "predictor")
         await flow.wire(
             (name, "0:0", f"predict_{name}", "Fitted Model"),

@@ -239,15 +239,25 @@ async def delete_workflow(
     request: Request,
     project_id: Id,
     workflow_id: Id,
-    _project=Depends(require_project),
+    keep_saved: Literal["project", "user"] | None = None,
+    project=Depends(require_project),
 ):
-    """Delete a workflow and its associated nodes + cache entries."""
+    """Delete a workflow and its associated nodes + cache entries.
+
+    What was saved in it is deleted too, or moves up to the level ``keep_saved``.
+    """
+    from app.engine.repositories import saved
+
     repo = WorkflowRepository(request.app.state.db_client)
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    files = await asyncio.to_thread(
+        saved.release, project.user_id, workflow_id=workflow_id, keep=keep_saved
+    )
     await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
     await repo.delete(workflow_id)
+    await asyncio.to_thread(saved.remove_files, files)
     return MessageResponse(message="Workflow deleted")
 
 

@@ -12,7 +12,7 @@ from app.engine.exceptions import (
     NodeNotFoundError,
     PersistenceError,
     PredictionError,
-    TemplateError,
+    SavedNodeError,
     ValidationError,
 )
 
@@ -26,7 +26,7 @@ class TestExceptionHierarchy:
             ModelFitError,
             PredictionError,
             EvaluationError,
-            TemplateError,
+            SavedNodeError,
             ValidationError,
             PersistenceError,
             ConfigurationError,

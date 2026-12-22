@@ -1,6 +1,7 @@
 """Project CRUD endpoints."""
 
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -63,8 +64,12 @@ async def bulk_delete_projects(
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
 
+    from app.engine.repositories import saved
+
+    files = await asyncio.to_thread(saved.release, user_id, project_ids=body.ids)
     deleted = await repo.delete_owned(body.ids, user_id=user_id)
     await asyncio.to_thread(remove_project_files, deleted)
+    await asyncio.to_thread(saved.remove_files, files)
     return MessageResponse(message=f"Deleted {len(deleted)} projects")
 
 
@@ -219,13 +224,25 @@ async def update_project(
 
 
 @projects_router.delete("/{project_id}", response_model=MessageResponse)
-async def delete_project(request: Request, project_id: Id, user: dict = Depends(get_current_user)):
+async def delete_project(
+    request: Request,
+    project_id: Id,
+    keep_saved: Literal["user"] | None = None,
+    user: dict = Depends(get_current_user),
+):
+    """Delete a project. What was saved in it goes too, unless it moves up to the user."""
+    from app.engine.repositories import saved
+
     repo = _get_repo(request)
     user_id = user.get("id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
+    files = await asyncio.to_thread(
+        saved.release, user_id, project_ids=[project_id], keep=keep_saved
+    )
     deleted = await repo.delete(project_id, user_id=user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Project not found")
     await asyncio.to_thread(remove_project_files, [project_id])
+    await asyncio.to_thread(saved.remove_files, files)
     return MessageResponse(message="Project deleted")

@@ -241,16 +241,19 @@ export function useWorkflow(pid: string, wid: string) {
   const [run, setRun] = useState<Run | null>(null);
   const following = useRef<AbortController | null>(null);
 
+  /** Resolves with how the run ended, or null if we stopped following it. */
   const follow = useCallback(
-    async (runId: string) => {
+    async (runId: string): Promise<Run | null> => {
       following.current?.abort();
       const controller = new AbortController();
       following.current = controller;
       let finishedSteps = -1;
+      let last: Run | null = null;
       try {
         await followRun(
           runId,
           (state) => {
+            last = state;
             setRun(state);
             change((nodes) => withRun(nodes, state));
             const done = state.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
@@ -269,13 +272,14 @@ export function useWorkflow(pid: string, wid: string) {
         // kept of this workflow is out of date, so coming back must fetch it again.
         void queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
         void queryClient.invalidateQueries({ queryKey: ["results", wid], refetchType: "none" });
-        return;
+        return null;
       }
       await queue.current;
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["runs", wid] });
-      void queryClient.invalidateQueries({ queryKey: ["saved", pid] });
+      void queryClient.invalidateQueries({ queryKey: ["saved"] });
       void refreshResults();
+      return last;
     },
     [change, key, queryClient, refreshResults, toast, wid],
   );
@@ -286,12 +290,16 @@ export function useWorkflow(pid: string, wid: string) {
       try {
         const { run_id } = await api.run(pid, wid, nodeIds);
         setRun({ id: run_id, status: "pending", error: null, steps: [] });
-        await follow(run_id);
+        const ended = await follow(run_id);
+        if (ended?.status !== "completed" || ended.steps.length) return;
+        // Nothing had to run. Keep showing what the run before it did, instead of "Reused" everywhere.
+        setRun(run?.status === "completed" ? run : null);
+        toast("Nothing to run: no node has changed since its last run.");
       } catch (e) {
         toast(errorText(e), { tone: "bad" });
       }
     },
-    [follow, pid, toast, wid],
+    [follow, pid, run, toast, wid],
   );
 
   const cancel = useCallback(async () => {

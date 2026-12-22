@@ -5,9 +5,6 @@ import pickle
 import uuid
 
 import pytest
-from sqlalchemy import update
-
-from app.db.sql.models.user import User
 
 
 async def _project(client, user, name="P"):
@@ -164,20 +161,18 @@ async def test_nodes_cannot_be_placed_in_a_foreign_workflow(client, user_a, user
     assert [n["workflow_id"] for n in nodes] == [None]
 
 
-async def test_templates_check_project_ownership(client, user_a, user_b):
+async def test_saved_nodes_check_project_ownership(client, user_a, user_b):
     pa, _ = await _project(client, user_a)
-    for url, body in [
-        ("save-template", {"node": 1, "params": {}, "project_id": pa}),
-        ("load-template", {"params": {}, "project_id": pa}),
-    ]:
-        r = await client.post(f"/api/v1/nodes/{url}", json=body, headers=user_b["headers"])
-        assert r.status_code == 404
+    b = user_b["headers"]
+    body = {"node": "x", "name": "n", "level": "user", "project_id": pa}
+    assert (await client.post("/api/v1/nodes/saved", json=body, headers=b)).status_code == 404
+    assert (await client.get(f"/api/v1/nodes/saved?project_id={pa}", headers=b)).status_code == 404
 
 
 async def test_the_catalog_comes_with_the_code_and_cannot_be_changed(client, user_a):
     h = user_a["headers"]
     listed = (await client.get("/api/v1/components/", headers=h)).json()
-    assert len(listed) == 61
+    assert len(listed) == 60
     assert [c["order"] for c in listed] == sorted(c["order"] for c in listed)
     sections = {"inputs", "preprocessors", "core", "models", "networks", "custom", "outputs"}
     assert {c["category_name"] for c in listed} == sections  # the palette's sections

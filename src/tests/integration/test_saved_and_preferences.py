@@ -35,28 +35,24 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
     await flow.run()
     assert len(await _saved(flow)) == 3  # running again replaces them
 
-    await flow.add("back", "node_loader", params={"node_path": path})
+    await flow.add("back", "node_loader", params={"saved_id": saved[path]["id"]})
     await flow.run()
     assert flow.data("back").alpha == 3.0
 
-    query = {"project_id": flow.pid, "path": path}
-    r = await flow.c.get(f"{NODES}/saved/download", params=query, headers=flow.h)
+    url = f"{NODES}/saved/{saved[path]['id']}"
+    r = await flow.c.get(f"{url}/download", headers=flow.h)
     (tmp_path / "x.pkl").write_bytes(r.content)
     assert joblib.load(tmp_path / "x.pkl").alpha == 3.0
 
-    for method in ("GET", "DELETE"):
-        url = f"{NODES}/saved" + ("/download" if method == "GET" else "")
-        r = await flow.c.request(method, url, params=query, headers=user_b["headers"])
-        assert r.status_code == 404
-        for other in ("saved.json", "../../x.pkl", "C:/Windows/win.ini", "/etc/passwd"):
-            bad = {"project_id": flow.pid, "path": other}
-            r = await flow.c.request(method, url, params=bad, headers=flow.h)
-            assert r.status_code == 404, (method, other)
+    here = {"level": "project", "project_id": flow.pid, "workflow_id": flow.wid, "name": "x"}
+    for method, end in (("GET", "/download"), ("DELETE", ""), ("POST", "/move"), ("POST", "/copy")):
+        body = here if method == "POST" else None
+        r = await flow.c.request(method, url + end, json=body, headers=user_b["headers"])
+        assert r.status_code == 404, end
 
-    assert (await flow.c.delete(f"{NODES}/saved", params=query, headers=flow.h)).is_success
+    assert (await flow.c.delete(url, headers=flow.h)).is_success
     assert path not in {s["path"] for s in await _saved(flow)}
-    r = await flow.c.get(f"{NODES}/saved/download", params=query, headers=flow.h)
-    assert r.status_code == 404
+    assert (await flow.c.get(f"{url}/download", headers=flow.h)).status_code == 404
 
 
 async def test_a_server_never_saves_outside_the_project(make_flow, tmp_path):
@@ -131,6 +127,14 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         db.execute("ALTER TABLE nodes ADD COLUMN task VARCHAR(255)")
         db.execute("ALTER TABLE nodes ADD COLUMN type VARCHAR(255)")
         db.execute("ALTER TABLE users DROP COLUMN preferences")
+        db.execute("DROP TABLE saved_nodes")
+        db.execute(
+            "CREATE TABLE node_templates (id CHAR(32) PRIMARY KEY, user_id CHAR(32) NOT NULL"
+            " REFERENCES users (id) ON DELETE CASCADE, name VARCHAR(255) NOT NULL,"
+            " description TEXT NOT NULL, node_name VARCHAR(255) NOT NULL,"
+            " type VARCHAR(255) NOT NULL, params JSON NOT NULL,"
+            " created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"
+        )
         db.execute("ALTER TABLE workflow_snapshots DROP COLUMN last_used_at")
         db.execute("CREATE TABLE categories (id INTEGER PRIMARY KEY, name VARCHAR(255) NOT NULL)")
         db.execute(
@@ -190,7 +194,7 @@ def test_an_existing_local_database_is_upgraded(tmp_path):
         assert db.execute("SELECT id, node_name FROM nodes").fetchall() == [("n", "svc")]
         assert db.execute("SELECT node_id FROM execution_cache").fetchall() == [("n",)]
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert not {"components", "categories"} & tables
+        assert not {"components", "categories", "node_templates"} & tables
         # A node's type and task now come from the catalog, by its name.
         columns = {r[1] for r in db.execute("PRAGMA table_info(nodes)")}
         assert not {"component_id", "type", "task"} & columns

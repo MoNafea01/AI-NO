@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Workflow } from "../api";
 import { FormDialog, Menu } from "../ui";
+import { useSavedFate } from "./Saved";
 
 export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; workflows: Workflow[] }) {
   const pid = workflow.project_id;
@@ -95,21 +96,37 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
         </FormDialog>
       )}
       {dialog?.kind === "delete" && (
-        <FormDialog
-          title={`Delete ${target.name}?`}
-          submit="Delete workflow"
-          danger
+        <DeleteWorkflow
+          target={target}
           onClose={() => setDialog(null)}
-          onSubmit={async () => {
-            await api.deleteWorkflow(pid, target.id);
+          onDeleted={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["saved"] });
             // Leave a workflow that is gone; deleting another one keeps this one open.
             if (target.id === workflow.id) await open(workflows.find((w) => w.id !== target.id)!);
             else await refresh();
           }}
-        >
-          <p>Its nodes, results and saved versions are deleted too. This can't be undone.</p>
-        </FormDialog>
+        />
       )}
     </nav>
+  );
+}
+
+function DeleteWorkflow(props: { target: Workflow; onClose: () => void; onDeleted: () => Promise<unknown> }) {
+  const { target } = props;
+  const saved = useSavedFate(target.project_id, target.id);
+  return (
+    <FormDialog
+      title={`Delete ${target.name}?`}
+      submit="Delete workflow"
+      danger
+      onClose={props.onClose}
+      onSubmit={async (values) => {
+        await api.deleteWorkflow(target.project_id, target.id, saved.keep(values));
+        await props.onDeleted();
+      }}
+    >
+      <p>Its nodes, results and saved versions are deleted too. This can't be undone.</p>
+      {saved.fields}
+    </FormDialog>
   );
 }

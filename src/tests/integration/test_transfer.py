@@ -1,4 +1,4 @@
-"""Project export/import, saved nodes and per-user templates."""
+"""Project export/import and saved nodes."""
 
 import json
 
@@ -103,92 +103,7 @@ async def test_import_needs_a_source(client, user_a):
     assert r.status_code == 400
 
 
-# ── Templates ──
-
-
-async def _save_template(flow, key, name="My model"):
-    return await flow.c.post(
-        f"{NODES}/save-template",
-        json={
-            "node": flow.ids[key],
-            "params": {"name": name, "description": "d"},
-            "project_id": flow.pid,
-        },
-        headers=flow.h,
-    )
-
-
-async def test_template_round_trip_is_private_to_its_owner(client, user_b, make_flow):
-    flow = await make_flow()
-    await flow.add("m", "ridge", params={"alpha": 7.0})
-    assert (await _save_template(flow, "m")).status_code == 400  # nothing to save before it ran
-    await flow.run()
-    r = await _save_template(flow, "m")
-    assert r.status_code == 200, r.text
-    template = r.json()
-    assert (template["name"], template["node_name"]) == ("My model", "ridge")
-    assert (await _save_template(flow, "m")).json()["id"] == template["id"]  # same name: updated
-
-    listed = (await client.get(f"{NODES}/templates", headers=flow.h)).json()
-    assert [t["id"] for t in listed] == [template["id"]]
-    assert listed[0]["params"]["alpha"] == 7.0
-
-    r = await client.post(
-        f"{NODES}/load-template",
-        json={
-            "params": {"template_id": template["id"]},
-            "project_id": flow.pid,
-            "workflow_id": flow.wid,
-        },
-        headers=flow.h,
-    )
-    assert r.status_code == 200, r.text
-    flow.ids["copy"] = r.json()["id"]
-    status, steps = await flow.run()
-    assert status == "completed", steps
-    assert flow.data("copy").alpha == 7.0
-
-    # Bob can neither see, use nor delete it.
-    b = user_b["headers"]
-    assert (await client.get(f"{NODES}/templates", headers=b)).json() == []
-    assert (
-        await client.delete(f"{NODES}/templates/{template['id']}", headers=b)
-    ).status_code == 404
-    pid = (await client.post("/api/v1/projects/", json={"name": "B"}, headers=b)).json()["id"]
-    wid = (await client.post(f"/api/v1/workflows/{pid}/", json={"name": "W"}, headers=b)).json()[
-        "id"
-    ]
-    load = {"params": {"template_id": template["id"]}, "project_id": pid, "workflow_id": wid}
-    assert (await client.post(f"{NODES}/load-template", json=load, headers=b)).status_code == 404
-    bob = Flow(client, b, pid, wid)
-    await bob.add("steal", "node_loader", params={"template_id": template["id"]})
-    status, steps = await bob.run()
-    assert steps["steal"][0] == "failed"
-
-    r = await client.delete(f"{NODES}/templates/{template['id']}", headers=flow.h)
-    assert r.status_code == 200
-    assert (await client.get(f"{NODES}/templates", headers=flow.h)).json() == []
-
-
-async def test_template_saver_node_updates_the_template(client, make_flow):
-    flow = await make_flow()
-    await flow.add("m", "ridge", params={"alpha": 1.0})
-    await flow.add("save", "node_template_saver", params={"name": "T"})
-    await flow.wire(("m", "0:0", "save", "node"))
-    status, steps = await flow.run()
-    assert status == "completed", steps
-    template = (await client.get(f"{NODES}/templates", headers=flow.h)).json()[0]
-
-    await flow.add("use", "node_loader", params={"template_id": template["id"]})
-    await flow.run("use")
-    assert flow.data("use").alpha == 1.0
-
-    params = (await flow.get("m"))["params"]
-    await flow.put("m", params={**params, "alpha": 2.0})
-    await flow.run("m")
-    status, steps = await flow.run("use")  # same params, but the template itself changed
-    assert status == "completed", steps
-    assert flow.data("use").alpha == 2.0
+# ── Saved nodes: levels are in test_saved_levels.py ──
 
 
 async def test_node_saver_and_loader_nodes(make_flow):
@@ -198,10 +113,10 @@ async def test_node_saver_and_loader_nodes(make_flow):
     await flow.wire(("load", "0:1", "save", "Data"))
     status, steps = await flow.run()
     assert status == "completed", steps
-    path = flow.data("save")
-    assert path.startswith("exports/")
+    assert flow.data("save").startswith("exports/")
+    r = await flow.c.get(f"{NODES}/saved?project_id={flow.pid}", headers=flow.h)
 
-    await flow.add("back", "node_loader", params={"node_path": path})
+    await flow.add("back", "node_loader", params={"saved_id": r.json()[0]["id"]})
     await flow.add("escape", "node_loader", params={"node_path": "../../x.pkl"})
     status, steps = await flow.run()
     assert steps["back"][0] == "completed", steps

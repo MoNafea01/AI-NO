@@ -85,7 +85,7 @@ async def _clean_tables(_engine):
 
 
 @pytest_asyncio.fixture
-async def app(db_client):
+async def app(db_client, sync_db):
     from app.core.security import limiter
     from app.main import app as fastapi_app
 

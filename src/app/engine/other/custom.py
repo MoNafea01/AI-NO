@@ -7,10 +7,9 @@ from app.core.paths import safe_join
 from app.core.utils import get_clean_file_name
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
-from ..connections import output_kind
-from ..exceptions import DataLoadError, ValidationError
+from ..exceptions import DataLoadError, SavedNodeError, ValidationError
 from ..repositories import saved
-from ..repositories.execution import EnginePersistence, write_pickle
+from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 
 
@@ -153,23 +152,6 @@ class _SourceNode(BaseNode):
         return payload
 
 
-class NodeTemplateSaver(_SourceNode):
-    """Saves the connected node as a reusable template of the project's owner."""
-
-    source_ports = ("node", "data", "architecture")
-    # Must differ from "save_template", which save_result stores under a fixed name.
-    reported_task = "template_saver"
-
-    def execute(self):
-        from ..repositories.templates import save_template
-
-        name = self.params.get("name")
-        template_id = save_template(
-            self.project_id, self._source_ref(), name, self.params.get("description", "")
-        )
-        return self._finish(f"Saved as template '{name}'", template_id)
-
-
 def _on_this_computer(path: str) -> bool:
     """A full path chosen by the user of the local edition, whose computer this is.
 
@@ -200,66 +182,63 @@ def _file_name(wanted: str, node: dict, saver_id: str) -> str:
 class NodeSaver(_SourceNode):
     """Saves a copy of the connected node's result, to be loaded again by a ``node_loader``.
 
-    ``node_path`` is a folder: in the local edition any folder of the computer, otherwise
-    (and by default) one inside the project's directory.  The output is the file's path,
-    which is what a ``node_loader`` takes as ``node_path``: full on this computer, and
-    relative to the project's directory otherwise.
+    ``level`` says where it can be seen, see ``repositories/saved.py``.  ``node_path`` is a
+    folder: in the local edition any folder of the computer.  Otherwise the result is kept
+    with ours, and the folder is only a part of its name.  The output is that path.
     """
 
     source_ports = ("Node", "Data")
     reported_task = "node_saver"
 
     def execute(self):
-        from ..repositories.templates import load_source
-
-        node, data = load_source(self._source_ref(), self.project_id)
+        source = saved.load_source(self._source_ref(), self.project_id)
         folder = str(self.params.get("node_path") or "saved").strip()
-        name = _file_name(str(self.params.get("file_name") or "").strip(), node, self.node_id)
+        name = _file_name(str(self.params.get("file_name") or "").strip(), source[0], self.node_id)
         if _on_this_computer(folder):
-            where = path = os.path.join(folder, name)
+            where = os.path.join(folder, name)
         else:
             base = os.path.join(SAVING_DIR, str(self.project_id))
             os.makedirs(base, exist_ok=True)
             path = safe_join(base, folder, name)
             where = os.path.relpath(path, os.path.realpath(base)).replace(os.sep, "/")
-        write_pickle(data, path)
-        saved.record(
+        title = os.path.splitext(name)[0]
+        saved.save(
             self.project_id,
+            self._source_ref(),
+            title,
+            level=str(self.params.get("level") or "workflow"),
+            workflow_id=self.workflow_id,
             path=where,
-            kind="model" if self.in_ports.get("Node") else "data",
-            name=os.path.splitext(name)[0],
-            node_name=node["node_name"],
-            port_type=output_kind(
-                self.project_id,
-                node["node_name"],
-                node["params"],
-                self._source_ref().partition(":")[2],
-            ),
+            saver_id=self.node_id,
+            source=source,
         )
-        return self._finish(f"Saved to {where}", where)
+        return self._finish(
+            f"Saved to {where}" if saved.is_outside(where) else f"Saved as {title}", where
+        )
 
 
-class NodeTemplateLoader(_SourceNode):
-    """Loads a template (``template_id``) or a file saved in the project (``node_path``)."""
+class NodeLoader(_SourceNode):
+    """Loads a saved node (``saved_id``) or a saved file (``node_path``)."""
 
     reported_task = "node_loader"
 
     def execute(self):
-        from ..repositories.templates import load_template
-
-        template_id = self.params.get("template_id")
-        node_path = self.params.get("node_path")
-        if template_id:
-            return self._finish("Template loaded", load_template(self.project_id, template_id))
-        if not node_path:
-            raise ValidationError(["Choose a template or a saved node first"])
-        if _on_this_computer(str(node_path)):
-            if not os.path.isfile(node_path):
-                raise DataLoadError(f"File not found: {node_path}")
-            # Opening a pickle runs the code in it: the user picked a file of their own.
-            return self._finish(f"Loaded from {node_path}", joblib.load(node_path))
-        path = safe_join(os.path.join(SAVING_DIR, str(self.project_id)), str(node_path))
-        data = EnginePersistence._load_data_by_path(path, self.project_id)
-        if data is None:
-            raise DataLoadError(f"Saved node not found: {node_path}")
-        return self._finish(f"Loaded from {node_path}", data)
+        node_path = str(self.params.get("node_path") or "")
+        wanted = self.params.get("saved_id")
+        if not wanted and not node_path:
+            raise ValidationError(["Choose a saved node first"])
+        row = saved.find(self.project_id, self.params)
+        if wanted and row is None:
+            raise SavedNodeError("The saved node was deleted. Choose another one")
+        path = str(row.path or "") if row else node_path
+        name = row.name if row else node_path
+        if not _on_this_computer(path):
+            if os.path.isabs(path):
+                raise ValidationError(["This file is on another computer"])
+            if row is None:
+                safe_join(os.path.join(SAVING_DIR, str(self.project_id)), path)  # or it raises
+        # Opening a pickle runs the code in it: ours, or a file the user picked.
+        file = saved.file_for(self.project_id, self.params)
+        if not file or not os.path.isfile(file):
+            raise DataLoadError(f"The file of {name} is missing")
+        return self._finish(f"Loaded {name}", joblib.load(file))
