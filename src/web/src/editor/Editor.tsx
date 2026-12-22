@@ -19,6 +19,8 @@ import { Publish } from "./Publish";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
+const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
+
 export default function Editor() {
   const { projectId = "", workflowId } = useParams();
   const { pathname } = useLocation();
@@ -223,6 +225,22 @@ function Bench(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, [running, runNow]);
 
+  const { undo, redo } = store;
+  useEffect(() => {
+    // By the key's place, so it also works with an Arabic layout.
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector("dialog[open]")) return;
+      const again = event.code === "KeyY" || (event.code === "KeyZ" && event.shiftKey);
+      if (!again && event.code !== "KeyZ") return;
+      // A text field undoes its own typing.
+      if ((event.target as Element).closest?.("textarea, input:not([type=checkbox], [type=radio], [type=range])")) return;
+      event.preventDefault();
+      (again ? redo : undo)();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [redo, undo]);
+
   return (
     <div className="bench">
       <header className="topbar">
@@ -238,6 +256,16 @@ function Bench(props: {
           {project.name}
         </strong>
         {isSubflow ? <span className="subflow-mark">Subflow</span> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
+        <div className="undo-buttons" role="group" aria-label="Undo and redo">
+          <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
+            title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
+          </button>
+          <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
+            title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
+            <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
+          </button>
+        </div>
         <span className={`save-state ${store.saveState}`} role="status">
           {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
         </span>

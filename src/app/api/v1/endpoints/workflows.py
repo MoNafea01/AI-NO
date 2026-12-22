@@ -213,7 +213,7 @@ async def update_workflow(
     body: WorkflowUpdate,
     _project=Depends(require_project),
 ):
-    """Update workflow name/description."""
+    """Update a workflow's name, description or which saved version is the current one."""
     repo = WorkflowRepository(request.app.state.db_client)
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:
@@ -223,6 +223,12 @@ async def update_workflow(
         kwargs["name"] = body.name
     if body.description is not None:
         kwargs["description"] = body.description
+    if "current_version" in body.model_fields_set:
+        snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
+        version = body.current_version
+        # One that was deleted cannot be the current one.
+        known = version is not None and await snap_repo.get_by_version(workflow_id, version)
+        kwargs["current_version"] = version if known else None
     if not kwargs:
         raise HTTPException(status_code=400, detail="No fields to update")
     return await repo.update(workflow_id, **kwargs)
@@ -517,57 +523,10 @@ async def restore_snapshot(
     return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
 
 
-@workflow_router.post("/{project_id}/{workflow_id}/snapshots/undo")
-async def undo_snapshot(
-    request: Request,
-    project_id: Id,
-    workflow_id: Id,
-    _project=Depends(require_project),
-):
-    """Undo: restore the previous snapshot version."""
-    wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get_for_project(workflow_id, project_id)
-    if not wf:
-        raise HTTPException(status_code=404, detail="Workflow not found")
-    if not wf.current_version or wf.current_version <= 1:
-        raise HTTPException(status_code=400, detail="Nothing to undo")
-
-    snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_previous(workflow_id, wf.current_version)
-    if not snap:
-        raise HTTPException(status_code=404, detail="Previous snapshot not found")
-
-    return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
-
-
-@workflow_router.post("/{project_id}/{workflow_id}/snapshots/redo")
-async def redo_snapshot(
-    request: Request,
-    project_id: Id,
-    workflow_id: Id,
-    _project=Depends(require_project),
-):
-    """Redo: restore the next snapshot version."""
-    wf_repo = WorkflowRepository(request.app.state.db_client)
-    wf = await wf_repo.get_for_project(workflow_id, project_id)
-    if not wf:
-        raise HTTPException(status_code=404, detail="Workflow not found")
-    if not wf.current_version:
-        raise HTTPException(status_code=400, detail="Nothing to redo")
-
-    snap_repo = WorkflowSnapshotRepository(request.app.state.db_client)
-    snap = await snap_repo.get_next(workflow_id, wf.current_version)
-    if not snap:
-        raise HTTPException(status_code=400, detail="Nothing to redo")
-
-    return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
-
-
 async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
     """Replace a workflow's nodes with a snapshot's, remapping ids and ports.
 
-    Shared by restore / undo / redo.  Deletes the current nodes (and their
-    ``.pkl`` files), recreates each snapshot entry with a fresh id, rewrites
+    Deletes the current nodes (and their ``.pkl`` files), recreates each snapshot entry with a fresh id, rewrites
     port references through the id map, bumps ``current_version`` and drops the
     execution cache.
     """

@@ -86,7 +86,7 @@ export const newOrder = (shown: string[], before: string[] = []): string[] => [
 ];
 
 /** How a node is drawn, besides its name and place: what a copy of it takes along. */
-export const lookOf = ({ gui_meta }: ApiNode) => ({
+export const lookOf = ({ gui_meta }: Pick<ApiNode, "gui_meta">) => ({
   input_group: gui_meta?.input_group,
   output_group: gui_meta?.output_group,
   direction: gui_meta?.direction,

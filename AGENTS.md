@@ -54,6 +54,13 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   order; the React Query cache is the only copy of the nodes. `edits.ts` collects the edits of a second into one
   `PUT /nodes/?project_id=`, with the last value of each. Anything else that is sent goes through `save`, or waits
   for `settled()`, so that the collected edits go first.
+- Undo and redo (`steps.ts`): a step is the difference between the nodes before and after a change, kept in the tab's
+  `sessionStorage` (never in `workflow_snapshots`: those are the versions a user saves). In `useWorkflow`, `patch` / `add` /
+  `remove` are steps, and `put` / `erase` are not; everything changed in one go is one step. A value that is no longer what
+  the step left is not touched. Deleted nodes come back under new ids, which `Steps.rename` puts in the other steps.
+  Restoring a saved version is one step too (`store.restore`). `store.reload()` forgets the steps, so call it when the
+  server replaced nodes in another way.
+- In an edit, null for a `gui_meta` setting removes it.
 - A connection is written only to the target's `in_ports`.
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
@@ -243,8 +250,7 @@ src/app/
   truncates later versions. Workflows keep at most 10 snapshots. At capacity, the API
   returns 409 with the least-recently-used candidate until the UI confirms its `evict_id`.
   `last_used_at` is set on save and updated on restore; History lists most recently used
-  first and supports explicitly deleting one snapshot. Undo/redo navigate to the nearest
-  existing version, since deletions and LRU eviction can leave version-number gaps.
+  first and supports explicitly deleting one snapshot.
 - Cache: `payload.exec_hash` records which execution produced the `.pkl`. A cache hit needs
   that hash to match *and* the file to exist, because each execution overwrites the file.
 - `engine/finite.py`: nodes that train or predict refuse NaN and infinite values in X and y and say what to do
@@ -364,5 +370,5 @@ src/app/
 - An export has a `format_version` (`project_transfer.py`); only files of the current one can be imported. Raise it when
   what is in the file changes: there is no support for older files.
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
-- Snapshot restore/undo/redo share `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
+- Snapshot restore is `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
 - Snapshot LRU tracking uses `workflow_snapshots.last_used_at`.

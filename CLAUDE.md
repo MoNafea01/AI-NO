@@ -14,7 +14,7 @@ split, authorization rules, and known pitfalls. Read it first.
 - **Snapshot history**: saving after restoring an older version preserves later
   versions. History is ordered by `last_used_at`; at 10 versions the API asks the UI
   to confirm eviction of the least recently used one. Users can delete a single
-  snapshot, and undo/redo skip version-number gaps.
+  snapshot.
 - **Destructive endpoint removed**: `DELETE /api/v1/nodes/clear-all` (wiped all
   users' data) and its repo methods are gone.
 - **Path containment**: `app/core/paths.py::safe_join` guards a loader's

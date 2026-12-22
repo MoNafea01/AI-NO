@@ -62,6 +62,9 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Show a cable as two markers with the output's name, one at each end; pick one for an empty
   input from a list. Only the drawing changes, not the connection
 
+### Undo and redo ✅
+- [x] Take back single changes (Ctrl+Z, Ctrl+Shift+Z), kept in the browser tab; the versions in History stay apart
+
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
 

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run } from "../api";
+import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run, type Snapshot } from "../api";
 import { Edits } from "../edits";
 import {
-  cables, type Connection, connections, hasOutput, inputLayout, isMarked, isSubflow, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
+  type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
+import { describeStep, patchesOf, possible, reversed, type Shape, Steps } from "../steps";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
@@ -18,11 +19,12 @@ function applyPatch(node: ApiNode, patch: NodePatch): ApiNode {
       marked_inputs,
     }).filter(([, v]) => v !== undefined),
   );
+  const look = Object.fromEntries(Object.entries({ ...node.gui_meta, ...gui }).filter(([, v]) => v !== null));
   const rerun = rest.params !== undefined || rest.in_ports !== undefined;
   return {
     ...node,
     ...rest,
-    gui_meta: { ...node.gui_meta, ...gui },
+    gui_meta: look,
     status: rerun ? "pending" : node.status,
   };
 }
@@ -149,7 +151,14 @@ export function useWorkflow(pid: string, wid: string) {
   }, [edits]);
 
   // ── Editing ──
-  const patch = useCallback(
+  const [, showSteps] = useState(0);
+  const steps = useMemo(() => new Steps(wid, current, () => showSteps((n) => n + 1)), [current, wid]);
+  const note = useCallback((): void => {
+    steps.note();
+  }, [steps]);
+
+  /** Change a node, without it being a step to undo. */
+  const put = useCallback(
     (id: string, values: NodePatch) => {
       change((nodes) => nodes.map((n) => (n.id === id ? applyPatch(n, values) : n)));
       setSaveState("saving");
@@ -157,38 +166,59 @@ export function useWorkflow(pid: string, wid: string) {
     },
     [change, edits],
   );
+  const patch = useCallback(
+    (id: string, values: NodePatch) => {
+      note();
+      put(id, values);
+    },
+    [note, put],
+  );
 
   /** In a used subflow: make parameters that were changed here follow the subflow again. */
   const resetParams = useCallback(
     async (id: string, names: string[]) => {
       const node = await save(() => api.resetParams(id, names));
-      if (node) change((nodes) => nodes.map((n) => (n.id === id ? { ...n, params: node.params, status: node.status } : n)));
+      if (!node) return;
+      note();
+      change((nodes) => nodes.map((n) => (n.id === id ? { ...n, params: node.params, status: node.status } : n)));
     },
-    [change, save],
+    [change, note, save],
   );
 
+  const adding = useRef(0);
   const addAll = useCallback(
-    async (create: () => Promise<ApiNode[]>) => {
+    async (create: () => Promise<ApiNode[]>, before = note) => {
+      adding.current += 1;
       const added = await save(create, true);
-      if (added) change((nodes) => [...nodes, ...added]);
+      adding.current -= 1;
+      if (added) {
+        before();
+        change((nodes) => [...nodes, ...added]);
+      }
       return added;
     },
-    [change, save],
+    [change, note, save],
   );
   const add = useCallback(
-    async (create: () => Promise<ApiNode>) => (await addAll(async () => [await create()]))?.[0],
-    [addAll],
+    async (create: () => Promise<ApiNode>, before = note) => (await addAll(async () => [await create()], before))?.[0],
+    [addAll, note],
   );
 
   /** Put the same version of a subflow in the workflow again; also gives the copy of each node in it. */
   const addSubflowAgain = useCallback(
-    async (subflow: ApiNode, place: { location_x: number; location_y: number }, name = nodeTitle(subflow), nodes = current()) => {
+    async (
+      subflow: Shape,
+      place: { location_x: number; location_y: number },
+      name: string,
+      nodes: Shape[] = current(),
+      before = note,
+    ) => {
       const { subflow_id, version } = subflow.params as { subflow_id: string; version: number };
       const old = nodes.filter((n) => n.parent_id === subflow.id);
-      const added = await addAll(() => api.useSubflow(subflow_id, pid, wid, { version, ...place }));
+      const added = await addAll(() => api.useSubflow(subflow_id, pid, wid, { version, ...place }), before);
       if (!added) return null;
       const [frame, ...inside] = added;
-      patch(frame!.id, { displayed_name: name, direction: subflow.gui_meta?.direction });
+      put(frame!.id, { displayed_name: name, direction: subflow.gui_meta?.direction });
       const copies = new Map(old.flatMap((n) => {
         const copy = inside.find((c) => c.origin_id === n.origin_id);
         return copy ? [[n.id, copy.id] as const] : [];
@@ -196,11 +226,11 @@ export function useWorkflow(pid: string, wid: string) {
       // With the parameters that were changed there.
       for (const n of old) {
         const copy = inside.find((c) => c.id === copies.get(n.id));
-        if (copy && JSON.stringify(copy.params) !== JSON.stringify(n.params)) patch(copy.id, { params: n.params ?? {} });
+        if (copy && JSON.stringify(copy.params) !== JSON.stringify(n.params)) put(copy.id, { params: n.params ?? {} });
       }
       return { id: frame!.id, copies };
     },
-    [addAll, current, patch, pid, wid],
+    [addAll, current, note, pid, put, wid],
   );
 
   const connect = useCallback(
@@ -244,7 +274,6 @@ export function useWorkflow(pid: string, wid: string) {
       const node = current().find((n) => n.id === id);
       if (!node) return;
       const all = connections(current());
-      const marked = new Set(all.filter((c) => isMarked(current().find((n) => n.id === c.target), c.input)));
       const used = all.filter((c) => c.source === id);
       const before = {
         input_group: inputLayout(node, component),
@@ -264,74 +293,165 @@ export function useWorkflow(pid: string, wid: string) {
         ...all.filter((c) => c.target === id && !inputs.has(c.input)),
         ...used.filter((c) => !hasOutput(component, after.output_group, c.sourcePort)),
       ];
+      const step = steps.note();
       patch(id, after);
       if (!cut.length) return;
       disconnect(cut);
       toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} that had no matching port`, {
-        action: {
-          label: "Undo",
-          run: () => {
-            patch(id, before);
-            cut.forEach((c) => connect(c, marked.has(c)));
-          },
-        },
+        action: { label: "Undo", run: () => void travel.current("undo", step) },
       });
     },
-    [connect, current, disconnect, patch, toast],
+    [current, disconnect, patch, steps, toast],
+  );
+
+  /** Take nodes away, and the cables to them. A subflow goes with everything in it. */
+  const erase = useCallback(
+    (ids: string[]) => {
+      const chosen = new Set(ids);
+      const deleted = current().filter((n) => chosen.has(n.id) || chosen.has(n.parent_id ?? ""));
+      const gone = new Set(deleted.map((n) => n.id));
+      for (const node of current()) {
+        if (gone.has(node.id)) continue;
+        const in_ports = withoutRefs(node.in_ports, gone);
+        if (in_ports !== (node.in_ports ?? in_ports)) put(node.id, { in_ports });
+      }
+      change((nodes) => nodes.filter((n) => !gone.has(n.id)));
+      const cards = deleted.filter((n) => !gone.has(n.parent_id ?? ""));
+      for (const { id } of cards) void save(() => api.deleteNode(id));
+      return cards;
+    },
+    [change, current, put, save],
   );
 
   const remove = useCallback(
     (ids: string[]) => {
-      const chosen = new Set(ids);
-      // A subflow goes with everything in it.
-      const gone = new Set(current().flatMap((n) => (chosen.has(n.id) || chosen.has(n.parent_id ?? "") ? n.id : [])));
-      const deleted = current().filter((n) => gone.has(n.id));
+      const step = steps.note();
+      const deleted = erase(ids);
       if (!deleted.length) return;
-      const cut = connections(current()).filter((c) => gone.has(c.source) !== gone.has(c.target));
-      const before = new Map(current().map((n) => [n.id, n]));
-      for (const node of current()) {
-        if (gone.has(node.id)) continue;
-        const in_ports = withoutRefs(node.in_ports, gone);
-        if (in_ports !== (node.in_ports ?? in_ports)) patch(node.id, { in_ports });
-      }
-      change((nodes) => nodes.filter((n) => !gone.has(n.id)));
-      for (const id of ids) void save(() => api.deleteNode(id));
-
-      async function undo() {
-        // Deleted nodes cannot come back under their old id, so make equal ones.
-        const renamed = new Map<string, string>();
-        for (const node of deleted) {
-          if (node.parent_id && gone.has(node.parent_id)) continue; // comes back with its subflow
-          if (isSubflow(node)) {
-            const place = { location_x: node.gui_meta?.location_x ?? 0, location_y: node.gui_meta?.location_y ?? 0 };
-            const again = await addSubflowAgain(node, place, nodeTitle(node), deleted);
-            again?.copies.forEach((copy, id) => renamed.set(id, copy));
-            continue;
-          }
-          const copy = await add(() =>
-            api.createNode(pid, wid, {
-              node_name: node.node_name,
-              params: node.params ?? {},
-              displayed_name: node.gui_meta?.displayed_name ?? node.node_name,
-              location_x: node.gui_meta?.location_x ?? 0,
-              location_y: node.gui_meta?.location_y ?? 0,
-              ...lookOf(node),
-            }),
-          );
-          if (copy) renamed.set(node.id, copy.id);
-        }
-        const inner = cables(deleted).map((c) => c.real);
-        for (const c of [...inner, ...cut]) {
-          const again = { ...c, source: renamed.get(c.source) ?? c.source, target: renamed.get(c.target) ?? c.target };
-          connect(again, isMarked(before.get(c.target), c.input));
-        }
-      }
-      toast(ids.length === 1 ? `Deleted ${nodeTitle(deleted.find((n) => chosen.has(n.id))!)}` : `Deleted ${ids.length} nodes`, {
-        action: { label: "Undo", run: () => void undo() },
+      toast(deleted.length === 1 ? `Deleted ${nodeTitle(deleted[0]!)}` : `Deleted ${deleted.length} nodes`, {
+        action: { label: "Undo", run: () => void travel.current("undo", step) },
       });
     },
-    [add, addSubflowAgain, change, connect, current, patch, pid, save, toast, wid],
+    [erase, steps, toast],
   );
+
+  /**
+   * Make deleted nodes again. They cannot have their old ids, so it gives the new one of each; or null if one
+   * could not be made.
+   */
+  const recreate = useCallback(
+    async (nodes: Shape[]) => {
+      const names = new Map<string, string>();
+      const quietly = () => {};
+      const giveUp = () => {
+        erase([...names.values()]);
+        return null;
+      };
+      const frames = new Set(nodes.filter((n) => n.node_name === "subflow").map((n) => n.id));
+      for (const node of nodes) {
+        if (frames.has(node.parent_id ?? "")) continue; // comes with its subflow
+        const place = { location_x: node.gui_meta?.location_x ?? 0, location_y: node.gui_meta?.location_y ?? 0 };
+        const name = node.gui_meta?.displayed_name ?? node.node_name;
+        if (frames.has(node.id)) {
+          const again = await addSubflowAgain(node, place, name, nodes, quietly);
+          if (!again) return giveUp();
+          names.set(node.id, again.id);
+          again.copies.forEach((copy, id) => names.set(id, copy));
+          continue;
+        }
+        const { node_name, params } = node;
+        const copy = await add(
+          () => api.createNode(pid, wid, { node_name, params: params ?? {}, displayed_name: name, ...place, ...lookOf(node) }),
+          quietly,
+        );
+        if (!copy) return giveUp();
+        names.set(node.id, copy.id);
+      }
+      // Now that all of them are there, their cables. Those inside a subflow came with it.
+      const there = new Set(current().map((n) => n.id));
+      for (const node of nodes) {
+        const id = names.get(node.id);
+        if (!id || (frames.has(node.parent_id ?? "") && node.node_name !== "subflow_input")) continue;
+        const in_ports = Object.fromEntries(
+          Object.entries(node.in_ports ?? {}).flatMap(([input, ref]) => {
+            const [source = "", port] = ref.split(":");
+            const now = names.get(source) ?? source;
+            return there.has(now) ? [[input, `${now}:${port}`]] : [];
+          }),
+        );
+        if (Object.keys(in_ports).length) put(id, { in_ports, marked_inputs: node.gui_meta?.marked_inputs ?? [] });
+      }
+      return names;
+    },
+    [add, addSubflowAgain, current, erase, pid, put, wid],
+  );
+
+  // ── Undo and redo ──
+  const travelling = useRef(false);
+  const later = useRef<["undo" | "redo", number?][]>([]); // asked for while a node was on its way back
+  const travel = useRef<(way: "undo" | "redo", id?: number) => Promise<void>>(async () => {});
+  travel.current = async (way, id) => {
+    if (travelling.current) return void later.current.push([way, id]);
+    travelling.current = true;
+    try {
+      if (adding.current) await settled(); // a node on its way is the last step
+      steps.close();
+      const next = id === undefined ? (way === "undo" ? steps.done : steps.undone).at(-1) : steps.find(id);
+      if (next?.restored && run && isActive(run.status)) {
+        toast(`Stop the run first: this would replace the nodes that are running.`);
+        return;
+      }
+      const moved = steps.move(way, id);
+      if (!moved) return;
+      const wanted = () => (way === "undo" ? reversed(steps.find(moved.id)!) : steps.find(moved.id)!);
+      if (wanted().created.length) {
+        const names = await recreate(wanted().created);
+        if (!names) {
+          // The message about it is on the screen, and it can be tried again.
+          steps.move(way === "undo" ? "redo" : "undo", moved.id);
+          return;
+        }
+        steps.rename(names);
+      }
+      const { edits: all, deleted } = wanted();
+      const now = possible(all, current());
+      for (const [node, values] of patchesOf(now, current())) put(node, values);
+      erase(deleted.map((n) => n.id));
+      if (moved.restored) {
+        const { from, to } = moved.restored;
+        void save(() => api.updateWorkflow(pid, wid, { current_version: way === "undo" ? from : to })).then(() =>
+          queryClient.invalidateQueries({ queryKey: ["snapshots", wid] }),
+        );
+      }
+      if (now.length === all.length) return;
+      steps.narrow(moved.id, now);
+      toast(
+        now.length || moved.created.length || moved.deleted.length
+          ? `Only part of this could be ${way === "undo" ? "undone" : "redone"}: the rest was changed since.`
+          : `Couldn't ${way} this: it was changed since, maybe in another window.`,
+      );
+    } finally {
+      travelling.current = false;
+      const next = later.current.shift();
+      if (next) void travel.current(...next);
+    }
+  };
+  const undo = useCallback(() => void travel.current("undo"), []);
+  const redo = useCallback(() => void travel.current("redo"), []);
+
+  /** Put a saved version in the place of what is on the canvas. */
+  const restore = async (version: Snapshot, name: string) => {
+    await settled();
+    const from = (await api.snapshots(pid, wid)).find((s) => s.is_current)?.version ?? null;
+    await api.restoreSnapshot(pid, wid, version.id);
+    const nodes = await api.nodes(pid, wid);
+    steps.close();
+    steps.note({ name, from, to: version.version });
+    change(() => nodes);
+    void queryClient.invalidateQueries({ queryKey: ["snapshots", wid] });
+    await refreshResults();
+  };
+  const nameOf = (list: Steps["done"]) => (list.length ? describeStep(list.at(-1)!, nodesQuery.data ?? []) : null);
 
   // ── Running ──
   const [run, setRun] = useState<Run | null>(null);
@@ -436,7 +556,12 @@ export function useWorkflow(pid: string, wid: string) {
     /** Resolves once every edit made so far has reached the server. */
     settled,
     patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, remove, start, cancel,
+    undo, redo, restore,
+    /** What undoing takes back and what redoing does again, or null. */
+    undoable: nameOf(steps.done), redoable: nameOf(steps.undone),
+    /** The server replaced nodes, so the steps made with the old ones are of no use. */
     reload: async () => {
+      steps.clear();
       await queryClient.invalidateQueries({ queryKey: key });
       await refreshResults();
     },

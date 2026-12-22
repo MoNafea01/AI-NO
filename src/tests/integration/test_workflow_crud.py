@@ -82,7 +82,7 @@ async def test_a_workflow_has_a_description_that_its_copy_keeps(client, user_a, 
     }
 
 
-async def test_snapshot_save_list_restore_undo_redo(client, user_a, project, workflow):
+async def test_snapshot_save_list_restore(client, user_a, project, workflow):
     pid, wid = project["id"], workflow["id"]
     h = user_a["headers"]
 
@@ -92,20 +92,29 @@ async def test_snapshot_save_list_restore_undo_redo(client, user_a, project, wor
 
     r = await client.post(f"/api/v1/workflows/{pid}/{wid}/snapshots?label=second", headers=h)
     assert r.status_code == 200
-    v2 = r.json()["version"]
-    assert v2 == v1 + 1
+    assert r.json()["version"] == v1 + 1
 
     r = await client.get(f"/api/v1/workflows/{pid}/{wid}/snapshots", headers=h)
     assert r.status_code == 200
     assert len(r.json()) == 2
+    first = next(s["id"] for s in r.json() if s["version"] == v1)
 
-    r = await client.post(f"/api/v1/workflows/{pid}/{wid}/snapshots/undo", headers=h)
+    r = await client.post(f"/api/v1/workflows/{pid}/{wid}/snapshots/{first}/restore", headers=h)
     assert r.status_code == 200
     assert r.json()["current_version"] == v1
 
-    r = await client.post(f"/api/v1/workflows/{pid}/{wid}/snapshots/redo", headers=h)
-    assert r.status_code == 200
-    assert r.json()["current_version"] == v2
+    async def current(version):
+        r = await client.put(
+            f"/api/v1/workflows/{pid}/{wid}", json={"current_version": version}, headers=h
+        )
+        assert r.status_code == 200, r.text
+        listed = (await client.get(f"/api/v1/workflows/{pid}/{wid}/snapshots", headers=h)).json()
+        return [s["version"] for s in listed if s["is_current"]]
+
+    assert await current(v1 + 1) == [v1 + 1]
+    assert await current(99) == []
+    await client.put(f"/api/v1/workflows/{pid}/{wid}", json={"name": "Renamed"}, headers=h)
+    assert await current(v1) == [v1] and await current(None) == []
 
 
 async def test_run_status_unknown_run_is_404(client, user_a):
@@ -134,8 +143,6 @@ async def test_ten_versions_are_kept_and_the_least_used_goes_first(
     assert [s["label"] for s in listed][:2] == ["v11", "v1"]
     assert len(listed) == 10 and ids[1] not in {s["id"] for s in listed}
 
-    # Undo and redo step over versions that were deleted.
     assert (await client.delete(f"{url}/{ids[9]}", headers=user_b["headers"])).status_code == 404
     assert (await client.delete(f"{url}/{ids[9]}", headers=h)).is_success
-    assert (await client.post(f"{url}/undo", headers=h)).json()["current_version"] == 9
-    assert (await client.post(f"{url}/redo", headers=h)).json()["current_version"] == 11
+    assert len((await client.get(url, headers=h)).json()) == 9

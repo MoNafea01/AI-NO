@@ -1,4 +1,4 @@
-"""Workflow snapshot repository — CRUD for undo/redo checkpoints."""
+"""Workflow snapshot repository — CRUD for the saved versions of a workflow."""
 
 import logging
 from datetime import datetime, timezone
@@ -46,32 +46,6 @@ class WorkflowSnapshotRepository(BaseRepository[WorkflowSnapshot]):
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowSnapshot).filter_by(workflow_id=workflow_id, version=version)
-            )
-            return result.scalar_one_or_none()
-
-    async def get_previous(self, workflow_id: str, version: int) -> WorkflowSnapshot | None:
-        async with self.session_factory() as session:
-            result = await session.execute(
-                select(WorkflowSnapshot)
-                .where(
-                    WorkflowSnapshot.workflow_id == workflow_id,
-                    WorkflowSnapshot.version < version,
-                )
-                .order_by(WorkflowSnapshot.version.desc())
-                .limit(1)
-            )
-            return result.scalar_one_or_none()
-
-    async def get_next(self, workflow_id: str, version: int) -> WorkflowSnapshot | None:
-        async with self.session_factory() as session:
-            result = await session.execute(
-                select(WorkflowSnapshot)
-                .where(
-                    WorkflowSnapshot.workflow_id == workflow_id,
-                    WorkflowSnapshot.version > version,
-                )
-                .order_by(WorkflowSnapshot.version)
-                .limit(1)
             )
             return result.scalar_one_or_none()
 
