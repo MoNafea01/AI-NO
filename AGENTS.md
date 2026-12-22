@@ -96,6 +96,7 @@ src/app/
     runner.py          # run_workflow_job(): executes one run, whatever started it
     cancellation.py    # Cooperative cancel checks (between nodes and training batches)
     compute.py         # CPU or GPU: what this computer has, what a node asked for
+    finite.py          # NaN / infinite values in the data of a model
     images.py          # Image datasets: zip or folder with one folder per class
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
@@ -182,6 +183,8 @@ src/app/
   existing version, since deletions and LRU eviction can leave version-number gaps.
 - Cache: `payload.exec_hash` records which execution produced the `.pkl`. A cache hit needs
   that hash to match *and* the file to exist, because each execution overwrites the file.
+- `engine/finite.py`: nodes that train or predict refuse NaN and infinite values in X and y and say what to do
+  (`data_problem`). NaN in X is allowed for scikit-learn models that handle it (their `allow_nan` tag: trees, forests).
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
   Templates (`ARTIFACT_DIR/_templates/<id>.pkl`) are the one exception, and are opened only

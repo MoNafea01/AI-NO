@@ -3,6 +3,7 @@ from sklearn.metrics import log_loss
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..configs.defaults import METRICS as metrics
+from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder, model_input
 
@@ -79,6 +80,8 @@ class Evaluator(BaseNode):
             err = "Evaluation needs Model, X and y. Please check that all three are connected."
         elif any(isinstance(i, str) for i in [model, self.X, self.y]):
             err = "Failed to load Nodes. At least one port ref returned an error."
+        else:
+            err = data_problem(model, self.X, self.y)
 
         if err:
             self.payload = err
