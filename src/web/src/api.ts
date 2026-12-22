@@ -360,6 +360,8 @@ export const api = {
     json<{ run_id: string }>("POST", `/workflows/${pid}/${wid}/run`, nodeIds),
   runs: (pid: string, wid: string) =>
     json<RunSummary[]>("GET", `/workflows/${pid}/${wid}/runs?limit=20`),
+  clearRuns: (pid: string, wid: string, only: "all" | "with_errors") =>
+    json<{ deleted: number }>("DELETE", `/workflows/${pid}/${wid}/runs${query({ only })}`),
   runDetails: (id: string) => json<Run>("GET", `/workflows/runs/${id}`),
   cancelRun: (id: string) => json<{ status: RunStatus }>("POST", `/workflows/runs/${id}/cancel`),
 

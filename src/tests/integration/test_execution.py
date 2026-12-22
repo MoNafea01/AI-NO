@@ -124,6 +124,30 @@ async def test_a_run_says_which_results_it_reused(make_flow):
     assert await reused("split") == {"split": False}  # the loader is not run at all
 
 
+async def test_clearing_runs_keeps_saved_versions_and_can_keep_the_good_runs(make_flow, user_b):
+    flow = await make_flow()
+    await flow.add("m", "ridge")
+    await flow.add("bad", "model_fitter")  # nothing connected: it fails
+    await flow.run()
+    await flow.run("m")
+    base = f"/api/v1/workflows/{flow.pid}/{flow.wid}"
+    saved = await flow.c.post(f"{base}/snapshots?label=keep", headers=flow.h)
+    assert saved.status_code in (200, 201), saved.text
+
+    async def statuses():
+        return [r["status"] for r in (await flow.c.get(f"{base}/runs", headers=flow.h)).json()]
+
+    assert await statuses() == ["completed", "completed_with_errors"]
+    other = await flow.c.delete(f"{base}/runs", headers=user_b["headers"])
+    assert other.status_code == 404  # not their workflow
+    r = await flow.c.delete(f"{base}/runs?only=with_errors", headers=flow.h)
+    assert r.json() == {"deleted": 1} and await statuses() == ["completed"]
+    r = await flow.c.delete(f"{base}/runs", headers=flow.h)
+    assert r.json() == {"deleted": 1} and await statuses() == []
+    versions = (await flow.c.get(f"{base}/snapshots", headers=flow.h)).json()
+    assert [v["label"] for v in versions] == ["keep"]
+
+
 async def test_identical_nodes_each_get_an_artifact(make_flow):
     flow = await make_flow()
     await flow.add("a", "lasso")
