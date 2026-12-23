@@ -127,6 +127,7 @@ async def test_nothing_is_sent_without_being_asked(computers, client, user_a):
     await a.round()
     assert set(a.link.asked) == {"GET"}
     assert (await a.sync.state())["projects"] == []
+    assert "not started" in (await a.sync.state())["server_compute"]["reason"]
     a.link.email = None
     a.link.asked.clear()
     await a.round()

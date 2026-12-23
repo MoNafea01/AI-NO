@@ -380,8 +380,10 @@ src/server/            # Not in what users install
   never a torch object, so it opens on any computer. Shapes are height, width, channels.
 - One setting of the user (`auto` / `cpu` / `gpu`, `/compute/device`) says what all networks train and predict on;
   the runner hands it to `engine/compute.py` when a run starts. It is no param, so it never makes a result old.
-  Predictions use the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
-  a separate process, because the server never loads PyTorch.
+  Predictions use the CPU if there is no GPU. `GET /compute/` tells the UI what there is; it asks
+  a separate process, because the API never loads PyTorch. On a server it is the worker's GPU, which the worker
+  records when it starts (`server/compute.py`, table `worker_gpu`). The sync answer has it too, for the user's
+  computer to show. It never changes what can be chosen there, as runs from there stay on that computer.
 - Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
   inputs, or old cached results keep being served.
 - scikit-learn nodes get images flattened to rows (`utils.as_rows` / `model_input`).

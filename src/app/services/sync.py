@@ -77,6 +77,7 @@ class ProjectSync:
         self._error: str | None = None  # why the server could not be asked
         self._again = False
         self._there: dict[str, dict] = {}  # what the server had last, by id
+        self._compute: dict | None = None  # what runs of the server can use
         self._version = 0  # goes up when something here was changed from there
         self._received: dict[str, int] = {}  # the same for one project
 
@@ -155,6 +156,7 @@ class ProjectSync:
             "version": self._version,
             "projects": projects,
             "elsewhere": elsewhere,
+            "server_compute": self._compute if who else None,
         }
 
     async def switch(self, project_id: str, on: bool) -> None:
@@ -229,7 +231,7 @@ class ProjectSync:
             who = await asyncio.to_thread(self._link.who)
             self._error, self._again = None, False
             if not who:
-                self._there = {}
+                self._there, self._compute = {}, None
                 return
             try:
                 await self._round(who)
@@ -241,6 +243,7 @@ class ProjectSync:
         if status != 200:
             raise AccountError(_reason(answer))
         there = self._there = {p["id"]: p for p in answer["projects"]}
+        self._compute = answer.get("compute")
         gone = set(answer["deleted"])
         user = await self._user()
         found = await designs(self._db, user)

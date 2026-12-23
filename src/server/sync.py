@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.schemas.base import BaseSchema
+from app.api.schemas.response import ComputeResponse
 from app.api.v1.endpoints._helpers import require_no_run
 from app.api.v1.endpoints.projects import _owned_by, delete_project
 from app.core.auth import get_current_user
@@ -10,6 +11,8 @@ from app.core.ids import Id
 from app.db.sql.models.workflow import Workflow
 from app.services import project_sync
 from app.services.project_sync import ChangedError, DeletedError, Design, DesignError
+
+from .compute import gpu_of_the_worker
 
 sync_router = APIRouter(prefix="/sync", tags=["sync"])
 
@@ -24,6 +27,7 @@ class SyncedProject(BaseSchema):
 class SyncState(BaseSchema):
     projects: list[SyncedProject]
     deleted: list[Id]
+    compute: ComputeResponse  # what runs of the server can use
 
 
 class SyncedDesign(BaseSchema):
@@ -55,7 +59,11 @@ async def _find(request: Request, user: dict, project_id: str) -> SyncedDesign:
 
 
 @sync_router.get("/projects", response_model=SyncState)
-async def list_synced(request: Request, user: dict = Depends(get_current_user)):
+async def list_synced(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    compute: ComputeResponse = Depends(gpu_of_the_worker),
+):
     """What is here, to compare with what a computer has."""
     db = request.app.state.db_client
     found = await project_sync.designs(db, user["id"])
@@ -70,6 +78,7 @@ async def list_synced(request: Request, user: dict = Depends(get_current_user)):
             for project_id, design in found.items()
         ],
         "deleted": await project_sync.deleted_projects(db, user["id"]),
+        "compute": compute,
     }
 
 

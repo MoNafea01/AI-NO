@@ -92,7 +92,7 @@ def test_a_token_that_ran_out_is_renewed(server, store):
     link = AccountLink()
     link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     who = link.who()
-    assert link.request(who, "GET", "/sync/projects") == (200, {"projects": [], "deleted": []})
+    assert link.request(who, "GET", "/sync/projects")[0] == 200
     link._access = "ran.out.now"
     assert link.request(who, "GET", "/sync/projects")[0] == 200
     with pytest.raises(AccountError):  # somebody else signed in meanwhile

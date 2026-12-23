@@ -399,6 +399,9 @@ To let the worker train on an NVIDIA GPU (the first build downloads a few gigaby
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build celery-worker
 ```
 
+Settings > Compute on the server's page then names the GPU, once the worker has started. AI-NO on your computer shows it
+too, but what you run there uses that computer.
+
 To have plain `docker compose up` do this every time on a computer with a GPU, put this in
 `src/docker/.env`:
 

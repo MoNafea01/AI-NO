@@ -19,7 +19,9 @@ class Server:
         self.c, self.h = client, headers
 
     async def state(self):
-        return (await self.c.get(SYNC, headers=self.h)).json()
+        found = (await self.c.get(SYNC, headers=self.h)).json()
+        del found["compute"]  # see test_images_and_networks.py
+        return found
 
     async def get(self, pid):
         r = await self.c.get(f"{SYNC}/{pid}", headers=self.h)

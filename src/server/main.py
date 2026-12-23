@@ -7,11 +7,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.api.v1.endpoints.compute import gpu_of_runs
 from app.application import build_application, open_database
 from app.core.auth import get_current_user, may_start_run
 from app.core.config import settings
 from app.core.web import mount_web_ui
 
+from .compute import gpu_of_the_worker
 from .endpoints import auth_router
 from .security import limit_runs, signed_in_user
 from .sync import sync_router
@@ -42,6 +44,7 @@ def create_application() -> FastAPI:
     # Without the first one the app refuses every request, see ``app/core/auth.py``.
     app.dependency_overrides[get_current_user] = signed_in_user
     app.dependency_overrides[may_start_run] = limit_runs
+    app.dependency_overrides[gpu_of_runs] = gpu_of_the_worker
 
     Instrumentator(
         should_group_status_codes=True,
