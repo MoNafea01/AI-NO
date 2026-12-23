@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.ids import new_id
 from app.core.ports import remap_port_refs
 from app.db.sql.models.node import Node
+from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow, WorkflowRun, WorkflowStep
 from app.engine.dag import flows_to_run
 
@@ -236,6 +237,21 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
                 .limit(1)
             )
             return found.first() is not None
+
+    async def projects_running(self, project_ids: list[str], user_id: str) -> set[str]:
+        """Those of these projects of the user that have an active run."""
+        async with self.session_factory() as session:
+            query = (
+                select(Workflow.project_id)
+                .join(WorkflowRun, Workflow.id == WorkflowRun.workflow_id)
+                .join(Project, Project.id == Workflow.project_id)
+                .where(
+                    WorkflowRun.status.in_(ACTIVE_RUN),
+                    Workflow.project_id.in_(project_ids),
+                    Project.user_id == user_id,
+                )
+            )
+            return set(await session.scalars(query))
 
     async def update_run_status(
         self, run_id: str, status: str, error: str = None, result: dict = None

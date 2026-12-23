@@ -32,6 +32,7 @@ class SyncResponse(BaseSchema):
     error: str | None = None
     version: int
     projects: list[SyncedHere]
+    coming: int  # on the server, and not here yet
     elsewhere: list[Listed]  # on the server, and not wanted here
     only_here: list[Listed]
     sync_new: bool  # every new project is synced by itself

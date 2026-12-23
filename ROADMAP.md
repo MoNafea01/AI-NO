@@ -91,7 +91,8 @@ The user installs one application. It starts a local server and opens the UI in 
 ### 3. Cloud deployment
 - [ ] Domain, HTTPS, automated backups of database and files
 - [ ] Object storage for artifacts and datasets instead of a local volume
-- [ ] Isolate runs from each other: memory / CPU limits, no access to other users' files
+- [ ] Isolate runs from each other: no access to other users' files. For memory and CPU see *Limits before runs are
+  opened* in step 5
 
 ### 4. Accounts in the local app, and sync
 - [x] A guest, or signed in from the header; the session is kept in the OS credential store
@@ -105,6 +106,18 @@ The user installs one application. It starts a local server and opens the UI in 
       either copy or both; it never overwrites silently
 
 ### 5. Run on the server, and quota
+
+**Limits before runs are opened.** `ALLOW_RUNS` stays off for the public until the first three are done. Today one user
+can take every worker process, and nothing limits the threads or the memory of a run.
+- [ ] Per user: how many runs may be active and how many may wait (to start with: 1 and 3)
+- [ ] Per run: a fixed number of threads for PyTorch and the numeric libraries. Worker processes × threads must not
+  exceed the cores
+- [ ] For the server: a memory limit on the worker container, and a limit on the size of a dataset. Measure real
+  workflows first: free memory ÷ memory of a run also limits the number of processes
+- [ ] Later, when many people use it: each run in a container of its own with its own memory limit, so that a heavy run
+  can't stop the others. `worker_max_memory_per_child` is no protection: it acts only after a run has ended
+
+**The rest**
 - [ ] Runtime picker; hidden until this works end to end
 - [ ] Upload the design and the datasets it needs (skip files the server already has, by hash)
 - [ ] A cloud run executes a frozen copy of the design, so later edits do not affect it

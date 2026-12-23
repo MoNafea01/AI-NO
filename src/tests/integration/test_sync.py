@@ -2,8 +2,11 @@
 
 import asyncio
 import copy
+from contextlib import contextmanager
 
 import pytest_asyncio
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from app.core.ids import new_id
 from app.services import project_sync
@@ -283,3 +286,90 @@ async def test_changes_are_seen_without_reading_the_projects(client, server, use
     assert (await server.put(pid, moved, answer["fingerprint"]))[0] == 200
     after = await changes()
     assert after[pid] != before[pid] and after[other] == before[other]
+
+
+@contextmanager
+def _queries():
+    found = []
+
+    def note(connection, cursor, statement, *_):
+        found.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", note)
+    try:
+        yield found
+    finally:
+        event.remove(Engine, "before_cursor_execute", note)
+
+
+async def test_many_are_stored_together_and_a_wrong_one_alone_is_refused(server, user_b):
+    async def send(*projects):
+        projects = [{"id": p, "design": d, "base": b} for p, d, b in projects]
+        r = await server.c.post(SYNC, json={"projects": projects}, headers=server.h)
+        return r.status_code, r.json()
+
+    old, first = new_id(), _project()
+    base = (await server.put(old, first))[1]["fingerprint"]
+    foreign = new_id()
+    other = Server(server.c, user_b["headers"])
+    assert (await other.put(foreign, _project()))[0] == 200
+
+    good, twin, unknown, path, gone = (new_id() for _ in range(5))
+    sent = _project(name="Good")
+    wrong, on_disk = _project(), _project()
+    wrong["nodes"][0]["node_name"] = "nothing"
+    on_disk["nodes"][0]["params"]["dataset_path"] = "C:/mine/a.csv"
+    status, answers = await send(
+        (good, sent, None),
+        (twin, sent, None),  # with the ids of the one before
+        (unknown, wrong, None),
+        (path, on_disk, None),
+        (gone, _project(), "something"),
+        (foreign, _project(), None),
+        (old, {**first, "name": "Mine"}, "something older"),
+    )
+    assert status == 200
+    assert [a["status"] for a in answers] == [200, 400, 422, 400, 410, 400, 412]
+    assert answers[2]["detail"].endswith("Unknown node: 'nothing'")
+    assert answers[6]["fingerprint"] == base
+    assert {p["name"] for p in (await server.state())["projects"]} == {"Good", first["name"]}
+    assert (await server.get(good))[0] == answers[0]["fingerprint"]
+
+    status, answers = await send((old, {**first, "name": "Mine"}, base), (good, sent, None))
+    assert [a["status"] for a in answers] == [200, 200]
+    assert (await server.get(old))[1]["name"] == "Mine"
+    assert (await send((old, first, base), (old, first, base)))[0] == 400
+    assert (await send(*[(new_id(), first, None)] * 51))[0] == 422
+
+    with _queries() as one:
+        await send((new_id(), _project(), None))
+    with _queries() as many:
+        status, answers = await send(*[(new_id(), _project(), None) for _ in range(50)])
+    assert {a["status"] for a in answers} == {200} and len(many) <= len(one) + 2
+
+
+async def test_what_did_not_change_is_not_read_again(server):
+    pid, other = new_id(), new_id()
+    sent = _project()
+    await server.put(pid, sent)
+    await server.put(other, _project())
+    await asyncio.sleep(3.1)  # just edited is not remembered yet
+    before = await server.state()
+    with _queries() as asked:
+        assert await server.state() == before
+    assert not [q for q in asked if "nodes.params" in q]
+
+    node = sent["nodes"][0]["id"]
+    for method, url, body in (
+        ("PUT", f"/nodes/{node}", {"location_x": 41}),
+        ("PUT", f"/nodes/{node}", {"location_x": 42}),  # in the same second
+        ("DELETE", f"/nodes/{node}", None),
+        ("PUT", f"/projects/{pid}", {"description": "New"}),
+    ):
+        r = await server.c.request(method, f"/api/v1{url}", json=body, headers=server.h)
+        assert r.status_code == 200, r.text
+        now = {p["id"]: p["fingerprint"] for p in (await server.state())["projects"]}
+        assert now[pid] == (await server.get(pid))[0]
+        assert now[other] == {p["id"]: p["fingerprint"] for p in before["projects"]}[other]
+    assert await server.delete(pid, now[pid]) == 204
+    assert [p["id"] for p in (await server.state())["projects"]] == [other]

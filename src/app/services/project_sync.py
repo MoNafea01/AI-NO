@@ -13,8 +13,9 @@ import asyncio
 import hashlib
 import json
 import math
+from datetime import UTC, datetime, timedelta
 from pathlib import PureWindowsPath
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, select
@@ -31,6 +32,9 @@ from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.node import remove_artifact
 from app.engine.configs.registry import resolve_node
+
+_PARTS = ((Workflow, "workflows"), (Node, "nodes"), (SubflowVersion, "versions"))
+_AT_ONCE = 10_000  # ids in one query; databases take about 32,000 values
 
 
 class DesignError(ValueError):
@@ -237,11 +241,11 @@ def _design(project: Project, workflows: list, nodes: list, versions: list) -> d
     }
 
 
-async def designs(session_factory, user_id: str, project_id: str | None = None) -> dict[str, dict]:
-    """The user's projects and subflows, or one of them, by id."""
+async def designs(session_factory, user_id: str, *project_ids: str) -> dict[str, dict]:
+    """The user's projects and subflows, or only these of them, by id."""
     mine = [Project.user_id == user_id]
-    if project_id is not None:
-        mine.append(Project.id == project_id)
+    if project_ids:
+        mine.append(Project.id.in_(project_ids))
     async with session_factory() as session:
         projects = list(await session.scalars(select(Project).where(*mine).order_by(Project.id)))
         parts = await _rows(session, select(Project.id).where(*mine))
@@ -253,23 +257,31 @@ async def designs(session_factory, user_id: str, project_id: str | None = None) 
     return {p.id: _design(p, *sorted_out[p.id]) for p in projects}
 
 
-async def stamps(session_factory, user_id: str) -> dict[str, str]:
+async def stamps(session_factory, user_id: str, settled: bool = False) -> dict[str, str]:
     """Something that is another text whenever the project was changed, by project.
 
     Much cheaper than the fingerprints, as it reads no designs. It can also change when they do not.
+    ``settled``: without the projects edited just now. Another edit in the same second would not
+    show, as SQLite keeps no parts of a second.
     """
     mine = select(Project.id).where(Project.user_id == user_id)
     async with session_factory() as session:
         rows = await session.execute(
             select(Project.id, Project.updated_at).where(Project.user_id == user_id)
         )
-        found = {pid: [at.isoformat()] for pid, at in rows}
+        found, last = {}, {}
+        for pid, at in rows:
+            found[pid], last[pid] = [at.isoformat()], at
         for model in (Workflow, Node, SubflowVersion):
             query = select(model.project_id, model.id, model.updated_at)
             rows = await session.execute(query.where(model.project_id.in_(mine)).order_by(model.id))
             for pid, row, at in rows:
                 if pid in found:
                     found[pid].append(f"{row} {at.isoformat()}")
+                    last[pid] = max(last[pid], at)
+    if settled:
+        limit = datetime.now(UTC) - timedelta(seconds=2)
+        found = {pid: parts for pid, parts in found.items() if last[pid] < limit}
     return {pid: hashlib.sha256("\n".join(p).encode()).hexdigest()[:12] for pid, p in found.items()}
 
 
@@ -282,17 +294,15 @@ async def deleted_projects(session_factory, user_id: str) -> list[str]:
 # ── Writing ──
 
 
-async def _refuse_foreign_ids(session: AsyncSession, project_id: str, design: Design) -> None:
-    """An id in the design may not be that of something in another project."""
-    for model, part in (
-        (Workflow, design.workflows),
-        (Node, design.nodes),
-        (SubflowVersion, design.versions),
-    ):
-        ids = [p.id for p in part]
-        query = select(model.id).where(model.id.in_(ids), model.project_id != project_id).limit(1)
-        if (await session.scalars(query)).first():
-            raise DesignError("The project has parts that belong to another project")
+async def _owners(session: AsyncSession, model, parts: list) -> dict[str, str]:
+    """In which project each of these parts is, for those that are here."""
+    ids, found = [p.id for p in parts], {}
+    for i in range(0, len(ids), _AT_ONCE):
+        query = select(model.id, model.project_id).where(
+            model.id.in_(ids[i : i + _AT_ONCE]), model.project_id.is_not(None)
+        )
+        found |= dict((await session.execute(query)).tuples().all())
+    return found
 
 
 def _put_nodes(session: AsyncSession, project_id: str, here: dict[str, Node], nodes: list) -> None:
@@ -328,23 +338,34 @@ def _put_versions(session, project_id: str, here: dict[str, SubflowVersion], ver
                 setattr(row, key, value)
 
 
-async def _delete_missing(session: AsyncSession, model, here: dict, kept: list) -> None:
-    gone = here.keys() - {k.id for k in kept}
-    if gone:
+async def _delete(session: AsyncSession, model, ids: list[str]) -> None:
+    for i in range(0, len(ids), _AT_ONCE):
         await session.execute(
-            delete(model).where(model.id.in_(gone)).execution_options(synchronize_session=False)
+            delete(model)
+            .where(model.id.in_(ids[i : i + _AT_ONCE]))
+            .execution_options(synchronize_session=False)
         )
 
 
 async def put_design(
     session_factory, user_id: str, project_id: str, design: Design, base: str | None
 ) -> str:
-    """Make the project this design; returns its fingerprint.
+    """:func:`put_designs` for one, which raises what is wrong with it."""
+    [result] = await put_designs(session_factory, user_id, [Sent(project_id, design, base)])
+    if isinstance(result, Exception):
+        raise result
+    return result
 
-    ``base`` is the fingerprint the sender started from, None for a project that is new here.
-    Sending the same again changes nothing and is not an error: the first answer may be lost.
-    """
-    # From how it will be read again, not from how it was sent.
+
+class Sent(NamedTuple):
+    project_id: str
+    design: Design
+    # The fingerprint the sender started from, None for a project that is new here.
+    base: str | None
+
+
+def _fingerprint_of(design: Design) -> str:
+    """From how it will be read again, not from how it was sent."""
     wanted = design.model_dump()
     for part in ("workflows", "nodes", "versions"):
         wanted[part].sort(key=lambda p: p["id"])
@@ -353,69 +374,131 @@ async def put_design(
         n.get("params") != _without_paths(n.get("params")) for n in wanted["nodes"] + in_versions
     ):
         raise DesignError("The project names a file by its place on one computer")
-    result = fingerprint(wanted)
+    return fingerprint(wanted)
+
+
+async def put_designs(session_factory, user_id: str, sent: list[Sent]) -> list[str | Exception]:
+    """Make each project its design; gives its fingerprint, or why it was left as it is.
+
+    Sending the same again changes nothing and is not an error: the first answer may be lost.
+    All are checked and written together, so that many need no more queries than one.
+    """
+    results: dict[str, str | Exception] = {}
+    for item in sent:
+        try:
+            results[item.project_id] = _fingerprint_of(item.design)
+        except DesignError as e:
+            results[item.project_id] = e
 
     removed: list[dict | None] = []
     async with session_factory() as session:
-        project = await session.get(Project, project_id, with_for_update=True)
-        if project is not None and project.user_id != user_id:
-            raise DesignError("The project has parts that belong to another project")
-        here: list[dict] = [{}, {}, {}]
-        if project is None:
-            if base is not None:
-                raise DeletedError
-            await _refuse_foreign_ids(session, project_id, design)
-            project = Project(id=project_id, user_id=user_id, kind=design.kind, name=design.name)
-            session.add(project)
-            await session.execute(
-                delete(DeletedProject).where(
-                    DeletedProject.project_id == project_id, DeletedProject.user_id == user_id
-                )
-            )
-        else:
-            rows = await _rows(session, [project_id], lock=True)
-            current = fingerprint(_design(project, *rows))
-            if current == result:
-                return result
-            if current != base:
-                raise ChangedError(current)
-            if project.kind != design.kind:
-                raise DesignError("A project cannot become a subflow, or the other way round")
-            await _refuse_foreign_ids(session, project_id, design)
-            here = [{r.id: r for r in part} for part in rows]
-        workflows, nodes, versions = here
+        query = select(Project).where(Project.id.in_(list(results))).order_by(Project.id)
+        here = {p.id: p for p in await session.scalars(query.with_for_update())}
+        parts: dict[str, list[dict]] = {i.project_id: [{}, {}, {}] for i in sent}
+        if here:
+            for place, rows in enumerate(await _rows(session, list(here), lock=True)):
+                for row in rows:
+                    parts[row.project_id][place][row.id] = row
+        owners = {}
+        for model, name in _PARTS:
+            found = [p for i in sent for p in getattr(i.design, name)]
+            owners[name] = await _owners(session, model, found)
+
+        def refusal(item: Sent) -> Exception | None:
+            project = here.get(item.project_id)
+            foreign = DesignError("The project has parts that belong to another project")
+            if project is not None and project.user_id != user_id:
+                return foreign
+            if project is None and item.base is not None:
+                return DeletedError()
+            if project is not None:
+                rows = [list(p.values()) for p in parts[item.project_id]]
+                current = fingerprint(_design(project, *rows))
+                if current == results[item.project_id]:
+                    return None
+                if current != item.base:
+                    return ChangedError(current)
+                if project.kind != item.design.kind:
+                    return DesignError("A project cannot become a subflow, or the other way round")
+            for name, owner in owners.items():
+                for part in getattr(item.design, name):
+                    # Also taken by what is written together with it.
+                    if owner.setdefault(part.id, item.project_id) != item.project_id:
+                        return foreign
+            return None
+
+        accepted = []
+        for item in sent:
+            if isinstance(results[item.project_id], Exception):
+                continue
+            if refused := refusal(item):
+                results[item.project_id] = refused
+            else:
+                accepted.append(item)
         try:
-            project.name = design.name
-            project.description = design.description
-            project.deleted_version = design.deleted_version
-            await session.flush()
-            for workflow in design.workflows:
-                row = workflows.get(workflow.id)
-                if row is None:
-                    session.add(Workflow(project_id=project_id, **workflow.model_dump()))
-                else:
-                    row.name, row.description = workflow.name, workflow.description
-            await session.flush()
-            # A subflow's frame first: the nodes in it refer to it.
-            frames = [n for n in design.nodes if n.node_name == SUBFLOW_FRAME]
-            others = [n for n in design.nodes if n.node_name != SUBFLOW_FRAME]
-            for part in (frames, others):
-                _put_nodes(session, project_id, nodes, part)
-                await session.flush()
-            # What is deleted takes along what is in it, so everything has moved before.
-            kept = {n.id for n in design.nodes}
-            removed = [row.payload for id_, row in nodes.items() if id_ not in kept]
-            await _delete_missing(session, Node, nodes, design.nodes)
-            await _delete_missing(session, Workflow, workflows, design.workflows)
-            await _delete_missing(session, SubflowVersion, versions, design.versions)
-            _put_versions(session, project_id, versions, design.versions)
+            removed = await _write(session, user_id, accepted, here, parts)
             await session.commit()
         except IntegrityError:  # somebody else made the same rows meanwhile
             await session.rollback()
-            raise ChangedError from None
+            if len(sent) == 1:
+                return [ChangedError()]
+            accepted = None
+    if accepted is None:  # one of them must not keep the others from being stored
+        return [(await put_designs(session_factory, user_id, [item]))[0] for item in sent]
     for payload in removed:
         await asyncio.to_thread(remove_artifact, payload)
-    return result
+    return [results[item.project_id] for item in sent]
+
+
+async def _write(session: AsyncSession, user_id: str, sent: list[Sent], here: dict, parts: dict):
+    """Returns the results of the nodes that are gone, whose files can be removed."""
+    new = [i for i in sent if i.project_id not in here]
+    for item in new:
+        here[item.project_id] = Project(id=item.project_id, user_id=user_id, kind=item.design.kind)
+        session.add(here[item.project_id])
+    for item in sent:
+        project = here[item.project_id]
+        project.name = item.design.name
+        project.description = item.design.description
+        project.deleted_version = item.design.deleted_version
+    if new:
+        await session.execute(
+            delete(DeletedProject).where(
+                DeletedProject.project_id.in_([i.project_id for i in new]),
+                DeletedProject.user_id == user_id,
+            )
+        )
+    await session.flush()
+    for project_id, design, _ in sent:
+        workflows = parts[project_id][0]
+        for workflow in design.workflows:
+            row = workflows.get(workflow.id)
+            if row is None:
+                session.add(Workflow(project_id=project_id, **workflow.model_dump()))
+            else:
+                row.name, row.description = workflow.name, workflow.description
+    await session.flush()
+    # A subflow's frame first: the nodes in it refer to it.
+    for frames in (True, False):
+        for project_id, design, _ in sent:
+            nodes = [n for n in design.nodes if (n.node_name == SUBFLOW_FRAME) is frames]
+            _put_nodes(session, project_id, parts[project_id][1], nodes)
+        await session.flush()
+    # What is deleted takes along what is in it, so everything has moved before.
+    removed = []
+    for place in (1, 0, 2):
+        model, name = _PARTS[place]
+        gone = []
+        for project_id, design, _ in sent:
+            rows = parts[project_id][place]
+            missing = rows.keys() - {p.id for p in getattr(design, name)}
+            gone += missing
+            if model is Node:
+                removed += [rows[id_].payload for id_ in missing]
+        await _delete(session, model, gone)
+    for project_id, design, _ in sent:
+        _put_versions(session, project_id, parts[project_id][2], design.versions)
+    return removed
 
 
 async def copy_project(session_factory, project_id: str, name: str) -> str:

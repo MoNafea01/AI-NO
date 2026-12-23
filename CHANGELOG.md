@@ -2,6 +2,14 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.3.0
+
+Sync many projects more efficiently.
+
+- Sync can send several projects together, making a large sync faster
+- The server reuses saved project fingerprints when a project has not changed
+- Sync shows progress while projects are still arriving from the server
+
 ## 0.2.0
 
 Your projects on every computer, and in the browser.
