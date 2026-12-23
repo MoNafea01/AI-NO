@@ -1,10 +1,11 @@
 """Serves the built web UI (``src/web`` → ``app/web``) next to the API."""
 
+import hashlib
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
@@ -24,6 +25,17 @@ def has_web_ui() -> bool:
     return (WEB_DIR / "index.html").is_file()
 
 
+def _page() -> HTMLResponse:
+    """The page, with an ETag of its content.
+
+    ``FileResponse`` makes one of the file's time and size. On Vercel every file has the same time, and two
+    versions of the page often have the same size, so browsers would keep the old one.
+    """
+    content = (WEB_DIR / "index.html").read_bytes()
+    etag = hashlib.sha256(content).hexdigest()[:32]
+    return HTMLResponse(content, headers={"Cache-Control": "no-cache", "ETag": f'"{etag}"'})
+
+
 def mount_web_ui(app: FastAPI) -> None:
     if not has_web_ui():
         return
@@ -39,5 +51,5 @@ def mount_web_ui(app: FastAPI) -> None:
         # A handler, unlike a catch-all route, leaves the API's 404 and 405 as they are.
         is_page = request.method in ("GET", "HEAD")
         if is_page and not request.url.path.startswith(("/api/", "/assets/")):
-            return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+            return _page()
         return await http_exception_handler(request, exc)
