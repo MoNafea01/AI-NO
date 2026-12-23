@@ -182,6 +182,7 @@ class SavedResponse(BaseSchema):
     node_name: str = ""
     kind: str
     port_type: str | None = None  # the exact kind, such as "fitted_model"
+    format: str = "joblib"  # "pth", "csv", "npz" or "joblib"
     path: str | None = None  # a full one is a file in a folder of the user's own
     saved_at: datetime | None = None
     updates: bool = False  # a Node Saver replaces it on every run

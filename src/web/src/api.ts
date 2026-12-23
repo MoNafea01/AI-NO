@@ -279,6 +279,8 @@ export interface Saved {
   kind: "data" | "model";
   /** The exact kind, like a port's type; null if it was not recorded. */
   port_type: string | null;
+  /** What it is downloaded as: "pth", "csv", "npz" or "joblib". */
+  format: string;
   /** What its Node Saver called it. A full path is a file in a folder of the user's own. */
   path: string | null;
   saved_at: string | null;

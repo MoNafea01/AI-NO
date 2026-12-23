@@ -29,6 +29,9 @@ class SavedNode(SQLAlchemyBase, TimestampMixin):
     params = Column(JSON, nullable=False, default=dict)
     kind = Column(String(20), nullable=False, default="model")  # "data" or "model"
     port_type = Column(String(50))  # the exact kind, such as "fitted_model"; null if not known
+    # See engine/repositories/formats.py. The names are a table's, null if not known.
+    format = Column(String(10), nullable=False, default="joblib", server_default="joblib")
+    columns = Column(JSON)
     # What its Node Saver called it: a full path is a file in a folder of the user's own.
     path = Column(Text)
     saver_id = Column(IdType)

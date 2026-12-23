@@ -259,7 +259,7 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
       taking("predictor", "Fitted Model", "fitted_model", ["fitted_model", "node"]),
     ].map((c) => [c.name, c]),
   );
-  const loaded = { ...node("s", "node_loader"), params: { node_path: "saved/x.pkl" } };
+  const loaded = { ...node("s", "node_loader"), params: { node_path: "saved/x.joblib" } };
   const placed = [node("r", "ridge"), node("i", "simple_imputer"), loaded, node("f", "model_fitter"), node("p", "predictor")];
   const why = (source: string, target: string, input: string, kinds?: Map<string, string>) =>
     whyNot(placed, all, { source, sourcePort: { r: "model", i: "preprocessor" }[source] ?? "node", target, input }, kinds);
@@ -267,8 +267,12 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
   expect(why("i", "f", "Model")).toBe("'Model fitter' needs a model, but 'Simple imputer' gives a preprocessor");
   expect(why("r", "p", "Fitted Model")).toBe("'Predictor' needs a trained model, but 'Ridge' gives an untrained model");
   expect(why("s", "p", "Fitted Model")).toBeNull(); // saved before kinds were recorded
-  expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "fitted_model"]]))).toBeNull();
-  expect(why("s", "p", "Fitted Model", new Map([["saved/x.pkl", "preprocessor"]]))).toContain("gives a preprocessor");
+  expect(why("s", "p", "Fitted Model", new Map([["saved/x.joblib", "fitted_model"]]))).toBeNull();
+  expect(why("s", "p", "Fitted Model", new Map([["saved/x.joblib", "preprocessor"]]))).toContain("gives a preprocessor");
+  loaded.params = { node_path: "C:\\x\\Table.CSV" };
+  expect(why("s", "p", "Fitted Model")).toContain("gives data");
+  loaded.params = { node_path: "C:\\x\\net.pth" };
+  expect(why("s", "p", "Fitted Model")).toBeNull();
   loaded.params = { node_path: "", saved_id: "7" } as never;
   expect(why("s", "p", "Fitted Model", new Map([["7", "preprocessor"]]))).toContain("gives a preprocessor");
 });

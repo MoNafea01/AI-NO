@@ -144,19 +144,23 @@ async def test_a_node_used_elsewhere_is_not_lowered_but_can_be_copied(flow):
     assert (await _post(flow, f"/{model['id']}/move", level="project")).status_code == 200
 
 
-async def test_deleting_a_workflow_deletes_or_raises_what_was_saved_in_it(flow):
-    from app.engine.repositories.saved import _own_file
+def _file(item):
+    from app.engine.configs.const_ import SAVING_DIR
 
+    return os.path.join(SAVING_DIR, "_saved", f"{item['id']}.{item['format']}")
+
+
+async def test_deleting_a_workflow_deletes_or_raises_what_was_saved_in_it(flow):
     model = (await _listed(flow))["model"]
     second = await _workflow(flow)
     r = await _post(flow, node=f"{flow.ids['m']}:model", name="gone", level="workflow")
     assert r.status_code == 201, r.text
     await _post(flow, f"/{model['id']}/move", level="project")
     url = f"/api/v1/workflows/{flow.pid}"
-    assert os.path.isfile(_own_file(r.json()["id"]))
+    assert os.path.isfile(_file(r.json()))
     assert (await flow.c.delete(f"{url}/{flow.wid}", headers=flow.h)).is_success
     assert set(await _listed(second)) == {"model"}  # the project's stays
-    assert not os.path.exists(_own_file(r.json()["id"]))
+    assert not os.path.exists(_file(r.json()))
 
     r = await _post(second, f"/{model['id']}/move", level="workflow")
     assert r.json()["level"] == "workflow"
@@ -169,14 +173,12 @@ async def test_deleting_a_workflow_deletes_or_raises_what_was_saved_in_it(flow):
 
 @pytest.mark.parametrize("keep", [False, True])
 async def test_deleting_a_project(flow, keep):
-    from app.engine.repositories.saved import _own_file
-
     model = (await _listed(flow))["model"]
     other = await _project(flow)
     url = f"/api/v1/projects/{flow.pid}" + ("?keep_saved=user" if keep else "")
     assert (await flow.c.delete(url, headers=flow.h)).is_success
     assert ("model" in await _listed(other)) == keep
-    assert os.path.exists(_own_file(model["id"])) == keep
+    assert os.path.exists(_file(model)) == keep
     if keep:
         await _load(other, model["id"])
         assert other.data("use").alpha == 1.0

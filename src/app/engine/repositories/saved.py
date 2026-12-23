@@ -1,8 +1,8 @@
 """Saved nodes: results kept to be used again, by Node Savers and by the user.
 
-The database says what they are and where they can be seen (``SavedNode``).  A result is a
-pickle the engine wrote itself, ``ARTIFACT_DIR/_saved/<id>.pkl``, unless the user of the
-local edition saved it in a folder of their own.  It is only ever opened for its owner.
+The database says what they are and where they can be seen (``SavedNode``).  A result is in
+``ARTIFACT_DIR/_saved/<id>.<format>``, unless the user of the local edition saved it in a
+folder of their own.  It is only ever opened for its owner.
 """
 
 import logging
@@ -25,8 +25,9 @@ from app.db.sql.models.workflow import Workflow
 from app.engine.configs.const_ import SAVING_DIR
 from app.engine.exceptions import DataLoadError, SavedNodeError, ValidationError
 
+from . import formats
 from .db import get_sync_session
-from .execution import EnginePersistence, write_pickle
+from .execution import EnginePersistence
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +39,11 @@ _lock = threading.Lock()
 # ── Files ─────────────────────────────────────────────────────────────
 
 
-def _own_file(saved_id: str) -> str:
-    return os.path.join(SAVING_DIR, "_saved", f"{saved_id}.pkl")
+def _own_file(row: SavedNode) -> str:
+    # A CSV file does not say whether 1 is a number or text, so a table becomes one only when it
+    # leaves: in ``download``, or in a folder of the user's.
+    ending = "joblib" if row.format == "csv" else row.format
+    return os.path.join(SAVING_DIR, "_saved", f"{row.id}.{ending}")
 
 
 def is_outside(path: str | None) -> bool:
@@ -60,7 +64,7 @@ def file_of(row: SavedNode) -> str:
         # A network address in an imported project could be anyone's: opening it runs its code.
         ours = settings.is_local and not row.path.startswith(("\\\\", "//"))
         return row.path if ours else ""
-    return _own_file(row.id)
+    return _own_file(row)
 
 
 def remove_files(files: list[str]) -> None:
@@ -103,9 +107,10 @@ def find(project_id: str, params: dict | None) -> SavedNode | None:
 
 
 def port_type(project_id: str, params: dict | None) -> str | None:
-    """The kind of what a loader gives; None if it was not recorded."""
-    row = find(project_id, params)
-    return row.port_type if row else None
+    """The kind of what a loader gives; None if nothing tells."""
+    if row := find(project_id, params):
+        return row.port_type
+    return formats.KINDS.get(formats.extension(str((params or {}).get("node_path") or "")))
 
 
 def file_for(project_id: str, params: dict | None) -> str:
@@ -173,6 +178,7 @@ def save(
     By hand (without ``saver_id``) a name is used once at each level, see ``_taken``.
     Loaders that already ran keep their result until they run again.
     """
+    from ..columns import columns_of
     from ..connections import output_kind
 
     name = str(name or "").strip()
@@ -182,13 +188,15 @@ def save(
     node, data = source or load_source(port_ref, project_id)
     port = str(port_ref).partition(":")[2]
     kind = output_kind(project_id, node["node_name"], node["params"], port) if port else None
+    columns = columns_of(port_ref, project_id)
 
     with _lock, get_sync_session() as session:
-        rows = session.query(SavedNode).filter_by(
-            user_id=_owner(session, project_id), name=name, path=path
-        )
-        if saver_id:
-            row = rows.filter_by(saver_id=saver_id).first()
+        named = session.query(SavedNode).filter_by(user_id=_owner(session, project_id), name=name)
+        rows = named.filter_by(path=path)
+        if saver_id:  # the ending is another one if something else is connected now
+            stem = os.path.splitext(path)[0]
+            paths = [f"{stem}.{f}" for f in formats.FORMATS]
+            row = named.filter_by(saver_id=saver_id).filter(SavedNode.path.in_(paths)).first()
         else:
             row = _taken(session, _owner(session, project_id), name, place, replace)
         if row is None and is_outside(path):  # one file is one entry
@@ -198,8 +206,10 @@ def save(
             session.add(row)
         elif row.level != level:
             _put(row, place, _uses(session, row.user_id))
-        write_pickle(data, path if is_outside(path) else _own_file(row.id))
-        row.path = path
+        before = [] if row.format is None or is_outside(row.path) else [_own_file(row)]
+        row.format, row.columns, row.path = formats.format_of(data), columns, path
+        file = path if is_outside(path) else _own_file(row)
+        formats.write_file(data, file, columns, port or "column")
         row.saver_id = saver_id
         row.description = str(description or "")
         row.node_name = node["node_name"]
@@ -208,7 +218,9 @@ def save(
         row.kind = "data" if kind == "data" else "model"
         row.saved_at = datetime.now(timezone.utc)
         session.commit()
-        return row.id
+        saved_id = row.id
+    remove_files([old for old in before if old != file])
+    return saved_id
 
 
 class NameTakenError(Exception):
@@ -289,7 +301,7 @@ def _used_in(row: SavedNode, uses: list[tuple[dict, dict]]) -> list[dict]:
 
 
 def _view(row: SavedNode, uses: list[tuple[dict, dict]], updated: set[str]) -> dict:
-    fields = "id level name description node_name kind port_type path saved_at"
+    fields = "id level name description node_name kind port_type format path saved_at"
     return {f: getattr(row, f) for f in fields.split()} | {
         "used_in": _used_in(row, uses),
         "updates": row.id in updated,
@@ -324,13 +336,18 @@ def _owned(session, user_id: str, saved_id: str) -> SavedNode:
     return row
 
 
-def download(user_id: str, saved_id: str) -> tuple[str, str]:
-    """``(its file, its name)``."""
+def download(user_id: str, saved_id: str) -> tuple[str, str, bool]:
+    """``(its file, what to call it, whether to remove the file afterwards)``."""
     with get_sync_session() as session:
         row = _owned(session, user_id, saved_id)
         if not os.path.isfile(file_of(row)):
             raise SavedNodeError("The saved file is missing")
-        return file_of(row), row.name
+        file, name = file_of(row), f"{row.name}.{row.format}"
+        if formats.extension(file) == row.format:
+            return file, name, False
+        made = os.path.join(SAVING_DIR, "_saved", f".{uuid.uuid4().hex[:12]}.{row.format}")
+        formats.write_file(formats.read_file(file)[0], made, row.columns)
+        return made, name, True
 
 
 class UsedElsewhereError(Exception):
@@ -384,17 +401,23 @@ def copy(
         file = file_of(row)
         if not os.path.isfile(file):
             raise SavedNodeError("The saved file is missing")
-        same = ("user_id", "description", "node_name", "params", "kind", "port_type")
+        same = (
+            "user_id",
+            "description",
+            "node_name",
+            "params",
+            "kind",
+            "port_type",
+            "format",
+            "columns",
+        )
         made = SavedNode(id=new_id(), name=name, **place, **{f: getattr(row, f) for f in same})
         made.saved_at = datetime.now(timezone.utc)
-        target = _own_file(made.id)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        part = os.path.join(os.path.dirname(target), f".{uuid.uuid4().hex[:12]}.tmp")
-        try:
-            shutil.copyfile(file, part)
-            os.replace(part, target)
-        finally:
-            remove_files([part])
+        target = _own_file(made)
+        if formats.extension(file) == formats.extension(target):
+            formats.written(target, lambda part: shutil.copyfile(file, part))
+        else:  # a table in a folder of the user's
+            formats.write_file(formats.read_file(file)[0], target)
         session.add(made)
         session.commit()
         return _view(made, [], set())

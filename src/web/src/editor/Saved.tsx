@@ -81,7 +81,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
 
   async function download(item: Saved) {
     try {
-      saveBlob(await api.downloadSaved(item.id), `${item.name}.pkl`);
+      saveBlob(await api.downloadSaved(item.id), `${item.name}.${item.format}`);
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
     }
@@ -151,7 +151,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
                     items={[
                       { label: "Move to…", run: () => setDialog({ kind: "move", item: s }) },
                       { label: "Make a copy…", run: () => setDialog({ kind: "copy", item: s }) },
-                      { label: "Download", run: () => void download(s) },
+                      { label: `Download .${s.format}`, run: () => void download(s) },
                       {
                         label: outside ? "Remove from list" : "Delete",
                         danger: true,

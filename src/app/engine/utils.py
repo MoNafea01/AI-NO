@@ -1,3 +1,6 @@
+import numpy as np
+from sklearn.utils import get_tags
+
 from app.core.ids import new_id
 
 
@@ -34,6 +37,14 @@ def as_rows(data):
     return data.reshape(len(data), -1) if getattr(data, "ndim", 0) > 2 else data
 
 
+def as_table(reader, data):
+    """The data as ``reader`` takes it: most of scikit-learn wants even one column as a table."""
+    data = as_rows(data)
+    single = isinstance(data, np.ndarray) and data.ndim == 1
+    wants_table = hasattr(reader, "__sklearn_tags__") and get_tags(reader).input_tags.two_d_array
+    return data.reshape(-1, 1) if single and wants_table else data
+
+
 def model_input(model, data):
     """The data in the form ``model`` reads; only networks take images as they are."""
-    return data if hasattr(model, "layers") else as_rows(data)
+    return data if hasattr(model, "layers") else as_table(model, data)

@@ -19,6 +19,7 @@ from ..compute import device_name, pick_device
 
 _SEED = 42
 _PREDICT_BATCH = 64
+_FILE_FORMAT = "aino-network-1"
 
 ACTIVATIONS: dict[str, Callable | None] = {
     "linear": None,
@@ -205,6 +206,15 @@ def _numbers(values, what: str) -> np.ndarray:
         ) from None
 
 
+def _plain(value):
+    """Without NumPy numbers and tuples, which a file that is safe to open cannot hold."""
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value.item() if isinstance(value, np.generic) else value
+
+
 def _split(rows: np.ndarray, size: int) -> list[np.ndarray]:
     batches = [rows[i : i + size] for i in range(0, len(rows), size)]
     # Batch normalisation cannot learn from a single row.
@@ -249,6 +259,38 @@ class Network:
     def count_params(self) -> int:
         return sum(w.size for name, w in self._weights.items() if "num_batches" not in name)
 
+    # ── In a file ──
+
+    def state(self) -> dict:
+        """Everything about it as plain values and tensors, for ``from_state``."""
+        return {
+            "format": _FILE_FORMAT,
+            "name": self.name,
+            "input_shape": list(self.input_shape),
+            "layers": [
+                {"kind": x.kind, "name": x.name, "options": _plain(x.options)} for x in self.layers
+            ],
+            "weights": {k: torch.from_numpy(np.array(v)) for k, v in self._weights.items()},
+            "optimizer": self.optimizer,
+            "loss": self.loss,
+            "metrics": list(self.metrics),
+            "training": _plain(self.training),
+        }
+
+    @classmethod
+    def from_state(cls, state: dict) -> "Network":
+        if not isinstance(state, dict) or state.get("format") != _FILE_FORMAT:
+            raise ValueError("it has no description of the layers")
+        layers = [Layer(x["kind"], x["name"], **x["options"]) for x in state["layers"]]
+        network = cls([Layer("Input", "input", shape=state["input_shape"]), *layers], state["name"])
+        module = _Module(network.layers, network.input_shape)
+        module.load_state_dict(state["weights"])  # refuses weights that do not fit the layers
+        network._keep(module)
+        if state["loss"]:
+            network.compile(state["optimizer"], state["loss"], state["metrics"])
+        network.training = state["training"]
+        return network
+
     # ── The PyTorch module, on demand ──
 
     def _keep(self, module: _Module) -> None:
@@ -264,7 +306,7 @@ class Network:
     def _inputs(self, values) -> np.ndarray:
         values = _numbers(values, "X")
         if values.shape[1:] != self.input_shape:
-            if values.ndim < 2 or np.prod(values.shape[1:]) != np.prod(self.input_shape):
+            if values.ndim < 1 or np.prod(values.shape[1:]) != np.prod(self.input_shape):
                 raise ValueError(
                     f"The Input layer expects {_text(self.input_shape)} per row, but X has "
                     f"{_text(values.shape[1:]) or 'one value'}. Change the Input layer's shape"

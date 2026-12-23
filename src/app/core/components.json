@@ -64,7 +64,6 @@
           "type": "path",
           "default": "",
           "extensions": [
-            "pkl",
             "csv",
             "tsv",
             "xlsx",
@@ -126,7 +125,10 @@
           "type": "path_file",
           "default": "",
           "extensions": [
-            "pkl"
+            "pth",
+            "joblib",
+            "csv",
+            "npz"
           ]
         }
       ]

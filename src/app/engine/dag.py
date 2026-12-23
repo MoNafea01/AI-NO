@@ -110,7 +110,8 @@ def topological_levels(dag: dict[str, set[str]], subset: set[str]) -> list[list[
 
 # Part of every hash: raise it when nodes start giving other results for the same inputs.
 # 2: networks moved from TensorFlow to PyTorch.
-ENGINE_VERSION = 2
+# 3: what loads a table keeps the names of its columns.
+ENGINE_VERSION = 3
 
 
 def compute_node_hash(

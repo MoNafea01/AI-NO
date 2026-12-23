@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from app.core.auth import get_current_user
 from app.core.catalog import SUBFLOW_FRAME
@@ -196,8 +197,9 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
 async def download_saved(saved_id: Id, user: dict = Depends(get_current_user)):
     from app.engine.repositories import saved
 
-    file, name = await _saved(saved.download, user["id"], saved_id)
-    return FileResponse(file, filename=f"{name}.pkl")
+    file, name, temporary = await _saved(saved.download, user["id"], saved_id)
+    after = BackgroundTask(saved.remove_files, [file]) if temporary else None
+    return FileResponse(file, filename=name, background=after)
 
 
 @nodes_router.post("/saved/{saved_id}/move", response_model=SavedResponse)
