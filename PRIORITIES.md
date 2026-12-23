@@ -61,6 +61,5 @@
 ## Notes
 
 - Template system (save/load) is kept — only persistence mechanism changes from Excel to DB
-- `website/backend/` stays — it's for documentation/viewing, separate from main app
 - Constructor-as-executor refactoring deferred to Phase 5
 - Flutter frontend will be updated separately to consume new field names
