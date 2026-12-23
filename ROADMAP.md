@@ -98,10 +98,11 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] A forgotten password is replaced by answering a question the user chose
 - [ ] Email verification, and password reset by email
 - [ ] Per-project switch: *this computer only* / *synced*. Datasets are asked about separately
-- [ ] Sync keeps the same ids (import creates new ones, so it cannot be reused as is)
-- [ ] Each workflow has a revision number; a write based on an old revision is refused. On a
-      conflict keep both copies and let the user choose; never overwrite silently
-- [ ] Deletions are synced as markers, otherwise the other side restores the project
+- [x] The server stores projects with the ids they have on the computer (`/api/v1/sync`)
+- [x] A project is known by a fingerprint of its content; a write based on an old one is refused
+- [x] Deletions are kept as markers, otherwise the other side restores the project
+- [ ] The local app sends and fetches the synced projects. On a conflict it keeps both copies
+      and lets the user choose; it never overwrites silently
 
 ### 5. Run on the server, and quota
 - [ ] Runtime picker; hidden until this works end to end

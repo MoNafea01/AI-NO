@@ -15,6 +15,7 @@ from app.core.web import mount_web_ui
 
 from .endpoints import auth_router
 from .security import limit_runs, limiter, rate_limit_exceeded_handler, signed_in_user
+from .sync import sync_router
 from .tasks import execute_workflow
 
 
@@ -38,6 +39,7 @@ def create_application() -> FastAPI:
         redoc_url="/redoc" if settings.debug else None,
     )
     app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(sync_router, prefix="/api/v1")
     # Without the first one the app refuses every request, see ``app/core/auth.py``.
     app.dependency_overrides[get_current_user] = signed_in_user
     app.dependency_overrides[may_start_run] = limit_runs

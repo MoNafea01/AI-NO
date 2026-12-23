@@ -3,6 +3,7 @@
 from sqlalchemy import delete, select
 
 from app.core import catalog
+from app.db.sql.models.deleted_project import DeletedProject
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 
@@ -48,6 +49,15 @@ class ProjectRepository(BaseRepository[Project]):
             for project_id, (models, datasets) in found.items()
         }
 
+    @staticmethod
+    async def _remember(session, ids: list[str], user_id: str) -> None:
+        """So that a computer that still has them does not bring them back."""
+        for project_id in ids:
+            await session.merge(DeletedProject(project_id=project_id, user_id=user_id))
+
+    async def delete(self, id: str, user_id: str) -> bool:
+        return bool(await self.delete_owned([id], user_id))
+
     async def delete_owned(self, ids: list[str], user_id: str) -> list[str]:
         """Delete the given projects the user owns; returns the ids actually deleted."""
         async with self.session_factory() as session:
@@ -57,6 +67,7 @@ class ProjectRepository(BaseRepository[Project]):
                 .returning(Project.id)
             )
             deleted = list(result.scalars().all())
+            await self._remember(session, deleted, user_id)
             await session.commit()
             return deleted
 
@@ -79,5 +90,6 @@ class ProjectRepository(BaseRepository[Project]):
             )
             result = await session.execute(statement)
             deleted = list(result.scalars().all())
+            await self._remember(session, deleted, user_id)
             await session.commit()
             return deleted
