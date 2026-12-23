@@ -101,8 +101,8 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] The server stores projects with the ids they have on the computer (`/api/v1/sync`)
 - [x] A project is known by a fingerprint of its content; a write based on an old one is refused
 - [x] Deletions are kept as markers, otherwise the other side restores the project
-- [ ] The local app sends and fetches the synced projects. On a conflict it keeps both copies
-      and lets the user choose; it never overwrites silently
+- [x] The local app sends and fetches the synced projects. On a conflict it lets the user keep
+      either copy or both; it never overwrites silently
 
 ### 5. Run on the server, and quota
 - [ ] Runtime picker; hidden until this works end to end

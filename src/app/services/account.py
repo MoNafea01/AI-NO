@@ -72,6 +72,7 @@ class AccountLink:
         self._lock = threading.RLock()  # a refresh token works once
         self._url: str | None = None
         self._session: dict | None = None  # email, refresh_token
+        self._access: str | None = None  # a token that works for some minutes
         self._online: bool | None = None
         self._verified = False  # since AI-NO started
         self._checked_at = float("-inf")
@@ -129,7 +130,57 @@ class AccountLink:
                 except AccountError as e:
                     logger.info("Signed out on this computer only: %s", e)
 
+    def who(self) -> tuple[str, str] | None:
+        """``(email, server)`` that is signed in; does not ask the server."""
+        with self._lock:
+            self._load()
+            return (self._session["email"], self._url) if self._session else None
+
+    def request(self, who: tuple[str, str], method: str, path: str, body: dict | None = None):
+        """``(status, answer)`` from the server, for that account.
+
+        Raises ``AccountError`` if it can't be asked, or somebody else is signed in by now.
+        """
+        data = None if body is None else json.dumps(body).encode()
+        used = None
+        for _ in range(2):  # the token can have run out
+            used = self._token(who, used)
+            status, answer = self._open(method, path, data, {"Authorization": f"Bearer {used}"})
+            if status != 401:
+                break
+        try:
+            return status, json.loads(answer) if answer else None
+        except ValueError:
+            raise AccountError(f"There is no AI-NO server at {self._url}") from None
+
     # ── Inside ──
+
+    def _token(self, who: tuple[str, str], refused: str | None) -> str:
+        with self._lock:
+            if self.who() != who:
+                raise AccountError("Sign in first", 401)
+            if self._access in (None, refused):
+                try:
+                    self._renew()
+                except AccountError as e:
+                    self._note(e)
+                    raise
+            return self._access
+
+    def _open(self, method: str, path: str, data: bytes | None, headers: dict) -> tuple[int, bytes]:
+        if not _is_safe(self._url):
+            raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
+        headers = {"Content-Type": "application/json", "User-Agent": "AI-NO", **headers}
+        request = urllib.request.Request(f"{self._url}/api/v1{path}", data, headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as e:
+            if e.code >= 500 or e.code == 429:
+                raise _OfflineError() from None
+            return e.code, e.read()
+        except (OSError, http.client.HTTPException):
+            raise _OfflineError() from None
 
     @property
     def _name(self) -> str:
@@ -146,6 +197,7 @@ class AccountLink:
 
     def _keep(self, email: str, tokens: dict) -> None:
         self._session = {"email": email, "refresh_token": tokens["refresh_token"]}
+        self._access = tokens["access_token"]
         self._online, self._verified, self._notice = True, True, None
         self._checked_at = time.monotonic()
         try:
@@ -155,7 +207,7 @@ class AccountLink:
             self._notice = "Windows could not keep the sign-in, so it ends when AI-NO closes"
 
     def _forget(self) -> None:
-        self._session = self._online = self._notice = None
+        self._session = self._access = self._online = self._notice = None
         self._verified = False
         try:
             credentials.delete(self._name)
@@ -169,15 +221,22 @@ class AccountLink:
                 self._send("/health")
                 self._online = True
             else:
-                old = self._session
-                tokens = self._send("/auth/refresh", {"refresh_token": old["refresh_token"]})
-                self._keep(old["email"], tokens)
+                self._renew()
         except AccountError as e:
-            if e.status == 401:
-                self._forget()
-                self._notice = "Your session has ended. Sign in again"
-            else:
-                self._online = False
+            self._note(e)
+
+    def _renew(self) -> None:
+        old = self._session
+        tokens = self._send("/auth/refresh", {"refresh_token": old["refresh_token"]})
+        self._keep(old["email"], tokens)
+
+    def _note(self, error: AccountError) -> None:
+        """Whether that means the session has ended, or only that the server is away."""
+        if error.status == 401:
+            self._forget()
+            self._notice = "Your session has ended. Sign in again"
+        else:
+            self._online = False
 
     def _send(self, path: str, body: dict | bytes | None = None, kind="application/json") -> dict:
         if not _is_safe(self._url):

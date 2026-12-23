@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 
 from app.core.config import settings
 from app.db.sql.repositories.user import UserRepository
+from app.services.sync import sync
 
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
@@ -35,4 +36,7 @@ class LocalOnlyMiddleware(BaseHTTPMiddleware):
         sender = request.client.host if request.client else ""
         if {host, sender} - _LOOPBACK or (origin and origin not in allowed):
             return JSONResponse({"detail": "Only available on this computer"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            sync.nudge()  # something may have been edited
+        return response

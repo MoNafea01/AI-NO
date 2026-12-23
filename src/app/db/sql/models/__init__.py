@@ -5,6 +5,7 @@ from .node import Node
 from .project import Project
 from .saved_node import SavedNode
 from .subflow_version import SubflowVersion
+from .synced_project import SyncedProject
 from .user import User
 from .workflow import Workflow, WorkflowRun, WorkflowStep
 from .workflow_snapshot import WorkflowSnapshot
@@ -17,6 +18,7 @@ __all__ = [
     "Node",
     "SavedNode",
     "SubflowVersion",
+    "SyncedProject",
     "Workflow",
     "WorkflowRun",
     "WorkflowStep",

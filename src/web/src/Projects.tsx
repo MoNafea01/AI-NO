@@ -9,6 +9,7 @@ import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
 import { Settings } from "./Settings";
+import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
 /** The page around the list of projects and the list of subflows. */
@@ -186,6 +187,7 @@ export function Projects() {
             <ProjectCard key={p.id} project={p} onChanged={refresh} />
           ))}
         </ul>
+        <Elsewhere kind="project" />
         {list.length > 0 && (
           <button className="link" disabled={busy} onClick={openExample}>
             Add the iris example
@@ -228,6 +230,7 @@ export function ProjectFields({ project }: { project?: { name: string; descripti
 function ProjectCard({ project, onChanged }: { project: Project; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const toast = useToast();
+  const sync = useSyncItem(project, "project");
   const nodes = useQuery({
     queryKey: ["project-nodes", project.id],
     queryFn: () => api.projectNodes(project.id),
@@ -258,9 +261,12 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         items={[
           { label: "Rename", run: () => setDialog("edit") },
           { label: "Export", run: () => void download() },
+          ...sync.items,
           { label: "Delete", run: () => setDialog("delete"), danger: true },
         ]}
       />
+      <SyncMark project={project} />
+      {sync.dialog}
       {dialog === "edit" && (
         <FormDialog
           title="Rename project"
@@ -291,6 +297,9 @@ export function DeleteProject(props: {
   children: ReactNode;
 }) {
   const { project } = props;
+  const queryClient = useQueryClient();
+  const { isLocal } = useAccount();
+  const synced = useSyncOf(project.id);
   const saved = useSavedFate(project.id, undefined, props.what === "subflow");
   return (
     <FormDialog
@@ -299,11 +308,38 @@ export function DeleteProject(props: {
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
-        await api.deleteProject(project.id, saved.keep(values));
+        const keep = saved.keep(values);
+        // Told first, or the deletion would be sent to the server.
+        const onlyHere = values.where === "here";
+        if (onlyHere) await api.switchSync(project.id, false);
+        try {
+          await api.deleteProject(project.id, keep);
+        } catch (e) {
+          if (onlyHere) await api.switchSync(project.id, true).catch(() => {});
+          throw e;
+        }
         props.onDeleted();
+        void queryClient.invalidateQueries({ queryKey: ["sync"] });
       }}
     >
       <p>{props.children}</p>
+      {synced && !synced.needed && (
+        <fieldset className="choices">
+          <legend>Delete it from</legend>
+          <label>
+            <input type="radio" name="where" value="here" defaultChecked />
+            This computer only. It stays on the server
+          </label>
+          <label>
+            <input type="radio" name="where" value="everywhere" />
+            Everywhere: the server and all your computers
+          </label>
+        </fieldset>
+      )}
+      {synced?.needed && (
+        <p>It is synced, because a synced project uses it. So it is deleted from the server and all your computers.</p>
+      )}
+      {!isLocal && <p>If it is synced to a computer of yours, it is deleted there too.</p>}
       {saved.fields}
     </FormDialog>
   );

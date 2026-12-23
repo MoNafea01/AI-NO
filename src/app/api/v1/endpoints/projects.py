@@ -12,7 +12,8 @@ from app.core.storage import remove_project_files
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.project import ProjectRepository
-from app.services.subflow_update import RunningError, let_go
+from app.services.project_delete import delete_projects
+from app.services.subflow_update import RunningError
 
 from ...schemas.request import BulkProjectDelete, ProjectCreate, ProjectUpdate
 from ...schemas.response import (
@@ -74,25 +75,15 @@ async def create_project(
 async def bulk_delete_projects(
     request: Request, body: BulkProjectDelete, user: dict = Depends(get_current_user)
 ):
-    repo = _get_repo(request)
-
     user_id = user.get("id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
 
-    from app.engine.repositories import saved
-
-    db = request.app.state.db_client
     await require_no_run(request, Workflow.project_id.in_(body.ids), _owned_by(user_id))
     try:
-        for project_id in body.ids:  # places that use a subflow keep its nodes
-            await let_go(db, project_id, user_id)
+        deleted = await delete_projects(request.app.state.db_client, user_id, body.ids)
     except RunningError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
-    files = await asyncio.to_thread(saved.release, user_id, project_ids=body.ids)
-    deleted = await repo.delete_owned(body.ids, user_id=user_id)
-    await asyncio.to_thread(remove_project_files, deleted)
-    await asyncio.to_thread(saved.remove_files, files)
     return MessageResponse(message=f"Deleted {len(deleted)} projects")
 
 
@@ -162,23 +153,15 @@ async def delete_project(
     user: dict = Depends(get_current_user),
 ):
     """Delete a project. What was saved in it goes too, unless it moves up to the user."""
-    from app.engine.repositories import saved
-
-    repo = _get_repo(request)
     user_id = user.get("id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
     await require_no_run(request, Workflow.project_id == project_id, _owned_by(user_id))
-    try:  # places that use a subflow keep its nodes
-        await let_go(request.app.state.db_client, project_id, user_id)
+    db = request.app.state.db_client
+    try:
+        deleted = await delete_projects(db, user_id, [project_id], keep_saved)
     except RunningError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
-    files = await asyncio.to_thread(
-        saved.release, user_id, project_ids=[project_id], keep=keep_saved
-    )
-    deleted = await repo.delete(project_id, user_id=user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Project not found")
-    await asyncio.to_thread(remove_project_files, [project_id])
-    await asyncio.to_thread(saved.remove_files, files)
     return MessageResponse(message="Project deleted")

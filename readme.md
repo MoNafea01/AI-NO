@@ -44,8 +44,10 @@ tag and the release (`.github/workflows/release.yml`). Without a new number, not
 
 ## Signing In
 
-AI-NO works without an account. **Guest** in the header signs in to a server or creates an account there. Projects stay on
-this computer for now: sending them to the server is the next step (see `ROADMAP.md`). The server is
+AI-NO works without an account. **Guest** in the header signs in to a server or creates an account there. A project stays on
+this computer until you choose **Sync…** in its menu. Then its workflows, nodes and settings are the same on the server and
+on every computer where you sign in; results, models, history and data files are not sent. If a project was changed in two
+places before it could be synced, AI-NO asks which one to keep, or keeps both. The server is
 `http://localhost:8000`, the Docker one below. To use another, write its address in `~/.aino/server.env` and open AI-NO
 again. It has to start with `https://`, unless it is on the same computer:
 

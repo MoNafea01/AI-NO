@@ -57,6 +57,11 @@ npm test                      # Tests of the graph logic
   endpoint that edits projects needs to do nothing for it, but a **new column that is part of the design must be added**
   to `_design` and `Design`. Paths are sent as file names only. `PUT` answers 412 if the project changed since `base`,
   410 if it was deleted. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
+  The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
+  they were last the same), a few seconds after any request that is not a GET, when the window is shown again, and every
+  five minutes. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
+  only if the user switched it on. Its subflows go along. `project_delete.delete_projects` is the one way to delete a
+  project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
   a new number on `main` is published to all users by itself (`release.yml`), so change it only for a release, with a

@@ -22,7 +22,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalog import SUBFLOW_FRAME
-from app.core.ids import Id
+from app.core.ids import Id, new_id
+from app.core.ports import remap_port_refs
 from app.db.sql.models.deleted_project import DeletedProject
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
@@ -298,6 +299,11 @@ def _put_versions(session, project_id: str, here: dict[str, SubflowVersion], ver
         if row is None:
             session.add(SubflowVersion(project_id=project_id, **theirs))
         elif _plain(_version_part(row)) != _plain(theirs):
+            mine = {n.get("id"): n.get("params") for n in row.nodes}
+            theirs["nodes"] = [
+                {**n, "params": _with_my_paths(n.get("params") or {}, mine.get(n.get("id")))}
+                for n in theirs["nodes"]
+            ]
             for key, value in theirs.items():
                 setattr(row, key, value)
 
@@ -390,3 +396,74 @@ async def put_design(
     for payload in removed:
         await asyncio.to_thread(remove_artifact, payload)
     return result
+
+
+async def copy_project(session_factory, project_id: str, name: str) -> str:
+    """The project again, with ids of its own and its own copies of the uploaded files."""
+    from app.services.subflow_use import params_here
+
+    async with session_factory() as session:
+        old = await session.get(Project, project_id)
+        workflows, nodes, versions = await _rows(session, [project_id])
+        made = Project(
+            id=new_id(),
+            user_id=old.user_id,
+            kind=old.kind,
+            name=name,
+            description=old.description,
+            deleted_version=old.deleted_version,
+        )
+        drawn = [{"id": n.id, "params": n.params or {}} for n in nodes]
+        published = [{**n, "params": n.get("params") or {}} for v in versions for n in v.nodes]
+        params = await asyncio.to_thread(params_here, drawn, project_id, made.id)
+        of_versions = await asyncio.to_thread(params_here, published, project_id, made.id)
+        ids = {row.id: new_id() for row in [*workflows, *nodes]}
+        for node in published:  # most are on the canvas too, with the same id
+            ids.setdefault(node["id"], new_id())
+
+        session.add(made)
+        await session.flush()
+        session.add_all(
+            Workflow(id=ids[w.id], project_id=made.id, name=w.name, description=w.description)
+            for w in workflows
+        )
+        await session.flush()
+        for inside in (False, True):  # a subflow's frame first
+            session.add_all(
+                Node(
+                    id=ids[n.id],
+                    project_id=made.id,
+                    workflow_id=ids[n.workflow_id],
+                    parent_id=ids.get(n.parent_id),
+                    origin_id=n.origin_id,
+                    node_name=n.node_name,
+                    params=params[n.id],
+                    in_ports=remap_port_refs(n.in_ports, ids),
+                    gui_meta=n.gui_meta,
+                    status="pending",
+                )
+                for n in nodes
+                if bool(n.parent_id) == inside
+            )
+            await session.flush()
+        for version in versions:
+            session.add(
+                SubflowVersion(
+                    project_id=made.id,
+                    number=version.number,
+                    note=version.note,
+                    nodes=[
+                        {
+                            **n,
+                            "id": ids[n["id"]],
+                            "params": of_versions[n["id"]],
+                            "in_ports": remap_port_refs(n.get("in_ports"), ids),
+                        }
+                        for n in version.nodes
+                    ],
+                    inputs=[{**p, "id": ids[p["id"]]} for p in version.inputs],
+                    outputs=[{**p, "id": ids[p["id"]]} for p in version.outputs],
+                )
+            )
+        await session.commit()
+        return made.id

@@ -5,6 +5,7 @@ import { api, type Subflow } from "./api";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
 import { CopySubflow } from "./editor/CopySubflow";
 import { refreshWorkflows } from "./editor/SubflowUses";
+import { Elsewhere, SyncMark, useSyncItem } from "./Sync";
 import { errorText, FormDialog, Menu } from "./ui";
 
 const count = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -47,6 +48,7 @@ export function Subflows() {
       <ul className="project-grid">
         {subflows.data?.map((f) => <SubflowCard key={f.id} subflow={f} onChanged={refresh} />)}
       </ul>
+      <Elsewhere kind="subflow" />
 
       {creating && (
         <FormDialog
@@ -83,6 +85,7 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
   const [dialog, setDialog] = useState<"edit" | "copy" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", subflow.id], queryFn: () => api.projectNodes(subflow.id) });
   const { version } = subflow;
+  const sync = useSyncItem(subflow, "subflow");
   const queryClient = useQueryClient();
   return (
     <li className="project-card">
@@ -101,9 +104,12 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
         items={[
           { label: "Rename", run: () => setDialog("edit") },
           { label: "Make a copy…", run: () => setDialog("copy") },
+          ...sync.items,
           { label: "Delete", run: () => setDialog("delete"), danger: true },
         ]}
       />
+      <SyncMark project={subflow} />
+      {sync.dialog}
       {dialog === "edit" && (
         <FormDialog
           title="Rename subflow"

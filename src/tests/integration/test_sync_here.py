@@ -1,0 +1,397 @@
+"""Two computers of one user that keep their projects the same through the server."""
+
+import copy
+import os
+
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
+from starlette.testclient import TestClient
+
+from app.core.ids import new_id
+from app.db.sql.models.node import Node
+from app.db.sql.models.project import Project
+from app.db.sql.models.workflow import Workflow, WorkflowRun
+from app.db.sql.setup import make_async_engine, make_engine, prepare_local_database
+from app.engine.repositories import db
+from app.services.account import AccountError
+from app.services.local_edition import prepare_local_content
+from app.services.project_delete import delete_projects
+from app.services.project_sync import Design, designs, fingerprint, put_design
+from app.services.sync import ProjectSync, SyncError
+
+from .test_sync import SYNC, Server, _project
+
+
+class Link:
+    """In place of ``AccountLink``: straight to the server under test."""
+
+    def __init__(self, app, headers):
+        self.client, self.headers, self.away, self.email = TestClient(app), headers, False, "a@b.c"
+        self.asked = []
+
+    def who(self):
+        return (self.email, "http://test") if self.email else None
+
+    def request(self, who, method, path, body=None):
+        if self.away:
+            raise AccountError("The AI-NO server can't be reached", 503)
+        self.asked.append(method)
+        r = self.client.request(method, f"/api/v1{path}", json=body, headers=self.headers)
+        return r.status_code, r.json() if r.content else None
+
+
+class Computer:
+    def __init__(self, file, link):
+        url = f"sqlite:///{file.as_posix()}"
+        prepare_local_database(url)
+        self.engine = make_async_engine(
+            url.replace("sqlite", "sqlite+aiosqlite"), poolclass=NullPool
+        )
+        self.db = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.sync_engine = make_engine(url, poolclass=NullPool)
+        self.link, self.sync = link, ProjectSync(link)
+        self.sync._db = self.db
+
+    def use(self):
+        db._SyncSessionLocal = sessionmaker(
+            bind=self.sync_engine, autoflush=False, expire_on_commit=False
+        )
+
+    async def round(self):
+        self.use()
+        for _ in range(3):  # as it does by itself while something is left
+            await self.sync.run()
+            if not self.sync._again:
+                break
+
+    async def all(self):
+        return await designs(self.db, await self.sync._user())
+
+    async def put(self, pid, design, base=None):
+        found = Design.model_validate(design)
+        return await put_design(self.db, await self.sync._user(), pid, found, base)
+
+    async def edit(self, pid, change):
+        design = copy.deepcopy((await self.all())[pid])
+        base = fingerprint(design)
+        change(design)
+        await self.put(pid, design, base)
+
+    async def rename(self, pid, name):
+        await self.edit(pid, lambda d: d.update(name=name))
+
+    async def names(self):
+        return sorted(d["name"] for d in (await self.all()).values())
+
+    async def delete(self, pid):
+        self.use()
+        await delete_projects(self.db, await self.sync._user(), [pid])
+
+    async def status(self, pid):
+        state = await self.sync.state()
+        return next((p["status"] for p in state["projects"] if p["id"] == pid), None)
+
+
+@pytest_asyncio.fixture
+async def computers(app, client, user_a, tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "_SyncSessionLocal", db._SyncSessionLocal)  # put back afterwards
+    found = [Computer(tmp_path / f"{n}.db", Link(app, user_a["headers"])) for n in "ab"]
+    for computer in found:
+        await prepare_local_content(computer.db)
+    yield found
+    for computer in found:
+        await computer.engine.dispose()
+        computer.sync_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def shared(computers):
+    """A project that is the same on both."""
+    a, b = computers
+    pid = new_id()
+    await a.put(pid, _project())
+    await a.sync.switch(pid, True)
+    await a.round()
+    await b.round()
+    assert await a.all() == await b.all() != {}
+    assert await a.status(pid) == await b.status(pid) == "synced"
+    return pid
+
+
+async def test_nothing_is_sent_without_being_asked(computers, client, user_a):
+    a, _ = computers
+    await a.put(new_id(), _project())
+    await a.round()
+    assert set(a.link.asked) == {"GET"}
+    assert (await a.sync.state())["projects"] == []
+    a.link.email = None
+    a.link.asked.clear()
+    await a.round()
+    assert a.link.asked == []  # nobody is signed in
+    with pytest.raises(SyncError):
+        await a.sync.switch(new_id(), True)
+
+
+async def test_edits_go_to_the_other_computer_and_back(computers, shared):
+    a, b = computers
+    await a.rename(shared, "From A")
+    assert await a.status(shared) == "waiting"
+    await a.round()
+    await b.round()
+    assert await b.names() == ["From A"]
+    before = (await b.sync.state())["projects"][0]["received"]
+    await b.edit(shared, lambda d: d["nodes"].pop(0) and d["nodes"][0].update(in_ports={}))
+    await b.round()
+    assert (await b.sync.state())["projects"][0]["received"] == before  # its own edit
+    await a.round()
+    assert await a.all() == await b.all()
+    # With nothing new, nothing is written on either side.
+    a.link.asked.clear()
+    await a.round()
+    assert a.link.asked == ["GET"]
+
+
+async def test_edits_without_the_server_are_sent_later(computers, shared):
+    a, b = computers
+    a.link.away = True
+    await a.rename(shared, "On the train")
+    await a.round()
+    state = await a.sync.state()
+    assert state["error"] and await a.status(shared) == "waiting"
+    a.link.away = False
+    await a.round()
+    await b.round()
+    assert await b.names() == ["On the train"] and await a.status(shared) == "synced"
+    assert not (await a.sync.state())["error"]
+
+
+@pytest.mark.parametrize("keep", ["here", "server", "both"])
+async def test_a_change_on_both_sides_is_for_the_user_to_choose(computers, shared, keep):
+    a, b = computers
+    await a.rename(shared, "From A")
+    await b.rename(shared, "From B")
+    await a.round()
+    await b.round()
+    await b.round()
+    assert await b.status(shared) == "changed"
+    assert await b.names() == ["From B"]  # nothing was overwritten
+    b.use()
+    await b.sync.resolve(shared, keep)
+    await b.round()
+    await a.round()
+    assert await b.status(shared) == await a.status(shared) == "synced"
+    name = {"here": "From B", "server": "From A", "both": "From A"}[keep]
+    assert await a.names() == [name]
+    mine = ["From B (from this computer)"] if keep == "both" else []
+    assert await b.names() == [name, *mine]
+    with pytest.raises(SyncError):
+        await b.sync.resolve(shared, keep)
+
+
+async def test_deleting_everywhere(computers, shared):
+    a, b = computers
+    await a.delete(shared)
+    await a.round()
+    await b.round()
+    assert await b.all() == {} == await a.all()
+    assert (await b.sync.state())["projects"] == []
+
+
+async def test_a_deletion_does_not_take_away_newer_edits(computers, shared):
+    a, b = computers
+    await b.rename(shared, "Still needed")
+    await a.delete(shared)
+    await a.round()
+    await b.round()
+    assert await b.status(shared) == "deleted" and await b.names() == ["Still needed"]
+    await b.sync.resolve(shared, "here")
+    await b.round()
+    await a.round()
+    assert await a.names() == ["Still needed"]
+
+    # The other way round: the edit was there first.
+    await b.rename(shared, "Edited first")
+    await b.round()
+    await a.delete(shared)
+    await a.round()
+    assert await a.names() == ["Edited first"]
+
+
+async def test_deleting_on_this_computer_only(computers, shared):
+    a, b = computers
+    await a.sync.switch(shared, False)
+    await a.delete(shared)
+    await a.round()
+    await b.rename(shared, "Goes on")
+    await b.round()
+    await a.round()
+    assert await a.all() == {}
+    assert [p["id"] for p in (await a.sync.state())["elsewhere"]] == [shared]
+    await a.sync.switch(shared, True)
+    await a.round()
+    assert await a.names() == ["Goes on"]
+
+
+async def test_stopping_and_starting_again(computers, shared):
+    a, b = computers
+    await a.sync.switch(shared, False)
+    await a.rename(shared, "Only here")
+    await a.round()
+    await b.round()
+    assert await b.names() == ["From my computer"] and await a.status(shared) is None
+    await a.sync.switch(shared, True)
+    await a.round()
+    await b.round()
+    assert await b.names() == ["Only here"]
+    # Deleted everywhere while it was off here: starting again brings it back, it is not lost here.
+    await a.sync.switch(shared, False)
+    await b.delete(shared)
+    await b.round()
+    await a.round()
+    await a.sync.switch(shared, True)
+    await a.round()
+    await b.round()
+    assert await a.names() == await b.names() == ["Only here"]
+
+
+async def test_a_project_brings_its_subflows(computers, client, user_a):
+    a, b = computers
+    sub, pid = new_id(), new_id()
+    w, n = new_id(), new_id()
+    node = {"id": n, "node_name": "splitter", "params": {}, "in_ports": {}, "gui_meta": {}}
+    version = {
+        "id": new_id(),
+        "number": 1,
+        "note": "",
+        "nodes": [node],
+        "inputs": [],
+        "outputs": [],
+    }
+    await a.put(
+        sub,
+        _project(
+            kind="subflow",
+            name="Steps",
+            workflows=[{"id": w, "name": "Subflow", "description": ""}],
+            nodes=[{**node, "workflow_id": w}],
+            versions=[version],
+        ),
+    )
+    design = _project()
+    place = {"workflow_id": design["workflows"][0]["id"], "in_ports": {}, "gui_meta": {}}
+    frame = new_id()
+    params = {"subflow_id": sub, "version": 1, "files": {}}
+    design["nodes"] += [
+        {"id": frame, "node_name": "subflow", "params": params, **place},
+        {"id": new_id(), "node_name": "splitter", "params": {}, "parent_id": frame, "origin_id": n}
+        | place,
+    ]
+    await a.put(pid, design)
+    await a.sync.switch(pid, True)
+    await a.round()
+    await b.round()
+    assert await b.all() == await a.all() and len(await b.all()) == 2
+    needed = {p["id"]: p["needed"] for p in (await b.sync.state())["projects"]}
+    assert needed == {sub: True, pid: False}
+    with pytest.raises(SyncError):
+        await a.sync.switch(sub, False)
+
+    # Both of a copy's versions and frames are its own.
+    b.use()
+    from app.services.project_sync import copy_project
+
+    for old in (sub, pid):
+        copied = await copy_project(b.db, old, "Copy")
+        made = (await b.all())[copied]
+        old = (await b.all())[old]
+        assert [len(made[k]) for k in ("nodes", "versions")] == [
+            len(old[k]) for k in ("nodes", "versions")
+        ]
+        assert not {x["id"] for x in made["nodes"]} & {x["id"] for x in old["nodes"]}
+
+    # Deleting the subflow everywhere leaves its nodes in the project, on both.
+    await a.delete(sub)
+    await a.round()
+    await b.round()
+    assert await a.status(pid) == await b.status(pid) == "synced"
+    assert (await a.all())[pid] == (await b.all())[pid]
+    assert not any(x["node_name"] == "subflow" for x in (await b.all())[pid]["nodes"])
+    assert (await client.get(SYNC, headers=user_a["headers"])).json()["deleted"] == [sub]
+
+
+async def test_a_running_project_waits(computers, shared):
+    a, b = computers
+    await a.rename(shared, "New")
+    await a.round()
+    async with b.db() as session:
+        wid = (await b.all())[shared]["workflows"][0]["id"]
+        run = WorkflowRun(id=new_id(), workflow_id=wid, status="running")
+        session.add(run)
+        await session.commit()
+        await b.round()
+        assert await b.names() == ["From my computer"] and b.sync._again
+        await session.delete(run)
+        await session.commit()
+    await b.round()
+    assert await b.names() == ["New"]
+
+
+async def test_files_keep_their_place_and_results_stay(computers, shared):
+    a, b = computers
+    here = os.path.abspath("data.csv")
+    async with a.db() as session:
+        node = next(
+            n for n in await session.scalars(Node.__table__.select().with_only_columns(Node.id))
+        )
+        row = await session.get(Node, node)
+        row.params = {**row.params, "dataset_path": here}
+        row.status = "completed"
+        await session.commit()
+    await a.round()
+    await b.round()
+    sent = next(n for n in (await b.all())[shared]["nodes"] if n["id"] == node)
+    assert sent["params"]["dataset_path"] == "data.csv"
+    await b.rename(shared, "Moved")
+    await b.round()
+    await a.round()
+    async with a.db() as session:
+        row = await session.get(Node, node)
+        assert (row.params["dataset_path"], row.status) == (here, "completed")
+        assert (await session.get(Project, shared)).name == "Moved"
+        assert (await session.get(Workflow, row.workflow_id)).name == "Main"
+
+
+async def test_one_project_that_is_refused_does_not_stop_the_others(computers, shared, monkeypatch):
+    a, b = computers
+    bad = new_id()
+    await a.put(bad, _project(name="Bad"))
+    await a.sync.switch(bad, True)
+    ask = a.link.request
+
+    def refusing(who, method, path, body=None):
+        if method == "PUT" and bad in path:
+            return 422, {"detail": [{"msg": "Unknown node"}]}
+        return ask(who, method, path, body)
+
+    monkeypatch.setattr(a.link, "request", refusing)
+    await a.rename(shared, "Good")
+    await a.round()
+    state = {p["id"]: p for p in (await a.sync.state())["projects"]}
+    assert (state[bad]["status"], state[bad]["problem"]) == ("problem", "Unknown node")
+    assert state[shared]["status"] == "synced"
+    monkeypatch.undo()
+    a.use()
+    await a.round()
+    assert await a.status(bad) == "synced"
+
+
+async def test_what_the_website_makes_comes_here(computers, client, user_a):
+    server = Server(client, user_a["headers"])
+    pid = new_id()
+    await server.put(pid, _project(name="On the website"))
+    a, _ = computers
+    await a.round()
+    assert await a.names() == ["On the website"] and await a.status(pid) == "synced"

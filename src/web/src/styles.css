@@ -243,6 +243,24 @@ input[type="checkbox"]:checked::before {
 .schematic rect.completed { stroke: var(--ok); }
 .schematic rect.failed { stroke: var(--bad); }
 
+/* ── Syncing ── */
+.sync-mark { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.sync-mark::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--ok); }
+.sync-mark.waiting::before { background: none; border: 2px solid var(--muted); }
+button.sync-mark { border: 1px solid var(--bad); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); padding: 3px 9px; font-weight: 600; }
+button.sync-mark::before { background: var(--bad); }
+.project-card > .sync-mark { display: block; width: fit-content; margin: -6px 16px 14px; }
+.topbar span.sync-mark { color: var(--on-bar-muted); }
+.choices { min-width: 0; margin: 14px 0; padding: 0; border: 0; }
+.choices legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.choices label { display: flex; gap: 9px; align-items: baseline; padding: 6px 0; }
+.choices input { flex: none; width: auto; margin: 0; }
+.choices small { display: block; color: var(--muted); font-size: 14px; }
+.elsewhere { margin: 28px 0 12px; }
+.elsewhere h2 { font-size: 17px; }
+.elsewhere ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.elsewhere li { display: flex; gap: 14px; align-items: baseline; }
+
 /* ── The bar on top ── */
 .projects > header, .topbar {
   background: var(--bar); color: var(--on-bar); border-bottom: 1px solid var(--bar-line);

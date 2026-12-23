@@ -8,6 +8,7 @@ import { api, type ApiNode, type Component, isActive, type Project, type Workflo
 import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
 import { TorchNotice } from "../Installation";
 import { Settings, SettingsDialog } from "../Settings";
+import { SyncMark, useSyncOf } from "../Sync";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
@@ -27,6 +28,7 @@ const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
 export default function Editor() {
   const { projectId = "", workflowId } = useParams();
   const { pathname } = useLocation();
+  const received = useSyncOf(projectId)?.received ?? 0;
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(projectId) });
   const components = useQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
@@ -54,7 +56,7 @@ export default function Editor() {
   if (pathname !== address) return <Navigate to={address} replace />;
 
   return (
-    <ReactFlowProvider key={workflow.id}>
+    <ReactFlowProvider key={`${workflow.id} ${received}`}>
       <Bench
         project={project.data}
         workflow={workflow}
@@ -274,6 +276,7 @@ function Bench(props: {
         <span className={`save-state ${store.saveState}`} role="status">
           {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
         </span>
+        <SyncMark project={project} />
         <RunState store={store} />
         <button className="button quiet" onClick={() => setShowHistory(true)}>
           History
