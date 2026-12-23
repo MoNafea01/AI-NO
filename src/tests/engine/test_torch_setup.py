@@ -129,9 +129,20 @@ def test_a_copy_that_was_not_installed_keeps_its_own_torch(monkeypatch):
 
 
 def test_everything_but_networks_works_without_torch(tmp_path):
-    code = """
+    code = '''
 import sys
-sys.modules["torch"] = None  # as if it were not installed
+
+
+class NoTorch:
+    """As if it were not installed. A None in sys.modules is something else: SciPy trips over it."""
+
+    @staticmethod
+    def find_spec(name, path=None, target=None):
+        if name.partition(".")[0] == "torch":
+            raise ModuleNotFoundError("No module named 'torch'", name="torch")
+
+
+sys.meta_path.insert(0, NoTorch)
 import app.engine.runner
 from app.engine.compute import describe_gpu
 from app.engine.repositories.formats import read_file
@@ -142,7 +153,9 @@ try:
 except Exception as e:
     print(e)
 print(describe_gpu()["reason"])
-"""
+from sklearn.linear_model import LogisticRegression
+print(LogisticRegression().fit([[0.0], [1.0]], [0, 1]).predict([[1.0]]))
+'''
     env = {**os.environ, "PYTHONPATH": str(SRC)}
     done = subprocess.run(
         [sys.executable, "-c", code, str(tmp_path / "x.pth")],
@@ -152,9 +165,9 @@ print(describe_gpu()["reason"])
         timeout=60,
     )
     lines = done.stdout.splitlines()
-    assert len(lines) == 3, done.stderr
+    assert len(lines) == 4, done.stderr
     assert all("PyTorch, which is not installed. Install it in Settings" in x for x in lines[:2])
-    assert lines[2] == "PyTorch is not installed"
+    assert lines[2:] == ["PyTorch is not installed", "[1]"]
 
 
 def test_running_scikit_learn_does_not_load_torch():
