@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Device } from "./api";
 import { useAccount } from "./App";
 import { QuitButton, TorchSetting, useInstallation } from "./Installation";
-import { ProfileSetting, SecuritySetting, useMe } from "./Profile";
+import { OnlineOnly, ProfileSetting, SecuritySetting, useMe } from "./Profile";
 import { SyncSetting, useSync } from "./Sync";
 import { errorText } from "./ui";
 import { AboutSetting } from "./Updates";
@@ -23,6 +23,7 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]["id"];
 /** They are about an account. */
 const SIGNED_IN: SectionId[] = ["profile", "security", "sync"];
+const ONLINE: SectionId[] = ["profile", "security"];
 
 export function SettingsDialog({ first = "personalization", onClose }: { first?: SectionId; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -50,7 +51,7 @@ export function SettingsDialog({ first = "personalization", onClose }: { first?:
             ×
           </button>
         </header>
-        <Content />
+        {ONLINE.includes(section) ? <OnlineOnly><Content /></OnlineOnly> : <Content />}
       </section>
     </dialog>
   );

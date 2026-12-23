@@ -9,7 +9,7 @@ import pytest
 import uvicorn
 
 from app.core.config import settings
-from app.services import account
+from app.services import account, offline
 from app.services.account import AccountError, AccountLink
 from app.services.credentials import _FileStore
 from app.services.credentials import credentials as system_store
@@ -250,3 +250,32 @@ def test_the_version_of_the_server_is_known(server):
     assert link.state()["server_version"] is None
     link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     assert link.state()["server_version"] == settings.app_version
+
+
+def test_working_offline_leaves_the_server_alone(server, store, monkeypatch):
+    link = AccountLink()
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
+    offline.switch(True)
+    asked = []
+    real = account.urllib.request.urlopen
+    monkeypatch.setattr(
+        account.urllib.request, "urlopen", lambda *a, **kw: asked.append(a) or real(*a, **kw)
+    )
+    assert _who(link) == (EMAIL, None) and link.state()["offline"]
+    assert _who(AccountLink()) == (EMAIL, None)  # also after a restart
+    for change in (
+        lambda: link.set_name("Nour"),
+        lambda: link.sign_in(EMAIL, PASSWORD),
+        lambda: link.request(link.who(), "GET", "/sync/projects"),
+    ):
+        with pytest.raises(AccountError, match="working offline"):
+            change()
+    assert not asked
+
+    offline.switch(False)
+    link.back_online()
+    assert _who(link) == (EMAIL, True) and asked
+    offline.switch(True)
+    asked.clear()
+    link.sign_out()
+    assert _who(link) == (None, None) and not store and not asked

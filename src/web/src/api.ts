@@ -240,6 +240,8 @@ export interface Me extends AccountName {
   /** Null until the server was asked. */
   server_version?: string | null;
   online?: boolean | null;
+  /** The user chose to work offline. */
+  offline?: boolean;
   notice?: string | null;
 }
 export interface Recovery {
@@ -524,6 +526,7 @@ export const api = {
   accountQuestion: (email: string) => json<{ question: string }>("POST", "/account/recovery-question", { email }),
   accountReset: (email: string, answer: string, password: string) =>
     json<Me>("POST", "/account/reset-password", { email, answer, password }),
+  workOffline: (on: boolean) => json<Me>("PUT", "/account/offline", { on }),
   accountSignOut: () => json<Me>("POST", "/account/sign-out"),
   sync: () => json<Sync>("GET", "/sync/"),
   syncNow: () => json("POST", "/sync/now"),

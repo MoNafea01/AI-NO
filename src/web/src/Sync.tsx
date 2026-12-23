@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccount } from "./App";
 import { api, type Workflow, type Project, type Sync, type SyncChoice, type SyncedProject } from "./api";
 import { pace, used } from "./pace";
+import { useMe, useWorkOffline } from "./Profile";
 import { progress } from "./syncLight";
 import { errorText, FormDialog, type MenuItem, useToast } from "./ui";
 
@@ -17,7 +18,9 @@ export function useSync(): Sync | undefined {
     // Something can come from another computer only while somebody is signed in.
     refetchInterval: ({ state: { data } }) => {
       if (!data?.signed_in) return false;
-      return !data.error && data.projects.some((p) => p.status === "waiting") ? 1000 : pace(2000);
+      const usual = pace(2000);
+      const busy = !data.error && (data.coming > 0 || data.projects.some((p) => p.status === "waiting"));
+      return !busy ? usual : usual === 2000 ? 1000 : 15_000; // the user may be watching how far it is
     },
   }).data;
 }
@@ -108,11 +111,12 @@ export function SyncMark({ project }: { project: Named }) {
   const sync = useSync();
   const item = sync?.projects.find((p) => p.id === project.id);
   const [open, setOpen] = useState(false);
+  const offline = useMe()?.offline;
   if (!sync || !item) return null;
   const { status } = item;
   const text = WORDS[status];
   if (status === "synced" || status === "waiting") {
-    const why = status === "synced" ? "The same on the server" : !sync.signed_in ? "Sign in to sync it" : sync.error;
+    const why = status === "synced" ? "The same on the server" : !sync.signed_in ? "Sign in to sync it" : offline ? "Sent when you go online" : sync.error;
     return (
       <span className={`sync-mark ${status}`} title={why ?? "Sent in a few seconds"}>
         {text}
@@ -227,7 +231,10 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
 export function SyncSetting() {
   const sync = useSync();
   const queryClient = useQueryClient();
-  const server = useQuery({ queryKey: ["account"], queryFn: api.account }).data?.server;
+  const me = useMe();
+  const server = me?.server;
+  const offline = !!me?.offline;
+  const workOffline = useWorkOffline();
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
   if (!sync?.signed_in) return null;
@@ -235,10 +242,10 @@ export function SyncSetting() {
   const what = left.some((p) => p.kind === "subflow") ? "projects and subflows" : "projects";
   const count = left.length === 1 ? `1 ${left[0]!.kind}` : `${left.length} ${what}`;
 
-  async function choose(on: boolean) {
+  async function choose(change: () => Promise<unknown>) {
     setError("");
     try {
-      queryClient.setQueryData(["sync"], await api.syncNew(on));
+      await change();
     } catch (e) {
       setError(errorText(e));
     }
@@ -247,9 +254,23 @@ export function SyncSetting() {
   return (
     <>
       <fieldset>
+        <legend>Connection</legend>
+        <label className="field check">
+          <input type="checkbox" checked={offline} onChange={(e) => void choose(() => workOffline(e.target.checked))} />
+          <span>
+            Work offline
+            <small>
+              Nothing is synced and AI-NO does not look for updates, until you go online again. Your projects work as
+              always. What you changed meanwhile is synced then, and if a project was changed in two places you choose
+              which one to keep.
+            </small>
+          </span>
+        </label>
+      </fieldset>
+      <fieldset>
         <legend>New projects</legend>
         <label className="field check">
-          <input type="checkbox" checked={sync.sync_new} onChange={(e) => void choose(e.target.checked)} />
+          <input type="checkbox" checked={sync.sync_new} onChange={(e) => void choose(async () => queryClient.setQueryData(["sync"], await api.syncNew(e.target.checked)))} />
           <span>
             Sync new projects automatically
             <small>
@@ -271,7 +292,7 @@ export function SyncSetting() {
             <p>
               {count} {left.length === 1 ? "is" : "are"} only on this computer.
             </p>
-            <button className="button" onClick={() => setAsking(true)}>
+            <button className="button" disabled={offline} onClick={() => setAsking(true)}>
               Sync all projects…
             </button>
           </>

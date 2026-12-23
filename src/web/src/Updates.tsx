@@ -117,6 +117,7 @@ export function UpdateNotice() {
   const update = useInstallation()?.update;
   const [open, setOpen] = useState(false);
   const [later, setLater] = useState(false);
+  const offline = useMe()?.offline;
   if (open) {
     return (
       <UpdateDialog
@@ -127,7 +128,7 @@ export function UpdateNotice() {
       />
     );
   }
-  if (!update?.latest || later) return null;
+  if (!update?.latest || later || offline) return null;
   return (
     <div className="update-notice" role="status">
       <span>AI-NO {update.latest} is available.</span>
@@ -179,6 +180,7 @@ export function AboutSetting() {
 function UpdateSetting() {
   const installation = useInstallation();
   const update = installation?.can_quit ? installation.update : null; // only an installed copy is updated
+  const offline = !!useMe()?.offline;
   const { change, error, busy } = useChange();
   const [checked, setChecked] = useState(false);
   const [open, setOpen] = useState(false);
@@ -188,20 +190,22 @@ function UpdateSetting() {
       <legend>Updates</legend>
       <div className="torch-row">
         {update.latest && (
-          <button className="button primary" onClick={() => setOpen(true)}>
+          <button className="button primary" disabled={offline} onClick={() => setOpen(true)}>
             Update to {update.latest}…
           </button>
         )}
         <button
           className="button"
-          disabled={busy}
+          disabled={busy || offline}
           onClick={() => void change(api.checkForUpdate).then(setChecked)}
         >
           {busy ? "Checking…" : "Check for updates"}
         </button>
       </div>
       <p className="hint" role="status">
-        {checked && !error && !update.latest
+        {offline
+          ? "You are working offline. Go online to look for a new version."
+          : checked && !error && !update.latest
           ? "You have the latest version."
           : "AI-NO asks GitHub for a new version each time it opens, and sends nothing about you or your projects."}
       </p>
