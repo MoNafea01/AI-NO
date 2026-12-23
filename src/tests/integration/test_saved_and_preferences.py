@@ -17,7 +17,9 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("model", "ridge", params={"alpha": 3.0})
     for key in ("X", "y", "m"):
-        await flow.add(key, "node_saver", params={"file_name": "الموديل.pkl"} if key == "m" else {})
+        await flow.add(
+            key, "node_saver", params={"file_name": "الموديل.joblib"} if key == "m" else {}
+        )
     await flow.wire(
         ("load", "X", "X", "Data"), ("load", "y", "y", "Data"), ("model", "model", "m", "Node")
     )
@@ -26,7 +28,7 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
     saved = {s["path"]: s for s in await _saved(flow)}
     assert len(saved) == 3  # X and y come from one node, and do not overwrite each other
     assert sorted(s["kind"] for s in saved.values()) == ["data", "data", "model"]
-    path = "saved/الموديل.pkl"
+    path = "saved/الموديل.joblib"
     assert saved[path]["name"] == "الموديل" and saved[path]["node_name"] == "ridge"
     await flow.run()
     assert len(await _saved(flow)) == 3  # running again replaces them
@@ -37,8 +39,8 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
 
     url = f"{NODES}/saved/{saved[path]['id']}"
     r = await flow.c.get(f"{url}/download", headers=flow.h)
-    (tmp_path / "x.pkl").write_bytes(r.content)
-    assert joblib.load(tmp_path / "x.pkl").alpha == 3.0
+    (tmp_path / "x.joblib").write_bytes(r.content)
+    assert joblib.load(tmp_path / "x.joblib").alpha == 3.0
 
     here = {"level": "project", "project_id": flow.pid, "workflow_id": flow.wid, "name": "x"}
     for method, end in (("GET", "/download"), ("DELETE", ""), ("POST", "/move"), ("POST", "/copy")):

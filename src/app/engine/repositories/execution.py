@@ -10,7 +10,6 @@ All methods are sync and use ``get_sync_session()`` from ``db.py``.
 import base64
 import logging
 import os
-import uuid
 from io import BytesIO
 
 import joblib
@@ -26,21 +25,14 @@ from app.engine.preview import build_preview
 from app.engine.utils import NodeNameHandler
 
 from .db import NodeModel, get_sync_session
+from .formats import written
 
 logger = logging.getLogger(__name__)
 
 
 def write_pickle(data, path: str) -> None:
     """Write-then-rename, so a crash never leaves a half-written artifact."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    # A short name: ids make artifact paths long, and Windows limits them to 260 characters.
-    tmp_path = os.path.join(os.path.dirname(path), f".{uuid.uuid4().hex[:12]}.tmp")
-    try:
-        joblib.dump(data, tmp_path)
-        os.replace(tmp_path, path)
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+    written(path, lambda part: joblib.dump(data, part))
 
 
 class EnginePersistence:
@@ -106,6 +98,8 @@ class EnginePersistence:
                     "node_data": save_path,
                     "preview": build_preview(node) if save_path else [],
                 }
+                if payload.get("columns"):
+                    payload_content["columns"] = payload["columns"]
                 gui_meta = {
                     "location_x": location_x,
                     "location_y": location_y,

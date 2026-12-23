@@ -1,14 +1,12 @@
 import os
 
-import joblib
-
 from app.core.config import settings
 from app.core.paths import safe_join
 from app.core.utils import get_clean_file_name
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..exceptions import DataLoadError, SavedNodeError, ValidationError
-from ..repositories import saved
+from ..repositories import formats, saved
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 
@@ -132,7 +130,7 @@ class _SourceNode(BaseNode):
                 return self.in_ports[port]
         raise ValidationError(["Nothing is connected to this node"])
 
-    def _finish(self, message, data):
+    def _finish(self, message, data, columns=None):
         payload = PayloadBuilder.build_payload(
             message,
             data,
@@ -141,6 +139,7 @@ class _SourceNode(BaseNode):
             task=self.reported_task,
             node_id=self.node_id,
             project_id=self.project_id,
+            columns=columns,
         )
         EnginePersistence.save_result(
             payload, path=build_save_path(SAVING_DIR, self.project_id, self.workflow_id)
@@ -176,16 +175,18 @@ def _on_this_computer(path: str) -> bool:
     return os.path.isabs(path)
 
 
-def _file_name(wanted: str, node: dict, saver_id: str) -> str:
+def _file_name(wanted: str, node: dict, saver_id: str, format: str) -> str:
     """What the user called it, or the node's name and an ending of this saver's own.
 
     Without that ending, two savers of one node ("X" and "y") would share a file.
     """
-    name = get_clean_file_name(wanted.removesuffix(".pkl")).strip("._")[:120]
+    if formats.extension(wanted):  # the kind of result decides it
+        wanted = os.path.splitext(wanted)[0]
+    name = get_clean_file_name(wanted).strip("._")[:120]
     if not name:
         title = str(node.get("displayed_name") or node["node_name"])
         name = f"{get_clean_file_name(title).strip('._')[:110]}_{saver_id[-6:]}"
-    return f"{name}.pkl"
+    return f"{name}.{format}"
 
 
 class NodeSaver(_SourceNode):
@@ -202,7 +203,8 @@ class NodeSaver(_SourceNode):
     def execute(self):
         source = saved.load_source(self._source_ref(), self.project_id)
         folder = str(self.params.get("node_path") or "saved").strip()
-        name = _file_name(str(self.params.get("file_name") or "").strip(), source[0], self.node_id)
+        wanted = str(self.params.get("file_name") or "").strip()
+        name = _file_name(wanted, source[0], self.node_id, formats.format_of(source[1]))
         if _on_this_computer(folder):
             where = os.path.join(folder, name)
         else:
@@ -246,8 +248,10 @@ class NodeLoader(_SourceNode):
                 raise ValidationError(["This file is on another computer"])
             if row is None:
                 safe_join(os.path.join(SAVING_DIR, str(self.project_id)), path)  # or it raises
-        # Opening a pickle runs the code in it: ours, or a file the user picked.
+        # Opening a joblib file runs the code in it: ours, or a file the user picked.
         file = saved.file_for(self.project_id, self.params)
         if not file or not os.path.isfile(file):
             raise DataLoadError(f"The file of {name} is missing")
-        return self._finish(f"Loaded {name}", joblib.load(file))
+        data, columns = formats.read_file(file)
+        columns = (row and row.columns) or columns
+        return self._finish(f"Loaded {name}", data, {"node": columns, "data": columns})

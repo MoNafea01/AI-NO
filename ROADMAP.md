@@ -68,6 +68,10 @@ The user installs one application. It starts a local server and opens the UI in 
 ### Finding projects ✅
 - [x] Filter the projects by model and by dataset, read from the nodes of their workflows
 
+### File formats ✅
+- [x] Save and download each result in the format of its kind: networks `.pth`, scikit-learn `.joblib`, tables `.csv`
+  with their column names, images `.npz`
+
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
 

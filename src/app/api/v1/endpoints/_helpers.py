@@ -14,7 +14,7 @@ from ...schemas.response import NodeResponse, NodeResultResponse
 logger = logging.getLogger(__name__)
 
 
-_INTERNAL = {"preview", "exec_inputs"}
+_INTERNAL = {"preview", "exec_inputs", "columns"}
 
 
 def node_response(node) -> NodeResponse:

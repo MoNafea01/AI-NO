@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Folder, type Level } from "../api";
 import { useAccount } from "../App";
-import { isFullPath } from "../graph";
+import { isFullPath, SAVED_FILES } from "../graph";
 import { errorText } from "../ui";
 import { LEVELS, savedQuery } from "./Saved";
 
-const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.pkl$/i, "");
+const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|joblib|csv|npz)$/i, "");
 const join = (folder: string, name: string) =>
   folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name;
 
@@ -106,7 +106,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
   useEffect(() => ref.current?.showModal(), []);
   const folder = useQuery({
     queryKey: ["folder", path, props.file],
-    queryFn: () => api.folder(path, props.file ? "pkl" : ""),
+    queryFn: () => api.folder(path, props.file ? SAVED_FILES.join() : ""),
     retry: false,
     staleTime: 0,
   });
@@ -165,7 +165,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
             <strong dir="auto">{name}</strong>
           </button>
         ))}
-        {props.file && here && !here.files.length && <p className="hint">No saved files (.pkl) in this folder.</p>}
+        {props.file && here && !here.files.length && <p className="hint">No saved files ({SAVED_FILES.map((f) => `.${f}`).join(", ")}) in this folder.</p>}
       </div>
       <div className="dialog-actions">
         <button type="button" className="button quiet" onClick={props.onClose}>

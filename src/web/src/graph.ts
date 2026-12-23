@@ -311,6 +311,11 @@ export function markersOf(nodes: ApiNode[], components: Map<string, Component>):
   return found;
 }
 
+/** The files a Node Loader reads. */
+export const SAVED_FILES = ["pth", "joblib", "csv", "npz"];
+/** What is in a file, as far as its name tells. A joblib file can hold anything. */
+const FILE_KINDS: Record<string, string> = { pth: "fitted_model", csv: "data", npz: "data" };
+
 /** What a Node Loader reads: a saved node's id, or a file's path. */
 export const savedName = (params: ApiNode["params"]) =>
   String(params?.saved_id || params?.node_path || "");
@@ -335,7 +340,8 @@ export function whyNot(
       : findOutput(components.get(source.node_name), edge.sourcePort);
   const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
-  const saved = from.type === "node" ? savedKinds.get(savedName(source.params)) : undefined;
+  const file = source.node_name === "node_loader" ? savedName(source.params) : "";
+  const saved = file ? (savedKinds.get(file) ?? FILE_KINDS[file.split(".").pop()!.toLowerCase()]) : undefined;
   const kind = saved ?? from.type;
   const takes = (port: PortDef, type: string) => (port.accepts ?? [port.type]).includes(type);
   const others = nodes.map((n) => {

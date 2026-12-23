@@ -166,15 +166,15 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     await flow.add("save", "node_saver", params=params)
     await flow.wire(("load", "X", "save", "Data"))
     await _until(flow, (await flow.start())["run_id"], "completed")
-    file = folder / "iris_x.pkl"
+    file = folder / "iris_x.csv"
     assert file.is_file()
     saved = (await flow.c.get("/api/v1/nodes/saved", params={"project_id": flow.pid})).json()
     assert [(s["path"], s["kind"]) for s in saved] == [(str(file), "data")]
 
     # The folder browser finds it, and a loader in another project can read it.
-    look = {"path": str(folder), "extensions": "pkl"}
+    look = {"path": str(folder), "extensions": "csv"}
     seen = (await flow.c.get("/api/v1/folders/", params=look)).json()
-    assert seen["files"] == ["iris_x.pkl"] and seen["parent"] == str(tmp_path)
+    assert seen["files"] == ["iris_x.csv"] and seen["parent"] == str(tmp_path)
     assert (
         "My results"
         in (await flow.c.get("/api/v1/folders/", params={"path": seen["parent"]})).json()["folders"]

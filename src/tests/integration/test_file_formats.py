@@ -1,0 +1,126 @@
+"""What the user saves gets the format of its kind, with the names of a table's columns."""
+
+import io
+
+import numpy as np
+import pandas as pd
+import torch
+
+NODES = "/api/v1/nodes"
+
+
+async def _saved(flow):
+    r = await flow.c.get(f"{NODES}/saved", params={"project_id": flow.pid}, headers=flow.h)
+    return {s["name"]: s for s in r.json()}
+
+
+async def _download(flow, item):
+    r = await flow.c.get(f"{NODES}/saved/{item['id']}/download", headers=flow.h)
+    assert r.status_code == 200, r.text
+    assert f".{item['format']}" in r.headers["content-disposition"]
+    return io.BytesIO(r.content)
+
+
+async def test_tables_keep_their_column_names(make_flow, tmp_path):
+    from app.engine.configs.const_ import SAVING_DIR
+
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("split", "train_test_splitter")
+    await flow.add("scaler", "standard_scaler")
+    await flow.add("scale", "fit_transform_preprocessor")
+    await flow.add("onehot", "onehot_encoder")
+    await flow.add("encode", "fit_transform_preprocessor")
+    for key in ("scaled", "labels", "encoded"):
+        await flow.add(key, "node_saver", params={"file_name": key})
+    await flow.wire(
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("scaler", "preprocessor", "scale", "Fitted Preprocessor"),
+        ("split", "x_train", "scale", "Data"),
+        ("scale", "transformed_data", "scaled", "Data"),
+        ("split", "y_test", "labels", "Data"),
+        ("onehot", "preprocessor", "encode", "Fitted Preprocessor"),
+        ("split", "x_test", "encode", "Data"),
+        ("encode", "transformed_data", "encoded", "Data"),
+    )
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    saved = await _saved(flow)
+    assert (saved["scaled"]["format"], saved["scaled"]["path"]) == ("csv", "saved/scaled.csv")
+    table = pd.read_csv(await _download(flow, saved["scaled"]))
+    assert list(table.columns)[0] == "sepal length (cm)" and len(table) == 105
+    assert list(pd.read_csv(await _download(flow, saved["labels"])).columns) == ["target"]
+    assert saved["encoded"]["format"] in ("csv", "npz")
+    folder = f"{SAVING_DIR}/_saved"
+    import os
+
+    assert not [f for f in os.listdir(folder) if f.startswith(".")]  # made only to be sent
+
+    # Loaded again it is exactly what was saved, and still knows its names.
+    await flow.add("back", "node_loader", params={"saved_id": saved["scaled"]["id"]})
+    await flow.add("again", "node_saver", params={"file_name": "again"})
+    await flow.wire(("back", "data", "again", "Data"))
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    again = pd.read_csv(await _download(flow, (await _saved(flow))["again"]))
+    pd.testing.assert_frame_equal(again, table)
+    r = (await flow.get("back"))["payload"]
+    assert "columns" not in r
+
+
+async def test_a_network_is_saved_as_pth_and_replaces_what_the_saver_had(make_flow):
+    import os
+
+    from app.engine.configs.const_ import SAVING_DIR
+
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("out", "dense_layer", params={"units": 3, "activation": "softmax"})
+    await flow.add("net", "sequential_model")
+    await flow.add("save", "node_saver", params={"file_name": "mine.joblib"})
+    await flow.wire(
+        ("input", "layer", "out", "layer"),
+        ("out", "layer", "net", "layer"),
+        ("net", "model", "save", "Node"),
+    )
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    first = (await _saved(flow))["mine"]
+    assert (first["format"], first["path"], first["port_type"]) == (
+        "pth",
+        "saved/mine.pth",
+        "network",
+    )
+    content = torch.load(await _download(flow, first), weights_only=True)
+    assert content["input_shape"] == [4]
+
+    await flow.add("back", "node_loader", params={"saved_id": first["id"]})
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    x = np.ones((2, 4))
+    np.testing.assert_array_equal(flow.data("back").predict(x), flow.data("net").predict(x))
+
+    # The saver is connected to a table now: one entry, one file, another format.
+    await flow.put("save", in_ports={"Data": f"{flow.ids['load']}:X"})
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    second = (await _saved(flow))["mine"]
+    assert second["id"] == first["id"] and second["format"] == "csv"
+    mine = [f for f in os.listdir(f"{SAVING_DIR}/_saved") if f.startswith(first["id"])]
+    assert mine == [f"{first['id']}.joblib"]
+
+
+async def test_a_loader_is_not_connected_where_its_file_does_not_fit(make_flow):
+    flow = await make_flow()
+    await flow.add("table", "node_loader", params={"node_path": "C:\\x\\table.csv"})
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("predict", "predictor")
+    await flow.wire(("table", "node", "predict", "Fitted Model"), ("load", "X", "predict", "X"))
+    from app.db.sql.repositories.node import NodeRepository
+    from app.engine.connections import wrong_inputs
+
+    nodes = {n.id: n for n in NodeRepository.sync_get_by_workflow(flow.pid, flow.wid)}
+    problem = wrong_inputs(nodes[flow.ids["predict"]], nodes, flow.pid)
+    assert problem and problem.endswith("gives data")

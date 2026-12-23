@@ -198,6 +198,13 @@ src/app/
     another name if a Node Saver keeps it up to date (`updates`). A Node Saver saves on every run, and replaces only
     what it saved itself. Loaders that ran keep their result until they run again. The saver's `level` parameter and
     the level in the Saved tab are kept the same.
+  - **Formats** (`engine/repositories/formats.py::format_of`): a network is `.pth` (its layers and weights as plain values,
+    opened with `weights_only=True`), a table `.csv`, images, sparse, joined or very wide data `.npz`, anything else
+    `.joblib`. The kind of result decides, not the user. Between nodes everything stays an internal `.pkl`.
+    A saved table is kept as `.joblib` so that its types stay exact, and becomes CSV when downloaded or when it is saved
+    in a folder of the user's. A picked file's extension also tells its kind (`KINDS`, `graph.ts::FILE_KINDS`).
+  - **Column names**: data goes between nodes as plain arrays. What loads a table keeps the names in `payload.columns`
+    (by output key) and `engine/columns.py::columns_of` traces any other output back to it; numbered names otherwise.
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one in the project's artifact folder.
@@ -263,12 +270,12 @@ src/app/
 - A completed node whose `.pkl` was deleted from outside runs again when a run needs it.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
-  Saved nodes (`ARTIFACT_DIR/_saved/<id>.pkl`) are opened only when the project's owner also owns
+  Saved nodes (`ARTIFACT_DIR/_saved/<id>.<format>`) are opened only when the project's owner also owns
   them. In the local edition, a file the user saved or picked on this computer is opened too.
 - `save_node` nodes are never cached. Files a node reads (`dataset_path`,
   `node_path`, `saved_id`) are part of its cache key.
 - `GET /nodes/{id}/result` serves `payload.preview`, built by the worker when it saves the
-  result. The API never unpickles. Other node responses strip the preview: build them with
+  result. The API unpickles nothing, except a saved table that it sends as CSV. Other node responses strip the preview: build them with
   `_helpers.node_response`, never `node.__dict__`.
 - Run status: `pending → running → completed | completed_with_errors | failed`, or
   `pending → cancelled`, `running → cancelling → cancelled`. Change it only through the

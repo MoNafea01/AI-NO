@@ -15,6 +15,8 @@ from ..utils import NodeNameHandler, PayloadBuilder
 class BaseDataLoader:
     """Abstract base class for all data loaders."""
 
+    columns: tuple[list[str] | None, list[str] | None] = (None, None)  # of X and of y
+
     def load(self):
         raise NotImplementedError("Subclasses must implement the load method.")
 
@@ -34,13 +36,16 @@ class PredefinedDataLoader(BaseDataLoader):
             load = datasets[self.dataset_name]
             # A generated dataset is the same on every run, unless its seed is left empty.
             generated = self.dataset_name.startswith("make_")
-            X, y = load(random_state=self.random_state) if generated else load(return_X_y=True)
-            return X, y
+            if generated:
+                return load(random_state=self.random_state)
+            found = load()
+            self.columns = ([str(n) for n in found.feature_names], ["target"])
+            return found.data, found.target
         except Exception as e:
             return f"Error loading data: {e}", None
 
 
-class CustomDataLoader:
+class CustomDataLoader(BaseDataLoader):
     def __init__(
         self, dataset_path, project_id, image_size=128, images_per_class=0, random_state=42
     ):
@@ -71,22 +76,19 @@ class CustomDataLoader:
                 if found.unreadable:
                     self.note += f" ({found.unreadable} could not be read)"
 
-            elif extension == ".pkl":
-                data = EnginePersistence.load_data(path, project_id=self.project_id)
-                if isinstance(data, str):
-                    return "a .pkl dataset must come from this project's own artifacts", None
-                X, y = data
-
             elif extension in (".csv", ".tsv", ".xlsx"):
                 if extension == ".xlsx":
                     data = pd.read_excel(path)
                 else:
                     data = pd.read_csv(path, sep="\t" if extension == ".tsv" else ",")
                 # The last column is the target, unless it is the only one.
+                names = [str(name) for name in data.columns]
                 if data.shape[1] == 1:
                     X, y = data.values, None
+                    self.columns = (names, None)
                 else:
                     X, y = data.iloc[:, :-1].values, data.iloc[:, -1].values
+                    self.columns = (names[:-1], names[-1:])
 
             else:
                 return f"Unsupported file format: {extension}", None
@@ -177,6 +179,7 @@ class DataLoader(BaseNode):
                 in_ports=self.in_ports,
                 params={"dataset_name": dataset_name, "dataset_path": dataset_path},
                 displayed_name=self.displayed_name,
+                columns=dict(zip(("X", "y"), self.loader.columns)),
             )
 
             EnginePersistence.save_result(
