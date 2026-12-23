@@ -253,6 +253,26 @@ async def designs(session_factory, user_id: str, project_id: str | None = None) 
     return {p.id: _design(p, *sorted_out[p.id]) for p in projects}
 
 
+async def stamps(session_factory, user_id: str) -> dict[str, str]:
+    """Something that is another text whenever the project was changed, by project.
+
+    Much cheaper than the fingerprints, as it reads no designs. It can also change when they do not.
+    """
+    mine = select(Project.id).where(Project.user_id == user_id)
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(Project.id, Project.updated_at).where(Project.user_id == user_id)
+        )
+        found = {pid: [at.isoformat()] for pid, at in rows}
+        for model in (Workflow, Node, SubflowVersion):
+            query = select(model.project_id, model.id, model.updated_at)
+            rows = await session.execute(query.where(model.project_id.in_(mine)).order_by(model.id))
+            for pid, row, at in rows:
+                if pid in found:
+                    found[pid].append(f"{row} {at.isoformat()}")
+    return {pid: hashlib.sha256("\n".join(p).encode()).hexdigest()[:12] for pid, p in found.items()}
+
+
 async def deleted_projects(session_factory, user_id: str) -> list[str]:
     async with session_factory() as session:
         query = select(DeletedProject.project_id).where(DeletedProject.user_id == user_id)

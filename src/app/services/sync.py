@@ -38,6 +38,9 @@ _LONGEST = 15  # seconds of editing after which it is sent anyway
 _AGAIN = 30  # seconds, when something is left to do; longer each time it still is
 # Seconds, to see what other computers changed. Seldom, as each time wakes up the server.
 _IDLE = 1800
+# Unless somebody is looking at AI-NO: a page asks for the state every few seconds.
+_LOOK = 3
+_WATCHED = 5  # seconds since a page asked
 
 _CONFLICTS = ("changed", "deleted")
 
@@ -74,6 +77,8 @@ class ProjectSync:
         self._task: asyncio.Task | None = None
         self._woken = asyncio.Event()
         self._busy = asyncio.Lock()
+        self._watched = float("-inf")  # when a page asked last
+        self._stamps: dict | None = None  # see ``project_sync.stamps``
         self._error: str | None = None  # why the server could not be asked
         self._again = False
         self._there: dict[str, dict] = {}  # what the server had last, by id
@@ -101,13 +106,19 @@ class ProjectSync:
         self.nudge()
 
     async def _loop(self) -> None:
-        again = _AGAIN
+        again, last = _AGAIN, time.monotonic()
         while True:
             try:
-                await asyncio.wait_for(self._woken.wait(), again if self._again else _IDLE)
+                await asyncio.wait_for(self._woken.wait(), _LOOK)
                 again = _AGAIN
             except TimeoutError:
-                again = min(again * 2, _IDLE)
+                passed = time.monotonic() - last
+                if self._again and passed >= again:
+                    again = min(again * 2, _IDLE)
+                elif self._again and self._error:  # it could not be asked, so not so soon
+                    continue
+                elif passed < _IDLE and not await self._changed_there():
+                    continue
             first = time.monotonic()
             while self._woken.is_set() and time.monotonic() - first < _LONGEST:
                 self._woken.clear()
@@ -118,10 +129,31 @@ class ProjectSync:
             except Exception:
                 self._again = True
                 logger.exception("Synchronising failed")
+            last = time.monotonic()
+
+    async def _changed_there(self) -> bool:
+        """Whether a page is open, and the server has something that it did not have before."""
+        if time.monotonic() - self._watched > _WATCHED:
+            return False
+        try:
+            who = await asyncio.to_thread(self._link.who)
+            if not who:
+                return False
+            status, answer = await self._ask(who, "GET", "/sync/changes")
+        except AccountError as e:
+            self._error, self._again = str(e), True
+            return False
+        except Exception:  # must not end the loop
+            self._again = True
+            logger.exception("Could not ask the server for changes")
+            return False
+        before, self._stamps = self._stamps, answer if status == 200 else None
+        return before != self._stamps
 
     # ── What the user sees and chooses ──
 
     async def state(self) -> dict:
+        self._watched = time.monotonic()
         who = await asyncio.to_thread(self._link.who)
         rows = await self._rows(who)
         found = await designs(self._db, await self._user()) if rows else {}

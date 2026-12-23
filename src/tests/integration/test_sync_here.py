@@ -1,5 +1,6 @@
 """Two computers of one user that keep their projects the same through the server."""
 
+import asyncio
 import copy
 import os
 
@@ -16,6 +17,7 @@ from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow, WorkflowRun
 from app.db.sql.setup import make_async_engine, make_engine, prepare_local_database
 from app.engine.repositories import db
+from app.services import sync as sync_module
 from app.services.account import AccountError
 from app.services.local_edition import prepare_local_content
 from app.services.project_delete import delete_projects
@@ -396,3 +398,37 @@ async def test_what_the_website_makes_comes_here(computers, client, user_a):
     a, _ = computers
     await a.round()
     assert await a.names() == ["On the website"] and await a.status(pid) == "synced"
+
+
+async def test_an_open_page_sees_changes_from_elsewhere_by_itself(computers, shared, monkeypatch):
+    a, b = computers
+    monkeypatch.setattr(sync_module, "_LOOK", 0.1)
+    monkeypatch.setattr(sync_module, "_QUIET", 0.01)
+    b.use()
+    b.sync.start(b.db)
+    try:
+        await asyncio.sleep(0.5)  # its first round
+
+        async def rename(name):
+            await asyncio.sleep(1.1)  # SQLite keeps no parts of a second
+            await a.rename(shared, name)
+            await a.sync.run()
+
+        async def arrives(name, looking):
+            for _ in range(20):
+                if looking:
+                    await b.sync.state()
+                if name in await b.names():
+                    return True
+                await asyncio.sleep(0.1)
+            return False
+
+        await rename("seen")
+        assert await arrives("seen", looking=True)
+        b.sync._watched = float("-inf")
+        b.link.asked.clear()
+        await rename("not looked for")
+        assert not await arrives("not looked for", looking=False)
+        assert b.link.asked == []  # the server is left alone
+    finally:
+        await b.sync.stop()

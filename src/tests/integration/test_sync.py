@@ -1,5 +1,6 @@
 """One project on several computers, through the server."""
 
+import asyncio
 import copy
 
 import pytest_asyncio
@@ -260,3 +261,25 @@ def test_a_number_is_the_same_however_it_is_written():
     assert fingerprint({"a": [2.0, {"b": 1}]}) == fingerprint({"a": [2, {"b": 1.0}]})
     assert fingerprint({"a": True}) != fingerprint({"a": 1})
     assert project_sync._plain(0.5) == 0.5
+
+
+async def test_changes_are_seen_without_reading_the_projects(client, server, user_b):
+    async def changes(headers=server.h):
+        r = await client.get("/api/v1/sync/changes", headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert (await client.get("/api/v1/sync/changes")).status_code == 401
+    pid, other, design = new_id(), new_id(), _project()
+    _, answer = await server.put(pid, design)
+    await server.put(other, _project())
+    before = await changes()
+    assert before.keys() == {pid, other} and before == await changes()
+    assert await changes(user_b["headers"]) == {}
+
+    await asyncio.sleep(1.1)  # SQLite keeps no parts of a second
+    moved = copy.deepcopy(design)
+    moved["nodes"][0]["gui_meta"] = {"location_x": 5, "location_y": 5}
+    assert (await server.put(pid, moved, answer["fingerprint"]))[0] == 200
+    after = await changes()
+    assert after[pid] != before[pid] and after[other] == before[other]

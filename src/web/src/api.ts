@@ -555,6 +555,8 @@ export const api = {
     session.set(null);
   },
 
+  /** On a server: a text for each project that is another one after a change. */
+  changes: () => json<Record<string, string>>("GET", "/sync/changes"),
   components: () => json<Component[]>("GET", "/components/"),
 
   projects: () => json<ListedProject[]>("GET", "/projects/?limit=1000"),

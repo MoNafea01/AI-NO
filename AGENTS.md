@@ -65,7 +65,9 @@ npm test                      # Tests of the graph logic
   The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
   they were last the same), a few seconds after any request that is not a GET, when the window is shown again, and every
   half an hour. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
-  only if the user switched it on. Its subflows go along. `project_delete.delete_projects` is the one way to delete a
+  only if the user switched it on. While a page is open, both sides also ask `GET /sync/changes` every 3 seconds
+  (`project_sync.stamps`: only ids and times are read), and compare the designs only after that answer changed. A
+  hidden page asks nothing, and one that nobody touches asks less (`web/src/pace.ts`). Its subflows go along. `project_delete.delete_projects` is the one way to delete a
   project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
