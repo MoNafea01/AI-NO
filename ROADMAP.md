@@ -53,6 +53,7 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Save outputs by key too (`"node_id:key"` instead of `"node_id:group:port"`), so that a
   node's outputs can be reordered
 - [x] Drag a node's ports into another order, in the side panel
+- [x] While a run lasts, only the flows it runs are locked; the others can be edited
 - [x] One migration that creates every table, instead of the 15 from before the first release
 - [x] Remove repository methods nothing calls (the async half of `ExecutionCacheRepository`,
   `delete_many`, `get_by_pk`, `get_by_node_name`, `create_step`, `update_step_status`,

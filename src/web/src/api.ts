@@ -257,6 +257,8 @@ export interface Run {
   id: string;
   status: RunStatus;
   error: string | null;
+  /** The flows it runs: every node connected to one that has to run. */
+  node_ids: string[];
   steps: RunStep[];
 }
 export interface RunSummary {

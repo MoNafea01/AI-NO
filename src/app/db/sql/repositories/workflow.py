@@ -13,6 +13,7 @@ from app.core.ids import new_id
 from app.core.ports import remap_port_refs
 from app.db.sql.models.node import Node
 from app.db.sql.models.workflow import Workflow, WorkflowRun, WorkflowStep
+from app.engine.dag import flows_to_run
 
 from .base import BaseRepository
 
@@ -203,15 +204,27 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             active_id = active.scalars().first()
             if active_id is not None:
                 raise RunInProgressError(active_id)
+            nodes = await session.execute(select(Node).where(Node.workflow_id == workflow_id))
             run = WorkflowRun(
                 workflow_id=workflow_id,
                 status="pending",
                 changed_node_ids=changed_node_ids,
+                node_ids=sorted(flows_to_run(list(nodes.scalars()), changed_node_ids)),
             )
             session.add(run)
             await session.commit()
             await session.refresh(run)
             return run
+
+    async def nodes_in_use(self, project_id: str) -> set[str]:
+        """The nodes of a project that an active run is about."""
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(WorkflowRun.node_ids)
+                .join(Workflow, Workflow.id == WorkflowRun.workflow_id)
+                .where(Workflow.project_id == project_id, WorkflowRun.status.in_(ACTIVE_RUN))
+            )
+            return {node_id for (ids,) in rows for node_id in ids or []}
 
     async def update_run_status(
         self, run_id: str, status: str, error: str = None, result: dict = None
@@ -266,6 +279,13 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             )
             session.commit()
             return bool(changed)
+
+    @staticmethod
+    def sync_node_ids(run_id: str) -> set[str]:
+        from app.engine.repositories.db import get_sync_session
+
+        with get_sync_session() as session:
+            return set(session.query(WorkflowRun.node_ids).filter_by(id=run_id).scalar() or [])
 
     @staticmethod
     def sync_start(run_id: str) -> bool:

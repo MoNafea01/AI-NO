@@ -35,7 +35,14 @@ from ...schemas.response import (
     SavedResponse,
     SubflowUpdateResponse,
 )
-from ._helpers import create_pending_node, node_response, node_result
+from ._helpers import (
+    create_pending_node,
+    node_response,
+    node_result,
+    nodes_in_use,
+    require_not_running,
+    running_error,
+)
 
 nodes_router = APIRouter(prefix="/nodes", tags=["nodes"])
 
@@ -284,20 +291,36 @@ def _node_changes(node, body: NodeUpdate) -> dict:
     return kwargs
 
 
+def _changes_result(changes: dict) -> bool:
+    """Whether an edit is about more than how the node looks."""
+    return "status" in changes or "node_name" in changes
+
+
 @nodes_router.put("/", response_model=NodesUpdated)
 async def update_nodes(
     request: Request, body: list[NodeEdit], project_id: Id, _project=Depends(require_project)
 ):
     """Save edits of several nodes of a project at once."""
+    in_use = await nodes_in_use(request, project_id)
+
+    def changes(node, edit) -> dict:
+        values = _node_changes(node, edit)
+        if node.id in in_use and _changes_result(values):
+            raise running_error()
+        return values
+
     updated = await _get_repo(request).update_many(
-        project_id, {edit.id: edit for edit in body}, _node_changes
+        project_id, {edit.id: edit for edit in body}, changes
     )
     return {"updated": updated}
 
 
 @nodes_router.put("/{node_pk}", response_model=NodeResponse)
 async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depends(require_node)):
-    result = await _get_repo(request).update(node_pk, **_node_changes(node, body))
+    changes = _node_changes(node, body)
+    if _changes_result(changes):
+        await require_not_running(request, node.project_id, {node.id})
+    result = await _get_repo(request).update(node_pk, **changes)
     if not result:
         raise HTTPException(status_code=404, detail="Node not found")
     return node_response(result)
@@ -307,6 +330,7 @@ async def update_node(request: Request, node_pk: Id, body: NodeUpdate, node=Depe
 async def delete_node(
     request: Request, node_pk: Id, with_files: bool = False, node=Depends(require_node)
 ):
+    await require_not_running(request, node.project_id, {node.id})
     repo = _get_repo(request)
     if with_files:
         deleted = await repo.delete_with_files(node_pk)
@@ -322,6 +346,7 @@ async def unpack_subflow(request: Request, node_pk: Id, node=Depends(require_nod
     """Turn a subflow used in a workflow into ordinary nodes, which no longer follow the subflow."""
     if node.node_name != SUBFLOW_FRAME:
         raise HTTPException(status_code=400, detail="This node is not a subflow")
+    await require_not_running(request, node.project_id, {node.id})
     await unpack(request.app.state.db_client, node)
     return MessageResponse(message="Its nodes are now part of the workflow")
 
@@ -342,6 +367,7 @@ async def reset_node_params(
     request: Request, body: ParamsReset, node_pk: Id, node=Depends(require_node)
 ):
     """In a used subflow: make parameters that were changed here follow the subflow again."""
+    await require_not_running(request, node.project_id, {node.id})
     result = await reset_params(request.app.state.db_client, node.id, set(body.params))
     if result is None:
         raise HTTPException(status_code=400, detail="This node is not part of a subflow")

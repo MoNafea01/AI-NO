@@ -39,7 +39,7 @@ export function SelectionInspector(props: {
         </section>
       )}
       <footer>
-        <button className="button quiet danger-text" onClick={() => store.remove(nodes.map((n) => n.id))}>
+        <button className="button quiet danger-text" disabled={nodes.some((n) => store.locked.has(n.id))} onClick={() => store.remove(nodes.map((n) => n.id))}>
           Delete {nodes.length} nodes
         </button>
       </footer>

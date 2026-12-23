@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
-  changedParams, describe, findOutput, formatValue, inOrder, isInternalParam, missingInputs, needsData, parseParam, portLabel, recomputedIn,
+  changedParams, describe, findOutput, formatValue, inOrder, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -115,7 +115,7 @@ export function Inspector(props: {
             Save result
           </button>
         )}
-        <button className="button quiet danger-text" onClick={() => store.remove([node.id])}>
+        <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
           Delete
         </button>
       </footer>
@@ -143,23 +143,8 @@ function outputName(output: Output, component: Component | undefined): string {
 
 // ── Parameters ──────────────────────────────────────────────────────
 
-function typeOf(value: unknown): string {
-  if (typeof value === "boolean") return "bool";
-  if (typeof value === "number") return Number.isInteger(value) ? "int" : "float";
-  return "str";
-}
-
-/** What can be set in a node. */
-export function paramsOf(node: ApiNode, component?: Component): ParamDef[] {
-  const values = node.params ?? {};
-  const listed = component?.params ?? [];
-  const names = new Set(listed.map((p) => p.name));
-  // Nodes can hold parameters that the catalog does not list: show the simple ones.
-  const others: ParamDef[] = Object.entries(values)
-    .filter(([name, v]) => !names.has(name) && !isInternalParam(name) && v !== null && typeof v !== "object")
-    .map(([name, v]) => ({ name, type: typeOf(v) }));
-  return [...listed, ...others];
-}
+/** What can be set in a node. A value it still holds of a parameter that is gone has no effect, so it is left out. */
+export const paramsOf = (component?: Component): ParamDef[] => component?.params ?? [];
 
 export function Params(props: {
   node: ApiNode;
@@ -172,7 +157,7 @@ export function Params(props: {
 }) {
   const { node, component, store, originals } = props;
   const values = node.params ?? {};
-  const params = paramsOf(node, component);
+  const params = paramsOf(component);
   if (!params.length) return null;
 
   const set = (name: string, value: unknown) =>
@@ -238,7 +223,10 @@ export function Params(props: {
     originals ? !sameParam(values[p.name], originals[p.name]) : showParam(valueOf(p)) !== showParam(p.default),
   ).length;
   return (
-    <>
+    <fieldset className="params" disabled={store.locked.has(node.id)}>
+      {!props.plain && store.locked.has(node.id) && (
+        <p className="hint">This flow is running, so its settings can't be changed until it ends.</p>
+      )}
       {props.plain && basic.map((f) => f.element)}
       {!props.plain && basic.length > 0 && (
         <Section title="Parameters" note={String(basic.length)}>
@@ -250,7 +238,7 @@ export function Params(props: {
           {advanced.map((f) => f.element)}
         </Section>
       )}
-    </>
+    </fieldset>
   );
 }
 

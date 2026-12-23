@@ -141,6 +141,7 @@ input[type="checkbox"]:checked::before {
 .settings > section { min-height: 0; padding: 0 24px 24px; overflow-y: auto; scrollbar-width: thin; }
 .settings > section > header { position: sticky; z-index: 1; top: 0; display: flex; justify-content: space-between; align-items: center; margin: 0 -24px 8px; padding: 14px 24px 10px; background: var(--surface); }
 .settings > section h3 { margin: 0; font-size: 17px; }
+.params { display: contents; }
 .settings fieldset { min-width: 0; margin: 0 0 20px; padding: 0; border: 0; }
 .settings legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .settings input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }

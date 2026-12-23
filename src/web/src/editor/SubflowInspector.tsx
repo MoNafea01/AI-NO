@@ -115,7 +115,7 @@ export function SubflowInspector(props: {
             );
             return (
               <li key={n.id}>
-                {paramsOf(n, component).length ? (
+                {paramsOf(component).length ? (
                   <Step words={words}>
                     <Params node={n} component={component} store={store} originals={theirs} plain />
                   </Step>
@@ -159,7 +159,7 @@ export function SubflowInspector(props: {
         <button className="button quiet" onClick={props.onDuplicate}>
           Duplicate
         </button>
-        <button className="button quiet danger-text" onClick={() => store.remove([node.id])}>
+        <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
           Delete
         </button>
       </footer>

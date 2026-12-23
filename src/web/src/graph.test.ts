@@ -284,7 +284,7 @@ test("a run says why it computed a node again", () => {
     { node_id: "load", ...step, reused: true, reason: null },
     { node_id: "new", ...step },
   ];
-  expect([...recomputedIn({ id: "r", status: "completed", error: null, steps })]).toEqual([
+  expect([...recomputedIn({ id: "r", status: "completed", error: null, node_ids: [], steps })]).toEqual([
     ["split", "test_size changed from 0.2 to 0.5"],
   ]);
   expect(recomputedIn(null).size).toBe(0);
