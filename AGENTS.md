@@ -27,7 +27,7 @@ npm test                      # Tests of the graph logic
 | Database | PostgreSQL, migrated by `server/migrate.py` | SQLite file, created and migrated at start-up |
 | Runs | Celery worker (`server/tasks.py`) | worker process (`services/local_runner.py`) |
 | User | accounts + JWT | one implicit user, no auth routes |
-| Data | `server/.env` settings | `LOCAL_DATA_DIR` (`~/.aino`); no `.env` |
+| Data | `server/.env` settings | `LOCAL_DATA_DIR`; no `.env` |
 
 - **`server` imports `app`, never the other way round**, and only `app` is installed on a user's computer. Code or a
   library that only the server needs goes in `src/server`; `tests/test_server_split.py` and `installer/build.py` refuse
@@ -35,6 +35,9 @@ npm test                      # Tests of the graph logic
 - `server/__init__.py` replaces `app.core.config.settings`, so import `server` before any other part of `app`.
   `server/main.py` puts its own functions in place of `get_current_user` and `may_start_run` (`core/auth.py`), and
   gives `build_application` the function that hands a run to Celery (`app.state.submit_run`).
+- **Development and installed copies are apart**: `python -m app.local` uses `~/.aino-dev` and the server at
+  `http://localhost:8000` (the defaults in `core/config.py`). `--installed` uses `~/.aino` and the public server
+  (`_use_installed_settings` in `app/local.py`). `/health` says `installed`, so neither takes the other for itself.
 - `app` alone has no sign-in. With the server's settings and without the server's `get_current_user`, it refuses everybody.
 
 - **Windows installer** (`installer/`): `python installer/build.py` puts a private Python, the locked libraries of

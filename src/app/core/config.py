@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     app_version: ClassVar[str] = __version__
     debug: bool = False
 
-    LOCAL_DATA_DIR: str = "~/.aino"
+    # These two are for development. ``app/local.py`` gives an installed copy its own.
+    LOCAL_DATA_DIR: str = "~/.aino-dev"
     # The server to sign in to. ``server.env`` in the data folder can name another one.
     SERVER_URL: str = "http://localhost:8000"
     # Where an installed copy looks for a newer one. Empty: it does not look.
