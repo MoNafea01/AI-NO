@@ -15,7 +15,7 @@ sync_router = APIRouter(prefix="/sync", tags=["sync"])
 
 class SyncedHere(BaseSchema):
     id: Id
-    status: Literal["synced", "waiting", "changed", "deleted", "problem"]
+    status: Literal["synced", "waiting", "changed", "deleted", "other_account", "problem"]
     problem: str | None = None
     needed: bool  # a synced project uses it
     received: int  # how often it was changed from the server since AI-NO started
@@ -81,6 +81,12 @@ async def sync_all():
 @sync_router.put("/{project_id}", response_model=SyncResponse)
 async def switch_sync(project_id: Id, body: SyncSwitch):
     return await _change(sync.switch(project_id, body.on))
+
+
+@sync_router.post("/{project_id}/copy", response_model=SyncResponse)
+async def sync_copy(project_id: Id):
+    """Another account has the project: keep it as it is, and sync a copy with this account."""
+    return await _change(sync.copy(project_id))
 
 
 @sync_router.post("/{project_id}/resolve", response_model=SyncResponse)

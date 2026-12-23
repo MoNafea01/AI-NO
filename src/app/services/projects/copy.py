@@ -8,6 +8,7 @@ import asyncio
 from typing import Any
 
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalog import SUBFLOW_FRAME
@@ -29,15 +30,29 @@ from .store import rows_of
 _FORMAT = 4
 
 
+def _of_copy(params: dict, ids: dict[str, str]) -> dict:
+    """The parameters of a subflow's frame, for the copy of that subflow if ``ids`` has one."""
+    if params.get("subflow_id") not in ids:
+        return params
+    files = {ids.get(key, key): name for key, name in (params.get("files") or {}).items()}
+    return {**params, "subflow_id": ids[params["subflow_id"]], "files": files}
+
+
 async def _add(
-    session: AsyncSession, design: dict, project: Project, files_of: str | None = None
+    session: AsyncSession,
+    design: dict,
+    project: Project,
+    files_of: str | None = None,
+    ids: dict[str, str] | None = None,
 ) -> list[SubflowVersion]:
     """Put the design in ``project`` with new ids; returns its versions.
 
-    ``files_of`` is the project whose uploaded files the nodes name.
+    ``files_of`` is the project whose uploaded files the nodes name.  ``ids`` are the new ids of
+    the subflows that were copied before, and of what is in them; those of this one are added.
     """
+    ids = {} if ids is None else ids
     drawings = [design["nodes"], *(v["nodes"] for v in design["versions"])]
-    ids = {p["id"]: new_id() for part in (design["workflows"], *drawings) for p in part}
+    ids |= {p["id"]: new_id() for part in (design["workflows"], *drawings) for p in part}
 
     async def moved(nodes: list[dict]) -> list[dict]:
         params = {n["id"]: n["params"] for n in nodes}
@@ -47,7 +62,7 @@ async def _add(
             {
                 **n,
                 "id": ids[n["id"]],
-                "params": params[n["id"]],
+                "params": _of_copy(params[n["id"]], ids),
                 "in_ports": remap_port_refs(n["in_ports"], ids),
             }
             for n in nodes
@@ -63,7 +78,12 @@ async def _add(
     for inside in (False, True):  # a subflow's frame first: the nodes in it refer to it
         session.add_all(
             Node(
-                **{**n, "workflow_id": ids[n["workflow_id"]], "parent_id": ids.get(n["parent_id"])},
+                **{
+                    **n,
+                    "workflow_id": ids[n["workflow_id"]],
+                    "parent_id": ids.get(n["parent_id"]),
+                    "origin_id": ids.get(n.get("origin_id"), n.get("origin_id")),
+                },
                 project_id=project.id,
                 status="pending",
             )
@@ -87,21 +107,54 @@ async def _add(
     return versions
 
 
+async def _copy(session: AsyncSession, project_id: str, name: str | None, ids: dict) -> str:
+    old = await session.get(Project, project_id)
+    design = design_of(old, *await rows_of(session, [project_id]))
+    made = Project(
+        id=new_id(),
+        user_id=old.user_id,
+        kind=old.kind,
+        name=name or f"{old.name[:240]} (copy)",
+        description=old.description,
+        deleted_version=old.deleted_version,
+    )
+    await _add(session, design, made, files_of=project_id, ids=ids)
+    ids[project_id] = made.id
+    return made.id
+
+
 async def copy_project(session_factory, project_id: str, name: str) -> str:
     async with session_factory() as session:
-        old = await session.get(Project, project_id)
-        design = design_of(old, *await rows_of(session, [project_id]))
-        made = Project(
-            id=new_id(),
-            user_id=old.user_id,
-            kind=old.kind,
-            name=name,
-            description=old.description,
-            deleted_version=old.deleted_version,
-        )
-        await _add(session, design, made, files_of=project_id)
+        made = await _copy(session, project_id, name, {})
         await session.commit()
-        return made.id
+        return made
+
+
+async def copy_together(
+    session_factory, project_ids: list[str], users: list[str]
+) -> tuple[list[str], list[str]]:
+    """Copy projects with the subflows that they use, which come first in ``project_ids``.
+
+    The copies use the copied subflows, and so do the projects ``users`` from now on.
+    Returns the copies, and which of ``users`` were changed.
+    """
+    ids: dict[str, str] = {}
+    async with session_factory() as session:
+        made = [await _copy(session, pid, None, ids) for pid in project_ids]
+        query = select(Node).where(Node.project_id.in_(users))
+        nodes = list(await session.scalars(query))
+        frames = {
+            n.id: n
+            for n in nodes
+            if n.node_name == SUBFLOW_FRAME and (n.params or {}).get("subflow_id") in ids
+        }
+        for node in nodes:
+            if node.id in frames:
+                node.params = _of_copy(node.params, ids)
+            elif node.parent_id in frames:
+                node.origin_id = ids.get(node.origin_id, node.origin_id)
+        await session.commit()
+        return made, sorted({n.project_id for n in frames.values()})
 
 
 async def copy_subflow(

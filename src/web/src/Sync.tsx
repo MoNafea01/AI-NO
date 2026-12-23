@@ -103,6 +103,7 @@ const WORDS = {
   waiting: "Waiting to sync",
   changed: "Changed in two places",
   deleted: "Deleted on the server",
+  other_account: "Synced with another account",
   problem: "Can't be synced",
 } as const;
 
@@ -134,8 +135,35 @@ export function SyncMark({ project }: { project: Named }) {
           <p className="hint">It stays as it is on this computer.</p>
         </FormDialog>
       )}
-      {open && status !== "problem" && <Choose project={project} status={status} onClose={() => setOpen(false)} />}
+      {open && status === "other_account" && <CopyForMe project={project} needed={item.needed} onClose={() => setOpen(false)} />}
+      {open && (status === "changed" || status === "deleted") && <Choose project={project} status={status} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** Another account has the project, and only that one can change it on the server. */
+function CopyForMe({ project, needed, onClose }: { project: Named; needed: boolean; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const notify = useToast();
+  async function copy() {
+    queryClient.setQueryData(["sync"], await api.syncCopy(project.id));
+    void queryClient.invalidateQueries({ predicate: (q) => !KEPT.has(String(q.queryKey[0])) });
+    notify(`${project.name} (copy) is synced with this account`);
+  }
+  return (
+    <FormDialog title={`${project.name} is synced with another account`} submit="Sync a copy" onClose={onClose} onSubmit={copy}>
+      <p>
+        It was synced while another account was signed in on this computer, and it still belongs to that account. You
+        can sync a copy with the account that is signed in now.
+      </p>
+      <p>
+        {needed
+          ? "Your synced projects that use this subflow will use the copy."
+          : "The copy has the same nodes and settings, but no results or history. The subflows it uses are copied too if they belong to the other account."}{" "}
+        The original stays on this computer and is not synced with this account.
+      </p>
+      <p className="hint">To go on with the original instead, sign out and sign in with the other account.</p>
+    </FormDialog>
   );
 }
 
@@ -185,6 +213,7 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
   const queryClient = useQueryClient();
   const notify = useToast();
   const account = useQuery({ queryKey: ["account"], queryFn: api.account, enabled: !!sync }).data;
+  const offline = account?.offline;
   const [asking, setAsking] = useState(false);
   if (!sync) return { items: [], dialog: null };
   const keep = (now: Sync) => queryClient.setQueryData(["sync"], now);
@@ -206,11 +235,13 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
     <FormDialog
       title={`Sync ${project.name}?`}
       submit="Start syncing"
-      blocked={!sync.signed_in}
+      blocked={!sync.signed_in || offline}
       onClose={() => setAsking(false)}
       onSubmit={async () => void keep(await api.switchSync(project.id, true))}
     >
-      {sync.signed_in ? (
+      {sync.signed_in && offline ? (
+        <p>You are working offline. Choose Go online in the menu under your name first.</p>
+      ) : sync.signed_in ? (
         <>
           <p>
             Its workflows, nodes and settings are sent to <span dir="ltr">{account?.server}</span>

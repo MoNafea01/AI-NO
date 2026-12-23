@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Iterable
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -23,7 +24,7 @@ from app.db.sql.repositories.user import UserRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository
 from app.services import offline
 from app.services.account import AccountError, account_link
-from app.services.projects.copy import copy_project
+from app.services.projects.copy import copy_project, copy_together
 from app.services.projects.design import Design, DesignError, fingerprint
 from app.services.projects.store import ChangedError, delete_projects, designs, put_design
 from app.services.subflows.update import RunningError
@@ -44,6 +45,7 @@ _MANY = 50
 _SIZE = 3_500_000
 
 _CONFLICTS = ("changed", "deleted")
+_OTHER_ACCOUNT = "other_account"  # it is on the server already, and belongs to somebody else
 # In the user's preferences: since which id every new project is synced, by account.
 _SYNC_NEW = "sync_new_since"
 
@@ -173,7 +175,8 @@ class ProjectSync:
                 continue
             status = "waiting"
             if row.problem:
-                status = row.problem if row.problem in _CONFLICTS else "problem"
+                known = row.problem in (*_CONFLICTS, _OTHER_ACCOUNT)
+                status = row.problem if known else "problem"
             elif row.base and row.base == fingerprint(found[pid]):
                 status = "synced"
             projects.append(
@@ -298,6 +301,29 @@ class ProjectSync:
                 raise SyncError("It was changed just now. Try again") from None
             except DesignError as e:
                 raise SyncError(str(e)) from None
+
+    async def copy(self, project_id: str) -> None:
+        """For a project that another account has: sync a copy of it with this one.
+
+        Its subflows that belong to the other account are copied too.  The projects that are
+        synced with this account use those copies from now on.
+        """
+        async with self._busy:
+            who = await self._signed_in()
+            on = {pid: row for pid, row in (await self._rows(who)).items() if row.on}
+            found = await designs(self._db, await self._user())
+            theirs = {p for p, r in on.items() if r.problem == _OTHER_ACCOUNT and p in found}
+            if project_id not in theirs:
+                raise SyncError("There is nothing to choose any more")
+            if project_id in self._needed(theirs, found):
+                raise SyncError("Sync a copy of the project that uses it. It goes along")
+            old = [*sorted(self._needed({project_id}, found) & theirs), project_id]
+            made, changed = await copy_together(self._db, old, sorted(on.keys() - theirs))
+            values = {pid: {"on": False, "problem": None} for pid in old}
+            await self._keep_many(who, values | {pid: {"on": True} for pid in made})
+            for pid in changed:
+                self._received[pid] = self._received.get(pid, 0) + 1
+            self._version += 1
 
     # ── One round ──
 
@@ -437,6 +463,8 @@ class ProjectSync:
                 values[stored["id"]] = {"base": stored["fingerprint"], "problem": None}
             elif stored["status"] in (409, 410, 412):
                 self._again = True
+            elif stored["status"] == 403:
+                values[stored["id"]] = {"problem": _OTHER_ACCOUNT}
             else:  # tried again after the next edit
                 values[stored["id"]] = {"problem": _reason(stored)}
         await self._keep_many(who, values)
@@ -481,7 +509,7 @@ class ProjectSync:
             ) from None
 
     @staticmethod
-    def _needed(on: dict, found: dict[str, dict]) -> set[str]:
+    def _needed(on: Iterable[str], found: dict[str, dict]) -> set[str]:
         """The subflows that these projects use, and those that they use themselves."""
         needed: set[str] = set()
         looking = [pid for pid in on if pid in found and found[pid]["kind"] == "project"]
@@ -523,6 +551,8 @@ class ProjectSync:
         query = select(SyncedProject)
         if who:
             query = query.where(SyncedProject.account == " ".join(who))
+        else:  # it waits for the account that has it
+            query = query.where(SyncedProject.problem.is_distinct_from(_OTHER_ACCOUNT))
         async with self._db() as session:
             return {row.project_id: row for row in await session.scalars(query)}
 

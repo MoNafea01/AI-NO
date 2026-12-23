@@ -197,8 +197,11 @@ export interface Update {
 /** A project that this computer keeps the same as on the server. */
 export interface SyncedProject {
   id: string;
-  /** "changed" and "deleted": what happened on the server while it was changed here too. */
-  status: "synced" | "waiting" | "changed" | "deleted" | "problem";
+  /**
+   * "changed" and "deleted": what happened on the server while it was changed here too.
+   * "other_account": it is on the server already, and belongs to another account.
+   */
+  status: "synced" | "waiting" | "changed" | "deleted" | "other_account" | "problem";
   problem: string | null;
   /** A synced project uses this subflow. */
   needed: boolean;
@@ -533,6 +536,8 @@ export const api = {
   switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
   syncNew: (on: boolean) => json<Sync>("PUT", "/sync/", { on }),
   syncAll: () => json<Sync>("POST", "/sync/all"),
+  /** Leaves a project to the account that has it, and syncs a copy with this one. */
+  syncCopy: (id: string) => json<Sync>("POST", `/sync/${id}/copy`),
   resolveSync: (id: string, keep: SyncChoice) => json<Sync>("POST", `/sync/${id}/resolve`, { keep }),
   installation: () => json<Installation>("GET", "/installation/"),
   /** Installs a version in the background, or removes the one there is. */

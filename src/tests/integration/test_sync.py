@@ -152,7 +152,7 @@ async def test_another_account_sees_and_changes_nothing(server, client, user_b):
     b = Server(client, user_b["headers"])
     assert await b.state() == {"projects": [], "deleted": []}
     assert (await client.get(f"{SYNC}/{pid}", headers=b.h)).status_code == 404
-    assert (await b.put(pid, _project(), base))[0] == 400
+    assert (await b.put(pid, _project(), base))[0] == 403
     assert await b.delete(pid, base) == 204  # as for one that is not there
     # Nor with parts that have the ids of somebody else's.
     assert (await b.put(new_id(), sent))[0] == 400
@@ -328,7 +328,7 @@ async def test_many_are_stored_together_and_a_wrong_one_alone_is_refused(server,
         (old, {**first, "name": "Mine"}, "something older"),
     )
     assert status == 200
-    assert [a["status"] for a in answers] == [200, 400, 422, 400, 410, 400, 412]
+    assert [a["status"] for a in answers] == [200, 400, 422, 400, 410, 403, 412]
     assert answers[2]["detail"].endswith("Unknown node: 'nothing'")
     assert answers[6]["fingerprint"] == base
     assert {p["name"] for p in (await server.state())["projects"]} == {"Good", first["name"]}
