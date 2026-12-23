@@ -6,6 +6,7 @@ now has changed since; if both have, nothing is overwritten and the user chooses
 """
 
 import asyncio
+import json
 import logging
 import time
 
@@ -43,6 +44,10 @@ _IDLE = 1800
 # Unless somebody is looking at AI-NO: a page asks for the state every few seconds.
 _LOOK = 3
 _WATCHED = 5  # seconds since a page asked
+
+# Together in one request: Vercel takes 4.5 MB. The server takes 50 projects.
+_MANY = 50
+_SIZE = 3_500_000
 
 _CONFLICTS = ("changed", "deleted")
 # In the user's preferences: since which id every new project is synced, by account.
@@ -186,11 +191,16 @@ class ProjectSync:
             for pid, p in self._there.items()
             if who and pid in rows and not rows[pid].on and pid not in found
         ]
+        coming = {pid for pid in on if pid in self._there and pid not in found}
+        if coming:  # not those that are deleted here, and not there yet
+            async with self._db() as session:
+                coming -= set(await session.scalars(select(DeletedProject.project_id)))
         return {
             "signed_in": bool(who),
             "error": self._error if who else None,
             "version": self._version,
             "projects": projects,
+            "coming": len(coming),
             "elsewhere": elsewhere,
             "only_here": await self._only_here(on) if who else [],
             "sync_new": bool(who and await self._new_since(who)),
@@ -248,10 +258,12 @@ class ProjectSync:
                 raise SyncError(_reason(answer), 502)
             there = {p["id"] for p in answer["projects"]}
             on = {pid for pid, row in (await self._rows(who)).items() if row.on}
+            values = {}
             for project in await self._only_here(on):
                 # Deleted there while it was off here: that is no reason to do so too.
                 forget = {} if project["id"] in there else {"base": None}
-                await self._keep(who, project["id"], on=True, problem=None, **forget)
+                values[project["id"]] = {"on": True, "problem": None, **forget}
+            await self._keep_many(who, values)
 
     async def resolve(self, project_id: str, keep: str) -> None:
         """``keep``: "here", "server" or "both", after a project was changed on both sides."""
@@ -315,12 +327,10 @@ class ProjectSync:
         async with self._db() as session:
             deleted_here = set(await session.scalars(select(DeletedProject.project_id)))
         rows = await self._rows(who)
-        for pid in there.keys() - rows.keys():
-            rows[pid] = await self._keep(who, pid, on=True)
+        on = there.keys() - rows.keys()
         if since := await self._new_since(who):
-            for pid in found.keys() - rows.keys():
-                if pid > since:
-                    rows[pid] = await self._keep(who, pid, on=True)
+            on |= {pid for pid in found.keys() - rows.keys() if pid > since}
+        rows |= await self._keep_many(who, {pid: {"on": True} for pid in on})
         # A project needs its subflows on the other computers too.
         for pid in self._needed({p: r for p, r in rows.items() if r.on}, found):
             if (pid not in rows or not rows[pid].on) and (pid in found or pid in there):
@@ -329,15 +339,20 @@ class ProjectSync:
         def is_subflow(pid: str) -> bool:
             return (found.get(pid) or there.get(pid) or {}).get("kind") == "subflow"
 
-        deleting = []
+        deleting, sending = [], []
         for pid in sorted((p for p, r in rows.items() if r.on), key=lambda p: not is_subflow(p)):
             if pid not in found and pid in deleted_here or pid not in there and pid in gone:
                 deleting.append(pid)  # after what uses them
                 continue
-            await self._guard(who, pid, self._one(who, user, rows[pid], found.get(pid), there))
+            await self._guard(
+                who, pid, self._one(who, user, rows[pid], found.get(pid), there, sending)
+            )
+        await self._send(who, sending)
+        sending = []
         for pid in sorted(deleting, key=is_subflow):
-            deletion = self._deletion(who, user, rows[pid], found.get(pid), there.get(pid))
+            deletion = self._deletion(who, user, rows[pid], found.get(pid), there.get(pid), sending)
             await self._guard(who, pid, deletion)
+        await self._send(who, sending)
 
     async def _guard(self, who, pid: str, step) -> None:
         """One project that can't be synced must not keep the others from it."""
@@ -348,7 +363,8 @@ class ProjectSync:
         except (_LaterError, ChangedError):
             self._again = True
 
-    async def _one(self, who, user: str, row, design: dict | None, there: dict) -> None:
+    async def _one(self, who, user: str, row, design: dict | None, there: dict, sending: list):
+        """What has to be sent is put in ``sending``."""
         pid = row.project_id
         theirs = there[pid]["fingerprint"] if pid in there else None
         mine = fingerprint(design) if design else None
@@ -360,11 +376,13 @@ class ProjectSync:
         elif mine is None or (mine == row.base and theirs is not None):
             await self._fetch(who, user, pid, mine)
         elif theirs is None or theirs == row.base:
-            await self._send(who, pid, design, theirs)
+            sending.append({"id": pid, "base": theirs, "design": design})
         else:
             await self._keep(who, pid, problem="changed")
 
-    async def _deletion(self, who, user: str, row, design: dict | None, there: dict | None):
+    async def _deletion(
+        self, who, user: str, row, design: dict | None, there: dict | None, sending: list
+    ):
         pid = row.project_id
         if design is None:  # deleted here
             if there is None:
@@ -381,20 +399,46 @@ class ProjectSync:
             else:  # it was edited on another computer since, and that is not lost
                 await self._fetch(who, user, pid, None)
         elif row.base is None:  # it was sent never, or is wanted again
-            await self._send(who, pid, design, None)
+            sending.append({"id": pid, "base": None, "design": design})
         elif fingerprint(design) == row.base:
             await self._delete_here(who, user, pid, row.base)
         else:
             await self._keep(who, pid, problem="deleted")
 
-    async def _send(self, who, pid: str, design: dict, base: str | None) -> None:
-        body = {"base": base, "design": design}
-        status, answer = await self._ask(who, "PUT", f"/sync/projects/{pid}", body)
-        if status in (409, 410, 412):
-            raise _LaterError
-        if status != 200:
-            raise DesignError(_reason(answer))
-        await self._keep(who, pid, base=answer["fingerprint"], problem=None)
+    async def _send(self, who, projects: list[dict]) -> None:
+        """Many in one request. What was stored is kept in mind after each, also for the page."""
+        batch, size = [], 0
+        for project in projects:
+            more = len(json.dumps(project))
+            if batch and (len(batch) == _MANY or size + more > _SIZE):
+                await self._send_batch(who, batch)
+                batch, size = [], 0
+            batch.append(project)
+            size += more
+        if batch:
+            await self._send_batch(who, batch)
+
+    async def _send_batch(self, who, batch: list[dict]) -> None:
+        status, answer = await self._ask(who, "POST", "/sync/projects", {"projects": batch})
+        if status == 413:
+            if len(batch) > 1:  # the server takes less than others do
+                for project in batch:
+                    await self._send_batch(who, [project])
+                return
+            answer = [{"id": batch[0]["id"], "status": status, **answer}]
+        elif status in (404, 405):
+            raise AccountError("The server is an older version. It has to be updated first")
+        elif status != 200:
+            raise AccountError(_reason(answer))
+        values = {}
+        for stored in answer:
+            if stored["status"] == 200:
+                values[stored["id"]] = {"base": stored["fingerprint"], "problem": None}
+            elif stored["status"] in (409, 410, 412):
+                self._again = True
+            else:  # tried again after the next edit
+                values[stored["id"]] = {"problem": _reason(stored)}
+        await self._keep_many(who, values)
 
     async def _fetch(self, who, user: str, pid: str, mine: str | None) -> None:
         await self._require_no_run(pid)
@@ -482,15 +526,24 @@ class ProjectSync:
             return {row.project_id: row for row in await session.scalars(query)}
 
     async def _keep(self, who, pid: str, **values) -> SyncedProject:
+        return (await self._keep_many(who, {pid: values}))[pid]
+
+    async def _keep_many(self, who, values: dict[str, dict]) -> dict[str, SyncedProject]:
+        if not values:
+            return {}
+        account = " ".join(who)
         async with self._db() as session:
-            row = await session.get(SyncedProject, (pid, " ".join(who)))
-            if row is None:
-                row = SyncedProject(project_id=pid, account=" ".join(who), on=True)
-                session.add(row)
-            for key, value in values.items():
-                setattr(row, key, value)
+            query = select(SyncedProject).where(SyncedProject.account == account)
+            query = query.where(SyncedProject.project_id.in_(list(values)))
+            rows = {row.project_id: row for row in await session.scalars(query)}
+            for pid, changes in values.items():
+                if pid not in rows:
+                    rows[pid] = SyncedProject(project_id=pid, account=account, on=True)
+                    session.add(rows[pid])
+                for key, value in changes.items():
+                    setattr(rows[pid], key, value)
             await session.commit()
-            return row
+            return rows
 
     async def _drop(self, who, pid: str) -> None:
         async with self._db() as session:

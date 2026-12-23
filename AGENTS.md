@@ -63,8 +63,10 @@ npm test                      # Tests of the graph logic
 - **Sync** (`services/project_sync.py`, used by both editions; endpoints in `server/sync.py`): what is synced is the
   *design* of a whole project, without results, history or files. It is compared by a fingerprint of its content, so an
   endpoint that edits projects needs to do nothing for it, but a **new column that is part of the design must be added**
-  to `_design` and `Design`. Paths are sent as file names only. `PUT` answers 412 if the project changed since `base`,
-  410 if it was deleted. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
+  to `_design` and `Design`. Paths are sent as file names only. `POST /sync/projects` stores up to 50 projects with the
+  queries of one (`put_designs`), and answers for each apart: 412 if it changed since `base`, 410 if it was deleted. The
+  app also keeps a request below the 4.5 MB of Vercel. `PUT` for a single one is what AI-NO 0.2.0 sends. The server
+  remembers fingerprints in `project_fingerprints`, valid as long as the project's stamp is the same. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
   The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
   they were last the same), a few seconds after any request that is not a GET, when the window is shown again, and every
   half an hour. A project that is only on the server is fetched, unless it is off here; one that is only here is sent

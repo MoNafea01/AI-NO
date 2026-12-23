@@ -7,7 +7,7 @@ set "PROJECT_DIR=..\..\"
 set EXCLUDE_FILE=exclude.txt
 
 echo Counting lines of code...
-%CLOC_EXE% %PROJECT_DIR% --include-lang=Python --exclude-list-file=%EXCLUDE_FILE%
+%CLOC_EXE% %PROJECT_DIR% --exclude-list-file=%EXCLUDE_FILE%
 pause
 
 endlocal

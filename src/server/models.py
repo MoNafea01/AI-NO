@@ -5,7 +5,7 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.sql import func
 
 from app.db.sql.column_types import IdType, UtcDateTime
-from app.db.sql.models import User
+from app.db.sql.models import Project, User
 
 
 class ServerBase(DeclarativeBase):
@@ -63,3 +63,13 @@ class WorkerGpu(ServerBase):
     id = Column(Integer, primary_key=True, autoincrement=False)
     gpu = Column(String(200))
     reason = Column(String(200))  # why there is none
+
+
+class ProjectFingerprint(ServerBase):
+    """What a project was when it was last read whole. See ``sync.py``."""
+
+    __tablename__ = "project_fingerprints"
+
+    project_id = Column(IdType, ForeignKey(Project.id, ondelete="CASCADE"), primary_key=True)
+    stamp = Column(String(32), nullable=False)  # it counts as long as this is the same
+    fingerprint = Column(String(64), nullable=False)

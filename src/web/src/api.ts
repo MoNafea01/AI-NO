@@ -213,6 +213,8 @@ export interface Sync {
   version: number;
   projects: SyncedProject[];
   /** On the server, and not wanted here. */
+  /** How many are on the server and not here yet. */
+  coming: number;
   elsewhere: Listed[];
   /** Not synced. */
   only_here: Listed[];

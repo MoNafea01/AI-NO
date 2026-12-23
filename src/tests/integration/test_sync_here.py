@@ -375,15 +375,19 @@ async def test_one_project_that_is_refused_does_not_stop_the_others(computers, s
     ask = a.link.request
 
     def refusing(who, method, path, body=None):
-        if method == "PUT" and bad in path:
-            return 422, {"detail": [{"msg": "Unknown node"}]}
+        for project in body["projects"] if method == "POST" else []:
+            if project["id"] == bad:
+                project["design"]["nodes"][0]["node_name"] = "nothing"
         return ask(who, method, path, body)
 
     monkeypatch.setattr(a.link, "request", refusing)
     await a.rename(shared, "Good")
     await a.round()
     state = {p["id"]: p for p in (await a.sync.state())["projects"]}
-    assert (state[bad]["status"], state[bad]["problem"]) == ("problem", "Unknown node")
+    assert (state[bad]["status"], state[bad]["problem"]) == (
+        "problem",
+        "Unknown node: 'nothing'",
+    )
     assert state[shared]["status"] == "synced"
     monkeypatch.undo()
     a.use()
@@ -489,3 +493,93 @@ async def test_everything_here_is_synced_at_once(computers, shared):
     state = await a.sync.state()
     assert state["only_here"] == [] and {p["status"] for p in state["projects"]} == {"synced"}
     assert await a.names() == await b.names() and {"Stopped", "Never"} <= set(await b.names())
+
+
+async def test_many_projects_need_few_requests(computers, monkeypatch):
+    a, _ = computers
+    for i in range(7):
+        await a.put(new_id(), _project(name=f"Number {i}"))
+    monkeypatch.setattr(sync_module, "_MANY", 3)
+    await a.sync.switch_all()
+    ask, seen = a.link.request, []
+
+    def counting(who, method, path, body=None):
+        if method == "POST":
+            seen.append(len(body["projects"]))
+            if len(seen) == 3:
+                raise AccountError("The AI-NO server can't be reached", 503)
+        return ask(who, method, path, body)
+
+    async def synced():
+        found = (await a.sync.state())["projects"]
+        return sum(p["status"] == "synced" for p in found), len(found)
+
+    monkeypatch.setattr(a.link, "request", counting)
+    await a.round()
+    assert seen[:3] == [3, 3, 1] and (await a.sync.state())["error"] is None
+    assert seen[3:] == [1] and await synced() == (7, 7)  # it went on where it was
+
+    # A server that takes less than others: each alone, and one of them is still too large.
+    big = [new_id(), new_id()]
+    for pid in big:
+        await a.put(pid, _project(name="Big"))
+        await a.sync.switch(pid, True)
+
+    def small(who, method, path, body=None):
+        if method == "POST" and (len(body["projects"]) > 1 or body["projects"][0]["id"] == big[1]):
+            return 413, {"detail": "This project is too large for the server"}
+        return ask(who, method, path, body)
+
+    monkeypatch.setattr(a.link, "request", small)
+    await a.round()
+    assert await synced() == (8, 9) and await a.status(big[1]) == "problem"
+
+    monkeypatch.setattr(sync_module, "_SIZE", 1)  # as large as a request may be
+    seen.clear()
+    monkeypatch.setattr(a.link, "request", counting)
+    await a.rename(big[0], "Bigger")
+    await a.round()
+    assert seen == [1, 1] and await synced() == (9, 9)
+
+
+async def test_what_is_still_on_its_way_is_counted(computers, monkeypatch):
+    a, b = computers
+    pids = [new_id() for _ in range(3)]
+    for pid in pids:
+        await a.put(pid, _project())
+    await a.sync.switch_all()
+    await a.round()
+    b.use()
+    ask, seen = b.link.request, []
+
+    def one_only(who, method, path, body=None):
+        if path.startswith("/sync/projects/"):
+            seen.append(path)
+            if len(seen) > 1:
+                raise AccountError("The AI-NO server can't be reached", 503)
+        return ask(who, method, path, body)
+
+    monkeypatch.setattr(b.link, "request", one_only)
+    await b.round()
+    state = await b.sync.state()
+    assert (len(state["projects"]), state["coming"]) == (1, 2)
+    monkeypatch.setattr(b.link, "request", ask)
+    await b.round()
+    state = await b.sync.state()
+    assert (len(state["projects"]), state["coming"]) == (3, 0)
+    await b.delete(pids[0])
+    assert (await b.sync.state())["coming"] == 0
+
+
+async def test_an_older_server_is_named_as_the_reason(computers, monkeypatch):
+    a, _ = computers
+    await a.put(new_id(), _project())
+    await a.sync.switch_all()
+    ask = a.link.request
+    monkeypatch.setattr(
+        a.link,
+        "request",
+        lambda who, method, *rest: (405, {}) if method == "POST" else ask(who, method, *rest),
+    )
+    await a.round()
+    assert "older version" in (await a.sync.state())["error"]

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccount } from "./App";
 import { api, type Workflow, type Project, type Sync, type SyncChoice, type SyncedProject } from "./api";
 import { pace, used } from "./pace";
+import { progress } from "./syncLight";
 import { errorText, FormDialog, type MenuItem, useToast } from "./ui";
 
 type Named = Pick<Project, "id" | "name">;
@@ -275,7 +276,9 @@ export function SyncSetting() {
             </button>
           </>
         ) : (
-          <p>All of them are synced.</p>
+          <p role="status">
+            {!sync.coming && sync.projects.every((p) => p.status === "synced") ? "All of them are synced." : `${progress(sync)}.`}
+          </p>
         )}
         <p className="hint">Results, models, history and data files always stay on this computer.</p>
       </fieldset>

@@ -55,7 +55,7 @@ the server can't be reached, and red when a project needs you. **Settings** has 
 question, and **About** has the version of AI-NO on this computer and on the server. While AI-NO is open, changes of
 synced projects show within a few seconds. A project stays on
 this computer until you choose **Sync…** in its menu. **Settings**, **Sync** can also do that for every new project, and for
-all that are on this computer. Then its workflows, nodes and settings are the same on the server and
+all that are on this computer, and shows how many are done. Then its workflows, nodes and settings are the same on the server and
 on every computer where you sign in; results, models, history and data files are not sent. If a project was changed in two
 places before it could be synced, AI-NO asks which one to keep, or keeps both.
 
