@@ -340,6 +340,8 @@ src/server/            # Not in what users install
   node connected to one that has to run. Until it ends, changing their parameters or cables, or deleting them, is a
   409 (`_helpers.require_not_running`), and the editor refuses it first (`useWorkflow.ts::free`). Moving and renaming
   are fine, and so is everything in the other flows. A node added meanwhile waits for the next run.
+- A server refuses runs (403) unless `ALLOW_RUNS=true`; the page then hides the Run buttons (`can_run` of
+  `GET /health`). `docker-compose.dev.yml` turns it on.
 - A run fails itself shortly before `RUN_TIME_LIMIT`, because the process is then
   killed without warning. If the worker died, `expire_stale` fails the run once it is past
   the limit; it is called when a run is read or a new one is requested.

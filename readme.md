@@ -363,8 +363,15 @@ The catalog is `src/app/core/components.json`, read only: it comes with each ver
 
 ## Docker Deployment
 
-For the server edition only. Put its settings in `src/docker/env` first: the Compose file names one `.env` for each service
-that needs one, and `src/server/.env.example` lists the settings of the app (`env/app/.env`). Then:
+For the server edition only. Each folder in `src/docker/env` has a `.env.example`: copy it to `.env` next to it and
+change the passwords, once:
+
+```bash
+cd src/docker/env
+for name in app postgres rabbitmq; do cp -n $name/.env.example $name/.env; done
+```
+
+`src/server/.env.example` lists the other settings that `env/app/.env` can have. Then:
 
 ```bash
 cd src/docker
@@ -372,6 +379,9 @@ docker compose up -d
 ```
 
 AI-NO is then at http://127.0.0.1:8080.
+
+A server does not run workflows unless it is told to: it keeps and edits them, and users run them on their own
+computers. To let it run them, put `ALLOW_RUNS=true` in `src/docker/env/app/.env` and run `docker compose up -d` again.
 
 To let the worker train on an NVIDIA GPU (the first build downloads a few gigabytes):
 
@@ -399,6 +409,8 @@ The containers then run the code of `src/app` and `src/server`, and restart by t
 
 Without the second file, the containers keep the code they were built with: after a change or a `git pull`, run
 `docker compose up -d --build`.
+
+The second file also turns running on. To see the server without it, set `ALLOW_RUNS=false` in `src/docker/.env`.
 
 **Services:**
 | Service | Port | Purpose |

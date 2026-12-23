@@ -9,6 +9,7 @@ import pytest
 _TMP = tempfile.mkdtemp(prefix="aino_tests_")
 os.environ["ARTIFACT_DIR"] = os.path.join(_TMP, "artifacts")
 os.environ["FILE_STORAGE_PATH"] = os.path.join(_TMP, "files")
+os.environ["ALLOW_RUNS"] = "true"
 
 # Most tests use the server's application, because it has several users.
 import server  # noqa: E402, F401 — before ``app``, whose settings it replaces

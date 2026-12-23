@@ -13,10 +13,12 @@ const Editor = lazy(() => import("./editor/Editor"));
 interface Account {
   /** The local edition runs on the user's own computer, so it can use its folders. */
   isLocal: boolean;
+  /** A server may only keep and edit workflows. */
+  canRun: boolean;
   /** The local edition has one implicit user, so there is nothing to sign out of. */
   signOut: (() => void) | null;
 }
-const AccountContext = createContext<Account>({ isLocal: false, signOut: null });
+const AccountContext = createContext<Account>({ isLocal: false, canRun: false, signOut: null });
 export const useAccount = () => use(AccountContext);
 
 export function App() {
@@ -31,6 +33,7 @@ export function App() {
   });
   const closed = useQuery({ queryKey: ["closed"], queryFn: (): boolean | "updating" => false, initialData: false, staleTime: Infinity });
   const isCloud = health.data?.mode === "cloud";
+  const canRun = health.data?.can_run ?? false;
 
   const leave = useCallback(() => {
     setSignedIn(false);
@@ -43,8 +46,8 @@ export function App() {
   }, [leave]);
 
   const account = useMemo<Account>(
-    () => ({ isLocal: !isCloud, signOut: isCloud ? () => void sendAppearance().then(api.logout).then(leave) : null }),
-    [isCloud, leave],
+    () => ({ isLocal: !isCloud, canRun, signOut: isCloud ? () => void sendAppearance().then(api.logout).then(leave) : null }),
+    [isCloud, canRun, leave],
   );
 
   // The look is kept with the account: fetch it at the start and on coming back to this tab.

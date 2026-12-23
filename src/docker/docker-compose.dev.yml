@@ -10,7 +10,8 @@ x-code: &code
 x-reloading: &reloading
   <<: *code
   # Changes made on Windows and macOS send no event to the container.
-  environment: { WATCHFILES_FORCE_POLLING: "true" }
+  # Running is off on a server unless ALLOW_RUNS says otherwise; here it is on, to try it out.
+  environment: { WATCHFILES_FORCE_POLLING: "true", ALLOW_RUNS: "${ALLOW_RUNS:-true}" }
 
 services:
   fastapi:
