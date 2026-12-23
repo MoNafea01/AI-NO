@@ -1,6 +1,7 @@
 name: Windows installer
 
-# Started by hand, or by a version tag.
+# Started by hand, or by a version tag, which also makes a draft of the release. Installed copies offer it to
+# their users once it is published on GitHub, with its text as what is new.
 on:
   workflow_dispatch:
   push:
@@ -8,9 +9,16 @@ on:
 
 jobs:
   build:
+    permissions:
+      contents: write # to make the release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check that the tag is the version of the app
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -qF "__version__ = \"${GITHUB_REF_NAME#v}\"" src/app/__init__.py
 
       - uses: actions/setup-node@v4
         with:
@@ -37,3 +45,10 @@ jobs:
         with:
           name: AI-NO-Setup
           path: installer/dist/*.exe
+
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installer/dist/*.exe --verify-tag --draft --generate-notes --title "AI-NO ${GITHUB_REF_NAME#v}"

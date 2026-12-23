@@ -46,6 +46,9 @@ npm test                      # Tests of the graph logic
   the source code the browser is used, and so it is where WebView2 is missing. Closing the window stops the server and
   the other way round. Before it closes it asks about a running workflow, and waits for the page's `beforeunload` to
   stop objecting, which means that every edit is saved. pywebview is in `installer/requirements.txt` only.
+- **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
+  a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else. The installer
+  is started with `/SILENT /OPEN=1`, closes AI-NO with `--stop`, and opens it again.
 - PyTorch may be missing. Import it inside functions or in `engine/nets`, which `node_service.py` loads only for a
   network node, and call `compute.need_torch()` first where a user can get there.
 - Start the local one with `python -m app.local`.

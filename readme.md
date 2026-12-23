@@ -35,6 +35,15 @@ python installer/build.py
 
 The result is `installer/dist/AI-NO-Setup-<version>.exe`. It is not signed yet, so Windows warns about an unknown publisher.
 
+An installed AI-NO looks for a new version on GitHub each time it opens (Settings, About, does so at any time). It shows
+what is new, and after a click on **Update** it downloads the installer, checks it, closes, installs and opens again. To
+publish a version:
+
+1. Set `__version__` in `src/app/__init__.py`, and merge it into `main`.
+2. Push a tag with the same number: `git tag v0.2.0`, then `git push origin v0.2.0`. GitHub builds the installer and makes
+   a draft of the release.
+3. Write what is new in the draft, try its installer, and publish it. Nobody is offered it before that.
+
 ## Run Locally
 
 To run it from the source code, with Python 3.12. Build the web UI once (needs Node.js), and again

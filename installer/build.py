@@ -33,8 +33,8 @@ PATHS = "python312.zip\n.\nLib\\site-packages\n..\n"
 
 
 def version() -> str:
-    text = (SRC / "pyproject.toml").read_text(encoding="utf-8")
-    return re.search(r'^version = "(.+)"', text, re.M)[1]
+    text = (SRC / "app" / "__init__.py").read_text(encoding="utf-8")
+    return re.search(r'^__version__ = "(.+?)"', text, re.M)[1]
 
 
 def lock() -> None:

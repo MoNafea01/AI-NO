@@ -11,6 +11,8 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
+from app import __version__
+
 
 class Settings(BaseSettings):
     """Read from environment variables."""
@@ -25,10 +27,12 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "AI-NO"
-    app_version: str = "1.0.0"
+    app_version: ClassVar[str] = __version__
     debug: bool = False
 
     LOCAL_DATA_DIR: str = "~/.aino"
+    # Where an installed copy looks for a newer one. Empty: it does not look.
+    RELEASES_URL: str = "https://api.github.com/repos/MoNafea01/AI-NO/releases/latest"
     LOCAL_WORKERS: int = Field(default=1, ge=1)  # each one is a process holding PyTorch
 
     FILE_MAX_SIZE_MB: int = 4096  # it only moves from one folder to another

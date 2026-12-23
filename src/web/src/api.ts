@@ -182,9 +182,24 @@ export interface Torch {
   percent: number | null;
   error: string | null;
 }
+export interface Update {
+  current: string;
+  checking: boolean;
+  /** Null when there is nothing newer. */
+  latest: string | null;
+  notes: string;
+  size: number | null;
+  /** Null while nothing is being downloaded. */
+  percent: number | null;
+  ready: boolean;
+  error: string | null;
+}
 export interface Installation {
   can_quit: boolean;
+  /** A workflow is, and closing would stop it. */
+  running: boolean;
   torch: Torch;
+  update: Update;
 }
 
 export interface NodeResult {
@@ -440,6 +455,11 @@ export const api = {
   /** Installs a version in the background, or removes the one there is. */
   setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),
   cancelTorch: () => json<Installation>("DELETE", "/installation/torch/download"),
+  checkForUpdate: () => json<Installation>("POST", "/installation/update/check"),
+  downloadUpdate: () => json<Installation>("POST", "/installation/update/download"),
+  cancelUpdate: () => json<Installation>("DELETE", "/installation/update/download"),
+  /** AI-NO closes, and opens again as the new version. */
+  installUpdate: () => json<Installation>("POST", "/installation/update/install"),
   quit: () => json("POST", "/installation/quit"),
   health: () => json<{ mode: "local" | "cloud" }>("GET", "/health"),
 
