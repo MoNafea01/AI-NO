@@ -53,7 +53,7 @@ async def _network(flow):
         await flow.add(key, name, params=params)
     await flow.add("net", "sequential_model")
     await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
-    await flow.add("fit", "nn_fitter", params={"epochs": 15, "batch_size": 8, "device": "cpu"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 15, "batch_size": 8})
     keys = [key for key, *_ in layers] + ["net"]
     return [(a, "layer", b, "layer") for a, b in zip(keys, keys[1:])] + [
         ("net", "model", "compile", "model"),
@@ -205,3 +205,51 @@ async def test_compute_tells_what_training_can_use(client, user_a, monkeypatch, 
     response = await client.get("/api/v1/compute/", headers=user_a["headers"])
     assert response.status_code == 200, response.text
     assert response.json() == (found if mode == "local" else {"gpu": None, "reason": None})
+
+
+async def test_one_setting_says_what_all_networks_run_on(client, user_b, make_flow, monkeypatch):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    url, look = "/api/v1/compute/device", "/api/v1/preferences/"
+    flow = await make_flow()
+
+    async def choose(device):
+        r = await client.put(url, json={"device": device}, headers=flow.h)
+        assert r.is_success, r.text
+
+    assert (await client.get(url, headers=flow.h)).json() == {"device": "auto"}
+    await choose("gpu")
+    # The look is kept in the same place, and neither replaces the other.
+    body = {"appearance": {"theme": "metro"}, "updated_at": "2026-12-20T10:00:00Z"}
+    assert (await client.put(look, json=body, headers=flow.h)).is_success
+    assert (await client.get(url, headers=flow.h)).json() == {"device": "gpu"}
+    assert (await client.get(url, headers=user_b["headers"])).json() == {"device": "auto"}
+    r = await client.put(url, json={"device": "tpu"}, headers=flow.h)
+    assert r.status_code == 422
+    assert (await client.get(url)).status_code == 401
+
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("out", "dense_layer", params={"units": 3, "activation": "softmax"})
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 1})
+    await flow.wire(
+        ("input", "layer", "out", "layer"),
+        ("out", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+    )
+    _, steps = await flow.run()
+    assert steps["fit"][0] == "failed" and "in the settings" in steps["fit"][1]
+    await choose("cpu")
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    # Another choice does not make the result old.
+    await choose("auto")
+    _, steps = await flow.run()
+    assert "fit" not in steps
+    assert (await client.get(look, headers=flow.h)).json()["appearance"] == {"theme": "metro"}

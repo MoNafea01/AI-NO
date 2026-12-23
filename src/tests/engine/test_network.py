@@ -9,6 +9,7 @@ import pytest
 import torch
 from PIL import Image
 
+from app.engine.compute import use_device
 from app.engine.images import load_images
 from app.engine.nets.network import Layer, Network
 
@@ -32,6 +33,13 @@ def network(shape, *layers, loss="sparse_categorical_crossentropy", metrics=("ac
     net = Network([Layer("Input", "i", shape=shape), *layers])
     net.compile("adam", loss, list(metrics))
     return net
+
+
+@pytest.fixture(autouse=True)
+def _on_the_cpu():
+    use_device("cpu")
+    yield
+    use_device("auto")
 
 
 def blobs(classes=3, rows=240, columns=4):
@@ -93,7 +101,6 @@ def test_it_learns(loss, activation, units, one_hot):
         batch_size=8,
         epochs=60,
         validation_split=0.2,
-        device="cpu",
     )
     assert (net.predict(x).argmax(1) == y).mean() > 0.9
     first, last = net.training["epochs"][0], net.training["epochs"][-1]
@@ -104,12 +111,12 @@ def test_it_learns(loss, activation, units, one_hot):
 def test_a_single_sigmoid_unit_and_a_regression():
     x, y = blobs(2)
     net = network([4], dense(8), dense(1, "sigmoid"), loss="binary_crossentropy")
-    net.fit(x, y, batch_size=8, epochs=40, device="cpu")
+    net.fit(x, y, batch_size=8, epochs=40)
     assert ((net.predict(x)[:, 0] > 0.5) == y).mean() > 0.9
 
     target = x.sum(1) * 2
     net = network([4], dense(32), dense(1, "linear"), loss="mean_squared_error", metrics=["mae"])
-    net.fit(x, target, epochs=60, device="cpu")
+    net.fit(x, target, epochs=60)
     assert net.training["epochs"][-1]["mae"] < np.abs(target - target.mean()).mean() / 4
 
 
@@ -132,7 +139,7 @@ def test_the_loss_matches_its_definition():
 def test_batch_norm_learns_and_is_fixed_when_predicting():
     x, y = blobs(rows=65)  # the last batch would hold one row
     net = network([4], dense(8), Layer("BatchNormalization", "b"), dense(3, "softmax"))
-    net.fit(x, y, batch_size=32, epochs=20, device="cpu")
+    net.fit(x, y, batch_size=32, epochs=20)
     np.testing.assert_allclose(net.predict(x[:1]), net.predict(x)[:1], atol=1e-5)
 
 
@@ -141,7 +148,7 @@ def test_the_same_training_gives_the_same_network():
     results = []
     for _ in range(2):
         net = network([4], dense(8), Layer("Dropout", "x", rate=0.3), dense(3, "softmax"))
-        net.fit(x, y, epochs=3, device="cpu")
+        net.fit(x, y, epochs=3)
         results.append(net.predict(x))
     np.testing.assert_array_equal(*results)
 
@@ -151,7 +158,7 @@ def _trained(build_seed, fit_seed):
     layers = [Layer("Input", "i", shape=[4]), dense(8), Layer("Dropout", "x", rate=0.3)]
     net = Network([*layers, dense(3, "softmax")], seed=build_seed)
     net.compile("adam", "sparse_categorical_crossentropy", ["accuracy"])
-    net.fit(x, y, epochs=2, device="cpu", seed=fit_seed)
+    net.fit(x, y, epochs=2, seed=fit_seed)
     return net.predict(x)
 
 
@@ -171,7 +178,7 @@ def test_every_batch_can_stop_the_training():
 
     x, y = blobs()
     with pytest.raises(Stop):
-        network([4], dense(3, "softmax")).fit(x, y, epochs=1, device="cpu", on_batch=stop)
+        network([4], dense(3, "softmax")).fit(x, y, epochs=1, on_batch=stop)
 
 
 # ── Mistakes ──
@@ -189,18 +196,21 @@ def test_every_batch_can_stop_the_training():
 )
 def test_problems_with_the_data_are_explained(x, y, message):
     with pytest.raises(ValueError, match=message):
-        network([4], dense(3, "softmax")).fit(x, np.array(y), epochs=1, device="cpu")
+        network([4], dense(3, "softmax")).fit(x, np.array(y), epochs=1)
 
 
 def test_choosing_a_gpu_that_is_not_there(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     x, y = blobs()
     net = network([4], dense(3, "softmax"))
-    with pytest.raises(ValueError, match="Choose the CPU"):
-        net.fit(x, y, epochs=1, device="gpu")
-    net.fit(x, y, epochs=1, device="auto")
-    assert net.training["device"] == "CPU"
-    net.device = "gpu"  # a network that was trained elsewhere still predicts
+    use_device("gpu")
+    with pytest.raises(ValueError, match="Choose Automatic or CPU in the settings"):
+        net.fit(x, y, epochs=1)
+    for choice in ("auto", None, "gone"):
+        use_device(choice)
+        net.fit(x, y, epochs=1)
+        assert net.training["device"] == "CPU"
+    use_device("gpu")  # a network that was trained elsewhere still predicts
     assert net.predict(x).shape == (240, 3)
 
 
@@ -209,7 +219,8 @@ def test_the_gpu_gives_the_same_answers_and_a_portable_artifact(monkeypatch):
     x, y = blobs()
     x = np.repeat(x, 16, axis=1)
     net = network([8, 8, 1], conv(), pool(), Layer("Flatten", "f"), dense(3, "softmax"))
-    net.fit(x, y, epochs=5, device="gpu")
+    use_device("gpu")
+    net.fit(x, y, epochs=5)
     assert net.training["device"] != "CPU"
     on_gpu = net.predict(x)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
@@ -222,7 +233,7 @@ def test_the_gpu_gives_the_same_answers_and_a_portable_artifact(monkeypatch):
 def test_saving_keeps_the_network(tmp_path):
     x, y = blobs()
     net = network([4], dense(8), dense(3, "softmax"))
-    net.fit(x, y, epochs=2, device="cpu")
+    net.fit(x, y, epochs=2)
     joblib.dump(net, tmp_path / "net.pkl")
     np.testing.assert_array_equal(joblib.load(tmp_path / "net.pkl").predict(x), net.predict(x))
     assert net.count_params() == 4 * 8 + 8 + 8 * 3 + 3

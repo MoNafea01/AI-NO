@@ -155,6 +155,9 @@ export interface Output {
   training?: Training;
 }
 
+/** What networks train on: "auto" is the GPU if there is one. */
+export type Device = "auto" | "gpu" | "cpu";
+
 /** How a network was trained. Scores are named like "loss", "accuracy" and "val_accuracy". */
 export interface Training {
   device: string;
@@ -412,6 +415,8 @@ const query = (values: Record<string, string>) => `?${new URLSearchParams(values
 
 export const api = {
   compute: () => json<Compute>("GET", "/compute/"),
+  device: () => json<{ device: Device }>("GET", "/compute/device"),
+  setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
   health: () => json<{ mode: "local" | "cloud" }>("GET", "/health"),
 
   async login(email: string, password: string) {

@@ -2343,16 +2343,6 @@
       ],
       "parameters": [
         {
-          "name": "device",
-          "type": "str",
-          "default": "auto",
-          "choices": [
-            "auto",
-            "gpu",
-            "cpu"
-          ]
-        },
-        {
           "name": "batch_size",
           "type": "int",
           "default": 32

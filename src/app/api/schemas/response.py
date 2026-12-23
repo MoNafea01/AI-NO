@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from app.core.ids import Id
 
@@ -211,6 +211,10 @@ class ComputeResponse(BaseSchema):
 
     gpu: str | None = None
     reason: str | None = None
+
+
+class DeviceChoice(BaseSchema):
+    device: Literal["auto", "gpu", "cpu"]
 
 
 # ── Component ──

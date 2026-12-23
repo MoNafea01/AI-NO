@@ -58,5 +58,7 @@ async def put_preferences(
     saved = Preferences(**(found.preferences or {})) if found else Preferences()
     if saved.updated_at and saved.updated_at >= body.updated_at:
         return saved  # this browser was behind: it takes the saved copy instead
-    await repo.update(user["id"], preferences=body.model_dump(mode="json"))
+    # The same column keeps the device to train on, see compute.py.
+    kept = (found.preferences or {}) if found else {}
+    await repo.update(user["id"], preferences={**kept, **body.model_dump(mode="json")})
     return body

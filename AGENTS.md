@@ -288,8 +288,9 @@ src/app/
 - `engine/nets/network.py` is the only file that builds and trains networks (PyTorch). Layer
   nodes store a description (`Layer`); a `Network` artifact holds layers plus NumPy weights,
   never a torch object, so it opens on any computer. Shapes are height, width, channels.
-- `nn_fitter` has a `device` param (`auto` / `cpu` / `gpu`); predictions use the same device,
-  or the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
+- One setting of the user (`auto` / `cpu` / `gpu`, `/compute/device`) says what all networks train and predict on;
+  the runner hands it to `engine/compute.py` when a run starts. It is no param, so it never makes a result old.
+  Predictions use the CPU if there is no GPU. `GET /compute/` tells the local UI what there is; it asks
   a separate process, because the server never loads PyTorch.
 - Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
   inputs, or old cached results keep being served.
