@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useState } from "react";
-import { type AccountName, api, type NewAccount } from "./api";
+import { type AccountName, api, type NewAccount, type Recovery } from "./api";
 import { errorText, Mark } from "./ui";
 
 export type SignInMode = "in" | "up" | "forgot";
@@ -29,13 +29,58 @@ export const nameIn = (text: (field: string) => string): AccountName => ({
   last_name: text("last-name").trim() || null,
 });
 
+/** What ``RecoveryFields`` asked for. */
+export const recoveryIn = (text: (field: string) => string): Recovery => ({
+  recovery_question: text("question") === OWN ? text("own-question") : text("question"),
+  recovery_answer: text("answer"),
+});
+
+/** A question that only the owner of the account can answer. */
+export function RecoveryFields({ label }: { label: string }) {
+  const [picked, setPicked] = useState(QUESTIONS[0]!);
+  return (
+    <>
+      <label className="field">
+        {label}
+        <select name="question" value={picked} onChange={(e) => setPicked(e.target.value)}>
+          {QUESTIONS.map((q) => (
+            <option key={q}>{q}</option>
+          ))}
+          <option value={OWN}>My own question…</option>
+        </select>
+      </label>
+      {picked === OWN && (
+        <label className="field">
+          Your question
+          <input name="own-question" dir="auto" minLength={5} maxLength={200} required autoFocus />
+        </label>
+      )}
+      <label className="field">
+        Answer
+        <input name="answer" dir="auto" autoComplete="off" minLength={2} maxLength={200} required />
+        <small>It opens your account, so pick one that others can't guess or look up. It can be made up.</small>
+      </label>
+    </>
+  );
+}
+
+export function NewPassword({ label }: { label: string }) {
+  return (
+    <label className="field">
+      {label}
+      <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+      <small>At least 8 characters</small>
+    </label>
+  );
+}
+
 export function NameFields({ now }: { now?: Partial<AccountName> }) {
   return (
     <div className="name-fields">
       <label className="field">
         First name
         {/* The pattern refuses a name of spaces alone. */}
-        <input name="first-name" dir="auto" autoComplete="given-name" pattern=".*\S.*" title="Your first name" maxLength={50} defaultValue={now?.first_name ?? ""} required autoFocus />
+        <input name="first-name" dir="auto" autoComplete="given-name" pattern=".*\S.*" title="Your first name" maxLength={50} defaultValue={now?.first_name ?? ""} required autoFocus={!now?.first_name} />
       </label>
       <label className="field">
         Last name (optional)
@@ -57,7 +102,6 @@ export function Credentials(props: {
   const { mode, accounts } = props;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [picked, setPicked] = useState(QUESTIONS[0]!);
   /** The question of the account whose password was forgotten. */
   const [asked, setAsked] = useState<string | null>(null);
 
@@ -82,13 +126,11 @@ export function Credentials(props: {
       if (mode === "forgot") await accounts.reset(text("email"), text("answer"), text("password"));
       else if (mode === "in") await accounts.signIn(text("email"), text("password"));
       else {
-        const question = picked === OWN ? text("own-question") : picked;
         await accounts.signUp({
           ...nameIn(text),
+          ...recoveryIn(text),
           email: text("email"),
           password: text("password"),
-          recovery_question: question,
-          recovery_answer: text("answer"),
         });
       }
       props.onDone();
@@ -114,44 +156,16 @@ export function Credentials(props: {
           <input name="answer" autoComplete="off" maxLength={200} required autoFocus />
         </label>
       )}
-      {asksPassword && (
-        <label className="field">
-          {mode === "forgot" ? "New password" : "Password"}
-          <input
-            key={mode}
-            name="password"
-            type="password"
-            autoComplete={isNew ? "new-password" : "current-password"}
-            minLength={isNew ? 8 : undefined}
-            required
-          />
-          {isNew && <small>At least 8 characters</small>}
-        </label>
-      )}
-      {mode === "up" && (
-        <>
+      {asksPassword &&
+        (isNew ? (
+          <NewPassword key={mode} label={mode === "forgot" ? "New password" : "Password"} />
+        ) : (
           <label className="field">
-            If you forget your password, ask me
-            <select value={picked} onChange={(e) => setPicked(e.target.value)}>
-              {QUESTIONS.map((q) => (
-                <option key={q}>{q}</option>
-              ))}
-              <option value={OWN}>My own question…</option>
-            </select>
+            Password
+            <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          {picked === OWN && (
-            <label className="field">
-              Your question
-              <input name="own-question" dir="auto" minLength={5} maxLength={200} required autoFocus />
-            </label>
-          )}
-          <label className="field">
-            Answer
-            <input name="answer" dir="auto" autoComplete="off" minLength={2} maxLength={200} required />
-            <small>It opens your account, so pick one that others can't guess or look up. It can be made up.</small>
-          </label>
-        </>
-      )}
+        ))}
+      {mode === "up" && <RecoveryFields label="If you forget your password, ask me" />}
       {error && (
         <p className="error" role="alert">
           {error}

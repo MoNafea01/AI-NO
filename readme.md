@@ -46,7 +46,8 @@ tag and the release (`.github/workflows/release.yml`). Without a new number, not
 
 AI-NO works without an account. **Guest** in the header signs in to a server or creates an account there; it then shows
 your first name. The light next to it is green when everything is synced, an empty ring while something is being sent or
-the server can't be reached, and red when a project needs you. A project stays on
+the server can't be reached, and red when a project needs you. **Settings** has your name, password and recovery
+question, and **About** has the version of AI-NO on this computer and on the server. A project stays on
 this computer until you choose **Sync…** in its menu. Then its workflows, nodes and settings are the same on the server and
 on every computer where you sign in; results, models, history and data files are not sent. If a project was changed in two
 places before it could be synced, AI-NO asks which one to keep, or keeps both. The server is
@@ -286,6 +287,8 @@ The most used ones; `/docs` lists them all.
 | POST | `/api/v1/auth/refresh` | Refresh access token (revokes old refresh) |
 | POST | `/api/v1/auth/logout` | Revoke refresh token |
 | GET, PUT | `/api/v1/auth/me` | Email and name of the account; change the name |
+| PUT | `/api/v1/auth/password` | Change the password (signs out the other devices) |
+| PUT | `/api/v1/auth/recovery` | Choose another recovery question; needs the password |
 | POST | `/api/v1/auth/recovery/question` | The question to answer after forgetting the password |
 | POST | `/api/v1/auth/recovery/reset` | Answer it and set a new password |
 

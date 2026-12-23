@@ -49,6 +49,8 @@ npm test                      # Tests of the graph logic
 - **Account menu** (`web/src/Account.tsx`): the owner's first name, and one light for all synced projects
   (`syncLight.ts`). The server's page has the same menu without the light. Accounts from before the name was
   asked have none, and the page asks at the next start.
+- **Versions**: `app.__version__` is the only one, for the installer and the server; `/health` and the header
+  `X-API-Version` say it. A server deployed between two releases also says its commit (`BUILD`).
 - **Account** (`services/account.py`): the local app can sign in to a server; a guest never contacts it. Its backend
   talks to the server, not the page. It keeps only the refresh token, in `services/credentials.py`, and never the
   password. The address is `SERVER_URL`, from `server.env` in the data folder first. Plain `http` only to this computer.

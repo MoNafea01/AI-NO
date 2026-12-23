@@ -218,6 +218,7 @@ class AccountResponse(BaseSchema):
     """The account that the user's own computer is signed in to. Without an email: a guest."""
 
     server: str
+    server_version: str | None = None  # null until it was asked
     email: str | None = None
     first_name: str | None = None  # null until its owner was asked
     last_name: str | None = None

@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 for _name, _value in {
     "ENV": "production",
+    "BUILD": os.environ.get("VERCEL_GIT_COMMIT_SHA", "")[:7],
     # There is no disk that lasts and no worker, so projects are only kept and edited.
     "ALLOW_RUNS": "false",
     "ALLOW_UPLOADS": "false",

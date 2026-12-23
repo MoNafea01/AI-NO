@@ -110,3 +110,51 @@ async def test_a_name_is_required_and_only_ones_own(client, user_a, user_b):
     assert r.json() == {"email": user_a["email"], "first_name": "Nora", "last_name": None}
     assert (await client.get("/api/v1/auth/me", headers=a)).json()["first_name"] == "Nora"
     assert (await client.get("/api/v1/auth/me", headers=b)).json()["first_name"] == "Bob"
+
+
+async def _signed_in(client, password="secret123"):
+    tokens = (await _login(client, password)).json()
+    return tokens, {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+async def test_changing_the_password_signs_out_the_other_devices(client):
+    await client.post("/api/v1/auth/register", json=new_account("flow@test.com"))
+    other, _ = await _signed_in(client)
+    _, headers = await _signed_in(client)
+
+    async def change(current, password):
+        body = {"current_password": current, "password": password}
+        return await client.put("/api/v1/auth/password", json=body, headers=headers)
+
+    assert (await change("wrong-one", "new-secret")).status_code == 403
+    assert (await change("secret123", "short")).status_code == 422
+    assert (await _login(client, "secret123")).status_code == 200  # nothing changed
+
+    r = await change("secret123", "new-secret")
+    assert r.status_code == 200
+    assert (await _login(client, "secret123")).status_code == 401
+    assert (await _login(client, "new-secret")).status_code == 200
+
+    async def refresh(tokens):
+        body = {"refresh_token": tokens["refresh_token"]}
+        return (await client.post("/api/v1/auth/refresh", json=body)).status_code
+
+    assert await refresh(other) == 401
+    assert await refresh(r.json()) == 200
+
+
+async def test_changing_the_recovery_question_needs_the_password(client):
+    await client.post("/api/v1/auth/register", json=new_account("flow@test.com"))
+    _, headers = await _signed_in(client)
+    body = {"recovery_question": "First street?", "recovery_answer": "Nile"}
+    url = "/api/v1/auth/recovery"
+    assert (await client.put(url, json=body | {"current_password": "secret123"})).status_code == 401
+    r = await client.put(url, json=body | {"current_password": "wrong-one"}, headers=headers)
+    assert r.status_code == 403
+    r = await client.put(url, json=body | {"current_password": "secret123"}, headers=headers)
+    assert r.status_code == 204
+
+    r = await client.post("/api/v1/auth/recovery/question", json={"email": "flow@test.com"})
+    assert r.json() == {"question": "First street?"}
+    assert await _reset(client, "luna lovegood") == 401
+    assert await _reset(client, "nile") == 204

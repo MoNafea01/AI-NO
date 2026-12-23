@@ -144,8 +144,18 @@ input[type="checkbox"]:checked::before {
 .params { display: contents; }
 .settings fieldset { min-width: 0; margin: 0 0 20px; padding: 0; border: 0; }
 .settings legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
-.settings input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
+.settings input[type="radio"] { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
 .settings .hint { margin: 0; }
+.settings-part { max-width: 460px; margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.settings-part:last-child { border: 0; }
+.settings-part fieldset { margin-bottom: 0; }
+.settings-part .hint { margin-bottom: 12px; }
+.settings-save { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.settings-save [role="status"] { color: var(--muted); }
+.settings-value { margin: 0 0 4px; }
+.versions { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin: 0 0 8px; }
+.versions dd { margin: 0; font-variant-numeric: tabular-nums; }
+.versions small { margin-inline-start: 8px; color: var(--muted); }
 .theme-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
 .theme-choice { position: relative; cursor: pointer; }
 .theme-choice > strong, .theme-choice > small { display: block; line-height: 1.35; }
@@ -230,7 +240,7 @@ input[type="checkbox"]:checked::before {
 .name-fields input { width: 100%; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; text-decoration: none; }
 .projects main { max-width: 1120px; margin: 0 auto; padding: 24px; }
-.projects-head { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
+.projects-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 22px; }
 .projects-head nav { flex: 1; display: flex; gap: 22px; }
 .projects-head nav a { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; text-decoration: none; color: var(--muted); }
 .projects-head nav a:is(:hover, .active) { color: var(--ink); }

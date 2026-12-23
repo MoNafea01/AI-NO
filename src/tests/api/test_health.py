@@ -2,6 +2,8 @@
 
 from fastapi.testclient import TestClient
 
+from app import __version__
+
 
 def get_client():
     from server.main import app
@@ -13,6 +15,7 @@ def test_health_endpoint():
     client = get_client()
     response = client.get("/api/v1/health")
     assert response.status_code == 200
+    assert response.json()["version"] == __version__
 
 
 def test_docs_available():

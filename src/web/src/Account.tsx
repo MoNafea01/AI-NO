@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type AccountName, type Me } from "./api";
+import { api, type Me } from "./api";
 import { useAccount } from "./App";
 import { type Accounts, Credentials, modeTitle, NameFields, nameIn, type SignInMode } from "./Login";
 import { SettingsDialog } from "./Settings";
@@ -13,7 +13,7 @@ export function AccountMenu() {
   const { isLocal, signOut } = useAccount();
   const queryClient = useQueryClient();
   const notify = useToast();
-  const [open, setOpen] = useState<SignInMode | "settings" | "name" | null>(null);
+  const [open, setOpen] = useState<SignInMode | "settings" | null>(null);
   const { data } = useQuery({
     queryKey: ["account"],
     queryFn: isLocal ? api.account : api.me,
@@ -42,11 +42,8 @@ export function AccountMenu() {
   }
 
   function closeName() {
-    if (unnamed) {
-      queryClient.setQueryData(["name-asked"], unnamed);
-      setAskedFor(unnamed);
-    }
-    setOpen(null);
+    queryClient.setQueryData(["name-asked"], unnamed);
+    setAskedFor(unnamed);
   }
 
   const email = data?.email;
@@ -57,7 +54,6 @@ export function AccountMenu() {
   const items: MenuItem[] = email
     ? [
         settings,
-        { label: full ? "Change name…" : "Add your name…", run: () => setOpen("name"), disabled: data.online === false },
         { label: "Sign out", run: () => (signOut ? signOut() : void leave()) },
       ]
     : isLocal
@@ -90,19 +86,18 @@ export function AccountMenu() {
         }
         items={items}
       />
-      {open === "settings" && <SettingsDialog onClose={() => setOpen(null)} />}
+      {open === "settings" && <SettingsDialog first={email ? "profile" : undefined} onClose={() => setOpen(null)} />}
       {(open === "in" || open === "up" || open === "forgot") && <SignInDialog first={open} onClose={() => setOpen(null)} />}
-      {(open === "name" || (unnamed && open === null)) && <NameDialog now={data} isLocal={isLocal} onClose={closeName} />}
+      {unnamed && open === null && <NameDialog isLocal={isLocal} onClose={closeName} />}
     </>
   );
 }
 
-function NameDialog(props: { now?: Partial<AccountName>; isLocal: boolean; onClose: () => void }) {
+function NameDialog(props: { isLocal: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const { now } = props;
   return (
     <FormDialog
-      title={now?.first_name ? "Change your name" : "What is your name?"}
+      title="What is your name?"
       submit="Save"
       onClose={props.onClose}
       onSubmit={async (values) => {
@@ -110,7 +105,7 @@ function NameDialog(props: { now?: Partial<AccountName>; isLocal: boolean; onClo
         queryClient.setQueryData(["account"], await (props.isLocal ? api.accountName(name) : api.setMe(name)));
       }}
     >
-      <NameFields now={now} />
+      <NameFields />
     </FormDialog>
   );
 }

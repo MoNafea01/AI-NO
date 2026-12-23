@@ -23,6 +23,17 @@ class SignUp(SignIn, AccountName):
     recovery_answer: SecretStr = Field(..., max_length=200)
 
 
+class ChangePassword(BaseSchema):
+    current_password: SecretStr = Field(..., min_length=1, max_length=200)
+    password: SecretStr = Field(..., min_length=1, max_length=200)
+
+
+class ChangeRecovery(BaseSchema):
+    current_password: SecretStr = Field(..., min_length=1, max_length=200)
+    recovery_question: str = Field(..., max_length=200)
+    recovery_answer: SecretStr = Field(..., max_length=200)
+
+
 class AccountEmail(BaseSchema):
     email: str = Field(..., min_length=3, max_length=255)
 

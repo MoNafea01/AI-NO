@@ -76,6 +76,7 @@ class AccountLink:
         self._session: dict | None = None  # email, refresh_token, first_name, last_name
         self._access: str | None = None  # a token that works for some minutes
         self._online: bool | None = None
+        self._version: str | None = None  # of the server, when it answered last
         self._verified = False  # since AI-NO started
         self._checked_at = float("-inf")
         self._notice: str | None = None
@@ -90,6 +91,7 @@ class AccountLink:
             session = self._session or {}
             return {
                 "server": self._url,
+                "server_version": self._version if session else None,
                 "email": session.get("email"),
                 "first_name": session.get("first_name"),
                 "last_name": session.get("last_name"),
@@ -123,16 +125,21 @@ class AccountLink:
 
     def set_name(self, first_name: str, last_name: str | None = None) -> None:
         with self._lock:
-            who = self.who()
-            if not who:
-                raise AccountError("Sign in first", 401)
             body = {"first_name": first_name, "last_name": last_name}
-            status, answer = self.request(who, "PUT", "/auth/me", body)
-            if status != 200:
-                reason = _reason(json.dumps(answer).encode())
-                raise AccountError(reason or "The server did not take this name", 422)
+            answer = self._put("/auth/me", body)
             self._session |= {key: answer[key] for key in body}
             self._save()
+
+    def change_password(self, current: str, password: str) -> None:
+        with self._lock:
+            body = {"current_password": current, "password": password}
+            tokens = self._put("/auth/password", body)
+            self._keep(self._session["email"], tokens)
+
+    def change_recovery(self, current: str, question: str, answer: str) -> None:
+        body = {"current_password": current}
+        body |= {"recovery_question": question, "recovery_answer": answer}
+        self._put("/auth/recovery", body)
 
     def recovery_question(self, email: str) -> str:
         with self._lock:
@@ -186,6 +193,19 @@ class AccountLink:
 
     # ── Inside ──
 
+    def _put(self, path: str, body: dict) -> dict | None:
+        """Change something of the account that is signed in."""
+        who = self.who()
+        if not who:
+            raise AccountError("Sign in first", 401)
+        status, answer = self.request(who, "PUT", path, body)
+        if status in (200, 204):
+            return answer
+        reason = _reason(json.dumps(answer).encode())
+        if status == 404 or not reason:
+            raise AccountError("The server is an older version, which can't do this")
+        raise AccountError(reason, status)
+
     def _token(self, who: tuple[str, str], refused: str | None) -> str:
         with self._lock:
             if self.who() != who:
@@ -205,9 +225,12 @@ class AccountLink:
         request = urllib.request.Request(self._address(path), data, headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=30) as answer:
+                self._version = answer.headers.get("X-API-Version")
                 return answer.status, answer.read()
         except urllib.error.HTTPError as e:
-            if e.code >= 500 or e.code == 429:
+            if e.code == 429:
+                raise AccountError("Too many tries. Wait a minute and try again", 429) from None
+            if e.code >= 500:
                 raise _OfflineError() from None
             return e.code, e.read()
         except (OSError, http.client.HTTPException):
@@ -287,6 +310,7 @@ class AccountLink:
         )
         try:
             with urllib.request.urlopen(request, timeout=10) as answer:
+                self._version = answer.headers.get("X-API-Version")
                 return json.loads(answer.read() or b"{}")
         except urllib.error.HTTPError as e:
             if e.code == 429:

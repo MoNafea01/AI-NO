@@ -7,7 +7,15 @@ from fastapi import APIRouter, HTTPException
 from app.services.account import AccountError, account_link
 from app.services.sync import sync
 
-from ...schemas.request import AccountEmail, AccountName, ResetPassword, SignIn, SignUp
+from ...schemas.request import (
+    AccountEmail,
+    AccountName,
+    ChangePassword,
+    ChangeRecovery,
+    ResetPassword,
+    SignIn,
+    SignUp,
+)
 from ...schemas.response import AccountResponse, RecoveryQuestionResponse
 
 account_router = APIRouter(prefix="/account", tags=["account"])
@@ -64,6 +72,27 @@ async def sign_up(body: SignUp):
 async def set_name(body: AccountName):
     """Change what the owner of the account is called, on every device."""
     return await _change(account_link.set_name, body.first_name, body.last_name)
+
+
+@account_router.put("/password", response_model=AccountResponse)
+async def change_password(body: ChangePassword):
+    """The other devices have to sign in again."""
+    return await _change(
+        account_link.change_password,
+        body.current_password.get_secret_value(),
+        body.password.get_secret_value(),
+    )
+
+
+@account_router.put("/recovery", response_model=AccountResponse)
+async def change_recovery(body: ChangeRecovery):
+    """Choose another question for a forgotten password."""
+    return await _change(
+        account_link.change_recovery,
+        body.current_password.get_secret_value(),
+        body.recovery_question,
+        body.recovery_answer.get_secret_value(),
+    )
 
 
 @account_router.post("/recovery-question", response_model=RecoveryQuestionResponse)
