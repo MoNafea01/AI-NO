@@ -12,6 +12,7 @@ const sync = (error: string | null, ...states: SyncedProject["status"][]): Sync 
 });
 
 test("the light shows what matters most", () => {
+  expect(lightOf(null, sync(null, "changed", "waiting"), true)).toEqual({ kind: "off", text: "Working offline" });
   expect(lightOf(true, undefined)).toEqual({ kind: "good", text: "Connected" });
   expect(lightOf(true, sync(null))).toEqual({ kind: "good", text: "Connected" });
   expect(lightOf(true, sync(null, "synced", "synced"))).toEqual({ kind: "good", text: "Synced" });

@@ -232,6 +232,7 @@ input[type="checkbox"]:checked::before {
 .light.away { border: 2px solid currentColor; opacity: 0.8; }
 .light.bad { width: 15px; height: 15px; background: var(--bad); color: var(--on-strong); font: 700 11px/15px sans-serif; text-align: center; }
 .light.bad::before { content: "!"; }
+.account > small { padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; opacity: 0.85; }
 .account > .light.good { background: var(--bar-ok); }
 .menu-head { display: grid; gap: 2px; max-width: 280px; margin-bottom: 5px; padding: 7px 10px 10px; border-bottom: 1px solid var(--line); }
 .menu-head > * { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

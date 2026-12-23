@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Me } from "./api";
 import { useAccount } from "./App";
 import { type Accounts, Credentials, modeTitle, NameFields, nameIn, type SignInMode } from "./Login";
+import { useWorkOffline } from "./Profile";
 import { SettingsDialog } from "./Settings";
 import { useSync } from "./Sync";
 import { lightOf } from "./syncLight";
@@ -20,6 +21,7 @@ export function AccountMenu() {
     refetchInterval: (q) => (isLocal && q.state.data?.email ? 60_000 : false),
   });
   const sync = useSync();
+  const workOffline = useWorkOffline();
   // Said once, not at every page.
   const notice = data?.notice;
   useEffect(() => {
@@ -30,7 +32,7 @@ export function AccountMenu() {
   }, [notice, notify, queryClient]);
   // Accounts from before have no name. Whoever closes the question gets it again at the next start.
   const [askedFor, setAskedFor] = useState<string | null>(() => queryClient.getQueryData<string>(["name-asked"]) ?? null);
-  const unnamed = data?.email && !data.first_name && data.online !== false && askedFor !== data.email ? data.email : null;
+  const unnamed = data?.email && !data.first_name && data.online !== false && !data.offline && askedFor !== data.email ? data.email : null;
 
   async function leave() {
     try {
@@ -49,15 +51,23 @@ export function AccountMenu() {
   const email = data?.email;
   const shown = data?.first_name || email || (isLocal ? "Guest" : "Account");
   const full = [data?.first_name, data?.last_name].filter(Boolean).join(" ");
-  const light = isLocal && data && email ? lightOf(data.online, sync) : null;
+  const light = isLocal && data && (email || data.offline) ? lightOf(data.online, sync, data.offline) : null;
   const settings: MenuItem = { label: "Settings", run: () => setOpen("settings") };
+  const offline = !!data?.offline;
+  const connection: MenuItem = {
+    label: offline ? "Go online" : "Work offline",
+    run: () => void workOffline(!offline).catch((e) => notify(errorText(e), { tone: "bad" })),
+  };
   const items: MenuItem[] = email
     ? [
         settings,
+        ...(isLocal ? [connection] : []),
         { label: "Sign out", run: () => (signOut ? signOut() : void leave()) },
       ]
     : isLocal
-      ? [settings, { label: "Sign in…", run: () => setOpen("in") }, { label: "Create an account…", run: () => setOpen("up") }]
+      ? offline
+        ? [settings, connection]
+        : [settings, connection, { label: "Sign in…", run: () => setOpen("in") }, { label: "Create an account…", run: () => setOpen("up") }]
       : [settings, { label: "Sign out", run: () => signOut?.() }];
 
   return (
@@ -67,7 +77,11 @@ export function AccountMenu() {
         text={
           <span className="account" title={light?.text}>
             <span dir="auto">{shown}</span>
-            {light && <span className={`light ${light.kind}`} aria-hidden="true" />}
+            {light?.kind === "off" ? (
+              <small>Offline</small>
+            ) : (
+              light && <span className={`light ${light.kind}`} aria-hidden="true" />
+            )}
           </span>
         }
         head={
@@ -77,7 +91,7 @@ export function AccountMenu() {
               <span dir="ltr">{email}</span>
               {light && (
                 <span className="account-light">
-                  <span className={`light ${light.kind}`} aria-hidden="true" />
+                  {light.kind !== "off" && <span className={`light ${light.kind}`} aria-hidden="true" />}
                   {light.text}
                 </span>
               )}

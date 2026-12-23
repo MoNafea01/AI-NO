@@ -29,6 +29,15 @@ def override_settings():
     yield
 
 
+@pytest.fixture(autouse=True)
+def online(monkeypatch, tmp_path_factory):
+    """Not what the developer chose for the copy in their own data folder."""
+    from app.services import offline
+
+    file = str(tmp_path_factory.mktemp("choice") / "offline")
+    monkeypatch.setattr(offline, "_path", lambda: file)
+
+
 @pytest.fixture
 def auth_headers():
     """Generate a valid JWT for test authentication."""

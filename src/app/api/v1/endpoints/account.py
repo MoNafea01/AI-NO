@@ -4,8 +4,10 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException
 
+from app.services import offline
 from app.services.account import AccountError, account_link
 from app.services.sync import sync
+from app.services.updates import updates
 
 from ...schemas.request import (
     AccountEmail,
@@ -15,6 +17,7 @@ from ...schemas.request import (
     ResetPassword,
     SignIn,
     SignUp,
+    WorkOffline,
 )
 from ...schemas.response import AccountResponse, RecoveryQuestionResponse
 
@@ -46,6 +49,19 @@ async def _enter(change, *values) -> dict:
 @account_router.get("/", response_model=AccountResponse)
 async def get_account():
     """Who is signed in; nobody means a guest."""
+    return await _state()
+
+
+@account_router.put("/offline", response_model=AccountResponse)
+async def work_offline(body: WorkOffline):
+    """Leave the server and GitHub alone from now on, or no longer."""
+    offline.switch(body.on)
+    if body.on:
+        updates.cancel()
+    else:
+        account_link.back_online()
+        sync.signed_in()
+        updates.look()
     return await _state()
 
 

@@ -20,6 +20,7 @@ import urllib.request
 from dotenv import dotenv_values
 
 from app.core.config import settings
+from app.services import offline
 from app.services.credentials import credentials
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ class AccountError(Exception):
     def __init__(self, message: str, status: int = 502):
         super().__init__(message)
         self.status = status
+
+
+class _ByChoiceError(AccountError):
+    def __init__(self):
+        super().__init__(str(offline.WorkingOfflineError()), 503)
 
 
 class _OfflineError(AccountError):
@@ -85,8 +91,9 @@ class AccountLink:
         """Asks the server too, now and then, when somebody is signed in."""
         with self._lock:
             self._load()
+            by_choice = offline.is_on()
             every = _CHECK_EVERY if self._online else min(_CHECK_EVERY, _CHECK_OFFLINE)
-            if self._session and time.monotonic() - self._checked_at > every:
+            if self._session and not by_choice and time.monotonic() - self._checked_at > every:
                 self._check()
             session = self._session or {}
             return {
@@ -95,9 +102,15 @@ class AccountLink:
                 "email": session.get("email"),
                 "first_name": session.get("first_name"),
                 "last_name": session.get("last_name"),
-                "online": self._online if self._session else None,
+                "online": self._online if self._session and not by_choice else None,
+                "offline": by_choice,
                 "notice": self._notice,
             }
+
+    def back_online(self) -> None:
+        """The user works online again, so the next :meth:`state` asks the server."""
+        with self._lock:
+            self._online, self._checked_at = None, float("-inf")
 
     def sign_in(self, email: str, password: str) -> None:
         with self._lock:
@@ -219,6 +232,7 @@ class AccountLink:
             return self._access
 
     def _open(self, method: str, path: str, data: bytes | None, headers: dict) -> tuple[int, bytes]:
+        self._require_online()
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         headers = {"Content-Type": "application/json", "User-Agent": "AI-NO", **headers}
@@ -235,6 +249,12 @@ class AccountLink:
             return e.code, e.read()
         except (OSError, http.client.HTTPException):
             raise _OfflineError() from None
+
+    @staticmethod
+    def _require_online() -> None:
+        """Every request to the server passes here."""
+        if offline.is_on():
+            raise _ByChoiceError()
 
     def _address(self, path: str) -> str:
         # Windows tries "localhost" as ::1 first, and waits 2 seconds if only 127.0.0.1 answers.
@@ -302,6 +322,7 @@ class AccountLink:
             self._online = False
 
     def _send(self, path: str, body: dict | bytes | None = None, kind="application/json") -> dict:
+        self._require_online()
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         data = json.dumps(body).encode() if isinstance(body, dict) else body

@@ -17,6 +17,7 @@ from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow, WorkflowRun
 from app.db.sql.setup import make_async_engine, make_engine, prepare_local_database
 from app.engine.repositories import db
+from app.services import offline
 from app.services import sync as sync_module
 from app.services.account import AccountError
 from app.services.local_edition import prepare_local_content
@@ -583,3 +584,47 @@ async def test_an_older_server_is_named_as_the_reason(computers, monkeypatch):
     )
     await a.round()
     assert "older version" in (await a.sync.state())["error"]
+
+
+async def test_working_offline(computers, shared):
+    a, b = computers
+    other = new_id()
+    await a.put(other, _project(name="Other"))
+    await a.sync.switch(other, True)
+    await a.round()
+    await b.round()
+
+    offline.switch(True)
+    a.link.asked.clear()
+    await a.rename(shared, "Edited offline")
+    await a.rename(other, "Edited offline too")
+    await a.round()
+    await a.sync.state()
+    assert not await a.sync._changed_there()
+    assert a.link.asked == []
+    state = await a.sync.state()
+    assert state["error"] is None and await a.status(shared) == "waiting"
+
+    offline.switch(False)
+    await b.rename(other, "Edited elsewhere")
+    await b.round()
+    await a.round()
+    await b.round()
+    assert await a.status(shared) == "synced" and "Edited offline" in await b.names()
+    assert await a.status(other) == "changed"  # for the user to choose
+
+
+async def test_nobody_looking_means_no_questions(computers, shared, monkeypatch):
+    a, _ = computers
+    for name, value in (("_LOOK", 0.05), ("_QUIET", 0.01), ("_IDLE", 0.2)):
+        monkeypatch.setattr(sync_module, name, value)
+    a.use()
+    a.sync.start(a.db)
+    try:
+        await asyncio.sleep(0.5)  # its first round
+        a.sync._watched = float("-inf")
+        a.link.asked.clear()
+        await asyncio.sleep(1)
+        assert a.link.asked == []
+    finally:
+        await a.sync.stop()

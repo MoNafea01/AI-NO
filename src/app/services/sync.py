@@ -21,6 +21,7 @@ from app.db.sql.models.synced_project import SyncedProject
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.user import UserRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository
+from app.services import offline
 from app.services.account import AccountError, account_link
 from app.services.project_delete import delete_projects
 from app.services.project_sync import (
@@ -126,7 +127,7 @@ class ProjectSync:
                     again = min(again * 2, _IDLE)
                 elif self._again and self._error:  # it could not be asked, so not so soon
                     continue
-                elif passed < _IDLE and not await self._changed_there():
+                elif (passed < _IDLE or not self._is_watched) and not await self._changed_there():
                     continue
             first = time.monotonic()
             while self._woken.is_set() and time.monotonic() - first < _LONGEST:
@@ -140,9 +141,14 @@ class ProjectSync:
                 logger.exception("Synchronising failed")
             last = time.monotonic()
 
+    @property
+    def _is_watched(self) -> bool:
+        """Nobody who is not looking needs what is new, and each question wakes up the server."""
+        return time.monotonic() - self._watched <= _WATCHED
+
     async def _changed_there(self) -> bool:
         """Whether a page is open, and the server has something that it did not have before."""
-        if time.monotonic() - self._watched > _WATCHED:
+        if not self._is_watched or offline.is_on():
             return False
         try:
             who = await asyncio.to_thread(self._link.who)
@@ -197,7 +203,7 @@ class ProjectSync:
                 coming -= set(await session.scalars(select(DeletedProject.project_id)))
         return {
             "signed_in": bool(who),
-            "error": self._error if who else None,
+            "error": self._error if who and not offline.is_on() else None,
             "version": self._version,
             "projects": projects,
             "coming": len(coming),
@@ -307,6 +313,8 @@ class ProjectSync:
         async with self._busy:
             who = await asyncio.to_thread(self._link.who)
             self._error, self._again = None, False
+            if offline.is_on():
+                return
             if not who:
                 self._there, self._compute = {}, None
                 return

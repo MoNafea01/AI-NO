@@ -70,12 +70,15 @@ npm test                      # Tests of the graph logic
   remembers fingerprints in `project_fingerprints`, valid as long as the project's stamp is the same. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
   The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
   they were last the same), a few seconds after any request that is not a GET, when the window is shown again, and every
-  half an hour. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
+  half an hour while a page is in use. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
   only if the user switched it on, or with "Sync new projects automatically" (`preferences.sync_new_since`: by account,
-  the id after which a project counts as new). While a page is open, both sides also ask `GET /sync/changes` every 3 seconds
+  the id after which a project counts as new). While a page is in use, both sides also ask `GET /sync/changes` every 3 seconds
   (`project_sync.stamps`: only ids and times are read), and compare the designs only after that answer changed. A
-  hidden page asks nothing, and one that nobody touches asks less (`web/src/pace.ts`). Its subflows go along. `project_delete.delete_projects` is the one way to delete a
+  hidden page asks nothing, and one that nobody touches asks every 15 seconds after a minute and no more after five
+  (`web/src/pace.ts`): each question keeps the database of the server awake, and that is what its free plan limits. Its subflows go along. `project_delete.delete_projects` is the one way to delete a
   project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
+- **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
+  internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
   a new number on `main` is published to all users by itself (`release.yml`), so change it only for a release, with a

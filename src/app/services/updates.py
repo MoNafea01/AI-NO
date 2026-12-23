@@ -18,6 +18,7 @@ import urllib.request
 
 import app
 from app.core.config import settings
+from app.services import offline
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ def _newer_release() -> dict | None:
 class Updates:
     def __init__(self):
         self._lock = threading.Lock()
-        self._checking = False
+        self._started = self._checking = False
         self._found: dict | None = None
         self._percent: int | None = None
         self._ready: str | None = None
@@ -89,13 +90,20 @@ class Updates:
 
     def start(self) -> None:
         """At every start: remove the installer that was used, and look for a new version."""
-        self._checking = bool(settings.RELEASES_URL)
-        threading.Thread(target=self._start, daemon=True).start()
-
-    def _start(self) -> None:
         shutil.rmtree(self._folder, ignore_errors=True)
-        if not self._checking:
+        self._started = True
+        self.look()
+
+    def look(self) -> None:
+        """In the background, unless this copy does not update itself or the user works offline."""
+        if not self._started or not settings.RELEASES_URL or offline.is_on():
             return
+        if self._checking or self._found:
+            return
+        self._checking = True
+        threading.Thread(target=self._look, daemon=True).start()
+
+    def _look(self) -> None:
         try:
             self.check()
         except UpdateError:  # often just offline, and the user did not ask
@@ -104,6 +112,7 @@ class Updates:
             self._checking = False
 
     def check(self) -> None:
+        self._require_online()
         try:
             found = _newer_release()
         except urllib.error.HTTPError as e:
@@ -120,6 +129,7 @@ class Updates:
 
     def download(self) -> None:
         """In the background; :meth:`state` follows it."""
+        self._require_online()
         with self._lock:
             if not self._found:
                 raise UpdateError("AI-NO is up to date")
@@ -144,6 +154,11 @@ class Updates:
             logger.exception("Could not start the installer")
             self._ready = None
             raise UpdateError("The installer could not be started. Try again") from e
+
+    @staticmethod
+    def _require_online() -> None:
+        if offline.is_on():
+            raise UpdateError(str(offline.WorkingOfflineError()))
 
     def _download(self, found: dict) -> None:
         path = os.path.join(self._folder, f"AI-NO-Setup-{found['version']}.exe")

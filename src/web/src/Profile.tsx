@@ -11,6 +11,38 @@ export function useMe() {
   return useQuery({ queryKey: ["account"], queryFn: isLocal ? api.account : api.me }).data;
 }
 
+/** Stops or starts everything that AI-NO does on the internet by itself. */
+export function useWorkOffline() {
+  const queryClient = useQueryClient();
+  return async (on: boolean) => {
+    queryClient.setQueryData(["account"], await api.workOffline(on));
+    for (const key of ["sync", "installation"]) void queryClient.invalidateQueries({ queryKey: [key] });
+  };
+}
+
+/** For settings that are kept on the server. */
+export function OnlineOnly({ children }: { children: ReactNode }) {
+  const me = useMe();
+  const workOffline = useWorkOffline();
+  const [error, setError] = useState("");
+  if (!me?.offline) return children;
+  return (
+    <>
+      <p>You are working offline. This is kept on the server, so go online to see or change it.</p>
+      <div>
+        <button className="button" onClick={() => void workOffline(false).catch((e) => setError(errorText(e)))}>
+          Go online
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** One part of the settings that is saved with a button. */
 function Part(props: {
   title: string;

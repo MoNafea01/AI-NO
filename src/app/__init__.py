@@ -1,1 +1,1 @@
-__version__ = "0.3.2"  # a release has the tag "v0.3.2"
+__version__ = "0.4.0"  # a release has the tag "v0.4.0"

@@ -10,6 +10,7 @@ import pytest
 
 import app
 from app.core.config import settings
+from app.services import offline
 from app.services import updates as module
 from app.services.updates import UpdateError, Updates
 
@@ -111,3 +112,27 @@ def test_no_connection(monkeypatch):
     monkeypatch.setattr(settings, "RELEASES_URL", "http://127.0.0.1:9")
     with pytest.raises(UpdateError, match="online"):
         Updates().check()
+
+
+def test_nothing_is_looked_for_while_working_offline(github):
+    updates = Updates()
+    offline.switch(True)
+    updates.start()
+    time.sleep(0.2)
+    assert updates.state()["latest"] is None and not updates.state()["checking"]
+    for ask in (updates.check, updates.download):
+        with pytest.raises(UpdateError, match="working offline"):
+            ask()
+    offline.switch(False)
+    updates.look()  # what the start left out
+    for _ in range(100):
+        if updates.state()["latest"]:
+            break
+        time.sleep(0.05)
+    assert updates.state()["latest"] == "0.10.0"
+
+
+def test_a_copy_that_is_not_installed_does_not_look(github):
+    updates = Updates()
+    updates.look()
+    assert not updates.state()["checking"]
