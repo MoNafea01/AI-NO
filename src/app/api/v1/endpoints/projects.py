@@ -4,10 +4,13 @@ import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 
 from app.core.auth import get_current_user
 from app.core.ids import Id
 from app.core.storage import remove_project_files
+from app.db.sql.models.project import Project
+from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.project import ProjectRepository
 from app.services.subflow_update import RunningError, let_go
 
@@ -18,13 +21,17 @@ from ...schemas.response import (
     ProjectListItem,
     ProjectResponse,
 )
-from ._helpers import node_response
+from ._helpers import node_response, require_no_run
 
 projects_router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 def _get_repo(request: Request) -> ProjectRepository:
     return ProjectRepository(request.app.state.db_client)
+
+
+def _owned_by(user_id: str):
+    return Workflow.project_id.in_(select(Project.id).where(Project.user_id == user_id))
 
 
 @projects_router.get("/", response_model=list[ProjectListItem])
@@ -76,6 +83,7 @@ async def bulk_delete_projects(
     from app.engine.repositories import saved
 
     db = request.app.state.db_client
+    await require_no_run(request, Workflow.project_id.in_(body.ids), _owned_by(user_id))
     try:
         for project_id in body.ids:  # places that use a subflow keep its nodes
             await let_go(db, project_id, user_id)
@@ -160,6 +168,7 @@ async def delete_project(
     user_id = user.get("id")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
+    await require_no_run(request, Workflow.project_id == project_id, _owned_by(user_id))
     try:  # places that use a subflow keep its nodes
         await let_go(request.app.state.db_client, project_id, user_id)
     except RunningError as e:

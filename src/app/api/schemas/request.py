@@ -1,6 +1,6 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
 from app.core.ids import Id
 
@@ -14,6 +14,11 @@ Direction = Literal["right", "down", "left", "up"]
 # Keys of a node's ports. As an order it is the one the editor shows them in, and an empty list is the catalog's.
 PortKeys = Annotated[list[str], Field(max_length=50)]
 
+# Where a node is on the canvas, whose edge is as far as in the editor (``graph.ts``).
+Place = Annotated[
+    float, Field(allow_inf_nan=False), AfterValidator(lambda v: max(-10_000.0, min(10_000.0, v)))
+]
+
 
 class NodeCreate(BaseSchema):
     node_name: str = Field(..., max_length=255)
@@ -22,8 +27,8 @@ class NodeCreate(BaseSchema):
     selected_output: str | None = None
     project_id: Id | None = None
     workflow_id: Id | None = None
-    location_x: float = 0.0
-    location_y: float = 0.0
+    location_x: Place = 0.0
+    location_y: Place = 0.0
     displayed_name: str | None = None
     # Which of the catalog's input / output groups the editor shows on the node.
     input_group: int | None = Field(None, ge=0)
@@ -41,8 +46,8 @@ class NodeUpdate(BaseSchema):
     params: dict[str, Any] | None = None
     in_ports: dict[str, str] | None = None
     selected_output: str | None = None
-    location_x: float | None = None
-    location_y: float | None = None
+    location_x: Place | None = None
+    location_y: Place | None = None
     displayed_name: str | None = None
     input_group: int | None = Field(None, ge=0)
     output_group: int | None = Field(None, ge=0)
@@ -128,8 +133,8 @@ class SubflowPublish(BaseSchema):
 
 class SubflowUse(BaseSchema):
     version: int | None = None  # the latest
-    location_x: float = 0
-    location_y: float = 0
+    location_x: Place = 0
+    location_y: Place = 0
 
 
 class SubflowNodes(BaseSchema):

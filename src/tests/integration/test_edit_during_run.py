@@ -95,3 +95,23 @@ async def test_a_saved_version_does_not_replace_nodes_that_run(make_flow):
     await flow.start("a_split")
     r = await flow.c.post(f"{url}/{version}/restore", headers=flow.h)
     assert (r.status_code, r.json()["detail"]) == (409, REFUSED)
+
+
+async def test_a_workflow_that_runs_cannot_be_deleted(make_flow):
+    flow = await _two_flows(make_flow)
+    args = await flow.start("a_split")
+    workflow, project = f"/api/v1/workflows/{flow.pid}/{flow.wid}", f"/api/v1/projects/{flow.pid}"
+
+    async def delete_all():
+        return [
+            await flow.c.delete(workflow, headers=flow.h),
+            await flow.c.delete(project, headers=flow.h),
+            await flow.c.post(
+                "/api/v1/projects/bulk-delete", json={"ids": [flow.pid]}, headers=flow.h
+            ),
+        ]
+
+    assert [r.status_code for r in await delete_all()] == [409] * 3
+    await flow.execute(args)
+    assert (await flow.status(args["run_id"]))[0] == "completed"
+    assert [r.status_code for r in await delete_all()] == [200] * 3
