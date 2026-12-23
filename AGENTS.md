@@ -252,6 +252,14 @@ src/app/
 - Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
+- A node starts as soon as every node before it has finished (`ReadyQueue` in `dag.py`, the loop in `runner.py`), so
+  separate flows and branches never wait for each other. At most `runner.MAX_NODES` run at once (4, or the number of cores
+  if lower): each holds its own copy of its data. Its hash is computed only then, because it needs its parents' hashes.
+  - Only one network trains at a time (`_ONE_AT_A_TIME`): dropout uses PyTorch's global random numbers, so two together
+    would change each other's results. For the same reason, building or using a network must not draw from them
+    (`_Module` in `nets/network.py`).
+  - Before each start the run checks for a cancel and the time limit. What has not started then stays `pending`.
+  - The API accepts cycles. Their nodes, and those after them, never become ready, and are `skipped` at the end.
 - `run` with `[]` runs everything not `completed` plus dependents; changing a node's
   `params` / `in_ports` resets it to `pending`.
 - `run` with node ids ("Run from here") runs them and what comes after, and first whatever those need that has not

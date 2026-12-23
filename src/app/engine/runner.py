@@ -1,8 +1,9 @@
 """Executes one workflow run from start to finish.
 
 Called by the Celery task (server edition) and by the local worker process.
-Runs the full DAG defined by the workflow's nodes in topological order with
-**parallel execution** within each rank level via ``ThreadPoolExecutor``.
+Runs the DAG defined by the workflow's nodes. A node starts as soon as every node
+feeding it has finished, whatever the rest of the workflow is doing, so separate
+flows and branches never wait for each other. ``MAX_NODES`` run at the same time.
 
 Uses **hash-based execution caching** — if a node's inputs haven't changed
 since the execution that produced its current artifact, it is not re-executed.
@@ -16,8 +17,7 @@ Node and run status is written to the DB via repository sync methods.
 import logging
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from concurrent.futures import TimeoutError as FuturesTimeoutError
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from app.core import catalog
 from app.core.config import settings
@@ -28,11 +28,11 @@ from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled,
 from app.engine.compute import device_of, use_device
 from app.engine.connections import missing_inputs, wrong_inputs
 from app.engine.dag import (
+    ReadyQueue,
     build_dag,
     compute_node_hash,
     find_downstream,
     find_parents,
-    topological_levels,
 )
 from app.engine.recompute import execution_inputs, file_fingerprint, recompute_reason
 from app.engine.repositories.execution import EnginePersistence
@@ -41,6 +41,15 @@ logger = logging.getLogger(__name__)
 
 # These exist for their side effect, so an unchanged input is no reason to skip them.
 _UNCACHED_TYPES = {"save_node"}
+
+# How many nodes run at the same time. Each holds its own copy of its data in memory, and
+# many models use several cores by themselves.
+MAX_NODES = min(4, os.cpu_count() or 1)
+
+# Only one node of these types runs at a time. Dropout draws from PyTorch's global random
+# numbers, so two networks training together would change each other's results, and they
+# would have to share the memory of one GPU.
+_ONE_AT_A_TIME = {"fit_net"}
 
 
 def _listed(names: list[str]) -> str:
@@ -51,7 +60,7 @@ def _listed(names: list[str]) -> str:
 def run_workflow_job(
     run_id: str, project_id: str, workflow_id: str, changed_node_ids: list[str]
 ) -> dict:
-    """Execute nodes in parallel topological levels.
+    """Execute the nodes of a workflow, each as soon as its inputs are ready.
 
     * Empty *changed_node_ids* → runs every node that has not completed
       (pending, failed or skipped) plus its downstream dependents.
@@ -60,8 +69,9 @@ def run_workflow_job(
       they need that has not completed.  Other nodes that use what ran go back to
       ``"pending"``: their results are out of date.
 
-    Within each topological level, independent nodes run concurrently via
-    ``ThreadPoolExecutor``.  Each thread creates its own sync DB session.
+    Nodes run in the threads of a ``ThreadPoolExecutor``, at most ``MAX_NODES`` at a
+    time.  Each thread creates its own sync DB session.  Nodes connected in a circle
+    never become ready: they are ``skipped`` once nothing else is left to run.
 
     Node status is set to ``running`` / ``completed`` / ``failed`` / ``skipped``
     in real time.  Cancelling the run stops it before the next node (or training
@@ -120,8 +130,7 @@ def run_workflow_job(
         NodeRepository.sync_reset_status_batch(outdated)
         subset = outdated & needed
 
-        # ── Parallel execution by level ───────────────────────────────
-        levels = topological_levels(dag, subset)
+        # ── Parallel execution ────────────────────────────────────────
         error_count = 0
         cancelled = False
         # Nodes outside the subset keep their earlier outcome and artifact.
@@ -130,87 +139,105 @@ def run_workflow_job(
             nid: (node_map[nid].payload or {}).get("exec_hash", "") for nid in completed
         }
 
-        for level in levels:
-            cancelled = cancelled or WorkflowRunRepository.sync_is_cancelled(run_id)
-            if cancelled:
-                break
+        def refusal(node) -> tuple[str, str] | None:
+            """The status and reason of a node that cannot run."""
+            blockers = sorted(parents[node.id] - completed)
+            if blockers:
+                waiting = ", ".join(names[b] for b in blockers)
+                return "skipped", f"Skipped: upstream did not complete: {waiting}"
+            if node.type not in NODE_CLASS_REGISTRY:
+                return "failed", f"Unknown node '{node.node_name}'"
+            missing = missing_inputs(node.node_name, node.in_ports, node.params)
+            if missing:
+                # An input of a subflow goes by the name on its card.
+                if node.parent_id and node.node_name == catalog.SUBFLOW_INPUT:
+                    missing = [_title(node)]
+                return "failed", f"Connect {_listed(missing)} before running it"
+            wrong = wrong_inputs(node, node_map, project_id)
+            return ("failed", wrong) if wrong else None
 
-            with ThreadPoolExecutor(max_workers=len(level)) as executor:
-                futures = {}
-                for node_id in level:
+        def start(node) -> Future:
+            arriving = without_subflow_ports(node.in_ports, subflow_ports)
+            fingerprint = file_fingerprint(project_id, node.params or {})
+            return executor.submit(
+                _execute_node,
+                node_id=node.id,
+                node_type=node.type,
+                node_name=node.node_name,
+                params=dict(node.params or {}),
+                project_id=project_id,
+                workflow_id=workflow_id,
+                in_ports=node.in_ports or {},
+                run_id=run_id,
+                payload=node.payload or {},
+                node_hash=compute_node_hash(
+                    node_name=node.node_name,
+                    params=node.params or {},
+                    in_ports=arriving,
+                    parent_hashes=parent_hashes,
+                    node_id=node.id,
+                    fingerprint=fingerprint,
+                ),
+                inputs=execution_inputs(node, arriving, parent_hashes, fingerprint),
+                parent_names=names,
+            )
+
+        queue = ReadyQueue(dag, [n.id for n in nodes if n.id in subset])
+        running: dict[Future, str] = {}
+
+        with ThreadPoolExecutor(max_workers=MAX_NODES) as executor:
+            while True:
+                while not cancelled and len(running) < MAX_NODES:
+                    busy = {node_map[nid].type for nid in running.values()} & _ONE_AT_A_TIME
+                    node_id = queue.take(lambda nid: node_map[nid].type not in busy)
+                    if node_id is None:
+                        break
+                    if time.monotonic() >= deadline:
+                        return _time_out(run_id, limit, list(running.values()))
+                    if WorkflowRunRepository.sync_is_cancelled(run_id):
+                        cancelled = True
+                        break
                     node = node_map[node_id]
-                    blockers = sorted(parents[node_id] - completed)
-                    if blockers:
-                        waiting = ", ".join(names[b] for b in blockers)
-                        reason = f"Skipped: upstream did not complete: {waiting}"
-                        _record_not_run(run_id, node, "skipped", reason)
+                    refused = refusal(node)
+                    if refused:
+                        _record_not_run(run_id, node, *refused)
                         error_count += 1
-                        continue
-                    if node.type not in NODE_CLASS_REGISTRY:
-                        _record_not_run(run_id, node, "failed", f"Unknown node '{node.node_name}'")
-                        error_count += 1
-                        continue
-                    missing = missing_inputs(node.node_name, node.in_ports, node.params)
-                    if missing:
-                        # An input of a subflow goes by the name on its card.
-                        if node.parent_id and node.node_name == catalog.SUBFLOW_INPUT:
-                            missing = [_title(node)]
-                        _record_not_run(
-                            run_id, node, "failed", f"Connect {_listed(missing)} before running it"
-                        )
-                        error_count += 1
-                        continue
-                    wrong = wrong_inputs(node, node_map, project_id)
-                    if wrong:
-                        _record_not_run(run_id, node, "failed", wrong)
-                        error_count += 1
-                        continue
+                        queue.finish(node_id)
+                    else:
+                        running[start(node)] = node_id
 
-                    arriving = without_subflow_ports(node.in_ports, subflow_ports)
-                    fingerprint = file_fingerprint(project_id, node.params or {})
-                    future = executor.submit(
-                        _execute_node,
-                        node_id=node_id,
-                        node_type=node.type,
-                        node_name=node.node_name,
-                        params=dict(node.params or {}),
-                        project_id=project_id,
-                        workflow_id=workflow_id,
-                        in_ports=node.in_ports or {},
-                        run_id=run_id,
-                        payload=node.payload or {},
-                        node_hash=compute_node_hash(
-                            node_name=node.node_name,
-                            params=node.params or {},
-                            in_ports=arriving,
-                            parent_hashes=parent_hashes,
-                            node_id=node_id,
-                            fingerprint=fingerprint,
-                        ),
-                        inputs=execution_inputs(node, arriving, parent_hashes, fingerprint),
-                        parent_names=names,
-                    )
-                    futures[future] = node_id
-
-                try:
-                    for future in as_completed(futures, timeout=deadline - time.monotonic()):
-                        node_id = futures.pop(future)
-                        try:
-                            success, node_hash = future.result()
-                        except RunCancelled:
-                            cancelled = True
-                            continue
-                        except Exception:
-                            logger.exception("Thread failed for node %s", node_id)
-                            success = False
-                        if success:
-                            completed.add(node_id)
-                            parent_hashes[node_id] = node_hash
-                        else:
-                            error_count += 1
-                except FuturesTimeoutError:
+                if not running:
+                    break
+                done, _ = wait(
+                    running,
+                    timeout=max(0, deadline - time.monotonic()),
+                    return_when=FIRST_COMPLETED,
+                )
+                if not done:
                     # Recorded here, before leaving the block waits for the threads.
-                    return _time_out(run_id, limit, list(futures.values()))
+                    return _time_out(run_id, limit, list(running.values()))
+                for future in done:
+                    node_id = running.pop(future)
+                    try:
+                        success, node_hash = future.result()
+                    except RunCancelled:
+                        cancelled = True
+                        continue
+                    except Exception:
+                        logger.exception("Thread failed for node %s", node_id)
+                        success = False
+                    if success:
+                        completed.add(node_id)
+                        parent_hashes[node_id] = node_hash
+                    else:
+                        error_count += 1
+                    queue.finish(node_id)
+
+        # What is left depends on itself.
+        for node_id in [] if cancelled else queue.unreached():
+            node = node_map[node_id]
+            _record_not_run(run_id, node, *refusal(node))
+            error_count += 1
 
         # ── Sequential finalization ───────────────────────────────────
         final_status = "completed" if error_count == 0 else "completed_with_errors"

@@ -99,14 +99,20 @@ class _BatchNorm(nn.Module):
         return self.norm(x.reshape(-1, x.shape[-1])).reshape(x.shape)
 
 
-def _make_module(layer: Layer, shape: tuple[int, ...]) -> tuple[nn.Module, tuple[int, ...]]:
+def _make_module(
+    layer: Layer, shape: tuple[int, ...], draw: bool
+) -> tuple[nn.Module, tuple[int, ...]]:
     """Build one layer for inputs of ``shape``; returns it with its output shape."""
+
+    def weighted(kind, *args):
+        return kind(*args) if draw else nn.utils.skip_init(kind, *args)
+
     kind, options = layer.kind, layer.options
     if kind == "Dense":
         units = int(options["units"])
         if units < 1:
             raise ValueError("units must be above 0")
-        return nn.Linear(shape[-1], units), (*shape[:-1], units)
+        return weighted(nn.Linear, shape[-1], units), (*shape[:-1], units)
     if kind == "Dropout":
         rate = float(options["rate"])
         if not 0 <= rate < 1:
@@ -131,7 +137,7 @@ def _make_module(layer: Layer, shape: tuple[int, ...]) -> tuple[nn.Module, tuple
         filters = int(options["filters"])
         if filters < 1:
             raise ValueError("filters must be above 0")
-        operation, fill = nn.Conv2d(channels, filters, size, strides), 0.0
+        operation, fill = weighted(nn.Conv2d, channels, filters, size, strides), 0.0
         channels = filters
     else:
         size = _pair(options["pool_size"], "pool_size")
@@ -147,7 +153,14 @@ def _make_module(layer: Layer, shape: tuple[int, ...]) -> tuple[nn.Module, tuple
 
 
 class _Module(nn.Module):
-    def __init__(self, layers: list[Layer], input_shape: tuple[int, ...]):
+    """The layers as one PyTorch module, whose weights the caller sets.
+
+    PyTorch would first fill them from its global random numbers, which the dropout of a
+    network training in another thread draws from too. Only ``draw`` lets it: training does,
+    right after seeding them.
+    """
+
+    def __init__(self, layers: list[Layer], input_shape: tuple[int, ...], draw: bool = False):
         super().__init__()
         self.steps = nn.ModuleList()
         self.activations: list[str] = []
@@ -158,7 +171,7 @@ class _Module(nn.Module):
             try:
                 if activation not in ACTIVATIONS:
                     raise ValueError(f"unknown activation '{activation}'")
-                module, shape = _make_module(layer, shape)
+                module, shape = _make_module(layer, shape, draw)
             except (ValueError, TypeError) as e:
                 raise ValueError(f"Layer {position} ({layer.kind}): {e}") from e
             self.steps.append(module)
@@ -295,8 +308,8 @@ class Network:
     def _keep(self, module: _Module) -> None:
         self._weights = {k: v.detach().cpu().numpy().copy() for k, v in module.state_dict().items()}
 
-    def _module(self, device: torch.device) -> _Module:
-        module = _Module(self.layers, self.input_shape)
+    def _module(self, device: torch.device, draw: bool = False) -> _Module:
+        module = _Module(self.layers, self.input_shape, draw)
         module.load_state_dict({k: torch.from_numpy(v) for k, v in self._weights.items()})
         return module.to(device)
 
@@ -452,7 +465,7 @@ class Network:
         try:
             if seed is not None:
                 torch.manual_seed(seed)  # for dropout
-            module = self._module(target)
+            module = self._module(target, draw=True)
             optimizer = OPTIMIZERS[self.optimizer](module.parameters())
             for _ in range(epochs):
                 module.train()
