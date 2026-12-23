@@ -224,3 +224,29 @@ def test_the_name_is_the_same_everywhere(server, store):
         link.set_name("Nora")
     link.sign_in(EMAIL, PASSWORD)
     assert _name(link) == ("Nora", None)
+
+
+def test_password_and_question_are_changed_from_here(server, store):
+    link, other = AccountLink(), AccountLink()
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
+    store.clear()  # another computer has its own
+    other.sign_in(EMAIL, PASSWORD)
+
+    with pytest.raises(AccountError, match="current password") as e:
+        link.change_password("wrong-one", "new-secret")
+    assert e.value.status == 403
+    assert _who(link) == (EMAIL, True)  # a wrong password does not sign out
+
+    link.change_password(PASSWORD, "new-secret")
+    assert _who(link) == (EMAIL, True)
+    assert _who(AccountLink()) == (EMAIL, True)  # opened again, with the new token
+
+    link.change_recovery("new-secret", "First street?", "Nile")
+    assert link.recovery_question(EMAIL) == "First street?"
+
+
+def test_the_version_of_the_server_is_known(server):
+    link = AccountLink()
+    assert link.state()["server_version"] is None
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
+    assert link.state()["server_version"] == settings.app_version

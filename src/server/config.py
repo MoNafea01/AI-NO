@@ -32,6 +32,8 @@ class ServerSettings(Settings):
     RUN_TIME_LIMIT: int = 600  # seconds
     # Off: the server keeps and edits workflows, and users run them on their own computers.
     ALLOW_RUNS: bool = False
+    # The commit this server was built from: it can be newer than the release it is named after.
+    BUILD: str = ""
     # Off where the disk does not last. Synced projects need no files.
     ALLOW_UPLOADS: bool = True
     # The header in which the proxy in front of the server puts who is asking, if it always
@@ -90,6 +92,10 @@ class ServerSettings(Settings):
     @property
     def can_run(self) -> bool:
         return self.ALLOW_RUNS
+
+    @property
+    def build(self) -> str:
+        return self.BUILD
 
     @property
     def can_upload(self) -> bool:

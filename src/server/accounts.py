@@ -33,6 +33,14 @@ class AccountRepository(BaseRepository[Account]):
             result = await session.execute(select(Account).where(Account.email == email))
             return result.scalar_one_or_none()
 
+    async def set_password(self, account_id: str, hashed_password: str) -> None:
+        """Ends every session of the account."""
+        async with self.session_factory() as session:
+            account = await session.get(Account, account_id)
+            account.hashed_password = hashed_password
+            await session.execute(delete(RefreshToken).where(RefreshToken.account_id == account_id))
+            await session.commit()
+
     async def answer_recovery(self, email: str, is_right, hashed_password: str) -> bool | None:
         """Set a new password if the answer is right, and end every session of the account.
 

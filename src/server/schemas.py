@@ -28,11 +28,23 @@ class Name(BaseSchema):
     last_name: Annotated[str, _trimmed(0, 50)] | None = None
 
 
-class RegisterRequest(Name):
-    email: EmailStr
-    password: NewPassword
+class Recovery(BaseSchema):
     recovery_question: Annotated[str, _trimmed(5, 200)]
     recovery_answer: Annotated[str, _trimmed(2, 200)]
+
+
+class RegisterRequest(Name, Recovery):
+    email: EmailStr
+    password: NewPassword
+
+
+class ChangePassword(BaseSchema):
+    current_password: str = Field(..., max_length=200)
+    password: NewPassword
+
+
+class ChangeRecovery(Recovery):
+    current_password: str = Field(..., max_length=200)
 
 
 class RecoveryRequest(BaseSchema):

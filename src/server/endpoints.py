@@ -17,6 +17,8 @@ from .accounts import AccountRepository
 from .models import Account, RefreshToken
 from .schemas import (
     AccountOut,
+    ChangePassword,
+    ChangeRecovery,
     Name,
     RecoveryQuestion,
     RecoveryRequest,
@@ -205,6 +207,42 @@ async def put_me(body: Name, request: Request, user: dict = Depends(get_current_
     """Change what the owner of the account is called."""
     names = {"first_name": body.first_name, "last_name": body.last_name or None}
     return await _get_account_repo(request).update(user["id"], **names)
+
+
+async def _prove(request: Request, user: dict, password: str) -> Account:
+    """Being signed in is not enough: somebody else may be at this computer.
+
+    403, as a 401 makes the page renew its session.
+    """
+    account = await _get_account_repo(request).get_by_id(user["id"])
+    if not verify_password(password, account.hashed_password):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is not your current password")
+    return account
+
+
+@auth_router.put("/password", response_model=TokenPairResponse, dependencies=[_limit("password")])
+async def change_password(
+    body: ChangePassword, request: Request, user: dict = Depends(get_current_user)
+):
+    """Signs out every device but this one, which goes on with the tokens in the answer."""
+    account = await _prove(request, user, body.current_password)
+    await _get_account_repo(request).set_password(account.id, hash_password(body.password))
+    return await _tokens(_get_session_factory(request), account)
+
+
+@auth_router.put("/recovery", status_code=204, dependencies=[_limit("password")])
+async def change_recovery(
+    body: ChangeRecovery, request: Request, user: dict = Depends(get_current_user)
+):
+    """Choose another question for a forgotten password."""
+    account = await _prove(request, user, body.current_password)
+    await _get_account_repo(request).update(
+        account.id,
+        recovery_question=body.recovery_question,
+        hashed_answer=hash_answer(body.recovery_answer),
+        wrong_answers=0,
+        recovery_blocked_until=None,
+    )
 
 
 @auth_router.post("/logout", status_code=204)

@@ -63,6 +63,11 @@ class Settings(BaseSettings):
         return True
 
     @property
+    def build(self) -> str:
+        """Which code exactly, where that is newer than the last release."""
+        return ""
+
+    @property
     def can_upload(self) -> bool:
         return True
 

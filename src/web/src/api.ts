@@ -228,15 +228,24 @@ export interface Me extends AccountName {
   email: string | null;
   /** These are only known on the user's own computer. */
   server?: string;
+  /** Null until the server was asked. */
+  server_version?: string | null;
   online?: boolean | null;
   notice?: string | null;
 }
-export interface NewAccount extends AccountName {
-  email: string;
-  password: string;
+export interface Recovery {
   recovery_question: string;
   recovery_answer: string;
 }
+export interface NewAccount extends AccountName, Recovery {
+  email: string;
+  password: string;
+}
+export interface ChangePassword {
+  current_password: string;
+  password: string;
+}
+export type ChangeRecovery = Recovery & { current_password: string };
 export interface Installation {
   can_quit: boolean;
   /** A workflow is, and closing would stop it. */
@@ -496,6 +505,8 @@ export const api = {
   setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
   account: () => json<Me>("GET", "/account/"),
   accountName: (name: AccountName) => json<Me>("PUT", "/account/name", name),
+  accountPassword: (values: ChangePassword) => json<Me>("PUT", "/account/password", values),
+  accountRecovery: (values: ChangeRecovery) => json<Me>("PUT", "/account/recovery", values),
   me: () => json<Me>("GET", "/auth/me"),
   setMe: (name: AccountName) => json<Me>("PUT", "/auth/me", name),
   accountSignIn: (email: string, password: string) =>
@@ -519,7 +530,7 @@ export const api = {
   /** AI-NO closes, and opens again as the new version. */
   installUpdate: () => json<Installation>("POST", "/installation/update/install"),
   quit: () => json("POST", "/installation/quit"),
-  health: () => json<{ mode: "local" | "cloud"; can_run: boolean; can_upload: boolean }>("GET", "/health"),
+  health: () => json<{ mode: "local" | "cloud"; version: string; build: string; can_run: boolean; can_upload: boolean }>("GET", "/health"),
 
   async login(email: string, password: string) {
     const body = new URLSearchParams({ username: email, password });
@@ -529,6 +540,11 @@ export const api = {
   recoveryQuestion: (email: string) => json<{ question: string }>("POST", "/auth/recovery/question", { email }),
   resetPassword: (email: string, answer: string, password: string) =>
     json("POST", "/auth/recovery/reset", { email, answer, password }),
+  /** Every other device is signed out; this one goes on with new tokens. */
+  async changePassword(values: ChangePassword) {
+    session.set(await (await send("/auth/password", { method: "PUT", body: JSON.stringify(values) })).json());
+  },
+  changeRecovery: (values: ChangeRecovery) => json("PUT", "/auth/recovery", values),
   async logout() {
     const tokens = session.get();
     if (tokens) {

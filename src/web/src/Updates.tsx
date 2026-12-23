@@ -1,7 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Installation } from "./api";
+import { useAccount } from "./App";
 import { sayClosed, useInstallation } from "./Installation";
+import { useMe } from "./Profile";
 import { errorText } from "./ui";
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
@@ -139,15 +141,51 @@ export function UpdateNotice() {
   );
 }
 
-export function UpdateSetting() {
-  const update = useInstallation()?.update;
+/** The version of what is open, and of the server it works with. A release gives both the same. */
+export function AboutSetting() {
+  const { isLocal } = useAccount();
+  const health = useQuery({ queryKey: ["health"], queryFn: api.health, staleTime: Infinity }).data;
+  const me = useMe();
+  if (!health) return null;
+  const server = isLocal && me?.email ? me.server_version : null;
+  return (
+    <>
+      <fieldset>
+        <legend>Version</legend>
+        <dl className="versions">
+          <dt>{isLocal ? "AI-NO on this computer" : "AI-NO"}</dt>
+          <dd>
+            {health.version}
+            {health.build && <small>build {health.build}</small>}
+          </dd>
+          {isLocal && me?.email && (
+            <>
+              <dt>
+                Server <small dir="ltr">{me.server?.replace(/^https?:\/\//, "")}</small>
+              </dt>
+              <dd>{server ?? "Not known while offline"}</dd>
+            </>
+          )}
+        </dl>
+        {server && server !== health.version && (
+          <p className="hint">They work best with the same version. Update the older one if something can't be synced.</p>
+        )}
+      </fieldset>
+      <UpdateSetting />
+    </>
+  );
+}
+
+function UpdateSetting() {
+  const installation = useInstallation();
+  const update = installation?.can_quit ? installation.update : null; // only an installed copy is updated
   const { change, error, busy } = useChange();
   const [checked, setChecked] = useState(false);
   const [open, setOpen] = useState(false);
   if (!update) return null;
   return (
     <fieldset>
-      <legend>AI-NO {update.current}</legend>
+      <legend>Updates</legend>
       <div className="torch-row">
         {update.latest && (
           <button className="button primary" onClick={() => setOpen(true)}>
