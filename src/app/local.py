@@ -1,7 +1,7 @@
 """Start AI-NO on this computer: ``python -m app.local``.
 
 No account, database server, broker or Docker needed.  Everything is stored in
-``~/.aino`` unless ``--data-dir`` says otherwise.
+``~/.aino-dev`` unless ``--data-dir`` says otherwise; the installed copy has ``~/.aino``.
 """
 
 import argparse
@@ -17,14 +17,17 @@ import urllib.request
 import webbrowser
 
 _PORTS = range(8900, 8920)
+_SERVER_URL = "https://ai-no-blue.vercel.app"  # of the installed copies
 
 
-def _is_running(url: str) -> bool:
+def _is_running(url: str, installed: bool | None = None) -> bool:
+    """Whether AI-NO is there: the installed copy, one from the source code, or (None) any."""
     try:
         with urllib.request.urlopen(f"{url}/api/v1/health", timeout=2) as response:
-            return json.load(response).get("service") == "AI-NO"
+            health = json.load(response)
     except (OSError, ValueError):
         return False
+    return health.get("service") == "AI-NO" and installed in (None, health.get("installed", False))
 
 
 def _is_taken(port: int) -> bool:
@@ -36,12 +39,15 @@ def _is_taken(port: int) -> bool:
     return False
 
 
-def _find_port() -> tuple[int, bool]:
-    """``(port, whether AI-NO is already there)``: another program may use the usual one."""
+def _find_port(installed: bool) -> tuple[int, bool]:
+    """``(port, whether this AI-NO is already there)``.
+
+    Another program may use the usual port, or the other AI-NO, which has other projects.
+    """
     for port in _PORTS:
         if not _is_taken(port):
             return port, False
-        if _is_running(f"http://127.0.0.1:{port}"):
+        if _is_running(f"http://127.0.0.1:{port}", installed):
             return port, True
     return _PORTS[0], False
 
@@ -76,8 +82,13 @@ def _stop() -> None:
         _wait_for_end(processes)
 
 
-def _use_installed_folder() -> None:
-    """Started from the Start menu: ``python/pythonw.exe`` in the folder of the installer."""
+def _use_installed_settings() -> None:
+    """Started from the Start menu: ``python/pythonw.exe`` in the folder of the installer.
+
+    Without these, AI-NO is the one of a developer: see ``app/core/config.py``.
+    """
+    os.environ.setdefault("LOCAL_DATA_DIR", "~/.aino")
+    os.environ.setdefault("SERVER_URL", _SERVER_URL)
     folder = os.path.dirname(os.path.dirname(sys.executable))
     # Not "torch": this folder is on the import path, so that would be an empty package.
     os.environ["AINO_TORCH_DIR"] = os.path.join(folder, "pytorch")
@@ -147,7 +158,7 @@ def _open_when_ready(url: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="aino", description="Run AI-NO on this computer")
     parser.add_argument("--port", type=int, help=f"default: {_PORTS[0]}, or the next free one")
-    parser.add_argument("--data-dir", help="where projects are stored (default: ~/.aino)")
+    parser.add_argument("--data-dir", help="where projects are stored (default: ~/.aino-dev)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     parser.add_argument("--installed", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
@@ -159,7 +170,7 @@ def main() -> None:
     if args.port:
         port, running = args.port, _is_running(f"http://127.0.0.1:{args.port}")
     else:
-        port, running = _find_port()
+        port, running = _find_port(args.installed)
     url = f"http://127.0.0.1:{port}"
     if running and args.installed and not args.no_browser:
         if _show_window(url):
@@ -178,7 +189,7 @@ def main() -> None:
         os.environ["LOCAL_DATA_DIR"] = os.path.abspath(args.data_dir)
 
     if args.installed:
-        _use_installed_folder()
+        _use_installed_settings()
 
     from app.core.config import settings
     from app.services.local_runner import log_to_file

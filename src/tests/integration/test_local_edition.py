@@ -217,6 +217,7 @@ def test_the_installer_waits_until_every_process_has_ended(tmp_path, monkeypatch
 
     copy = Server(tmp_path / "data", {"AINO_TORCH_DIR": str(tmp_path / "torch")})
     copy.start()
+    assert local._is_running(copy.url, installed=True)
     waited = []
     wait = local._wait_for_end
     monkeypatch.setattr(local, "_PORTS", [copy.port])
@@ -297,7 +298,7 @@ def test_another_program_on_the_usual_port_is_no_problem(monkeypatch):
         busy.bind(("127.0.0.1", 0))
         busy.listen()
         monkeypatch.setattr(local, "_PORTS", range(busy.getsockname()[1], 65535))
-        port, running = local._find_port()
+        port, running = local._find_port(installed=False)
     assert port > local._PORTS[0] and not running
 
 

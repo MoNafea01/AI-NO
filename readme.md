@@ -16,11 +16,16 @@ The same code comes in two editions:
 | Database | SQLite, one file | PostgreSQL |
 | Runs | a worker process on the computer | Celery workers, with RabbitMQ |
 | Users | one, without sign-in | accounts (JWT) |
-| Files | `~/.aino` | a Docker volume |
+| Files | `~/.aino`, or `~/.aino-dev` from the source code | a Docker volume |
 | Start | the installer, or `python -m app.local` | Docker Compose |
 
-The server edition is the base of a hosted version that is still being built (see [ROADMAP.md](ROADMAP.md)). The two do
-not talk to each other yet.
+The server edition also runs at https://ai-no-blue.vercel.app, where workflows can be edited but not run. The local app can
+[sign in](#signing-in) to it. How it is started decides which server that is, and both can be open at the same time:
+
+| | Server | Projects |
+|---|---|---|
+| Installed | https://ai-no-blue.vercel.app | `~/.aino` |
+| `python -m app.local`, for development | `http://localhost:8000`, the Docker one below | `~/.aino-dev` |
 
 ## Windows Installer
 
@@ -51,9 +56,10 @@ question, and **About** has the version of AI-NO on this computer and on the ser
 synced projects show within a few seconds. A project stays on
 this computer until you choose **Sync…** in its menu. Then its workflows, nodes and settings are the same on the server and
 on every computer where you sign in; results, models, history and data files are not sent. If a project was changed in two
-places before it could be synced, AI-NO asks which one to keep, or keeps both. The server is
-`http://localhost:8000`, the Docker one below. To use another, write its address in `~/.aino/server.env` and open AI-NO
-again. It has to start with `https://`, unless it is on the same computer:
+places before it could be synced, AI-NO asks which one to keep, or keeps both.
+
+The table at the top says which server it is. To use another, write its address in `server.env` in the folder of the
+projects (`~/.aino` or `~/.aino-dev`) and open AI-NO again. It has to start with `https://`, unless it is on the same computer:
 
 ```
 SERVER_URL=https://aino.example.com
@@ -79,7 +85,7 @@ python -m app.local
 ```
 
 This opens the editor at http://127.0.0.1:8900, or the next free port (the API is documented at `/docs`). Projects,
-datasets and results are stored in `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
+datasets and results are stored in `~/.aino-dev` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
 Workflows run in a background process on your computer.
 
 **Training on an NVIDIA GPU.** On Windows the command above installs a PyTorch that only
