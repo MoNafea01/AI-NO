@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 DEVICES = ("auto", "cpu", "gpu")
 _choice = "auto"
 _torch_dll_handles: list = []
-_torch_dll_dirs: set[str] = set()
 
 
 # ── Finding PyTorch ───────────────────────────────────────────────────
@@ -60,14 +59,24 @@ def add_torch() -> None:
         folder = os.path.join(torch_dir(), name)
         sys.path.append(folder)
         if os.name == "nt":
-            # PyTorch 2.16 gets CUDA DLLs from NVIDIA wheels outside normal site-packages.
-            # Windows otherwise cannot resolve their dependencies from AI-NO's private folder.
-            for root, _, files in os.walk(os.path.join(folder, "nvidia")):
-                if any(file.lower().endswith(".dll") for file in files):
-                    path = os.path.normcase(root)
-                    if path not in _torch_dll_dirs:
-                        _torch_dll_handles.append(os.add_dll_directory(root))
-                        _torch_dll_dirs.add(path)
+            _add_cuda(os.path.join(folder, "nvidia"))
+
+
+def _add_cuda(folder: str) -> None:
+    """Let Windows find NVIDIA's libraries, which are not next to PyTorch's own.
+
+    ``add_dll_directory`` is enough to import PyTorch.  cuDNN opens its other parts itself, and only
+    looks in ``PATH``; without it the process is closed at the first convolution.
+    """
+    places = [
+        p for p, _, files in os.walk(folder) if any(f.lower().endswith(".dll") for f in files)
+    ]
+    known = os.environ.get("PATH", "").split(os.pathsep)
+    for place in places:
+        if place not in known:
+            _torch_dll_handles.append(os.add_dll_directory(place))
+            known.insert(0, place)
+    os.environ["PATH"] = os.pathsep.join(known)
 
 
 def need_torch() -> None:

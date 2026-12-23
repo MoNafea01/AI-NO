@@ -44,7 +44,8 @@ npm test                      # Tests of the graph logic
   `requirements.txt` and the app in one folder, and Inno Setup makes the `.exe`. A library the local edition starts to
   need goes in `requirements.in` too. An installed copy is started with `--installed`, which sets `AINO_TORCH_DIR`:
   only then can the app download, swap or remove PyTorch (`services/torch_setup.py`) and close itself. It has no
-  console, so it logs to `~/.aino/aino.log`.
+  console, so it logs to `~/.aino/aino.log`. NVIDIA's libraries are not next to PyTorch's there, so `compute.add_torch`
+  puts their folders in `PATH`: without it `import torch` works, but the first convolution on the GPU ends the process.
 - **Its window** (`services/window.py`) is pywebview in a process next to the server, with only the installed copy: from
   the source code the browser is used, and so it is where WebView2 is missing. Closing the window stops the server and
   the other way round. Before it closes it asks about a running workflow, and waits for the page's `beforeunload` to

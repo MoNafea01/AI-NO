@@ -63,8 +63,8 @@ begin
     'Choose the PyTorch that neural networks use.',
     'AI-NO downloads it when it first opens. You can change this later in its settings.',
     True, False);
-  Torch.Add('For any computer (CPU), about 115 MB');
-  Torch.Add('For an NVIDIA graphics card, about 545 MB');
+  Torch.Add('For any computer (CPU), about 145 MB');
+  Torch.Add('For an NVIDIA graphics card, about 2.3 GB');
   Torch.Add('Not now. Everything except neural networks works without it');
   Torch.SelectedValueIndex := 0;
 end;

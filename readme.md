@@ -30,7 +30,8 @@ The server edition also runs at https://ai-no-blue.vercel.app, where workflows c
 ## Windows Installer
 
 The installer needs no Python. It asks for PyTorch, which only neural networks need: the CPU version, the NVIDIA GPU
-version, or not now. This can be changed later in Settings. AI-NO then opens in a window of its own, or in the browser on
+version (2.3 GB), or not now. This can be changed later in Settings. A download that was interrupted, also by closing
+or updating AI-NO, goes on at the next start; **Cancel** deletes it. AI-NO then opens in a window of its own, or in the browser on
 a Windows without WebView2, and closing the window closes it. To build it (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 and the built web UI, see below):
 
