@@ -18,4 +18,5 @@ pydantic-settings
 python-dotenv
 python-multipart
 structlog
+pywebview
 pip

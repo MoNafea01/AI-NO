@@ -1,6 +1,7 @@
 """The local edition, as a user starts it: a real server process and its worker."""
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -225,6 +226,58 @@ def test_the_installer_waits_until_every_process_has_ended(tmp_path, monkeypatch
     assert len(waited) == 2  # the server and its worker
     assert not [pid for pid in waited if f'"{pid}"' in running.stdout]
     assert copy.process.wait(5) == 0, copy.log.read_text(errors="replace")
+
+
+def _no_window(url, connection):
+    raise SystemExit("WebView2 is not installed")
+
+
+def _some_window(url, connection):
+    while connection.recv() == "show":
+        connection.send("shown")
+
+
+def _closing_window(url, connection):
+    connection.recv()
+
+
+def test_the_browser_is_used_where_no_window_can_be_shown(monkeypatch):
+    from app.services import window
+
+    opened = []
+    monkeypatch.setattr(window, "_window_main", _no_window)
+    monkeypatch.setattr(window, "_wait_until_ready", lambda url: opened.append("waited"))
+    monkeypatch.setattr(window.webbrowser, "open", opened.append)
+    app_window = window.AppWindow()
+    app_window.open("http://127.0.0.1:1")
+    for _ in range(400):
+        if len(opened) == 2:
+            break
+        time.sleep(0.1)
+    assert opened == ["waited", "http://127.0.0.1:1"]
+    assert not app_window.show() and not app_window.is_closing()
+
+
+def test_starting_it_again_shows_the_window_that_is_there(monkeypatch):
+    from app.services import window
+
+    stopped, opened = [], []
+    monkeypatch.setattr(window.signal, "raise_signal", stopped.append)
+    monkeypatch.setattr(window.webbrowser, "open", opened.append)
+    assert not window.AppWindow().show()
+    for target, shown in ((_some_window, True), (_closing_window, False)):
+        monkeypatch.setattr(window, "_window_main", target)
+        app_window = window.AppWindow()
+        app_window.open("http://127.0.0.1:1")
+        assert app_window.show() is shown
+        if shown:
+            app_window.close()
+    # The second was closed by the user, which closes AI-NO. The first was not.
+    for _ in range(400):
+        if stopped:
+            break
+        time.sleep(0.1)
+    assert stopped == [signal.SIGINT] and not opened
 
 
 async def test_a_copy_started_by_hand_is_not_closed(server, flow):

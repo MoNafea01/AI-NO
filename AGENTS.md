@@ -42,6 +42,10 @@ npm test                      # Tests of the graph logic
   need goes in `requirements.in` too. An installed copy is started with `--installed`, which sets `AINO_TORCH_DIR`:
   only then can the app download, swap or remove PyTorch (`services/torch_setup.py`) and close itself. It has no
   console, so it logs to `~/.aino/aino.log`.
+- **Its window** (`services/window.py`) is pywebview in a process next to the server, with only the installed copy: from
+  the source code the browser is used, and so it is where WebView2 is missing. Closing the window stops the server and
+  the other way round. Before it closes it asks about a running workflow, and waits for the page's `beforeunload` to
+  stop objecting, which means that every edit is saved. pywebview is in `installer/requirements.txt` only.
 - PyTorch may be missing. Import it inside functions or in `engine/nets`, which `node_service.py` loads only for a
   network node, and call `compute.need_torch()` first where a user can get there.
 - Start the local one with `python -m app.local`.

@@ -12,6 +12,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 
@@ -89,6 +90,52 @@ def _open(url: str) -> None:
     webbrowser.open(url if has_web_ui() else f"{url}/docs")
 
 
+def _show_window(url: str) -> bool:
+    """Of the copy that is already running; False if that copy is just closing."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # only the program just started may
+    try:
+        request = urllib.request.Request(f"{url}/api/v1/installation/window", method="POST")
+        urllib.request.urlopen(request, timeout=30).close()
+    except urllib.error.HTTPError as e:
+        if e.code == 503:
+            return False
+        _open(url)  # it is used in the browser
+    except OSError:  # it does not answer any more
+        return False
+    return True
+
+
+def _is_first_start(url: str) -> bool:
+    """False while another start is under way, as after two double-clicks on the icon."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    windows = ctypes.WinDLL("kernel32", use_last_error=True)
+    windows.CreateMutexW.restype = ctypes.c_void_p
+    mutex = windows.CreateMutexW(None, False, "AI-NO is starting")
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        return False
+
+    def release_when_ready() -> None:
+        while not _is_running(url):
+            time.sleep(0.5)
+        windows.CloseHandle(ctypes.c_void_p(mutex))
+
+    threading.Thread(target=release_when_ready, daemon=True).start()
+    return True
+
+
+def _wait_until_free(port: int) -> None:
+    for _ in range(60):
+        if not _is_taken(port):
+            return
+        time.sleep(0.5)
+
+
 def _open_when_ready(url: str) -> None:
     for _ in range(120):
         if _is_running(url):
@@ -114,12 +161,18 @@ def main() -> None:
     else:
         port, running = _find_port()
     url = f"http://127.0.0.1:{port}"
-    if running:
+    if running and args.installed and not args.no_browser:
+        if _show_window(url):
+            return
+        _wait_until_free(port)
+    elif running:
         print(f"AI-NO is already running at {url}")
         if not args.no_browser:
             _open(url)
         return
 
+    if args.installed and not args.no_browser and not _is_first_start(url):
+        return
     if args.data_dir:
         # Read when the settings are first imported, and inherited by the worker process.
         os.environ["LOCAL_DATA_DIR"] = os.path.abspath(args.data_dir)
@@ -134,10 +187,14 @@ def main() -> None:
 
     import uvicorn
 
-    if not args.no_browser:
-        threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+    from app.services.window import app_window
+
     print(f"AI-NO is starting at {url} (press Ctrl+C to stop)")
     try:
+        if args.installed and not args.no_browser:
+            app_window.open(url)
+        elif not args.no_browser:
+            threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
         uvicorn.run(
             "app.main:app",
             host="127.0.0.1",
@@ -147,6 +204,8 @@ def main() -> None:
         )
     except KeyboardInterrupt:  # uvicorn closed properly, and passes it on
         pass
+    finally:
+        app_window.close()
 
 
 if __name__ == "__main__":
