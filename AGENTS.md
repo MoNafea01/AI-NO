@@ -49,6 +49,9 @@ npm test                      # Tests of the graph logic
 - **Account** (`services/account.py`): the local app can sign in to a server; a guest never contacts it. Its backend
   talks to the server, not the page. It keeps only the refresh token, in `services/credentials.py`, and never the
   password. The address is `SERVER_URL`, from `server.env` in the data folder first. Plain `http` only to this computer.
+- **Forgotten password**: no emails are sent. An account has a question its owner chose, and a hashed answer
+  (`security.hash_answer`: case and spaces don't count). Five wrong answers block recovery for an hour. A new
+  password ends every session.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
   a new number on `main` is published to all users by itself (`release.yml`), so change it only for a release, with a

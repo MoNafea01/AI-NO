@@ -462,8 +462,11 @@ export const api = {
   account: () => json<LinkedAccount>("GET", "/account/"),
   accountSignIn: (email: string, password: string) =>
     json<LinkedAccount>("POST", "/account/sign-in", { email, password }),
-  accountSignUp: (email: string, password: string) =>
-    json<LinkedAccount>("POST", "/account/sign-up", { email, password }),
+  accountSignUp: (email: string, password: string, recovery_question: string, recovery_answer: string) =>
+    json<LinkedAccount>("POST", "/account/sign-up", { email, password, recovery_question, recovery_answer }),
+  accountQuestion: (email: string) => json<{ question: string }>("POST", "/account/recovery-question", { email }),
+  accountReset: (email: string, answer: string, password: string) =>
+    json<LinkedAccount>("POST", "/account/reset-password", { email, answer, password }),
   accountSignOut: () => json<LinkedAccount>("POST", "/account/sign-out"),
   installation: () => json<Installation>("GET", "/installation/"),
   /** Installs a version in the background, or removes the one there is. */
@@ -481,8 +484,11 @@ export const api = {
     const body = new URLSearchParams({ username: email, password });
     session.set(await (await send("/auth/login", { method: "POST", body })).json());
   },
-  register: (email: string, password: string) =>
-    json("POST", "/auth/register", { email, password }),
+  register: (email: string, password: string, recovery_question: string, recovery_answer: string) =>
+    json("POST", "/auth/register", { email, password, recovery_question, recovery_answer }),
+  recoveryQuestion: (email: string) => json<{ question: string }>("POST", "/auth/recovery/question", { email }),
+  resetPassword: (email: string, answer: string, password: string) =>
+    json("POST", "/auth/recovery/reset", { email, answer, password }),
   async logout() {
     const tokens = session.get();
     if (tokens) {

@@ -20,6 +20,11 @@ class Account(ServerBase):
     id = Column(IdType, ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
+    # The user's own question, and its answer, to choose a new password without an email.
+    recovery_question = Column(String(200))
+    hashed_answer = Column(String(255))
+    wrong_answers = Column(Integer, nullable=False, default=0, server_default="0")
+    recovery_blocked_until = Column(UtcDateTime)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(UtcDateTime, server_default=func.now(), nullable=False)
 

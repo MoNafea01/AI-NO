@@ -205,6 +205,7 @@ input[type="checkbox"]:checked::before {
 .login form { width: min(370px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 28px; box-shadow: var(--shadow); }
 .login h1 { display: flex; align-items: center; gap: 12px; font-size: 26px; margin-bottom: 6px; }
 .login p { margin-bottom: 18px; }
+.login .link { display: block; }
 .login .primary { width: 100%; margin-bottom: 8px; padding: 9px; }
 
 /* ── Projects ── */

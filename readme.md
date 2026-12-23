@@ -281,6 +281,8 @@ The most used ones; `/docs` lists them all.
 | POST | `/api/v1/auth/login` | Login (returns access + refresh tokens) |
 | POST | `/api/v1/auth/refresh` | Refresh access token (revokes old refresh) |
 | POST | `/api/v1/auth/logout` | Revoke refresh token |
+| POST | `/api/v1/auth/recovery/question` | The question to answer after forgetting the password |
+| POST | `/api/v1/auth/recovery/reset` | Answer it and set a new password |
 
 ### Nodes
 | Method | Endpoint | Description |

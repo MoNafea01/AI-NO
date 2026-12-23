@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, type LinkedAccount } from "./api";
 import { useAccount } from "./App";
-import { Credentials } from "./Login";
+import { type Accounts, Credentials, modeTitle, type SignInMode } from "./Login";
 import { Menu, useToast, errorText } from "./ui";
 
 /** Whether this computer is signed in to the server; everything works without it too. */
@@ -10,7 +10,7 @@ export function AccountButton() {
   const { isLocal } = useAccount();
   const queryClient = useQueryClient();
   const notify = useToast();
-  const [form, setForm] = useState<"in" | "up" | null>(null);
+  const [form, setForm] = useState<SignInMode | null>(null);
   const { data } = useQuery({
     queryKey: ["account"],
     queryFn: api.account,
@@ -56,29 +56,38 @@ export function AccountButton() {
               ]
         }
       />
-      {form && <SignInDialog isNew={form === "up"} onClose={() => setForm(null)} />}
+      {form && <SignInDialog first={form} onClose={() => setForm(null)} />}
     </>
   );
 }
 
-function SignInDialog(props: { isNew: boolean; onClose: () => void }) {
+function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
   const queryClient = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
-  const [isNew, setIsNew] = useState(props.isNew);
+  const [mode, setMode] = useState(props.first);
   useEffect(() => ref.current?.showModal(), []);
+  const accounts = useMemo<Accounts>(() => {
+    const keep = (account: LinkedAccount) => queryClient.setQueryData(["account"], account);
+    return {
+      signIn: (...values) => api.accountSignIn(...values).then(keep),
+      signUp: (...values) => api.accountSignUp(...values).then(keep),
+      question: api.accountQuestion,
+      reset: (...values) => api.accountReset(...values).then(keep),
+    };
+  }, [queryClient]);
   return (
-    <dialog ref={ref} className="dialog sign-in" aria-label={isNew ? "Create an account" : "Sign in"} onClose={props.onClose}>
+    <dialog ref={ref} className="dialog sign-in" aria-label={modeTitle[mode]} onClose={props.onClose}>
       <Credentials
-        isNew={isNew}
-        onChange={setIsNew}
-        onSubmit={async (email, password) => {
-          queryClient.setQueryData(["account"], await (isNew ? api.accountSignUp : api.accountSignIn)(email, password));
-          props.onClose();
-        }}
+        mode={mode}
+        onMode={setMode}
+        accounts={accounts}
+        onDone={props.onClose}
         onCancel={() => ref.current?.close()}
       >
-        <h2>{isNew ? "Create an account" : "Sign in"}</h2>
-        <p className="hint">Your projects stay on this computer. Nothing is uploaded by signing in.</p>
+        <h2>{modeTitle[mode]}</h2>
+        {mode !== "forgot" && (
+          <p className="hint">Your projects stay on this computer. Nothing is uploaded by signing in.</p>
+        )}
       </Credentials>
     </dialog>
   );

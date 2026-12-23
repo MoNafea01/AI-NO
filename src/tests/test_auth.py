@@ -25,6 +25,7 @@ class TestRegister:
         repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="new@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
+            "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "new@test.com",
             "password": "secret123",
         })
@@ -39,6 +40,7 @@ class TestRegister:
         repo.get_by_email = AsyncMock(return_value=MagicMock(id=USER_ID, email="dup@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
+            "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "dup@test.com",
             "password": "secret123",
         })
@@ -46,6 +48,7 @@ class TestRegister:
 
     def test_register_invalid_email(self, client):
         resp = client.post("/api/v1/auth/register", json={
+            "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "not-an-email",
             "password": "secret123",
         })
@@ -58,6 +61,7 @@ class TestRegister:
         repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="short@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
+            "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "short@test.com",
             "password": "ab",
         })

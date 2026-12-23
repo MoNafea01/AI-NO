@@ -223,6 +223,10 @@ class AccountResponse(BaseSchema):
     notice: str | None = None
 
 
+class RecoveryQuestionResponse(BaseSchema):
+    question: str
+
+
 class TorchState(BaseSchema):
     """The PyTorch that networks need, and the download of another one."""
 
