@@ -1,0 +1,96 @@
+name: Release
+
+# Publishes a new version by itself: when the tests pass on main and `__version__` in src/app/__init__.py has
+# no release yet, it builds the installer, tries it, and makes the tag and the release. Installed copies then
+# offer it to their users. Started by hand it only builds the installer.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: release
+
+env:
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  version:
+    name: Look for a new version
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      is_new: ${{ steps.look.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\([0-9.]*\)".*/\1/p' src/app/__init__.py)
+          test -n "$version"
+          is_new=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && ! gh release view "v$version" > /dev/null 2>&1; then
+            is_new=true
+            python3 installer/notes.py "$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
+
+  installer:
+    name: Windows installer
+    needs: version
+    if: needs.version.outputs.is_new == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write # to make the release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the web UI
+        working-directory: src/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - run: python installer/build.py
+
+      - name: Install it, and see that it opens
+        run: python installer/try_setup.py installer/dist/AI-NO-Setup-${{ needs.version.outputs.version }}.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-NO-Setup
+          path: installer/dist/*.exe
+
+      - name: Publish the release
+        if: needs.version.outputs.is_new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python installer/notes.py "$VERSION" > notes.md
+          gh release create "v$VERSION" installer/dist/*.exe --target "$COMMIT" --title "AI-NO $VERSION" --notes-file notes.md --latest
