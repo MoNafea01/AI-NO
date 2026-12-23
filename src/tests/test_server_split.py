@@ -58,15 +58,29 @@ class NoServer:
 
 
 sys.meta_path.insert(0, NoServer)
+import asyncio
 import app.engine.runner, app.services.node_service
 from app.main import app
-from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
-with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 5)) as client:
-    print(client.get("/api/v1/health").json()["mode"], client.get("/api/v1/projects/").status_code)
-    print(client.post("/api/v1/auth/login").status_code, client.get("/docs").status_code)
-with TestClient(app, base_url="http://localhost", client=("192.168.1.9", 5)) as client:
-    print(client.get("/api/v1/projects/").status_code)
+
+def client(address):
+    return AsyncClient(transport=ASGITransport(app, client=(address, 5)), base_url="http://localhost")
+
+
+async def main():
+    async with app.router.lifespan_context(app):
+        async with client("127.0.0.1") as here:
+            mode = (await here.get("/api/v1/health")).json()["mode"]
+            print(mode, (await here.get("/api/v1/projects/")).status_code)
+            login = await here.post("/api/v1/auth/login")
+            print(login.status_code, (await here.get("/docs")).status_code)
+        async with client("192.168.1.9") as elsewhere:
+            print((await elsewhere.get("/api/v1/projects/")).status_code)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 """
     done = _run(code, LOCAL_DATA_DIR=str(tmp_path))
     said = [line for line in done.stdout.splitlines() if re.match(r"\w+ \d+$|\d+$|\d+ \d+$", line)]
