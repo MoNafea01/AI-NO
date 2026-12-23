@@ -1,6 +1,8 @@
 """What an installed copy can change about itself (local edition only)."""
 
 import asyncio
+import multiprocessing
+import os
 import signal
 
 from fastapi import APIRouter, HTTPException, status
@@ -47,4 +49,5 @@ async def quit_app():
         raise HTTPException(status.HTTP_409_CONFLICT, "Close AI-NO where you started it")
     # After the answer is sent. The server handles it like Ctrl+C.
     asyncio.get_running_loop().call_later(0.3, signal.raise_signal, signal.SIGINT)
-    return {"message": "Closing"}
+    workers = [process.pid for process in multiprocessing.active_children()]
+    return {"message": "Closing", "processes": [os.getpid(), *workers]}

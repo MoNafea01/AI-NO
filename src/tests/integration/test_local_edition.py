@@ -209,6 +209,24 @@ async def test_an_installed_copy_closes_itself(tmp_path):
     assert copy.process.wait(20) == 0, copy.log.read_text(errors="replace")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="for the Windows installer")
+def test_the_installer_waits_until_every_process_has_ended(tmp_path, monkeypatch):
+    """The files of a process that is still ending are locked, and an update would leave them."""
+    from app import local
+
+    copy = Server(tmp_path / "data", {"AINO_TORCH_DIR": str(tmp_path / "torch")})
+    copy.start()
+    waited = []
+    wait = local._wait_for_end
+    monkeypatch.setattr(local, "_PORTS", [copy.port])
+    monkeypatch.setattr(local, "_wait_for_end", lambda found: (waited.extend(found), wait(found)))
+    local._stop()
+    running = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True)
+    assert len(waited) == 2  # the server and its worker
+    assert not [pid for pid in waited if f'"{pid}"' in running.stdout]
+    assert copy.process.wait(5) == 0, copy.log.read_text(errors="replace")
+
+
 async def test_a_copy_started_by_hand_is_not_closed(server, flow):
     assert (await flow.c.post("/api/v1/installation/quit")).status_code == 409
     state = (await flow.c.get("/api/v1/installation/")).json()
