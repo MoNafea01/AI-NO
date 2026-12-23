@@ -123,3 +123,9 @@ async def delete_synced(
         raise _changed(ChangedError(found.fingerprint))
     await delete_project(request, project_id, None, user)
     return Response(status_code=204)
+
+
+@sync_router.get("/changes", response_model=dict[Id, str])
+async def list_changes(request: Request, user: dict = Depends(get_current_user)):
+    """A text for each project that is another one after a change. Asked every few seconds."""
+    return await project_sync.stamps(request.app.state.db_client, user["id"])

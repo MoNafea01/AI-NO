@@ -45,7 +45,28 @@ export function useWorkflow(pid: string, wid: string) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const key = useMemo(() => ["nodes", wid], [wid]);
-  const nodesQuery = useQuery({ queryKey: key, queryFn: () => api.nodes(pid, wid), staleTime: Infinity });
+  const made = useRef(0); // counts the edits
+  const allSent = useRef<() => Promise<unknown>>(async () => {});
+  const endStep = useRef(() => {}); // what others changed is no part of what is undone here
+  const nodesQuery = useQuery({
+    queryKey: key,
+    // It can be asked for again at any time, when the server has something new. An answer from before an
+    // edit would take that edit off the screen.
+    queryFn: async ({ signal }) => {
+      for (;;) {
+        await allSent.current();
+        const before = made.current;
+        const nodes = await api.nodes(pid, wid);
+        if (made.current === before) {
+          endStep.current();
+          return nodes;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        signal.throwIfAborted();
+      }
+    },
+    staleTime: Infinity,
+  });
   const resultsQuery = useQuery({ queryKey: ["results", wid], queryFn: () => api.results(pid, wid) });
 
   const current = useCallback(() => queryClient.getQueryData<ApiNode[]>(key) ?? [], [queryClient, key]);
@@ -69,6 +90,7 @@ export function useWorkflow(pid: string, wid: string) {
   const enqueue = useCallback(
     <T,>(request: () => Promise<T>, adding = false): Promise<T | undefined> => {
       waiting.current += 1;
+      made.current += 1;
       setSaveState("saving");
       const showSaved = () => {
         if (!waiting.current && (collected.current?.empty ?? true)) setSaveState(refused.current ? "failed" : "saved");
@@ -133,6 +155,7 @@ export function useWorkflow(pid: string, wid: string) {
     edits.flush();
     return queue.current;
   }, [edits]);
+  allSent.current = settled;
 
   useEffect(() => {
     collected.current = edits;
@@ -164,6 +187,7 @@ export function useWorkflow(pid: string, wid: string) {
   );
   const [, showSteps] = useState(0);
   const steps = useMemo(() => new Steps(wid, current, () => showSteps((n) => n + 1)), [current, wid]);
+  endStep.current = () => steps.close();
   const note = useCallback((): void => {
     steps.note();
   }, [steps]);
@@ -173,6 +197,7 @@ export function useWorkflow(pid: string, wid: string) {
     (id: string, values: NodePatch) => {
       change((nodes) => nodes.map((n) => (n.id === id ? applyPatch(n, values) : n)));
       setSaveState("saving");
+      made.current += 1;
       edits.add(id, values);
     },
     [change, edits],

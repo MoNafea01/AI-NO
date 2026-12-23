@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccount } from "./App";
 import { api, type Workflow, type Project, type Sync, type SyncChoice, type SyncedProject } from "./api";
+import { pace, used } from "./pace";
 import { errorText, FormDialog, type MenuItem, useToast } from "./ui";
 
 type Named = Pick<Project, "id" | "name">;
@@ -15,7 +16,7 @@ export function useSync(): Sync | undefined {
     // Something can come from another computer only while somebody is signed in.
     refetchInterval: ({ state: { data } }) => {
       if (!data?.signed_in) return false;
-      return !data.error && data.projects.some((p) => p.status === "waiting") ? 1000 : 4000;
+      return !data.error && data.projects.some((p) => p.status === "waiting") ? 1000 : pace(2000);
     },
   }).data;
 }
@@ -25,15 +26,52 @@ export function useSyncOf(id: string): SyncedProject | undefined {
   return useSync()?.projects.find((p) => p.id === id);
 }
 
+/** Asks at once when somebody comes back to a page that was left alone. */
+function useReturn(key: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const touched = () => {
+      if (used()) void queryClient.refetchQueries({ queryKey: [key] });
+    };
+    const events = ["pointermove", "pointerdown", "keydown", "wheel"];
+    for (const e of events) window.addEventListener(e, touched, { passive: true });
+    return () => events.forEach((e) => window.removeEventListener(e, touched));
+  }, [key, queryClient]);
+}
+
+/** On the server's page: shows what the user's computers, or another window, changed. */
+export function ServerWatcher() {
+  const queryClient = useQueryClient();
+  const changes = useQuery({
+    queryKey: ["changes"],
+    queryFn: api.changes,
+    refetchInterval: () => pace(3000),
+    refetchOnWindowFocus: true,
+  }).data;
+  const seen = useRef(changes);
+  useReturn("changes");
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = changes;
+    // What did not change stays the same object, see "structural sharing" of the query library.
+    if (!before || !changes || before === changes) return;
+    used();
+    void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "nodes" || !KEPT.has(String(q.queryKey[0])) });
+  }, [changes, queryClient]);
+  return null;
+}
+
 /** Shows what came from the server, and asks for it when the user comes back to the window. */
 export function SyncWatcher() {
   const queryClient = useQueryClient();
   const sync = useSync();
   const seen = useRef(sync);
+  useReturn("sync");
   useEffect(() => {
     const before = seen.current;
     seen.current = sync;
     if (!before || !sync || before.version === sync.version) return;
+    used();
     void queryClient.invalidateQueries({ predicate: (q) => !KEPT.has(String(q.queryKey[0])) });
     // The nodes on the screen can have edits that are not sent yet, so only those that changed are asked for.
     for (const { id, received } of sync.projects) {
@@ -51,7 +89,10 @@ export function SyncWatcher() {
   return null;
 }
 /** What is no part of a project, and the nodes. */
-const KEPT = new Set(["nodes", "sync", "health", "closed", "account", "account-notice", "components", "installation"]);
+const KEPT = new Set([
+  "nodes", "sync", "changes", "health", "closed", "account", "account-notice", "name-asked", "recovery-question", "components",
+  "installation", "compute", "device",
+]);
 
 const WORDS = {
   synced: "Synced",

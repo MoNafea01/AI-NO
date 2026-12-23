@@ -6,7 +6,7 @@ import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Login } from "./Login";
 import { Subflows } from "./Subflows";
 import { Projects } from "./Projects";
-import { SyncWatcher } from "./Sync";
+import { ServerWatcher, SyncWatcher } from "./Sync";
 import { UpdateNotice } from "./Updates";
 
 const Editor = lazy(() => import("./editor/Editor"));
@@ -86,7 +86,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-      {!isCloud && <SyncWatcher />}
+      {isCloud ? <ServerWatcher /> : <SyncWatcher />}
       <UpdateNotice />
     </AccountContext>
   );
