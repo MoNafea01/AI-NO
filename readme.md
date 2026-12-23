@@ -399,5 +399,17 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 - **`self.params`** contains remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
 - **Refresh tokens**: login/refresh revokes ALL previous non-revoked tokens (one active token per user)
 
+## License
+
+AI-NO is free to use under the [Elastic License 2.0](LICENSE). Its source code is available, but it is not an
+"open source" license. In short:
+
+- **You may** use AI-NO for anything, including paid work in a company, change it, and share it. The license puts
+  no conditions on the models you train and the results you get.
+- **You may not** offer AI-NO, or a changed version of it, to others as a hosted or managed service (SaaS).
+
+If you share a copy, keep the license and copyright notices with it, and say so if you changed it. This is only a
+summary: the license itself is what counts. Versions published before this change were under the
+[MIT License](LICENSE-MIT.txt), and those copies stay under it. Third-party files keep their own licenses.
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MoNafea01/AI-NO)
