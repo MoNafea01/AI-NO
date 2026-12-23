@@ -35,7 +35,7 @@ class Node(SQLAlchemyBase, TimestampMixin):
     )
 
     # For a node of a subflow that is used in this workflow: the subflow's frame, and the node of the
-    # subflow's version it is a copy of (see services/subflow_use.py)
+    # subflow's version it is a copy of (see services/subflows/use.py)
     parent_id = Column(
         IdType, ForeignKey("nodes.id", ondelete="CASCADE"), nullable=True, index=True
     )

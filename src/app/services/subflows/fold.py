@@ -2,7 +2,7 @@
 
 What the nodes take from outside becomes the subflow's inputs, and what others take from them its
 outputs.  In the workflow the nodes can then become a use of the subflow.  They stay the same
-rows, so their results stay; it is the reverse of ``subflow_use.unpack``.
+rows, so their results stay; it is the reverse of ``use.unpack``.
 """
 
 import asyncio
@@ -18,8 +18,8 @@ from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
-from app.services.subflow_use import files_of, params_here
-from app.services.subflows import blueprint, title
+from app.services.subflows.blueprint import blueprint, title
+from app.services.subflows.use import files_of, params_here
 
 
 class FoldError(ValueError):

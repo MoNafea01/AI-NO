@@ -2,7 +2,7 @@
 
 ``base`` is what a project was when both sides were last the same. A side that is something else
 now has changed since; if both have, nothing is overwritten and the user chooses. See
-``project_sync`` for what is compared.
+``projects/design.py`` for what is compared.
 """
 
 import asyncio
@@ -23,17 +23,10 @@ from app.db.sql.repositories.user import UserRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository
 from app.services import offline
 from app.services.account import AccountError, account_link
-from app.services.project_delete import delete_projects
-from app.services.project_sync import (
-    ChangedError,
-    Design,
-    DesignError,
-    copy_project,
-    designs,
-    fingerprint,
-    put_design,
-)
-from app.services.subflow_update import RunningError
+from app.services.projects.copy import copy_project
+from app.services.projects.design import Design, DesignError, fingerprint
+from app.services.projects.store import ChangedError, delete_projects, designs, put_design
+from app.services.subflows.update import RunningError
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +81,7 @@ class ProjectSync:
         self._woken = asyncio.Event()
         self._busy = asyncio.Lock()
         self._watched = float("-inf")  # when a page asked last
-        self._stamps: dict | None = None  # see ``project_sync.stamps``
+        self._stamps: dict | None = None  # see ``projects/store.py``
         self._error: str | None = None  # why the server could not be asked
         self._again = False
         self._there: dict[str, dict] = {}  # what the server had last, by id

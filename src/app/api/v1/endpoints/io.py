@@ -14,11 +14,9 @@ from fastapi.responses import Response
 from app.core.auth import get_current_user
 from app.core.ownership import get_owned_project
 from app.core.paths import safe_join
-from app.db.sql.repositories.node import NodeRepository
-from app.db.sql.repositories.workflow import WorkflowRepository
 from app.engine.configs.const_ import SAVING_DIR
-from app.services.project_transfer import ImportDataError, build_export
-from app.services.project_transfer import import_project as import_project_data
+from app.services.projects import copy
+from app.services.projects.design import DesignError
 
 from ...schemas.request import (
     ExportProjectRequest,
@@ -42,10 +40,10 @@ async def export_project(
     """Export a project to JSON."""
     project = await get_owned_project(request, body.project_id, user)
 
-    node_repo = NodeRepository(request.app.state.db_client)
-    nodes = await node_repo.get_by_project(body.project_id)
-    workflows = await WorkflowRepository(request.app.state.db_client).get_by_project(project.id)
-    export_data = build_export(project, workflows, nodes)
+    try:
+        export_data = await copy.export_project(request.app.state.db_client, project)
+    except DesignError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     json_str = json.dumps(export_data, indent=4)
     file_name = (body.file_name or project.name.replace(" ", "_") + "_export").removesuffix(".json")
@@ -96,7 +94,7 @@ async def import_project(
         name = name or os.path.splitext(os.path.basename(body.path))[0]
 
     try:
-        result = await import_project_data(
+        result = await copy.import_project(
             request.app.state.db_client,
             data,
             user_id=user["id"],
@@ -104,7 +102,7 @@ async def import_project(
             name=name,
             description=body.description,
         )
-    except ImportDataError as exc:
+    except DesignError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "success": True,

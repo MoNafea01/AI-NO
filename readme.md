@@ -186,7 +186,8 @@ src/
         ├── local_runner.py   # The worker process of the local edition
         ├── local_edition.py  # Its single user, and its guard against other websites
         ├── torch_setup.py    # Downloads PyTorch for an installed copy
-        └── subflow*.py       # Publishing, using, updating and copying subflows
+        ├── projects/         # What a project is; synchronising, copying, exporting and deleting it
+        └── subflows/         # Publishing, using and updating subflows, and making them out of nodes
 ```
 
 [AGENTS.md](AGENTS.md) describes the rules and decisions behind each part.

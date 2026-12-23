@@ -1,8 +1,4 @@
-"""The same project in two places: on the user's computer, and on the server.
-
-What is kept the same is the *design*: a project with its workflows, nodes and, for a subflow,
-its published versions, all with their own ids.  Results, history, files and paths of one
-computer are not part of it.
+"""Projects in the database: their designs for synchronising, and deleting them.
 
 A design is known by its *fingerprint*, made of its content.  Whoever sends a design names the
 fingerprint it started from; if the one here is another by now, somebody else changed it and
@@ -11,34 +7,38 @@ nothing is written.  No endpoint that edits a project has to do anything for thi
 
 import asyncio
 import hashlib
-import json
-import math
 from datetime import UTC, datetime, timedelta
-from pathlib import PureWindowsPath
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalog import SUBFLOW_FRAME
-from app.core.ids import Id, new_id
-from app.core.ports import remap_port_refs
+from app.core.storage import remove_project_files
 from app.db.sql.models.deleted_project import DeletedProject
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.node import remove_artifact
-from app.engine.configs.registry import resolve_node
+from app.db.sql.repositories.project import ProjectRepository
+from app.services.subflows.update import let_go
+
+from .design import (
+    Design,
+    DesignError,
+    design_of,
+    fingerprint,
+    node_part,
+    plain,
+    shared,
+    version_part,
+    with_my_paths,
+)
 
 _PARTS = ((Workflow, "workflows"), (Node, "nodes"), (SubflowVersion, "versions"))
 _AT_ONCE = 10_000  # ids in one query; databases take about 32,000 values
-
-
-class DesignError(ValueError):
-    """The design is unusable; the message is safe to show to the user."""
 
 
 class ChangedError(Exception):
@@ -53,172 +53,10 @@ class DeletedError(Exception):
     """The project was deleted here since."""
 
 
-# ── What a design looks like ──
-
-
-class _Part(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class DesignWorkflow(_Part):
-    id: Id
-    name: str = Field(max_length=255)
-    description: str = ""
-
-
-class DesignNode(_Part):
-    id: Id
-    node_name: str
-    workflow_id: Id
-    parent_id: Id | None = None
-    origin_id: Id | None = None
-    params: dict[str, Any]
-    in_ports: dict[str, Any]
-    gui_meta: dict[str, Any]
-
-
-class DesignVersion(_Part):
-    id: Id
-    number: int = Field(ge=1, le=2**31 - 1)
-    note: str = ""
-    nodes: list[dict[str, Any]]
-    inputs: list[dict[str, Any]]
-    outputs: list[dict[str, Any]]
-
-
-class Design(_Part):
-    kind: Literal["project", "subflow"]
-    name: str = Field(min_length=1, max_length=255)
-    description: str = ""
-    deleted_version: int = Field(0, ge=0, le=2**31 - 1)
-    workflows: list[DesignWorkflow] = Field(max_length=500)
-    nodes: list[DesignNode] = Field(max_length=5000)
-    versions: list[DesignVersion] = Field([], max_length=1000)
-
-    @model_validator(mode="after")
-    def _fits_together(self) -> "Design":
-        workflows = {w.id for w in self.workflows}
-        frames = {n.id: n.workflow_id for n in self.nodes if n.node_name == SUBFLOW_FRAME}
-        for part in (self.workflows, self.nodes, self.versions):
-            if len({p.id for p in part}) != len(part):
-                raise ValueError("An id is there twice")
-        if len({v.number for v in self.versions}) != len(self.versions):
-            raise ValueError("A version is there twice")
-        for node in self.nodes:
-            if node.node_name != SUBFLOW_FRAME and not resolve_node(node.node_name):
-                raise ValueError(f"Unknown node: '{node.node_name}'")
-            if node.workflow_id not in workflows:
-                raise ValueError("A node is in a workflow that is not in the project")
-            if node.parent_id and (
-                node.id in frames or frames.get(node.parent_id) != node.workflow_id
-            ):
-                raise ValueError("A node is in a subflow that is not in its workflow")
-        _check_storable(self.model_dump())
-        return self
-
-
-def _check_storable(value: Any) -> None:
-    """PostgreSQL refuses these in JSON."""
-    if isinstance(value, dict):
-        for item in value.items():
-            _check_storable(item)
-    elif isinstance(value, list | tuple):
-        for item in value:
-            _check_storable(item)
-    elif isinstance(value, float) and not math.isfinite(value):
-        raise ValueError("A number is not finite")
-    elif isinstance(value, str) and "\0" in value:
-        raise ValueError("A text has a character that cannot be stored")
-
-
-# ── Paths belong to one computer ──
-
-_PATHS = ("dataset_path", "node_path")
-
-
-def _file_name(path: Any) -> Any:
-    """The name alone of a file or folder anywhere on a computer; others stay as they are."""
-    if not isinstance(path, str):
-        return path
-    parts = PureWindowsPath(path)  # reads the paths of every system
-    return parts.name if parts.drive or parts.root else path
-
-
-def _without_paths(params: dict | None) -> dict:
-    found = dict(params or {})
-    for key in _PATHS:
-        if key in found:
-            found[key] = _file_name(found[key])
-    if isinstance(found.get("files"), dict):  # of a subflow's frame
-        found["files"] = {k: _file_name(v) for k, v in found["files"].items()}
-    return found
-
-
-def _with_my_paths(params: dict, mine: dict | None) -> dict:
-    """``params`` from elsewhere, where a file that is still the same keeps its place here."""
-    mine = mine or {}
-    found = dict(params)
-    for key in _PATHS:
-        if key in found and key in mine and _file_name(mine[key]) == found[key]:
-            found[key] = mine[key]
-    if isinstance(found.get("files"), dict) and isinstance(mine.get("files"), dict):
-        found["files"] = {
-            k: mine["files"][k] if _file_name(mine["files"].get(k)) == v else v
-            for k, v in found["files"].items()
-        }
-    return found
-
-
 # ── Reading ──
 
 
-def _version_nodes(nodes: list[dict]) -> list[dict]:
-    return [{**n, "params": _without_paths(n.get("params"))} for n in nodes]
-
-
-def _workflow_part(row: Workflow) -> dict:
-    return {"id": row.id, "name": row.name, "description": row.description or ""}
-
-
-def _node_part(row: Node) -> dict:
-    return {
-        "id": row.id,
-        "node_name": row.node_name,
-        "workflow_id": row.workflow_id,
-        "parent_id": row.parent_id,
-        "origin_id": row.origin_id,
-        "params": _without_paths(row.params),
-        "in_ports": row.in_ports or {},
-        "gui_meta": row.gui_meta or {},
-    }
-
-
-def _version_part(row: SubflowVersion) -> dict:
-    return {
-        "id": row.id,
-        "number": row.number,
-        "note": row.note,
-        "nodes": _version_nodes(row.nodes),
-        "inputs": row.inputs,
-        "outputs": row.outputs,
-    }
-
-
-def _plain(value: Any) -> Any:
-    """The same for 2 and 2.0: browsers and databases do not keep them apart."""
-    if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_plain(v) for v in value]
-    return int(value) if isinstance(value, float) and value.is_integer() else value
-
-
-def fingerprint(design: dict) -> str:
-    text = json.dumps(_plain(design), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-async def _rows(session: AsyncSession, projects: Any, lock: bool = False) -> list[list]:
+async def rows_of(session: AsyncSession, projects: Any, lock: bool = False) -> list[list]:
     """Workflows, nodes and versions of the projects that ``projects`` selects."""
     found = []
     for model in (Workflow, Node, SubflowVersion):
@@ -229,18 +67,6 @@ async def _rows(session: AsyncSession, projects: Any, lock: bool = False) -> lis
     return found
 
 
-def _design(project: Project, workflows: list, nodes: list, versions: list) -> dict:
-    return {
-        "kind": project.kind,
-        "name": project.name,
-        "description": project.description or "",
-        "deleted_version": project.deleted_version,
-        "workflows": [_workflow_part(w) for w in workflows],
-        "nodes": [_node_part(n) for n in nodes],
-        "versions": [_version_part(v) for v in versions],
-    }
-
-
 async def designs(session_factory, user_id: str, *project_ids: str) -> dict[str, dict]:
     """The user's projects and subflows, or only these of them, by id."""
     mine = [Project.user_id == user_id]
@@ -248,13 +74,13 @@ async def designs(session_factory, user_id: str, *project_ids: str) -> dict[str,
         mine.append(Project.id.in_(project_ids))
     async with session_factory() as session:
         projects = list(await session.scalars(select(Project).where(*mine).order_by(Project.id)))
-        parts = await _rows(session, select(Project.id).where(*mine))
+        parts = await rows_of(session, select(Project.id).where(*mine))
     sorted_out: dict[str, tuple] = {p.id: ([], [], []) for p in projects}
     for place, rows in enumerate(parts):
         for row in rows:
             if row.project_id in sorted_out:
                 sorted_out[row.project_id][place].append(row)
-    return {p.id: _design(p, *sorted_out[p.id]) for p in projects}
+    return {p.id: shared(design_of(p, *sorted_out[p.id])) for p in projects}
 
 
 async def stamps(session_factory, user_id: str, settled: bool = False) -> dict[str, str]:
@@ -312,12 +138,12 @@ def _put_nodes(session: AsyncSession, project_id: str, here: dict[str, Node], no
         if row is None:
             session.add(Node(project_id=project_id, status="pending", **theirs))
             continue
-        mine = _node_part(row)
-        if _plain(mine) == _plain(theirs):
+        mine = shared(node_part(row))
+        if plain(mine) == plain(theirs):
             continue
-        if any(_plain(mine[k]) != _plain(theirs[k]) for k in ("node_name", "params", "in_ports")):
+        if any(plain(mine[k]) != plain(theirs[k]) for k in ("node_name", "params", "in_ports")):
             row.status = "pending"  # it has to run again before anything can use it
-        theirs["params"] = _with_my_paths(theirs["params"], row.params)
+        theirs["params"] = with_my_paths(theirs["params"], row.params)
         for key, value in theirs.items():
             setattr(row, key, value)
 
@@ -328,10 +154,10 @@ def _put_versions(session, project_id: str, here: dict[str, SubflowVersion], ver
         row = here.get(version.id)
         if row is None:
             session.add(SubflowVersion(project_id=project_id, **theirs))
-        elif _plain(_version_part(row)) != _plain(theirs):
+        elif plain(shared(version_part(row))) != plain(theirs):
             mine = {n.get("id"): n.get("params") for n in row.nodes}
             theirs["nodes"] = [
-                {**n, "params": _with_my_paths(n.get("params") or {}, mine.get(n.get("id")))}
+                {**n, "params": with_my_paths(n.get("params") or {}, mine.get(n.get("id")))}
                 for n in theirs["nodes"]
             ]
             for key, value in theirs.items():
@@ -369,10 +195,7 @@ def _fingerprint_of(design: Design) -> str:
     wanted = design.model_dump()
     for part in ("workflows", "nodes", "versions"):
         wanted[part].sort(key=lambda p: p["id"])
-    in_versions = [n for v in wanted["versions"] for n in v["nodes"]]
-    if any(
-        n.get("params") != _without_paths(n.get("params")) for n in wanted["nodes"] + in_versions
-    ):
+    if shared(wanted) != wanted:
         raise DesignError("The project names a file by its place on one computer")
     return fingerprint(wanted)
 
@@ -396,7 +219,7 @@ async def put_designs(session_factory, user_id: str, sent: list[Sent]) -> list[s
         here = {p.id: p for p in await session.scalars(query.with_for_update())}
         parts: dict[str, list[dict]] = {i.project_id: [{}, {}, {}] for i in sent}
         if here:
-            for place, rows in enumerate(await _rows(session, list(here), lock=True)):
+            for place, rows in enumerate(await rows_of(session, list(here), lock=True)):
                 for row in rows:
                     parts[row.project_id][place][row.id] = row
         owners = {}
@@ -413,7 +236,7 @@ async def put_designs(session_factory, user_id: str, sent: list[Sent]) -> list[s
                 return DeletedError()
             if project is not None:
                 rows = [list(p.values()) for p in parts[item.project_id]]
-                current = fingerprint(_design(project, *rows))
+                current = fingerprint(shared(design_of(project, *rows)))
                 if current == results[item.project_id]:
                     return None
                 if current != item.base:
@@ -501,72 +324,25 @@ async def _write(session: AsyncSession, user_id: str, sent: list[Sent], here: di
     return removed
 
 
-async def copy_project(session_factory, project_id: str, name: str) -> str:
-    """The project again, with ids of its own and its own copies of the uploaded files."""
-    from app.services.subflow_use import params_here
+# ── Deleting ──
 
-    async with session_factory() as session:
-        old = await session.get(Project, project_id)
-        workflows, nodes, versions = await _rows(session, [project_id])
-        made = Project(
-            id=new_id(),
-            user_id=old.user_id,
-            kind=old.kind,
-            name=name,
-            description=old.description,
-            deleted_version=old.deleted_version,
-        )
-        drawn = [{"id": n.id, "params": n.params or {}} for n in nodes]
-        published = [{**n, "params": n.get("params") or {}} for v in versions for n in v.nodes]
-        params = await asyncio.to_thread(params_here, drawn, project_id, made.id)
-        of_versions = await asyncio.to_thread(params_here, published, project_id, made.id)
-        ids = {row.id: new_id() for row in [*workflows, *nodes]}
-        for node in published:  # most are on the canvas too, with the same id
-            ids.setdefault(node["id"], new_id())
 
-        session.add(made)
-        await session.flush()
-        session.add_all(
-            Workflow(id=ids[w.id], project_id=made.id, name=w.name, description=w.description)
-            for w in workflows
-        )
-        await session.flush()
-        for inside in (False, True):  # a subflow's frame first
-            session.add_all(
-                Node(
-                    id=ids[n.id],
-                    project_id=made.id,
-                    workflow_id=ids[n.workflow_id],
-                    parent_id=ids.get(n.parent_id),
-                    origin_id=n.origin_id,
-                    node_name=n.node_name,
-                    params=params[n.id],
-                    in_ports=remap_port_refs(n.in_ports, ids),
-                    gui_meta=n.gui_meta,
-                    status="pending",
-                )
-                for n in nodes
-                if bool(n.parent_id) == inside
-            )
-            await session.flush()
-        for version in versions:
-            session.add(
-                SubflowVersion(
-                    project_id=made.id,
-                    number=version.number,
-                    note=version.note,
-                    nodes=[
-                        {
-                            **n,
-                            "id": ids[n["id"]],
-                            "params": of_versions[n["id"]],
-                            "in_ports": remap_port_refs(n.get("in_ports"), ids),
-                        }
-                        for n in version.nodes
-                    ],
-                    inputs=[{**p, "id": ids[p["id"]]} for p in version.inputs],
-                    outputs=[{**p, "id": ids[p["id"]]} for p in version.outputs],
-                )
-            )
-        await session.commit()
-        return made.id
+async def delete_projects(
+    session_factory, user_id: str, project_ids: list[str], keep_saved: str | None = None
+) -> list[str]:
+    """Returns the ids of those that were there. None of them may be running.
+
+    What was saved in them goes too, unless ``keep_saved`` says where it moves to.
+    Raises ``RunningError`` if a place that uses one of them (a subflow) is running.
+    """
+    from app.engine.repositories import saved
+
+    for project_id in project_ids:  # places that use a subflow keep its nodes
+        await let_go(session_factory, project_id, user_id)
+    files = await asyncio.to_thread(
+        saved.release, user_id, project_ids=project_ids, keep=keep_saved
+    )
+    deleted = await ProjectRepository(session_factory).delete_owned(project_ids, user_id=user_id)
+    await asyncio.to_thread(remove_project_files, deleted)
+    await asyncio.to_thread(saved.remove_files, files)
+    return deleted

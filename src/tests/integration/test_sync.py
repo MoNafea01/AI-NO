@@ -9,8 +9,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from app.core.ids import new_id
-from app.services import project_sync
-from app.services.project_sync import _with_my_paths, _without_paths, fingerprint
+from app.services.projects.design import fingerprint, plain, with_my_paths, without_paths
 
 from .test_subflow_use import used  # noqa: F401 - a fixture
 from .test_subflows import drawn  # noqa: F401 - a fixture
@@ -253,17 +252,17 @@ async def test_a_running_project_is_not_changed(make_flow, server):
 
 def test_paths_stay_on_their_computer():
     mine = {"dataset_path": r"C:\Users\me\data.csv", "files": {"a": "/home/me/x.csv"}, "k": 1}
-    sent = _without_paths(mine)
+    sent = without_paths(mine)
     assert sent == {"dataset_path": "data.csv", "files": {"a": "x.csv"}, "k": 1}
-    assert _with_my_paths({**sent, "k": 2}, mine) == {**mine, "k": 2}
-    assert _with_my_paths({**sent, "dataset_path": "new.csv"}, mine)["dataset_path"] == "new.csv"
-    assert _without_paths({"dataset_path": "folder/data.csv"})["dataset_path"] == "folder/data.csv"
+    assert with_my_paths({**sent, "k": 2}, mine) == {**mine, "k": 2}
+    assert with_my_paths({**sent, "dataset_path": "new.csv"}, mine)["dataset_path"] == "new.csv"
+    assert without_paths({"dataset_path": "folder/data.csv"})["dataset_path"] == "folder/data.csv"
 
 
 def test_a_number_is_the_same_however_it_is_written():
     assert fingerprint({"a": [2.0, {"b": 1}]}) == fingerprint({"a": [2, {"b": 1.0}]})
     assert fingerprint({"a": True}) != fingerprint({"a": 1})
-    assert project_sync._plain(0.5) == 0.5
+    assert plain(0.5) == 0.5
 
 
 async def test_changes_are_seen_without_reading_the_projects(client, server, user_b):

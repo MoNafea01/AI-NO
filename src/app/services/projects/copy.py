@@ -1,0 +1,210 @@
+"""New projects made of what is already there: a copy, an imported file, a copied subflow.
+
+Everything gets new ids, and uploaded files are copied too, so the new project shares nothing with
+where it came from.  It is all made in one transaction, or nothing is.
+"""
+
+import asyncio
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.catalog import SUBFLOW_FRAME
+from app.core.ids import new_id
+from app.core.ports import remap_port_refs
+from app.db.sql.models.node import Node
+from app.db.sql.models.project import Project
+from app.db.sql.models.subflow_version import SubflowVersion
+from app.db.sql.models.workflow import Workflow
+from app.engine.configs.registry import resolve_node
+from app.services.subflows.blueprint import blueprint, same
+from app.services.subflows.update import unpack_strays
+from app.services.subflows.use import params_here
+
+from .design import Design, DesignError, design_of
+from .store import rows_of
+
+# Changes with what a design is; only files of this one can be imported.
+_FORMAT = 4
+
+
+async def _add(
+    session: AsyncSession, design: dict, project: Project, files_of: str | None = None
+) -> list[SubflowVersion]:
+    """Put the design in ``project`` with new ids; returns its versions.
+
+    ``files_of`` is the project whose uploaded files the nodes name.
+    """
+    drawings = [design["nodes"], *(v["nodes"] for v in design["versions"])]
+    ids = {p["id"]: new_id() for part in (design["workflows"], *drawings) for p in part}
+
+    async def moved(nodes: list[dict]) -> list[dict]:
+        params = {n["id"]: n["params"] for n in nodes}
+        if files_of:
+            params = await asyncio.to_thread(params_here, nodes, files_of, project.id)
+        return [
+            {
+                **n,
+                "id": ids[n["id"]],
+                "params": params[n["id"]],
+                "in_ports": remap_port_refs(n["in_ports"], ids),
+            }
+            for n in nodes
+        ]
+
+    session.add(project)
+    await session.flush()
+    session.add_all(
+        Workflow(**{**w, "id": ids[w["id"]]}, project_id=project.id) for w in design["workflows"]
+    )
+    await session.flush()
+    nodes = await moved(design["nodes"])
+    for inside in (False, True):  # a subflow's frame first: the nodes in it refer to it
+        session.add_all(
+            Node(
+                **{**n, "workflow_id": ids[n["workflow_id"]], "parent_id": ids.get(n["parent_id"])},
+                project_id=project.id,
+                status="pending",
+            )
+            for n in nodes
+            if bool(n["parent_id"]) == inside
+        )
+        await session.flush()
+    versions = [
+        SubflowVersion(
+            project_id=project.id,
+            number=v["number"],
+            note=v["note"],
+            nodes=await moved(v["nodes"]),
+            inputs=[{**p, "id": ids[p["id"]]} for p in v["inputs"]],
+            outputs=[{**p, "id": ids[p["id"]]} for p in v["outputs"]],
+        )
+        for v in design["versions"]
+    ]
+    session.add_all(versions)
+    await session.flush()
+    return versions
+
+
+async def copy_project(session_factory, project_id: str, name: str) -> str:
+    async with session_factory() as session:
+        old = await session.get(Project, project_id)
+        design = design_of(old, *await rows_of(session, [project_id]))
+        made = Project(
+            id=new_id(),
+            user_id=old.user_id,
+            kind=old.kind,
+            name=name,
+            description=old.description,
+            deleted_version=old.deleted_version,
+        )
+        await _add(session, design, made, files_of=project_id)
+        await session.commit()
+        return made.id
+
+
+async def copy_subflow(
+    session_factory,
+    subflow: Project,
+    nodes: list[dict],
+    versions: list[SubflowVersion],
+    name: str,
+    description: str,
+) -> tuple[Project, SubflowVersion | None]:
+    """A new subflow with these nodes on its canvas.  ``versions`` are the original's.
+
+    If what it gives is what one of them gives, it was already found good, so the copy is
+    published as version 1 and can be used at once.  Otherwise the user publishes it.
+    """
+    keys = ("id", "node_name", "params", "in_ports", "gui_meta")
+    drawn = [Node(**{k: n[k] for k in keys}, status="pending") for n in nodes]
+    gives = (await asyncio.to_thread(blueprint, drawn, subflow.id)).nodes
+    published = next((v for v in versions if same(gives, v.nodes)), None)
+
+    canvas = {"id": new_id(), "name": "Subflow", "description": ""}
+    here = {"workflow_id": canvas["id"], "parent_id": None}
+    design = {
+        "workflows": [canvas],
+        "nodes": [{**{k: n[k] for k in keys}, **here} for n in nodes],
+        "versions": [],
+    }
+    if published:
+        ports = {"inputs": published.inputs, "outputs": published.outputs}
+        design["versions"] = [{"number": 1, "note": "", "nodes": published.nodes, **ports}]
+    made = Project(
+        id=new_id(), user_id=subflow.user_id, name=name, description=description, kind="subflow"
+    )
+    async with session_factory() as session:
+        version = (await _add(session, design, made, files_of=subflow.id) or [None])[0]
+        await session.commit()
+        await session.refresh(made)
+        if version:
+            await session.refresh(version)
+    return made, version
+
+
+# ── Files ──
+
+
+async def export_project(session_factory, project: Project) -> dict:
+    """The design as a file, for :func:`import_project`.  Uploaded files are not in it."""
+    if project.kind != "project":
+        raise DesignError("Only a project can be exported")
+    async with session_factory() as session:
+        return {"format_version": _FORMAT} | design_of(
+            project, *await rows_of(session, [project.id])
+        )
+
+
+def _read(data: Any) -> dict:
+    if not isinstance(data, dict) or data.get("format_version") != _FORMAT:
+        raise DesignError("This is not a project exported by this version of AI-NO")
+    try:
+        design = Design.model_validate({k: v for k, v in data.items() if k != "format_version"})
+    except ValidationError as e:
+        [error, *_] = e.errors()
+        place = ".".join(map(str, error["loc"]))
+        text = error["msg"].removeprefix("Value error, ")
+        raise DesignError(f"{place}: {text}" if place else text) from None
+    if design.kind != "project" or design.versions:
+        raise DesignError("Only a project can be imported")
+    if not design.nodes:
+        raise DesignError("There are no nodes in the file")
+    found = design.model_dump()
+    for node in found["nodes"]:
+        entry = resolve_node(node["node_name"])  # none for a subflow's frame
+        node["params"] |= entry["metadata"] if entry else {}
+    return found
+
+
+async def import_project(
+    session_factory,
+    data: Any,
+    user_id: str,
+    project_id: str | None = None,
+    name: str | None = None,
+    description: str | None = None,
+) -> dict:
+    """Import into ``project_id`` (already checked to be the user's) or a new project."""
+    design = _read(data)
+    async with session_factory() as session:
+        project = project_id and await session.get(Project, project_id)
+        if not project:
+            project = Project(
+                id=new_id(),
+                name=str(name or design["name"])[:255],
+                description=str(description or design["description"]),
+                user_id=user_id,
+            )
+        await _add(session, design, project)
+        await session.commit()
+        result = {
+            "project_id": project.id,
+            "project_name": project.name,
+            "workflows_imported": len(design["workflows"]),
+            "nodes_imported": len(design["nodes"]),
+        }
+    if any(n["node_name"] == SUBFLOW_FRAME for n in design["nodes"]):
+        await unpack_strays(session_factory, result["project_id"])
+    return result

@@ -26,7 +26,7 @@ async def test_updating_a_foreign_project_does_not_take_it_over(client, user_a, 
 
 
 async def test_export_checks_the_project_it_exports(client, user_a, user_b):
-    pa, _ = await _project(client, user_a)
+    pa, workflow = await _project(client, user_a)
     pb, _ = await _project(client, user_b)
     r = await client.post(
         f"/api/v1/io/export-project?project_id={pb}",
@@ -37,7 +37,7 @@ async def test_export_checks_the_project_it_exports(client, user_a, user_b):
     r = await client.post(
         "/api/v1/io/export-project", json={"project_id": pa}, headers=user_a["headers"]
     )
-    assert r.status_code == 200 and r.json()["project_id"] == pa
+    assert r.status_code == 200 and [w["id"] for w in r.json()["workflows"]] == [workflow]
 
 
 async def test_server_side_exports_are_private(client, user_a, user_b):

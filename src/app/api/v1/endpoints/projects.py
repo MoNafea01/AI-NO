@@ -12,8 +12,8 @@ from app.core.storage import remove_project_files
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.project import ProjectRepository
-from app.services.project_delete import delete_projects
-from app.services.subflow_update import RunningError
+from app.services.projects.store import delete_projects
+from app.services.subflows.update import RunningError
 
 from ...schemas.request import BulkProjectDelete, ProjectCreate, ProjectUpdate
 from ...schemas.response import (
