@@ -21,7 +21,7 @@ VERSION = "2.16.0"  # the one in requirements.txt, which the tests run on
 _INDEX = "https://download.pytorch.org/whl/"
 _SOURCES = {"cpu": "cpu", "gpu": "cu132"}
 # Room for the download and the unpacked files.
-_NEEDS_GB = {"cpu": 1, "gpu": 3}
+_NEEDS_GB = {"cpu": 1, "gpu": 6}
 _SMALL = 20_000_000  # bytes; the libraries PyTorch needs say nothing about the progress
 _WANTED = "wanted.txt"  # what was chosen in the installer, until it is there
 
@@ -138,6 +138,8 @@ class TorchSetup:
                 logger.exception("Could not install PyTorch")
                 known = isinstance(e, TorchSetupError)
                 self._error = str(e) if known else "PyTorch could not be installed. Try again"
+                if known and "disk space" in str(e).casefold():
+                    self._forget_wanted()
             shutil.rmtree(part, ignore_errors=True)
         finally:
             self._process = self._busy = self._percent = None
@@ -161,15 +163,24 @@ class TorchSetup:
             if len(words) == 4 and words[0] == "Progress" and words[3].isdigit():
                 done, total = int(words[1]), int(words[3])
                 if total > _SMALL:
-                    self._percent = done * 100 // total
+                    self._percent = min(99, done * 100 // total)
             elif words:
                 last = line.strip()
                 logger.info("pip: %s", last)
         if self._process.wait() != 0:
             logger.error("pip stopped: %s", last)
+            lowered = last.casefold()
+            if any(
+                text in lowered
+                for text in ("no space left", "not enough space", "winerror 112", "errno 28")
+            ):
+                raise TorchSetupError(
+                    "Not enough disk space to install PyTorch. Free up space and try again"
+                )
             raise TorchSetupError(
                 "PyTorch could not be downloaded. Check the internet connection and try again"
             )
+        self._percent = 100
 
     def _use(self, name: str) -> None:
         from app.services.local_runner import local_runner

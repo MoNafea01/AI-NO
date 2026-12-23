@@ -2,6 +2,11 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.3.1
+
+- Fixed GPU PyTorch startup in the installed Windows app
+- Clarified PyTorch installation progress and free-space requirements
+
 ## 0.3.0
 
 Sync many projects more efficiently.
