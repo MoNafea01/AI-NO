@@ -19,8 +19,6 @@ class Project(SQLAlchemyBase, TimestampMixin):
     kind = Column(String(20), nullable=False, default="project", server_default="project")
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True, default="")
-    model = Column(String(255), nullable=True)
-    dataset = Column(String(255), nullable=True)
     # Of a subflow: the highest version that was deleted. History may still name it, so its
     # number is not used again.
     deleted_version = Column(Integer, nullable=False, default=0, server_default="0")

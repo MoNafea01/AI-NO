@@ -12,7 +12,12 @@ from app.db.sql.repositories.project import ProjectRepository
 from app.services.subflow_update import RunningError, let_go
 
 from ...schemas.request import BulkProjectDelete, ProjectCreate, ProjectUpdate
-from ...schemas.response import MessageResponse, ProjectDetailResponse, ProjectResponse
+from ...schemas.response import (
+    MessageResponse,
+    ProjectDetailResponse,
+    ProjectListItem,
+    ProjectResponse,
+)
 from ._helpers import node_response
 
 projects_router = APIRouter(prefix="/projects", tags=["projects"])
@@ -22,12 +27,10 @@ def _get_repo(request: Request) -> ProjectRepository:
     return ProjectRepository(request.app.state.db_client)
 
 
-@projects_router.get("/", response_model=list[ProjectResponse])
+@projects_router.get("/", response_model=list[ProjectListItem])
 async def list_projects(
     request: Request,
     user: dict = Depends(get_current_user),
-    model_name: str | None = None,
-    dataset_name: str | None = None,
     skip: int = 0,
     limit: int = 100,
 ):
@@ -37,9 +40,14 @@ async def list_projects(
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user session")
 
-    return await repo.get_filtered(
-        user_id=user_id, model_name=model_name, dataset_name=dataset_name, skip=skip, limit=limit
-    )
+    projects = await repo.get_for_user(user_id, skip=skip, limit=limit)
+    used = await repo.get_used(user_id)
+    items = []
+    for project in projects:
+        item = ProjectListItem.model_validate(project)
+        item.models, item.datasets = used.get(project.id, ([], []))
+        items.append(item)
+    return items
 
 
 @projects_router.post("/", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
@@ -91,30 +99,6 @@ async def delete_empty_projects(request: Request, user: dict = Depends(get_curre
     deleted = await repo.delete_empty_projects(user_id=user_id)
     await asyncio.to_thread(remove_project_files, deleted)
     return MessageResponse(message=f"Deleted {len(deleted)} empty projects")
-
-
-@projects_router.get("/models")
-async def list_project_models(request: Request, user: dict = Depends(get_current_user)):
-    repo = _get_repo(request)
-
-    user_id = user.get("id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid user session")
-
-    models = await repo.get_distinct_models(user_id=user_id)
-    return {"success": True, "models": models, "count": len(models)}
-
-
-@projects_router.get("/datasets")
-async def list_project_datasets(request: Request, user: dict = Depends(get_current_user)):
-    repo = _get_repo(request)
-
-    user_id = user.get("id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid user session")
-
-    datasets = await repo.get_distinct_datasets(user_id=user_id)
-    return {"success": True, "datasets": datasets, "count": len(datasets)}
 
 
 @projects_router.get("/{project_id}", response_model=ProjectDetailResponse)

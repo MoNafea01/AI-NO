@@ -200,6 +200,8 @@ input[type="checkbox"]:checked::before {
 .first-project { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 30px; max-width: 560px; }
 .first-project h2 { font-size: 22px; }
 .first-project p { margin: 8px 0 18px; }
+.project-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--muted); }
+.project-filters select { width: auto; max-width: 100%; color: var(--ink); }
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; margin-bottom: 18px; }
 .project-card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
 .project-card:hover { border-color: var(--muted); }

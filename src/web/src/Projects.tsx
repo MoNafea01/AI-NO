@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
@@ -85,6 +85,24 @@ export function Projects() {
   const list = [...(projects.data ?? [])].sort((a, b) =>
     b.id.localeCompare(a.id),
   );
+  // In the address, so that coming back from a project keeps them.
+  const [search, setSearch] = useSearchParams();
+  const filters = (["models", "datasets"] as const).map((kind) => {
+    const all = [...new Set(list.flatMap((p) => p[kind]))].sort((a, b) => a.localeCompare(b));
+    const asked = search.get(kind) ?? "";
+    return { kind, all, value: all.includes(asked) ? asked : "" }; // what no project uses any more is no filter
+  });
+  const filtering = filters.some((f) => f.value);
+  const shown = list.filter((p) => filters.every((f) => !f.value || p[f.kind].includes(f.value)));
+  const setFilter = (kind: string, value: string) =>
+    setSearch(
+      (now) => {
+        if (value) now.set(kind, value);
+        else now.delete(kind);
+        return now;
+      },
+      { replace: true },
+    );
 
   return (
     <Home
@@ -130,8 +148,38 @@ export function Projects() {
             </button>
           </section>
         )}
+        {list.length > 1 && filters.some((f) => f.all.length) && (
+          <div className="project-filters" role="group" aria-label="Filter projects">
+            {filters.map(({ kind, all, value }) =>
+              all.length ? (
+                <select
+                  key={kind}
+                  aria-label={kind === "models" ? "Model" : "Dataset"}
+                  value={value}
+                  onChange={(e) => setFilter(kind, e.target.value)}
+                >
+                  <option value="">{kind === "models" ? "All models" : "All datasets"}</option>
+                  {all.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              ) : null,
+            )}
+            {filtering && (
+              <>
+                <span role="status">
+                  {shown.length} of {list.length} projects
+                </span>
+                <button className="link" onClick={() => setSearch({}, { replace: true })}>
+                  Clear filters
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {filtering && !shown.length && <p className="hint">No project uses both.</p>}
         <ul className="project-grid">
-          {list.map((p) => (
+          {shown.map((p) => (
             <ProjectCard key={p.id} project={p} onChanged={refresh} />
           ))}
         </ul>

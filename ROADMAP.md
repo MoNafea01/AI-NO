@@ -65,6 +65,9 @@ The user installs one application. It starts a local server and opens the UI in 
 ### Undo and redo ✅
 - [x] Take back single changes (Ctrl+Z, Ctrl+Shift+Z), kept in the browser tab; the versions in History stay apart
 
+### Finding projects ✅
+- [x] Filter the projects by model and by dataset, read from the nodes of their workflows
+
 ### 2. Installer — next
 - [ ] Windows application that needs no Python; data stays in `~/.aino`
 

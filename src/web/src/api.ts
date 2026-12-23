@@ -16,6 +16,12 @@ export interface Project {
   created_at: string | null;
 }
 
+/** A project in the list, with what the nodes of its workflows use. */
+export interface ListedProject extends Project {
+  models: string[];
+  datasets: string[];
+}
+
 export interface SubflowPort {
   id: string;
   name: string;
@@ -424,7 +430,7 @@ export const api = {
 
   components: () => json<Component[]>("GET", "/components/"),
 
-  projects: () => json<Project[]>("GET", "/projects/?limit=1000"),
+  projects: () => json<ListedProject[]>("GET", "/projects/?limit=1000"),
   project: (id: string) => json<Project>("GET", `/projects/${id}`),
   projectNodes: (id: string) => json<ApiNode[]>("GET", `/nodes/${query({ project_id: id })}`),
   createProject: (name: string, description = "") =>

@@ -33,8 +33,6 @@ def build_export(project: Project, workflows: list[Workflow], nodes: list[Node])
         "project_name": project.name,
         "project_description": project.description or "",
         "export_date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "model": project.model or "",
-        "dataset": project.dataset or "",
         "workflows": [
             {"id": w.id, "name": w.name, "description": w.description or ""} for w in workflows
         ],
@@ -147,8 +145,6 @@ async def import_project(
             project = Project(
                 name=str(name or data.get("project_name") or "Imported project")[:255],
                 description=str(description or data.get("project_description") or ""),
-                model=str(data.get("model") or "")[:255],
-                dataset=str(data.get("dataset") or "")[:255],
                 user_id=user_id,
             )
             session.add(project)

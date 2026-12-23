@@ -2,6 +2,8 @@
 
 from sqlalchemy import delete, select
 
+from app.core import catalog
+from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 
 from .base import BaseRepository
@@ -10,22 +12,40 @@ from .base import BaseRepository
 class ProjectRepository(BaseRepository[Project]):
     model = Project
 
-    async def get_filtered(
-        self,
-        user_id: str,
-        model_name: str | None = None,
-        dataset_name: str | None = None,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> list[Project]:
+    async def get_for_user(self, user_id: str, skip: int = 0, limit: int = 100) -> list[Project]:
         async with self.session_factory() as session:
-            query = select(Project).where(Project.user_id == user_id, Project.kind == "project")
-            if model_name:
-                query = query.where(Project.model == model_name)
-            if dataset_name:
-                query = query.where(Project.dataset == dataset_name)
-            result = await session.execute(query.offset(skip).limit(limit))
+            result = await session.execute(
+                select(Project)
+                .where(Project.user_id == user_id, Project.kind == "project")
+                .offset(skip)
+                .limit(limit)
+            )
             return list(result.scalars().all())
+
+    async def get_used(self, user_id: str) -> dict[str, tuple[list[str], list[str]]]:
+        """The models and the datasets in the workflows of each project that has any."""
+        found: dict[str, tuple[set[str], set[str]]] = {}
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(Node.project_id, Node.node_name, Node.params)
+                .join(Project, Project.id == Node.project_id)
+                .where(
+                    Project.user_id == user_id,
+                    Project.kind == "project",
+                    Node.workflow_id.is_not(None),  # others can be neither seen nor run
+                    Node.node_name.in_([*catalog.model_names(), catalog.DATA_LOADER]),
+                )
+            )
+            for project_id, node_name, params in rows:
+                models, datasets = found.setdefault(project_id, (set(), set()))
+                if node_name != catalog.DATA_LOADER:
+                    models.add(catalog.model_names()[node_name])
+                elif name := catalog.dataset_of(params or {}):
+                    datasets.add(name)
+        return {
+            project_id: (sorted(models), sorted(datasets, key=str.lower))
+            for project_id, (models, datasets) in found.items()
+        }
 
     async def delete_owned(self, ids: list[str], user_id: str) -> list[str]:
         """Delete the given projects the user owns; returns the ids actually deleted."""
@@ -42,7 +62,6 @@ class ProjectRepository(BaseRepository[Project]):
     async def delete_empty_projects(self, user_id: str) -> list[str]:
         """Delete the user's projects without nodes or saved nodes; returns their ids."""
         async with self.session_factory() as session:
-            from app.db.sql.models.node import Node
             from app.db.sql.models.saved_node import SavedNode
 
             kept = select(SavedNode.project_id).where(SavedNode.project_id.is_not(None))
@@ -61,27 +80,3 @@ class ProjectRepository(BaseRepository[Project]):
             deleted = list(result.scalars().all())
             await session.commit()
             return deleted
-
-    async def get_distinct_models(self, user_id: str) -> list[str]:
-        async with self.session_factory() as session:
-            query = (
-                select(Project.model)
-                .where(Project.user_id == user_id, Project.model.is_not(None), Project.model != "")
-                .distinct()
-                .order_by(Project.model)
-            )
-            result = await session.execute(query)
-            return list(result.scalars().all())
-
-    async def get_distinct_datasets(self, user_id: str) -> list[str]:
-        async with self.session_factory() as session:
-            query = (
-                select(Project.dataset)
-                .where(
-                    Project.user_id == user_id, Project.dataset.is_not(None), Project.dataset != ""
-                )
-                .distinct()
-                .order_by(Project.dataset)
-            )
-            result = await session.execute(query)
-            return list(result.scalars().all())

@@ -13,10 +13,14 @@ class ProjectResponse(BaseSchema):
     kind: str = "project"  # or "subflow"
     name: str
     description: str | None = ""
-    model: str | None = None
-    dataset: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class ProjectListItem(ProjectResponse):
+    # What its nodes use, by the names shown to the user
+    models: list[str] = []
+    datasets: list[str] = []
 
 
 class ProjectDetailResponse(ProjectResponse):

@@ -127,6 +127,9 @@ src/app/
 
 - **DataLoader**, **Splitter**, **FitTransform** now inherit from `BaseNode` (not standalone).
 
+- The models and datasets a project uses are never stored: `ProjectRepository.get_used` reads them from its nodes
+  for the filters of the projects page.
+
 ## Two-Phase Repository Architecture
 
 - **API layer** (async): `db/sql/repositories/node.py` — CRUD-only, never touches .pkl files
