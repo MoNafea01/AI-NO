@@ -6,7 +6,7 @@ import { errorText, FormDialog, type MenuItem, useToast } from "./ui";
 
 type Named = Pick<Project, "id" | "name">;
 
-function useSync(): Sync | undefined {
+export function useSync(): Sync | undefined {
   const { isLocal } = useAccount();
   return useQuery({
     queryKey: ["sync"],

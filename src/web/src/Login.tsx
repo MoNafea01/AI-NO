@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useState } from "react";
-import { api } from "./api";
+import { type AccountName, api, type NewAccount } from "./api";
 import { errorText, Mark } from "./ui";
 
 export type SignInMode = "in" | "up" | "forgot";
@@ -7,7 +7,7 @@ export type SignInMode = "in" | "up" | "forgot";
 /** Where the accounts are: the server of this page, or the one that this computer signs in to. */
 export interface Accounts {
   signIn: (email: string, password: string) => Promise<unknown>;
-  signUp: (email: string, password: string, question: string, answer: string) => Promise<unknown>;
+  signUp: (account: NewAccount) => Promise<unknown>;
   question: (email: string) => Promise<{ question: string }>;
   /** Signs in too. */
   reset: (email: string, answer: string, password: string) => Promise<unknown>;
@@ -22,6 +22,28 @@ const QUESTIONS = [
 const OWN = "own";
 
 export const modeTitle = { in: "Sign in", up: "Create an account", forgot: "Choose a new password" };
+
+/** The name that ``NameFields`` asked for. */
+export const nameIn = (text: (field: string) => string): AccountName => ({
+  first_name: text("first-name").trim(),
+  last_name: text("last-name").trim() || null,
+});
+
+export function NameFields({ now }: { now?: Partial<AccountName> }) {
+  return (
+    <div className="name-fields">
+      <label className="field">
+        First name
+        {/* The pattern refuses a name of spaces alone. */}
+        <input name="first-name" dir="auto" autoComplete="given-name" pattern=".*\S.*" title="Your first name" maxLength={50} defaultValue={now?.first_name ?? ""} required autoFocus />
+      </label>
+      <label className="field">
+        Last name (optional)
+        <input name="last-name" dir="auto" autoComplete="family-name" maxLength={50} defaultValue={now?.last_name ?? ""} />
+      </label>
+    </div>
+  );
+}
 
 /** Signs in, makes a new account, or replaces a forgotten password. */
 export function Credentials(props: {
@@ -61,7 +83,13 @@ export function Credentials(props: {
       else if (mode === "in") await accounts.signIn(text("email"), text("password"));
       else {
         const question = picked === OWN ? text("own-question") : picked;
-        await accounts.signUp(text("email"), text("password"), question, text("answer"));
+        await accounts.signUp({
+          ...nameIn(text),
+          email: text("email"),
+          password: text("password"),
+          recovery_question: question,
+          recovery_answer: text("answer"),
+        });
       }
       props.onDone();
     } catch (e) {
@@ -75,9 +103,10 @@ export function Credentials(props: {
   return (
     <form onSubmit={submit}>
       {props.children}
+      {mode === "up" && <NameFields />}
       <label className="field">
         Email
-        <input name="email" type="email" autoComplete="username" required autoFocus readOnly={asked !== null} />
+        <input name="email" type="email" autoComplete="username" required autoFocus={mode !== "up"} readOnly={asked !== null} />
       </label>
       {asked !== null && (
         <label className="field">
@@ -150,9 +179,9 @@ export function Credentials(props: {
 
 const here: Accounts = {
   signIn: api.login,
-  async signUp(email, password, question, answer) {
-    await api.register(email, password, question, answer);
-    await api.login(email, password);
+  async signUp(account) {
+    await api.register(account);
+    await api.login(account.email, account.password);
   },
   question: api.recoveryQuestion,
   async reset(email, answer, password) {

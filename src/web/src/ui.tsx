@@ -126,7 +126,7 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-export function Menu({ label, text, items }: { label: string; text?: ReactNode; items: MenuItem[] }) {
+export function Menu({ label, text, head, items }: { label: string; text?: ReactNode; head?: ReactNode; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -167,6 +167,7 @@ export function Menu({ label, text, items }: { label: string; text?: ReactNode; 
       </button>
       {open && (
         <div role="menu" className="menu-items">
+          {head && <div className="menu-head">{head}</div>}
           {items.map((item) => (
             <button
               key={item.label}

@@ -216,13 +216,26 @@ export interface Sync {
 }
 export type SyncChoice = "here" | "server" | "both";
 
-/** The account on the server that this computer is signed in to. */
-export interface LinkedAccount {
-  server: string;
+/** The name of the owner of an account. */
+export interface AccountName {
+  /** Null in an account from before it was asked. */
+  first_name: string | null;
+  last_name: string | null;
+}
+/** The account that this page, or this computer, is signed in to. */
+export interface Me extends AccountName {
   /** Null for a guest. */
   email: string | null;
-  online: boolean | null;
-  notice: string | null;
+  /** These are only known on the user's own computer. */
+  server?: string;
+  online?: boolean | null;
+  notice?: string | null;
+}
+export interface NewAccount extends AccountName {
+  email: string;
+  password: string;
+  recovery_question: string;
+  recovery_answer: string;
 }
 export interface Installation {
   can_quit: boolean;
@@ -481,15 +494,17 @@ export const api = {
   compute: () => json<Compute>("GET", "/compute/"),
   device: () => json<{ device: Device }>("GET", "/compute/device"),
   setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
-  account: () => json<LinkedAccount>("GET", "/account/"),
+  account: () => json<Me>("GET", "/account/"),
+  accountName: (name: AccountName) => json<Me>("PUT", "/account/name", name),
+  me: () => json<Me>("GET", "/auth/me"),
+  setMe: (name: AccountName) => json<Me>("PUT", "/auth/me", name),
   accountSignIn: (email: string, password: string) =>
-    json<LinkedAccount>("POST", "/account/sign-in", { email, password }),
-  accountSignUp: (email: string, password: string, recovery_question: string, recovery_answer: string) =>
-    json<LinkedAccount>("POST", "/account/sign-up", { email, password, recovery_question, recovery_answer }),
+    json<Me>("POST", "/account/sign-in", { email, password }),
+  accountSignUp: (account: NewAccount) => json<Me>("POST", "/account/sign-up", account),
   accountQuestion: (email: string) => json<{ question: string }>("POST", "/account/recovery-question", { email }),
   accountReset: (email: string, answer: string, password: string) =>
-    json<LinkedAccount>("POST", "/account/reset-password", { email, answer, password }),
-  accountSignOut: () => json<LinkedAccount>("POST", "/account/sign-out"),
+    json<Me>("POST", "/account/reset-password", { email, answer, password }),
+  accountSignOut: () => json<Me>("POST", "/account/sign-out"),
   sync: () => json<Sync>("GET", "/sync/"),
   syncNow: () => json("POST", "/sync/now"),
   switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
@@ -510,8 +525,7 @@ export const api = {
     const body = new URLSearchParams({ username: email, password });
     session.set(await (await send("/auth/login", { method: "POST", body })).json());
   },
-  register: (email: string, password: string, recovery_question: string, recovery_answer: string) =>
-    json("POST", "/auth/register", { email, password, recovery_question, recovery_answer }),
+  register: (account: NewAccount) => json("POST", "/auth/register", account),
   recoveryQuestion: (email: string) => json<{ question: string }>("POST", "/auth/recovery/question", { email }),
   resetPassword: (email: string, answer: string, password: string) =>
     json("POST", "/auth/recovery/reset", { email, answer, password }),

@@ -73,7 +73,7 @@ class AccountLink:
     def __init__(self):
         self._lock = threading.RLock()  # a refresh token works once
         self._url: str | None = None
-        self._session: dict | None = None  # email, refresh_token
+        self._session: dict | None = None  # email, refresh_token, first_name, last_name
         self._access: str | None = None  # a token that works for some minutes
         self._online: bool | None = None
         self._verified = False  # since AI-NO started
@@ -87,9 +87,12 @@ class AccountLink:
             every = _CHECK_EVERY if self._online else min(_CHECK_EVERY, _CHECK_OFFLINE)
             if self._session and time.monotonic() - self._checked_at > every:
                 self._check()
+            session = self._session or {}
             return {
                 "server": self._url,
-                "email": self._session["email"] if self._session else None,
+                "email": session.get("email"),
+                "first_name": session.get("first_name"),
+                "last_name": session.get("last_name"),
                 "online": self._online if self._session else None,
                 "notice": self._notice,
             }
@@ -101,13 +104,35 @@ class AccountLink:
             tokens = self._send("/auth/login", form, "application/x-www-form-urlencoded")
             self._keep(email, tokens)
 
-    def sign_up(self, email: str, password: str, question: str, answer: str) -> None:
+    def sign_up(
+        self,
+        email: str,
+        password: str,
+        question: str,
+        answer: str,
+        first_name: str,
+        last_name: str | None = None,
+    ) -> None:
         with self._lock:
             self._load()
             body = {"email": email, "password": password}
+            body |= {"first_name": first_name, "last_name": last_name}
             body |= {"recovery_question": question, "recovery_answer": answer}
             self._send("/auth/register", body)
             self.sign_in(email, password)
+
+    def set_name(self, first_name: str, last_name: str | None = None) -> None:
+        with self._lock:
+            who = self.who()
+            if not who:
+                raise AccountError("Sign in first", 401)
+            body = {"first_name": first_name, "last_name": last_name}
+            status, answer = self.request(who, "PUT", "/auth/me", body)
+            if status != 200:
+                reason = _reason(json.dumps(answer).encode())
+                raise AccountError(reason or "The server did not take this name", 422)
+            self._session |= {key: answer[key] for key in body}
+            self._save()
 
     def recovery_question(self, email: str) -> str:
         with self._lock:
@@ -177,9 +202,7 @@ class AccountLink:
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         headers = {"Content-Type": "application/json", "User-Agent": "AI-NO", **headers}
-        # Windows tries "localhost" as ::1 first, and waits 2 seconds if only 127.0.0.1 answers.
-        place = re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", self._url, flags=re.I)
-        request = urllib.request.Request(f"{place}/api/v1{path}", data, headers, method=method)
+        request = urllib.request.Request(self._address(path), data, headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=30) as answer:
                 return answer.status, answer.read()
@@ -189,6 +212,11 @@ class AccountLink:
             return e.code, e.read()
         except (OSError, http.client.HTTPException):
             raise _OfflineError() from None
+
+    def _address(self, path: str) -> str:
+        # Windows tries "localhost" as ::1 first, and waits 2 seconds if only 127.0.0.1 answers.
+        place = re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", self._url, flags=re.I)
+        return f"{place}/api/v1{path}"
 
     @property
     def _name(self) -> str:
@@ -204,10 +232,14 @@ class AccountLink:
             logger.exception("Could not read the saved session")
 
     def _keep(self, email: str, tokens: dict) -> None:
-        self._session = {"email": email, "refresh_token": tokens["refresh_token"]}
+        kept = ("refresh_token", "first_name", "last_name")
+        self._session = {"email": email, **{key: tokens.get(key) for key in kept}}
         self._access = tokens["access_token"]
         self._online, self._verified, self._notice = True, True, None
         self._checked_at = time.monotonic()
+        self._save()
+
+    def _save(self) -> None:
         try:
             credentials.write(self._name, json.dumps(self._session))
         except OSError:
@@ -251,7 +283,7 @@ class AccountLink:
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         data = json.dumps(body).encode() if isinstance(body, dict) else body
         request = urllib.request.Request(
-            f"{self._url}/api/v1{path}", data, {"Content-Type": kind, "User-Agent": "AI-NO"}
+            self._address(path), data, {"Content-Type": kind, "User-Agent": "AI-NO"}
         )
         try:
             with urllib.request.urlopen(request, timeout=10) as answer:

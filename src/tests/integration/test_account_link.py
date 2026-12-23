@@ -15,7 +15,7 @@ from app.services.credentials import _FileStore
 from app.services.credentials import credentials as system_store
 
 EMAIL, PASSWORD = "desktop@test.com", "secret123"
-RECOVERY = ("First pet?", "Luna")
+RECOVERY = ("First pet?", "Luna", "Nour", "Adel")  # and the name
 
 
 class _Memory(dict):
@@ -201,3 +201,26 @@ def test_localhost_is_asked_by_its_number(store, monkeypatch, server, asked):
     with pytest.raises(account._OfflineError):
         link._open("GET", "/health", None, {})
     assert opened == [f"{asked}/api/v1/health"]
+
+
+def _name(link):
+    state = link.state()
+    return state["first_name"], state["last_name"]
+
+
+def test_the_name_is_the_same_everywhere(server, store):
+    link = AccountLink()
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
+    assert _name(link) == ("Nour", "Adel")
+    link.set_name("  Nora ")
+    assert _name(link) == ("Nora", None)
+    assert _name(AccountLink()) == ("Nora", None)  # opened again
+    with pytest.raises(AccountError) as e:
+        link.set_name("   ")
+    assert e.value.status == 422
+    link.sign_out()
+    assert _name(link) == (None, None)
+    with pytest.raises(AccountError, match="Sign in"):
+        link.set_name("Nora")
+    link.sign_in(EMAIL, PASSWORD)
+    assert _name(link) == ("Nora", None)

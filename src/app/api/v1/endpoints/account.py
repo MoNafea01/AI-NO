@@ -5,8 +5,9 @@ import asyncio
 from fastapi import APIRouter, HTTPException
 
 from app.services.account import AccountError, account_link
+from app.services.sync import sync
 
-from ...schemas.request import AccountEmail, ResetPassword, SignIn, SignUp
+from ...schemas.request import AccountEmail, AccountName, ResetPassword, SignIn, SignUp
 from ...schemas.response import AccountResponse, RecoveryQuestionResponse
 
 account_router = APIRouter(prefix="/account", tags=["account"])
@@ -28,6 +29,12 @@ async def _change(change, *values) -> dict:
     return await _state()
 
 
+async def _enter(change, *values) -> dict:
+    await _ask(change, *values)
+    sync.signed_in()
+    return await _state()
+
+
 @account_router.get("/", response_model=AccountResponse)
 async def get_account():
     """Who is signed in; nobody means a guest."""
@@ -36,19 +43,27 @@ async def get_account():
 
 @account_router.post("/sign-in", response_model=AccountResponse)
 async def sign_in(body: SignIn):
-    return await _change(account_link.sign_in, body.email, body.password.get_secret_value())
+    return await _enter(account_link.sign_in, body.email, body.password.get_secret_value())
 
 
 @account_router.post("/sign-up", response_model=AccountResponse)
 async def sign_up(body: SignUp):
     """Create an account, and sign in to it."""
-    return await _change(
+    return await _enter(
         account_link.sign_up,
         body.email,
         body.password.get_secret_value(),
         body.recovery_question,
         body.recovery_answer.get_secret_value(),
+        body.first_name,
+        body.last_name,
     )
+
+
+@account_router.put("/name", response_model=AccountResponse)
+async def set_name(body: AccountName):
+    """Change what the owner of the account is called, on every device."""
+    return await _change(account_link.set_name, body.first_name, body.last_name)
 
 
 @account_router.post("/recovery-question", response_model=RecoveryQuestionResponse)
@@ -60,7 +75,7 @@ async def recovery_question(body: AccountEmail):
 @account_router.post("/reset-password", response_model=AccountResponse)
 async def reset_password(body: ResetPassword):
     """Choose a new password, and sign in with it."""
-    return await _change(
+    return await _enter(
         account_link.reset_password,
         body.email,
         body.answer.get_secret_value(),

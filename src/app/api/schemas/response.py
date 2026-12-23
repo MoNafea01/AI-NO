@@ -219,6 +219,8 @@ class AccountResponse(BaseSchema):
 
     server: str
     email: str | None = None
+    first_name: str | None = None  # null until its owner was asked
+    last_name: str | None = None
     online: bool | None = None
     notice: str | None = None
 

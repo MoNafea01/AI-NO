@@ -25,7 +25,7 @@ class TestRegister:
         repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="new@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
-            "recovery_question": "First pet?", "recovery_answer": "Luna",
+            "first_name": "Nour", "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "new@test.com",
             "password": "secret123",
         })
@@ -40,7 +40,7 @@ class TestRegister:
         repo.get_by_email = AsyncMock(return_value=MagicMock(id=USER_ID, email="dup@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
-            "recovery_question": "First pet?", "recovery_answer": "Luna",
+            "first_name": "Nour", "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "dup@test.com",
             "password": "secret123",
         })
@@ -48,7 +48,7 @@ class TestRegister:
 
     def test_register_invalid_email(self, client):
         resp = client.post("/api/v1/auth/register", json={
-            "recovery_question": "First pet?", "recovery_answer": "Luna",
+            "first_name": "Nour", "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "not-an-email",
             "password": "secret123",
         })
@@ -61,7 +61,7 @@ class TestRegister:
         repo.create = AsyncMock(return_value=MagicMock(id=USER_ID, email="short@test.com"))
 
         resp = client.post("/api/v1/auth/register", json={
-            "recovery_question": "First pet?", "recovery_answer": "Luna",
+            "first_name": "Nour", "recovery_question": "First pet?", "recovery_answer": "Luna",
             "email": "short@test.com",
             "password": "ab",
         })
@@ -81,6 +81,8 @@ class TestLogin:
             email="user@test.com",
             hashed_password=hash_password("secret123"),
             is_active=True,
+            first_name="Nour",
+            last_name=None,
         )
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=user)
@@ -137,7 +139,9 @@ class TestRefresh:
         self, mock_create_rt, mock_get_repo, mock_revoke, mock_validate, mock_get_sf, client,
     ):
         mock_validate.return_value = 1
-        user = MagicMock(id=USER_ID, email="user@test.com", is_active=True)
+        user = MagicMock(
+            id=USER_ID, email="user@test.com", is_active=True, first_name="Nour", last_name=None
+        )
         mock_get_repo.return_value.get_by_id = AsyncMock(return_value=user)
         mock_create_rt.return_value = "new_refresh"
 

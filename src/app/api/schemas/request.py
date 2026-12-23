@@ -13,7 +13,12 @@ class SignIn(BaseSchema):
     password: SecretStr = Field(..., min_length=1, max_length=200)
 
 
-class SignUp(SignIn):
+class AccountName(BaseSchema):
+    first_name: str = Field(..., min_length=1, max_length=50)
+    last_name: str | None = Field(None, max_length=50)
+
+
+class SignUp(SignIn, AccountName):
     recovery_question: str = Field(..., max_length=200)
     recovery_answer: SecretStr = Field(..., max_length=200)
 

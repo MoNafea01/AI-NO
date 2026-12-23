@@ -87,7 +87,7 @@ input[type="checkbox"]:checked::before {
 .menu { position: relative; flex: none; }
 .menu-items {
   position: absolute; z-index: 30; inset-inline-end: 0; top: calc(100% + 4px);
-  min-width: 150px; padding: 5px;
+  width: max-content; min-width: 150px; padding: 5px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--shadow);
 }
 .menu-items button { display: block; width: 100%; border: 0; border-radius: calc(var(--radius-m) - 5px); background: none; padding: 7px 10px; text-align: start; white-space: nowrap; }
@@ -213,12 +213,21 @@ input[type="checkbox"]:checked::before {
 .projects { min-height: 100dvh; background: var(--page); }
 .sign-in form { display: grid; gap: 4px; }
 .sign-in h2 { margin-bottom: 2px; }
-.account { display: flex; align-items: center; gap: 7px; }
-.account > [dir] { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account small { opacity: 0.75; }
-.account.online::before, .account.offline::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
-.account.online::before { background: var(--bar-ok); border-color: transparent; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
+.account { display: flex; align-items: center; gap: 8px; }
+.account > [dir] { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Told apart by their shape too: full, an empty ring, and larger with a mark. */
+.light { flex: none; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; }
+.light.good { background: var(--ok); }
+.light.away { border: 2px solid currentColor; opacity: 0.8; }
+.light.bad { width: 15px; height: 15px; background: var(--bad); color: var(--on-strong); font: 700 11px/15px sans-serif; text-align: center; }
+.light.bad::before { content: "!"; }
+.account > .light.good { background: var(--bar-ok); }
+.menu-head { display: grid; gap: 2px; max-width: 280px; margin-bottom: 5px; padding: 7px 10px 10px; border-bottom: 1px solid var(--line); }
+.menu-head > * { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-head > [dir="ltr"] { color: var(--muted); font-size: 13px; }
+.account-light { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; }
+.name-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: end; }
+.name-fields input { width: 100%; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; text-decoration: none; }
 .projects main { max-width: 1120px; margin: 0 auto; padding: 24px; }
 .projects-head { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
@@ -272,7 +281,6 @@ button.sync-mark::before { background: var(--bad); }
   .dialog { color: var(--ink); }
   .dialog :focus-visible { outline-color: var(--accent); }
 }
-.gear { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 
 /* ── Editor frame ── */
 .bench { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }

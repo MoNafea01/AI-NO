@@ -9,12 +9,15 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.ids import Id
 
 from .accounts import AccountRepository
-from .models import RefreshToken
+from .models import Account, RefreshToken
 from .schemas import (
+    AccountOut,
+    Name,
     RecoveryQuestion,
     RecoveryRequest,
     RefreshRequest,
@@ -77,6 +80,15 @@ async def _create_refresh_token(
     return token_str
 
 
+async def _tokens(sf: async_sessionmaker[AsyncSession], account: Account) -> TokenPairResponse:
+    return TokenPairResponse(
+        access_token=create_access_token(data={"sub": account.email, "user_id": account.id}),
+        refresh_token=await _create_refresh_token(sf, account.id),
+        first_name=account.first_name,
+        last_name=account.last_name,
+    )
+
+
 async def _revoke_refresh_token(
     sf: async_sessionmaker[AsyncSession],
     token_str: str,
@@ -133,6 +145,8 @@ async def register(body: RegisterRequest, request: Request):
 
     account = await repo.create(
         email=body.email,
+        first_name=body.first_name,
+        last_name=body.last_name or None,
         hashed_password=hash_password(body.password),
         recovery_question=body.recovery_question,
         hashed_answer=hash_answer(body.recovery_answer),
@@ -159,12 +173,7 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
             detail="Account is deactivated",
         )
 
-    access_token = create_access_token(data={"sub": account.email, "user_id": account.id})
-
-    sf = _get_session_factory(request)
-    refresh_token = await _create_refresh_token(sf, account.id)
-
-    return TokenPairResponse(access_token=access_token, refresh_token=refresh_token)
+    return await _tokens(_get_session_factory(request), account)
 
 
 @auth_router.post("/refresh", response_model=TokenPairResponse, dependencies=[_limit("refresh")])
@@ -183,10 +192,19 @@ async def refresh(body: RefreshRequest, request: Request):
             detail="User not found or deactivated",
         )
 
-    access_token = create_access_token(data={"sub": account.email, "user_id": account.id})
-    new_refresh = await _create_refresh_token(sf, account.id)
+    return await _tokens(sf, account)
 
-    return TokenPairResponse(access_token=access_token, refresh_token=new_refresh)
+
+@auth_router.get("/me", response_model=AccountOut)
+async def get_me(request: Request, user: dict = Depends(get_current_user)):
+    return await _get_account_repo(request).get_by_id(user["id"])
+
+
+@auth_router.put("/me", response_model=AccountOut)
+async def put_me(body: Name, request: Request, user: dict = Depends(get_current_user)):
+    """Change what the owner of the account is called."""
+    names = {"first_name": body.first_name, "last_name": body.last_name or None}
+    return await _get_account_repo(request).update(user["id"], **names)
 
 
 @auth_router.post("/logout", status_code=204)

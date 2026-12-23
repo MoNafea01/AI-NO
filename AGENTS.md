@@ -46,6 +46,9 @@ npm test                      # Tests of the graph logic
   the source code the browser is used, and so it is where WebView2 is missing. Closing the window stops the server and
   the other way round. Before it closes it asks about a running workflow, and waits for the page's `beforeunload` to
   stop objecting, which means that every edit is saved. pywebview is in `installer/requirements.txt` only.
+- **Account menu** (`web/src/Account.tsx`): the owner's first name, and one light for all synced projects
+  (`syncLight.ts`). The server's page has the same menu without the light. Accounts from before the name was
+  asked have none, and the page asks at the next start.
 - **Account** (`services/account.py`): the local app can sign in to a server; a guest never contacts it. Its backend
   talks to the server, not the page. It keeps only the refresh token, in `services/credentials.py`, and never the
   password. The address is `SERVER_URL`, from `server.env` in the data folder first. Plain `http` only to this computer.
@@ -395,11 +398,10 @@ src/server/            # Not in what users install
 - `Settings` defaults: `debug=False`; CORS methods/headers are explicit lists, not `*`.
   A `model_validator` of `ServerSettings` refuses to start when `ENV` is non-dev and `SECRET_KEY` is a
   placeholder / < 32 chars, or CORS is `*` with credentials.
-- `@limiter.limit(...)` (`server/security.py`) is applied to `/auth/login|register|refresh` and, through
+- `limiter.per_minute(...)` (`server/security.py`) is applied to `/auth/login|register|refresh` and, through
   `limit_runs`, to `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
   Behind nginx the IP comes from `X-Forwarded-For`, which nginx overwrites and the API trusts
-  (`FORWARDED_ALLOW_IPS`), so port 8000 must stay bound to localhost. Counters are kept in
-  memory per uvicorn worker, so the effective limit is up to 4x the configured one.
+  (`FORWARDED_ALLOW_IPS`), so port 8000 must stay bound to localhost.
 
 ## Key Conventions
 

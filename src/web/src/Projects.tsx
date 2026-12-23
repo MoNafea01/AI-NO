@@ -1,35 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
-import { AccountButton } from "./Account";
+import { AccountMenu } from "./Account";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
 import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
-import { Settings } from "./Settings";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
 /** The page around the list of projects and the list of subflows. */
 export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
-  const { signOut } = useAccount();
   return (
     <div className="projects">
       <header>
         <span className="brand">
           <Mark /> AI-NO
         </span>
-        <span className="header-actions">
-          <AccountButton />
-          <Settings />
-          {signOut && (
-            <button className="button quiet" onClick={signOut}>
-              Sign out
-            </button>
-          )}
-        </span>
+        <AccountMenu />
       </header>
       <main>
         <div className="projects-head">

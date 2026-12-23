@@ -5,6 +5,7 @@ def new_account(email):
     return {
         "email": email,
         "password": "secret123",
+        "first_name": " Nour ",
         "recovery_question": " First pet? ",
         "recovery_answer": "Luna  Lovegood",
     }
@@ -93,3 +94,19 @@ async def test_guessing_the_answer_is_stopped(client, db_client):
         await session.execute(update(Account).values(recovery_blocked_until=past))
         await session.commit()
     assert await _reset(client, "luna lovegood") == 204
+
+
+async def test_a_name_is_required_and_only_ones_own(client, user_a, user_b):
+    body = {"email": "x@test.com", "password": "secret123"}
+    body |= {"recovery_question": "First pet?", "recovery_answer": "Luna"}
+    for bad in ({}, {"first_name": "  "}, {"first_name": "x" * 51}):
+        r = await client.post("/api/v1/auth/register", json=body | bad)
+        assert r.status_code == 422, bad
+
+    a, b = user_a["headers"], user_b["headers"]
+    r = await client.put(
+        "/api/v1/auth/me", json={"first_name": " Nora ", "last_name": " "}, headers=a
+    )
+    assert r.json() == {"email": user_a["email"], "first_name": "Nora", "last_name": None}
+    assert (await client.get("/api/v1/auth/me", headers=a)).json()["first_name"] == "Nora"
+    assert (await client.get("/api/v1/auth/me", headers=b)).json()["first_name"] == "Bob"

@@ -1,22 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type LinkedAccount } from "./api";
+import { api, type AccountName, type Me } from "./api";
 import { useAccount } from "./App";
-import { type Accounts, Credentials, modeTitle, type SignInMode } from "./Login";
-import { Menu, useToast, errorText } from "./ui";
+import { type Accounts, Credentials, modeTitle, NameFields, nameIn, type SignInMode } from "./Login";
+import { SettingsDialog } from "./Settings";
+import { useSync } from "./Sync";
+import { lightOf } from "./syncLight";
+import { errorText, FormDialog, Menu, type MenuItem, useToast } from "./ui";
 
-/** Whether this computer is signed in to the server; everything works without it too. */
-export function AccountButton() {
-  const { isLocal } = useAccount();
+/** Who is signed in, whether their projects are on the server, and what can be done about it. */
+export function AccountMenu() {
+  const { isLocal, signOut } = useAccount();
   const queryClient = useQueryClient();
   const notify = useToast();
-  const [form, setForm] = useState<SignInMode | null>(null);
+  const [open, setOpen] = useState<SignInMode | "settings" | "name" | null>(null);
   const { data } = useQuery({
     queryKey: ["account"],
-    queryFn: api.account,
-    enabled: isLocal,
-    refetchInterval: (q) => (q.state.data?.email ? 60_000 : false),
+    queryFn: isLocal ? api.account : api.me,
+    refetchInterval: (q) => (isLocal && q.state.data?.email ? 60_000 : false),
   });
+  const sync = useSync();
   // Said once, not at every page.
   const notice = data?.notice;
   useEffect(() => {
@@ -25,9 +28,11 @@ export function AccountButton() {
       notify(notice, { tone: "bad" });
     }
   }, [notice, notify, queryClient]);
-  if (!data) return null;
+  // Accounts from before have no name. Whoever closes the question gets it again at the next start.
+  const [askedFor, setAskedFor] = useState<string | null>(() => queryClient.getQueryData<string>(["name-asked"]) ?? null);
+  const unnamed = data?.email && !data.first_name && data.online !== false && askedFor !== data.email ? data.email : null;
 
-  async function signOut() {
+  async function leave() {
     try {
       queryClient.setQueryData(["account"], await api.accountSignOut());
       void queryClient.invalidateQueries({ queryKey: ["sync"] });
@@ -36,29 +41,77 @@ export function AccountButton() {
     }
   }
 
-  const { email, online } = data;
-  const status = !email ? "Guest" : online ? email : `${email} (offline)`;
+  function closeName() {
+    if (unnamed) {
+      queryClient.setQueryData(["name-asked"], unnamed);
+      setAskedFor(unnamed);
+    }
+    setOpen(null);
+  }
+
+  const email = data?.email;
+  const shown = data?.first_name || email || (isLocal ? "Guest" : "Account");
+  const full = [data?.first_name, data?.last_name].filter(Boolean).join(" ");
+  const light = isLocal && data && email ? lightOf(data.online, sync) : null;
+  const settings: MenuItem = { label: "Settings", run: () => setOpen("settings") };
+  const items: MenuItem[] = email
+    ? [
+        settings,
+        { label: full ? "Change name…" : "Add your name…", run: () => setOpen("name"), disabled: data.online === false },
+        { label: "Sign out", run: () => (signOut ? signOut() : void leave()) },
+      ]
+    : isLocal
+      ? [settings, { label: "Sign in…", run: () => setOpen("in") }, { label: "Create an account…", run: () => setOpen("up") }]
+      : [settings, { label: "Sign out", run: () => signOut?.() }];
+
   return (
     <>
       <Menu
-        label={`Account: ${status}`}
+        label={[`Account: ${shown}`, light?.text].filter(Boolean).join(". ")}
         text={
-          <span className={`account ${email ? (online ? "online" : "offline") : ""}`} title={status}>
-            <span dir="auto">{email ?? "Guest"}</span>
-            {email && !online && <small>Offline</small>}
+          <span className="account" title={light?.text}>
+            <span dir="auto">{shown}</span>
+            {light && <span className={`light ${light.kind}`} aria-hidden="true" />}
           </span>
         }
-        items={
-          email
-            ? [{ label: "Sign out", run: () => void signOut() }]
-            : [
-                { label: "Sign in…", run: () => setForm("in") },
-                { label: "Create an account…", run: () => setForm("up") },
-              ]
+        head={
+          email && (
+            <>
+              {full && <strong dir="auto">{full}</strong>}
+              <span dir="ltr">{email}</span>
+              {light && (
+                <span className="account-light">
+                  <span className={`light ${light.kind}`} aria-hidden="true" />
+                  {light.text}
+                </span>
+              )}
+            </>
+          )
         }
+        items={items}
       />
-      {form && <SignInDialog first={form} onClose={() => setForm(null)} />}
+      {open === "settings" && <SettingsDialog onClose={() => setOpen(null)} />}
+      {(open === "in" || open === "up" || open === "forgot") && <SignInDialog first={open} onClose={() => setOpen(null)} />}
+      {(open === "name" || (unnamed && open === null)) && <NameDialog now={data} isLocal={isLocal} onClose={closeName} />}
     </>
+  );
+}
+
+function NameDialog(props: { now?: Partial<AccountName>; isLocal: boolean; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const { now } = props;
+  return (
+    <FormDialog
+      title={now?.first_name ? "Change your name" : "What is your name?"}
+      submit="Save"
+      onClose={props.onClose}
+      onSubmit={async (values) => {
+        const name = nameIn((key) => values[key] ?? "");
+        queryClient.setQueryData(["account"], await (props.isLocal ? api.accountName(name) : api.setMe(name)));
+      }}
+    >
+      <NameFields now={now} />
+    </FormDialog>
   );
 }
 
@@ -68,13 +121,13 @@ function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
   const [mode, setMode] = useState(props.first);
   useEffect(() => ref.current?.showModal(), []);
   const accounts = useMemo<Accounts>(() => {
-    const keep = (account: LinkedAccount) => {
+    const keep = (account: Me) => {
       queryClient.setQueryData(["account"], account);
       void queryClient.invalidateQueries({ queryKey: ["sync"] });
     };
     return {
       signIn: (...values) => api.accountSignIn(...values).then(keep),
-      signUp: (...values) => api.accountSignUp(...values).then(keep),
+      signUp: (account) => api.accountSignUp(account).then(keep),
       question: api.accountQuestion,
       reset: (...values) => api.accountReset(...values).then(keep),
     };

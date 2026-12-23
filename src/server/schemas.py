@@ -23,7 +23,12 @@ def _trimmed(min_length: int, max_length: int) -> StringConstraints:
     return StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length)
 
 
-class RegisterRequest(BaseSchema):
+class Name(BaseSchema):
+    first_name: Annotated[str, _trimmed(1, 50)]
+    last_name: Annotated[str, _trimmed(0, 50)] | None = None
+
+
+class RegisterRequest(Name):
     email: EmailStr
     password: NewPassword
     recovery_question: Annotated[str, _trimmed(5, 200)]
@@ -56,3 +61,11 @@ class TokenPairResponse(BaseSchema):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    first_name: str | None = None
+    last_name: str | None = None
+
+
+class AccountOut(BaseSchema):
+    email: str
+    first_name: str | None = None
+    last_name: str | None = None
