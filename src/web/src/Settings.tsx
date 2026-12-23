@@ -25,17 +25,48 @@ export function Settings() {
   );
 }
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+const SECTIONS = [
+  { id: "personalization", label: "Personalization", Content: Personalization },
+  { id: "compute", label: "Compute", Content: Compute },
+] as const;
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+export function SettingsDialog({ first = "personalization", onClose }: { first?: SectionId; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const look = useAppearance();
-  const { theme, mode } = look;
-  const unsent = useUnsent();
+  const [section, setSection] = useState<SectionId>(first);
+  const { label, Content } = SECTIONS.find((s) => s.id === section)!;
   useEffect(() => ref.current?.showModal(), []);
 
   return (
-    <dialog ref={ref} className="dialog settings" aria-labelledby={titleId} onClose={onClose}>
-      <h2 id={titleId}>Settings</h2>
+    <dialog ref={ref} className="dialog settings" aria-label="Settings" onClose={onClose}>
+      <nav aria-label="Settings">
+        <h2>Settings</h2>
+        {SECTIONS.map((s) => (
+          <button key={s.id} aria-current={s.id === section || undefined} onClick={() => setSection(s.id)}>
+            {s.label}
+          </button>
+        ))}
+        <QuitButton />
+      </nav>
+      <section key={section} aria-label={label}>
+        <header>
+          <h3>{label}</h3>
+          <button className="icon-button" aria-label="Close settings" title="Close settings" onClick={() => ref.current?.close()}>
+            ×
+          </button>
+        </header>
+        <Content />
+      </section>
+    </dialog>
+  );
+}
+
+function Personalization() {
+  const look = useAppearance();
+  const { theme, mode } = look;
+  const unsent = useUnsent();
+  return (
+    <>
       <fieldset>
         <legend>Theme</legend>
         <div className="theme-choices">
@@ -65,21 +96,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </fieldset>
-      <TorchSetting />
-      <DeviceSetting />
       <ColourSettings look={look} />
       <p className="hint" role="status">
         {unsent
           ? "AI-NO can't be reached. Your choices are kept in this browser and saved when it is back."
           : "Saved automatically, and kept if you clear this browser."}
       </p>
-      <div className="dialog-actions">
-        <QuitButton />
-        <button className="button primary" onClick={() => ref.current?.close()}>
-          Done
-        </button>
-      </div>
-    </dialog>
+    </>
+  );
+}
+
+function Compute() {
+  return (
+    <>
+      <TorchSetting />
+      <DeviceSetting />
+    </>
   );
 }
 

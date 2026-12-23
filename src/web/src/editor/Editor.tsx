@@ -326,7 +326,7 @@ function Bench(props: {
           {nodes?.some((n) => components.get(n.node_name)?.category_name === "networks") && (
             <TorchNotice onSettings={() => setShowSettings(true)} />
           )}
-          {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
+          {showSettings && <SettingsDialog first="compute" onClose={() => setShowSettings(false)} />}
           {nodes?.length === 0 && (
             <div className="empty-canvas">
               <h2>Start with data</h2>
