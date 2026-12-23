@@ -27,7 +27,8 @@ PYTHON = "3.12.10"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
 PYTHON_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
 # Read by python.exe instead of PYTHONPATH and the registry, so nothing on the computer gets in.
-PATHS = "python312.zip\n.\nLib\\site-packages\n..\nimport site\n"
+# The usual last line, "import site", would add the libraries of the user's own Python 3.12.
+PATHS = "python312.zip\n.\nLib\\site-packages\n..\n"
 
 
 def version() -> str:
@@ -86,6 +87,15 @@ def add_app() -> None:
     subprocess.run([python, "-m", "compileall", "-q", "-j", "0", APP], check=False)
 
 
+def check_paths() -> None:
+    """The installed Python finds libraries only in its own folder."""
+    code = "import sys; print(*sys.path, sep='\\n')"
+    command = [APP / "python" / "python.exe", "-c", code]
+    found = subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()
+    if outside := [p for p in found if not Path(p).resolve().is_relative_to(APP)]:
+        sys.exit(f"The installed Python also looks in {', '.join(outside)}")
+
+
 def find_inno() -> str:
     folders = [os.environ.get(v, "") for v in ("ProgramFiles(x86)", "ProgramFiles")]
     folders.append(os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"))
@@ -107,6 +117,7 @@ def main() -> None:
         shutil.rmtree(APP)
     APP.mkdir(parents=True)
     add_python()
+    check_paths()
     add_libraries()
     add_app()
     size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file())
