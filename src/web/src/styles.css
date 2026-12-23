@@ -163,6 +163,8 @@ input[type="checkbox"]:checked::before {
 .torch-row .torch-progress { flex: 1; }
 .torch-progress { display: grid; gap: 6px; min-width: 180px; }
 .torch-progress progress { width: 100%; height: 6px; accent-color: var(--primary); }
+.release-notes { max-height: 40vh; overflow-y: auto; margin-bottom: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-notice { position: fixed; z-index: 20; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--shadow); }
 .quit { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: auto; }
 .quit > .quiet:only-child { padding-inline: 10px; text-align: start; }
 .segments label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

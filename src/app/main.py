@@ -14,7 +14,8 @@ from app.core.web import mount_web_ui
 from app.db.sql.setup import prepare_local_database
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
-from app.services.torch_setup import torch_setup
+from app.services.torch_setup import may_quit, torch_setup
+from app.services.updates import updates
 
 
 @asynccontextmanager
@@ -25,8 +26,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await prepare_local_content(app.state.db_client)
         await asyncio.to_thread(local_runner.start)
         await asyncio.to_thread(torch_setup.resume)
+        if may_quit():
+            updates.start()
         yield
         torch_setup.pause()
+        updates.cancel()
         await asyncio.to_thread(local_runner.stop)
 
 

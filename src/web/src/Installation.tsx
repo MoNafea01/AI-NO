@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Installation, type Torch } from "./api";
 import { useAccount } from "./App";
@@ -17,7 +17,10 @@ export function useInstallation() {
     queryKey: ["installation"],
     queryFn: api.installation,
     enabled: isLocal,
-    refetchInterval: (q) => (q.state.data?.torch.installing ? 1000 : false),
+    refetchInterval: (q) => {
+      const { torch, update } = q.state.data ?? {};
+      return torch?.installing || update?.checking || update?.percent != null || update?.ready ? 1000 : false;
+    },
   });
   // Another PyTorch may find a GPU that the last one could not use.
   const version = data?.torch.version;
@@ -119,6 +122,11 @@ export function TorchNotice({ onSettings }: { onSettings: () => void }) {
   );
 }
 
+/** Says that AI-NO is gone where the page stays. Its own window closes, and shows that itself. */
+export function sayClosed(queryClient: QueryClient, why: true | "updating") {
+  if (!("pywebview" in window)) queryClient.setQueryData(["closed"], why);
+}
+
 /** An installed copy has no window of its own to close. */
 export function QuitButton() {
   const queryClient = useQueryClient();
@@ -130,7 +138,7 @@ export function QuitButton() {
   async function quit() {
     try {
       await api.quit();
-      queryClient.setQueryData(["closed"], true);
+      sayClosed(queryClient, true);
     } catch (e) {
       setError(errorText(e));
     }

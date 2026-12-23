@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.services.local_runner import local_runner
 from app.services.torch_setup import TorchSetupError, may_quit, torch_setup
+from app.services.updates import UpdateError, updates
 from app.services.window import app_window
 
 from ...schemas.response import InstallationResponse, TorchChoice
@@ -18,7 +19,19 @@ installation_router = APIRouter(prefix="/installation", tags=["installation"])
 
 async def _state() -> InstallationResponse:
     state = await asyncio.to_thread(torch_setup.state)
-    return InstallationResponse(can_quit=may_quit(), running=local_runner.is_busy(), torch=state)
+    return InstallationResponse(
+        can_quit=may_quit(), running=local_runner.is_busy(), torch=state, update=updates.state()
+    )
+
+
+async def _update(change) -> InstallationResponse:
+    if not may_quit():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only an installed AI-NO updates itself")
+    try:
+        await asyncio.to_thread(change)
+    except UpdateError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    return await _state()
 
 
 @installation_router.get("/", response_model=InstallationResponse)
@@ -42,6 +55,28 @@ async def put_torch(body: TorchChoice):
 async def cancel_download():
     await asyncio.to_thread(torch_setup.cancel)
     return await _state()
+
+
+@installation_router.post("/update/check", response_model=InstallationResponse)
+async def check_for_update():
+    return await _update(updates.check)
+
+
+@installation_router.post("/update/download", response_model=InstallationResponse)
+async def download_update():
+    """Fetch the new version in the background."""
+    return await _update(updates.download)
+
+
+@installation_router.delete("/update/download", response_model=InstallationResponse)
+async def cancel_update():
+    return await _update(updates.cancel)
+
+
+@installation_router.post("/update/install", response_model=InstallationResponse)
+async def install_update():
+    """Start the new version's installer. It closes AI-NO, and opens it again."""
+    return await _update(updates.install)
 
 
 @installation_router.post("/window", status_code=status.HTTP_204_NO_CONTENT)

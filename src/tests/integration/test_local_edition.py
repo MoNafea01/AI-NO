@@ -37,7 +37,7 @@ class Server:
 
     def start(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(CLOUD_ONLY)}
-        env |= {"PYTHONPATH": str(SRC), **self.env}
+        env |= {"PYTHONPATH": str(SRC), "RELEASES_URL": "", **self.env}
         with self.log.open("a") as log:
             self.process = subprocess.Popen(
                 self.command(), cwd=self.data_dir.parent, env=env, stdout=log, stderr=log

@@ -224,10 +224,24 @@ class TorchState(BaseSchema):
     error: str | None = None
 
 
+class UpdateState(BaseSchema):
+    """The version in use, a newer one if there is, and its download."""
+
+    current: str
+    checking: bool = False
+    latest: str | None = None
+    notes: str = ""
+    size: int | None = None
+    percent: int | None = None  # null while nothing is being downloaded
+    ready: bool = False
+    error: str | None = None
+
+
 class InstallationResponse(BaseSchema):
     can_quit: bool
     running: bool  # a workflow, which closing would stop
     torch: TorchState
+    update: UpdateState
 
 
 class TorchChoice(BaseSchema):

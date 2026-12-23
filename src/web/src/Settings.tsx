@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Device } from "./api";
 import { QuitButton, TorchSetting, useInstallation } from "./Installation";
 import { errorText } from "./ui";
+import { UpdateSetting } from "./Updates";
 import { hardToSee, PARTS } from "./colours";
 
 /** The gear and the dialog it opens. */
@@ -28,12 +29,14 @@ export function Settings() {
 const SECTIONS = [
   { id: "personalization", label: "Personalization", Content: Personalization },
   { id: "compute", label: "Compute", Content: Compute },
+  { id: "about", label: "About", Content: UpdateSetting },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 export function SettingsDialog({ first = "personalization", onClose }: { first?: SectionId; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<SectionId>(first);
+  const installed = useInstallation()?.can_quit;
   const { label, Content } = SECTIONS.find((s) => s.id === section)!;
   useEffect(() => ref.current?.showModal(), []);
 
@@ -41,7 +44,7 @@ export function SettingsDialog({ first = "personalization", onClose }: { first?:
     <dialog ref={ref} className="dialog settings" aria-label="Settings" onClose={onClose}>
       <nav aria-label="Settings">
         <h2>Settings</h2>
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => s.id !== "about" || installed).map((s) => (
           <button key={s.id} aria-current={s.id === section || undefined} onClick={() => setSection(s.id)}>
             {s.label}
           </button>

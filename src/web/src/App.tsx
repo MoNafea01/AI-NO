@@ -6,6 +6,7 @@ import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Login } from "./Login";
 import { Subflows } from "./Subflows";
 import { Projects } from "./Projects";
+import { UpdateNotice } from "./Updates";
 
 const Editor = lazy(() => import("./editor/Editor"));
 
@@ -28,7 +29,7 @@ export function App() {
     retryDelay: 1500,
     staleTime: Infinity,
   });
-  const closed = useQuery({ queryKey: ["closed"], queryFn: () => false, initialData: false, staleTime: Infinity });
+  const closed = useQuery({ queryKey: ["closed"], queryFn: (): boolean | "updating" => false, initialData: false, staleTime: Infinity });
   const isCloud = health.data?.mode === "cloud";
 
   const leave = useCallback(() => {
@@ -56,11 +57,12 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", onReturn);
   }, [canSync]);
 
+  if (closed.data === "updating") return <p className="notice">AI-NO is being updated, and opens again by itself.</p>;
   if (closed.data) return <p className="notice">AI-NO is closed. Open it again from the Start menu.</p>;
   if (!health.data) {
     return (
       <p className="notice" role="status">
-        {health.failureCount ? "Can't reach AI-NO. Trying again…" : "Starting…"}
+        {health.failureCount > 0 && "Can't reach AI-NO. Trying again…"}
       </p>
     );
   }
@@ -77,6 +79,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <UpdateNotice />
     </AccountContext>
   );
 }

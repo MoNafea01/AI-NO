@@ -45,6 +45,8 @@ Name: "{autodesktop}\AI-NO"; Filename: "{app}\python\pythonw.exe"; Parameters: "
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; Description: "Open AI-NO"; Flags: postinstall nowait skipifsilent
+; After an update from inside AI-NO.
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; Flags: nowait; Check: OpenAgain
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\pytorch"
@@ -71,6 +73,11 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   // An update keeps what is there.
   Result := (PageID = Torch.ID) and DirExists(ExpandConstant('{app}\pytorch'));
+end;
+
+function OpenAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:OPEN|}') = '1';
 end;
 
 procedure StopRunning;

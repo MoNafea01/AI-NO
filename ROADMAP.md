@@ -79,6 +79,7 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] A window of its own instead of a browser tab. It shows the same local pages, not the website
 - [x] The license is shown and has to be accepted, and is installed with those of the libraries
 - [x] Opens in a few seconds, also the first time, and shows the logo moving while it starts and closes
+- [x] Looks for a new version on GitHub when it opens, and installs it after a click. A tag builds a draft of the release
 - [ ] Sign it, so that Windows does not warn about an unknown publisher
 
 ### Server code apart from the app ✅
