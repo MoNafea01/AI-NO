@@ -1,7 +1,7 @@
-import numpy as np
-from sklearn.utils import get_tags
-
 from app.core.ids import new_id
+from app.core.lazy import lazy
+
+np, sklearn_utils = lazy("numpy"), lazy("sklearn.utils")
 
 
 class NodeNameHandler:
@@ -41,7 +41,10 @@ def as_table(reader, data):
     """The data as ``reader`` takes it: most of scikit-learn wants even one column as a table."""
     data = as_rows(data)
     single = isinstance(data, np.ndarray) and data.ndim == 1
-    wants_table = hasattr(reader, "__sklearn_tags__") and get_tags(reader).input_tags.two_d_array
+    wants_table = (
+        hasattr(reader, "__sklearn_tags__")
+        and sklearn_utils.get_tags(reader).input_tags.two_d_array
+    )
     return data.reshape(-1, 1) if single and wants_table else data
 
 

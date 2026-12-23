@@ -100,7 +100,9 @@ def add_app() -> None:
     shutil.copy(HERE / "aino.ico", APP)
     # Compiled here, as the folder may be read-only where it is installed, and starts faster.
     python = APP / "python" / "python.exe"
-    subprocess.run([python, "-m", "compileall", "-q", "-j", "0", APP], check=False)
+    # Unchecked: installing can change a file's time a little, and Python would compile it again.
+    mode = ["--invalidation-mode", "unchecked-hash"]
+    subprocess.run([python, "-m", "compileall", "-q", "-j", "0", *mode, APP], check=False)
 
 
 def add_licenses() -> None:

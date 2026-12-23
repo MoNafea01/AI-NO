@@ -16,14 +16,11 @@ import urllib.request
 import webbrowser
 
 from app.core.config import settings
+from app.services.window_art import CLOSING_SCRIPT, PASS_SECONDS, STARTING
 
 logger = logging.getLogger(__name__)
 
 _SECONDS_TO_SAVE = 5
-_STARTING = """<style>
-  :root { color-scheme: light dark }
-  body { display: grid; place-items: center; height: 95vh; font: 16px system-ui }
-</style><p role="status">Starting AI-NO…</p>"""
 
 
 def _wait_until_ready(url: str) -> None:
@@ -111,12 +108,13 @@ def _window_main(url: str, connection) -> None:
     webview.settings["ALLOW_DOWNLOADS"] = True
     window = webview.create_window(
         "AI-NO",
-        html=_STARTING,
+        html=STARTING,
         width=1200,
         height=800,
         min_size=(480, 400),
         maximized=True,
         text_select=True,
+        background_color="#121212" if _is_dark() else "#FFFFFF",  # until the page is there
     )
     closing = _Closing(window, url)
     threading.Thread(target=_listen, args=(window, connection, closing), daemon=True).start()
@@ -129,8 +127,23 @@ def _window_main(url: str, connection) -> None:
     )
 
 
+def _is_dark() -> bool:
+    import winreg
+
+    path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
 def _load_when_ready(window, url: str) -> None:
+    window.events.loaded.wait(10)
+    shown = time.monotonic()
     _wait_until_ready(url)
+    # The server is often ready first: let the light run once, rather than flash by.
+    time.sleep(max(0, shown + PASS_SECONDS - time.monotonic()))
     window.load_url(url)
 
 
@@ -162,7 +175,15 @@ class _Closing:
         window.events.closing += self._on_closing
 
     def now(self) -> None:
+        if self.agreed:  # the user closed it, and the server stopped meanwhile
+            return
         self.agreed = True
+        # Not here: a page that hangs would never answer.
+        show = threading.Thread(
+            target=self._window.evaluate_js, args=(CLOSING_SCRIPT,), daemon=True
+        )
+        show.start()
+        time.sleep(PASS_SECONDS)
         self._window.destroy()
 
     def _on_closing(self) -> bool:

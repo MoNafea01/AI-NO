@@ -56,6 +56,8 @@ npm test                      # Tests of the graph logic
 - A query that returns several rows needs an `ORDER BY` if their order matters (`Node.id` is the order of creation):
   PostgreSQL changes it after updates. The tests make SQLite give unordered rows the other way round.
 - Create engines with `db/sql/setup.py`; it turns on foreign keys and WAL for SQLite.
+- The window waits for the API to start, so nothing that `app.main` imports may load NumPy, pandas or scikit-learn at
+  once: use `np = lazy("numpy")` (`core/lazy.py`), or import it in the function. `tests/test_start_up.py` checks it.
 - The migrations of `app` run on both databases (SQLite goes through alembic batch mode). To write one, set
   `LOCAL_DATA_DIR` to a folder for trying things and use `alembic` in `app/db/sql/`. The server's own tables (`accounts`,
   `refresh_tokens`) have another metadata, `server/alembic/` and version table, and are migrated after them. The first one,
