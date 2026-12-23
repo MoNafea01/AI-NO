@@ -25,6 +25,7 @@ from app.core.ports import without_subflow_ports
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.cancellation import RunCancelled, enter_run, raise_if_cancelled, raise_if_run_over
+from app.engine.compute import device_of, use_device
 from app.engine.connections import missing_inputs, wrong_inputs
 from app.engine.dag import (
     build_dag,
@@ -80,6 +81,7 @@ def run_workflow_job(
     from app.services.node_service import NODE_CLASS_REGISTRY
 
     try:
+        use_device(device_of(project_id))
         # ── Sequential setup ──────────────────────────────────────────
         if not WorkflowRunRepository.sync_start(run_id):
             WorkflowRunRepository.sync_finish(run_id, "cancelled")  # settle "cancelling"

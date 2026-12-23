@@ -147,6 +147,8 @@ input[type="checkbox"]:checked::before {
 .segments label { position: relative; flex: 1; padding: 6px 10px; border-radius: calc(var(--radius-m) - 3px); text-align: center; cursor: pointer; }
 .segments label:hover { background: var(--canvas); }
 .segments label:has(:checked) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.segments label:has(:disabled) { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
+.segments + .hint { margin-top: 8px; }
 .segments label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .sample {

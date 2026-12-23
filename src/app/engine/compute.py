@@ -11,6 +11,29 @@ from concurrent.futures import ProcessPoolExecutor
 logger = logging.getLogger(__name__)
 
 DEVICES = ("auto", "cpu", "gpu")
+_choice = "auto"
+
+
+def use_device(choice: str | None) -> None:
+    """What every network of this process trains and predicts on, from now on."""
+    global _choice
+    _choice = choice if choice in DEVICES else "auto"
+
+
+def device_of(project_id: str) -> str | None:
+    """What the project's owner chose in the settings."""
+    from app.db.sql.models.project import Project
+    from app.db.sql.models.user import User
+    from app.engine.repositories.db import get_sync_session
+
+    with get_sync_session() as session:
+        found = (
+            session.query(User.preferences)
+            .join(Project, Project.user_id == User.id)
+            .filter(Project.id == project_id)
+            .scalar()
+        )
+    return (found or {}).get("device")
 
 
 def describe_gpu() -> dict:
@@ -39,16 +62,14 @@ def gpu_of_this_computer() -> dict:
         return {"gpu": None, "reason": "PyTorch could not be started"}
 
 
-def pick_device(choice: str):
-    """Turn a ``device`` param into a ``torch.device``."""
+def pick_device(training: bool = False):
+    """The ``torch.device`` for what was chosen.  Only training insists on a chosen GPU."""
     import torch
 
-    if choice not in DEVICES:
-        raise ValueError(f"Unknown device '{choice}'. Choose from: {', '.join(DEVICES)}")
-    if choice != "cpu" and torch.cuda.is_available():
+    if _choice != "cpu" and torch.cuda.is_available():
         return torch.device("cuda")
-    if choice == "gpu":
-        raise ValueError(f"{describe_gpu()['reason']}. Choose the CPU, or 'auto'")
+    if _choice == "gpu" and training:
+        raise ValueError(f"{describe_gpu()['reason']}. Choose Automatic or CPU in the settings")
     return torch.device("cpu")
 
 

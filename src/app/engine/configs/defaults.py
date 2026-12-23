@@ -222,7 +222,7 @@ NETS = {
     },
     "nn_fitter": {
         "node": "fit",
-        "params": {"batch_size": 32, "epochs": 10, "validation_split": 0.2, "device": "auto"},
+        "params": {"batch_size": 32, "epochs": 10, "validation_split": 0.2},
     },
 }
 

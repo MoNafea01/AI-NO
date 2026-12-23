@@ -19,7 +19,7 @@ class User(SQLAlchemyBase, TimestampMixin):
     hashed_password = Column(String(255), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
     is_admin = Column(Boolean, nullable=False, default=False, server_default=false())
-    # {"appearance": {...}, "updated_at": "..."}: see api/v1/endpoints/preferences.py
+    # {"appearance": {...}, "updated_at": "..."}: see api/v1/endpoints/preferences.py; "device": compute.py
     preferences = Column(JSON, nullable=True)
 
     projects = relationship("Project", back_populates="user", cascade="all, delete-orphan")

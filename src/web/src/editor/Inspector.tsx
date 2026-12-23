@@ -206,9 +206,6 @@ export function Params(props: {
     if (p.name === "random_state" && node.node_name === "data_loader" && !usesImages(values)) {
       if (values.dataset_path || !String(values.dataset_name ?? "").startsWith("make_")) return null;
     }
-    if (p.name === "device") {
-      return <DevicePicker key={p.name} value={String(value)} onChange={(v) => set(p.name, v)} />;
-    }
     if (p.name === "level") {
       return <LevelField key={p.name} value={String(value) as Level} onChange={(v) => set(p.name, v)} />;
     }
@@ -257,30 +254,11 @@ export function Params(props: {
   );
 }
 
-const NEWER = new Set(["file_name", "device", "layer", "image_size", "images_per_class", "shuffle", "max_iter", "level"]);
+const NEWER = new Set(["file_name", "layer", "image_size", "images_per_class", "shuffle", "max_iter", "level"]);
 /** These always used the seed 42, before it could be changed. */
 const SEEDED = new Set(["data_loader", "sequential_model", "nn_fitter"]);
 const usedBefore = (node: string, param: string) =>
   NEWER.has(param) || (param === "random_state" && SEEDED.has(node));
-
-/** Where this network is trained. */
-function DevicePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { data, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
-  const none = data?.reason;
-  return (
-    <label className="field">
-      Train on
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="auto">Automatic: the GPU if there is one</option>
-        <option value="gpu" disabled={!!none && value !== "gpu"}>
-          {data?.gpu ? `GPU: ${data.gpu}` : none ? "GPU (not available)" : "GPU"}
-        </option>
-        <option value="cpu">CPU</option>
-      </select>
-      {isLoading ? <small>Looking for a GPU…</small> : none && <small>{none}. Training uses the CPU.</small>}
-    </label>
-  );
-}
 
 function FilePicker(props: { pid: string; value: unknown; onChange: (value: string) => void }) {
   const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid) });

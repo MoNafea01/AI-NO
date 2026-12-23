@@ -14,7 +14,6 @@ class Fit(BaseNode, ActionMixin):
         self.batch_size = kwargs.pop("batch_size", 32)
         self.epochs = kwargs.pop("epochs", 10)
         self.validation_split = kwargs.pop("validation_split", 0.2)
-        self.device = kwargs.pop("device", None) or "auto"
         self.random_state = kwargs.pop("random_state", 42)
         super().__init__(**kwargs)
 
@@ -61,7 +60,6 @@ class Fit(BaseNode, ActionMixin):
                 batch_size=self.batch_size,
                 epochs=self.epochs,
                 validation_split=self.validation_split,
-                device=self.device,
                 on_batch=cancel_check(),
                 seed=self.random_state,
             )
@@ -77,7 +75,6 @@ class Fit(BaseNode, ActionMixin):
                     "batch_size": self.batch_size,
                     "epochs": self.epochs,
                     "validation_split": self.validation_split,
-                    "device": self.device,
                     "random_state": self.random_state,
                 },
                 in_ports=self.in_ports,

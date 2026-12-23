@@ -243,7 +243,6 @@ class Network:
         self._keep(module)
         self.optimizer = self.loss = None
         self.metrics: list[str] = []
-        self.device = "auto"
         self.training: dict | None = None
 
     def count_params(self) -> int:
@@ -380,7 +379,6 @@ class Network:
         batch_size: int = 32,
         epochs: int = 10,
         validation_split: float = 0.0,
-        device: str = "auto",
         on_batch: Callable[[], None] | None = None,
         seed: int | None = _SEED,
     ) -> None:
@@ -406,7 +404,7 @@ class Network:
         held = int(len(x) * share)
         validation, training = rows[:held], rows[held:]
 
-        target = pick_device(device)
+        target = pick_device(training=True)
         started = time.monotonic()
         history = []
         try:
@@ -433,12 +431,11 @@ class Network:
             self._keep(module)
         except torch.cuda.OutOfMemoryError:
             raise ValueError(
-                "The GPU ran out of memory. Use a smaller batch_size, or choose the CPU"
+                "The GPU ran out of memory. Use a smaller batch_size, or choose the CPU in the settings"
             ) from None
         finally:
             module = optimizer = None
             _release(target)
-        self.device = device
         self.training = {
             "device": device_name(target),
             "seconds": round(time.monotonic() - started, 1),
@@ -452,10 +449,7 @@ class Network:
         x = self._inputs(x)
         if not len(x):
             raise ValueError("X is empty")
-        try:
-            target = pick_device(self.device)
-        except ValueError:  # trained on a GPU that this computer does not have
-            target = pick_device("cpu")
+        target = pick_device()
         try:
             module = self._module(target).eval()
             with torch.inference_mode():

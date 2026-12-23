@@ -2,6 +2,9 @@ import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 
 import {
   type Appearance, isDark, MODES, setAppearance, setColour, setColours, THEMES, tokensOf, useAppearance, useUnsent,
 } from "./appearance";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type Device } from "./api";
+import { errorText } from "./ui";
 import { hardToSee, PARTS } from "./colours";
 
 /** The gear and the dialog it opens. */
@@ -61,6 +64,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </fieldset>
+      <DeviceSetting />
       <ColourSettings look={look} />
       <p className="hint" role="status">
         {unsent
@@ -73,6 +77,67 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </dialog>
+  );
+}
+
+const DEVICES: { id: Device; label: string }[] = [
+  { id: "auto", label: "Automatic" },
+  { id: "gpu", label: "GPU" },
+  { id: "cpu", label: "CPU" },
+];
+
+/** What all networks train and predict on. */
+function DeviceSetting() {
+  const queryClient = useQueryClient();
+  const device = useQuery({ queryKey: ["device"], queryFn: api.device });
+  const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const [error, setError] = useState("");
+  const chosen = device.data?.device;
+
+  async function choose(id: Device) {
+    setError("");
+    queryClient.setQueryData(["device"], { device: id });
+    try {
+      await api.setDevice(id);
+    } catch (e) {
+      setError(errorText(e));
+      void queryClient.invalidateQueries({ queryKey: ["device"] });
+    }
+  }
+
+  return (
+    <fieldset>
+      <legend>Neural networks run on</legend>
+      <div className="segments">
+        {DEVICES.map(({ id, label }) => (
+          <label key={id}>
+            <input
+              type="radio"
+              name="device"
+              checked={chosen === id}
+              disabled={!device.data || (id === "gpu" && !!found?.reason && chosen !== "gpu")}
+              onChange={() => void choose(id)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <p className="hint">
+        {isLoading
+          ? "Looking for a GPU…"
+          : found?.gpu
+            ? `Automatic uses the GPU: ${found.gpu}.`
+            : found?.reason
+              ? `${found.reason}, so Automatic uses the CPU.`
+              : "Automatic uses the GPU if there is one."}{" "}
+        A change counts from the next run, and keeps the results you have.
+      </p>
+      {(error || device.error) && (
+        <p className="error" role="alert">
+          {error || errorText(device.error)}
+        </p>
+      )}
+    </fieldset>
   );
 }
 
