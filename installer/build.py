@@ -9,6 +9,7 @@ PyTorch is left out: the app downloads it (``app/services/torch_setup.py``).
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -102,6 +103,26 @@ def add_app() -> None:
     subprocess.run([python, "-m", "compileall", "-q", "-j", "0", APP], check=False)
 
 
+def add_licenses() -> None:
+    """Of AI-NO and of what is built into its web UI.  The Python libraries bring their own."""
+    for name in ("LICENSE", "LICENSE-MIT.txt"):
+        text = (HERE.parent / name).read_text(encoding="utf-8")
+        # With a byte order mark, by which Inno Setup and older editors know the encoding.
+        (APP / name).with_suffix(".txt").write_text(text, encoding="utf-8-sig")
+
+    npm = [shutil.which("npm") or sys.exit("Install Node.js first"), "ls", "--omit=dev", "--all"]
+    listed = subprocess.run(
+        [*npm, "--parseable"], cwd=SRC / "web", capture_output=True, text=True, check=True
+    )
+    parts = []
+    for folder in sorted({Path(line) for line in listed.stdout.splitlines()[1:]}):
+        package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+        texts = [f.read_text("utf-8") for f in sorted(folder.glob("LICEN[CS]E*"))]
+        about = f"{package['name']} {package['version']} ({package['license']})"
+        parts.append("\n\n".join([about, *texts]))
+    (APP / "LICENSES-WEB.txt").write_text(f"\n\n{'=' * 80}\n\n".join(parts), encoding="utf-8-sig")
+
+
 def check_paths() -> None:
     """The installed Python finds libraries only in its own folder."""
     code = "import sys; print(*sys.path, sep='\\n')"
@@ -135,6 +156,7 @@ def main() -> None:
     check_paths()
     add_libraries()
     add_app()
+    add_licenses()
     check_no_server_code()
     size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file())
     print(f"{APP}: {size / 1e6:.0f} MB")

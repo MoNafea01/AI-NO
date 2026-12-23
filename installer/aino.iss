@@ -17,6 +17,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+LicenseFile=build\AI-NO\LICENSE.txt
 OutputDir=dist
 OutputBaseFilename=AI-NO-Setup-{#Version}
 SetupIconFile=aino.ico
