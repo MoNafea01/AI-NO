@@ -194,6 +194,28 @@ export interface Update {
   ready: boolean;
   error: string | null;
 }
+/** A project that this computer keeps the same as on the server. */
+export interface SyncedProject {
+  id: string;
+  /** "changed" and "deleted": what happened on the server while it was changed here too. */
+  status: "synced" | "waiting" | "changed" | "deleted" | "problem";
+  problem: string | null;
+  /** A synced project uses this subflow. */
+  needed: boolean;
+  /** How often it was changed from the server since AI-NO started. */
+  received: number;
+}
+export interface Sync {
+  signed_in: boolean;
+  /** Why the server could not be asked. */
+  error: string | null;
+  version: number;
+  projects: SyncedProject[];
+  /** On the server, and not wanted here. */
+  elsewhere: { id: string; name: string; kind: Project["kind"] }[];
+}
+export type SyncChoice = "here" | "server" | "both";
+
 /** The account on the server that this computer is signed in to. */
 export interface LinkedAccount {
   server: string;
@@ -468,6 +490,10 @@ export const api = {
   accountReset: (email: string, answer: string, password: string) =>
     json<LinkedAccount>("POST", "/account/reset-password", { email, answer, password }),
   accountSignOut: () => json<LinkedAccount>("POST", "/account/sign-out"),
+  sync: () => json<Sync>("GET", "/sync/"),
+  syncNow: () => json("POST", "/sync/now"),
+  switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
+  resolveSync: (id: string, keep: SyncChoice) => json<Sync>("POST", `/sync/${id}/resolve`, { keep }),
   installation: () => json<Installation>("GET", "/installation/"),
   /** Installs a version in the background, or removes the one there is. */
   setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),

@@ -1,0 +1,420 @@
+"""Keeps the projects that the user chose the same as on the server (local edition).
+
+``base`` is what a project was when both sides were last the same. A side that is something else
+now has changed since; if both have, nothing is overwritten and the user chooses. See
+``project_sync`` for what is compared.
+"""
+
+import asyncio
+import logging
+import time
+
+from pydantic import ValidationError
+from sqlalchemy import delete, select
+
+from app.core.catalog import SUBFLOW_FRAME
+from app.db.sql.models.deleted_project import DeletedProject
+from app.db.sql.models.synced_project import SyncedProject
+from app.db.sql.models.workflow import Workflow
+from app.db.sql.repositories.user import UserRepository
+from app.db.sql.repositories.workflow import WorkflowRunRepository
+from app.services.account import AccountError, account_link
+from app.services.project_delete import delete_projects
+from app.services.project_sync import (
+    ChangedError,
+    Design,
+    DesignError,
+    copy_project,
+    designs,
+    fingerprint,
+    put_design,
+)
+from app.services.subflow_update import RunningError
+
+logger = logging.getLogger(__name__)
+
+_QUIET = 3  # seconds without an edit before sending
+_LONGEST = 15  # seconds of editing after which it is sent anyway
+_AGAIN = 30  # seconds, when something is left to do
+_IDLE = 300  # seconds, to see what other computers changed
+
+_CONFLICTS = ("changed", "deleted")
+
+
+class SyncError(Exception):
+    """Why it cannot be done, for the user, with the HTTP status that says the same."""
+
+    def __init__(self, message: str, status: int = 409):
+        super().__init__(message)
+        self.status = status
+
+
+class _LaterError(Exception):
+    """Not now, as with a project that is running."""
+
+
+def _reason(answer) -> str:
+    detail = answer.get("detail") if isinstance(answer, dict) else None
+    if isinstance(detail, list) and detail:
+        detail = detail[0].get("msg")
+    return detail if isinstance(detail, str) else "The server did not take this project"
+
+
+def _subflows_in(design: dict) -> set[str]:
+    return {
+        n["params"].get("subflow_id") for n in design["nodes"] if n["node_name"] == SUBFLOW_FRAME
+    } - {None}
+
+
+class ProjectSync:
+    def __init__(self, link=account_link):
+        self._link = link
+        self._db = None
+        self._task: asyncio.Task | None = None
+        self._woken = asyncio.Event()
+        self._busy = asyncio.Lock()
+        self._error: str | None = None  # why the server could not be asked
+        self._again = False
+        self._there: dict[str, dict] = {}  # what the server had last, by id
+        self._version = 0  # goes up when something here was changed from there
+        self._received: dict[str, int] = {}  # the same for one project
+
+    def start(self, session_factory) -> None:
+        self._db = session_factory
+        self._woken.set()
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
+
+    def nudge(self) -> None:
+        self._woken.set()
+
+    async def _loop(self) -> None:
+        while True:
+            try:
+                await asyncio.wait_for(self._woken.wait(), _AGAIN if self._again else _IDLE)
+            except TimeoutError:
+                pass
+            first = time.monotonic()
+            while self._woken.is_set() and time.monotonic() - first < _LONGEST:
+                self._woken.clear()
+                await asyncio.sleep(_QUIET)
+            self._woken.clear()
+            try:
+                await self.run()
+            except Exception:
+                self._again = True
+                logger.exception("Synchronising failed")
+
+    # ── What the user sees and chooses ──
+
+    async def state(self) -> dict:
+        who = await asyncio.to_thread(self._link.who)
+        rows = await self._rows(who)
+        found = await designs(self._db, await self._user()) if rows else {}
+        on = {pid: row for pid, row in rows.items() if row.on}
+        needed = self._needed(on, found)
+        projects = []
+        for pid, row in on.items():
+            if pid not in found:
+                continue
+            status = "waiting"
+            if row.problem:
+                status = row.problem if row.problem in _CONFLICTS else "problem"
+            elif row.base and row.base == fingerprint(found[pid]):
+                status = "synced"
+            projects.append(
+                {
+                    "id": pid,
+                    "status": status,
+                    "problem": row.problem if status == "problem" else None,
+                    "needed": pid in needed,
+                    "received": self._received.get(pid, 0),
+                }
+            )
+        elsewhere = [
+            {"id": pid, "name": p["name"], "kind": p["kind"]}
+            for pid, p in self._there.items()
+            if who and pid in rows and not rows[pid].on and pid not in found
+        ]
+        return {
+            "signed_in": bool(who),
+            "error": self._error if who else None,
+            "version": self._version,
+            "projects": projects,
+            "elsewhere": elsewhere,
+        }
+
+    async def switch(self, project_id: str, on: bool) -> None:
+        """Keep a project the same as on the server from now on, or no longer."""
+        async with self._busy:
+            who = await self._signed_in()
+            rows = await self._rows(who)
+            row = rows.get(project_id)
+            found = await designs(self._db, await self._user())
+            if row is None and project_id not in found:
+                raise SyncError("Project not found", 404)
+            if not on:
+                if row is None:
+                    return
+                if project_id in self._needed({p: r for p, r in rows.items() if r.on}, found):
+                    raise SyncError("It is used in a project that is synced")
+                await self._keep(who, project_id, on=False, problem=None)
+                return
+            status, answer = await self._ask(who, "GET", f"/sync/projects/{project_id}")
+            if status not in (200, 404):
+                raise SyncError(_reason(answer), 502)
+            values = {"on": True, "problem": None}
+            if (
+                status == 404
+            ):  # it was deleted while it was off here, which is no reason to do so too
+                values["base"] = None
+                if project_id not in found:
+                    raise SyncError("It is not on the server any more", 404)
+            await self._forget_deletion(project_id)
+            await self._keep(who, project_id, **values)
+
+    async def resolve(self, project_id: str, keep: str) -> None:
+        """``keep``: "here", "server" or "both", after a project was changed on both sides."""
+        async with self._busy:
+            who = await self._signed_in()
+            row = (await self._rows(who)).get(project_id)
+            user = await self._user()
+            mine = (await designs(self._db, user, project_id)).get(project_id)
+            if row is None or mine is None or row.problem not in _CONFLICTS:
+                raise SyncError("There is nothing to choose any more")
+            status, answer = await self._ask(who, "GET", f"/sync/projects/{project_id}")
+            if status not in (200, 404):
+                raise SyncError(_reason(answer), 502)
+            there = answer if status == 200 else None
+            try:
+                if keep == "here":
+                    base = there["fingerprint"] if there else None
+                    await self._keep(who, project_id, base=base, problem=None)
+                elif there is None:
+                    await self._delete_here(who, user, project_id, fingerprint(mine))
+                else:
+                    await self._require_no_run(project_id)
+                    design = self._read(there["design"])
+                    if keep == "both":
+                        name = f"{mine['name'][:230]} (from this computer)"
+                        await copy_project(self._db, project_id, name)
+                        self._version += 1
+                    base = await self._write(user, project_id, design, fingerprint(mine))
+                    await self._keep(who, project_id, base=base, problem=None)
+            except _LaterError:
+                raise SyncError("It is running. Wait until it ends, or stop it") from None
+            except ChangedError:
+                raise SyncError("It was changed just now. Try again") from None
+            except DesignError as e:
+                raise SyncError(str(e)) from None
+
+    # ── One round ──
+
+    async def run(self) -> None:
+        """Send what changed here, and fetch what changed there."""
+        async with self._busy:
+            who = await asyncio.to_thread(self._link.who)
+            self._error, self._again = None, False
+            if not who:
+                self._there = {}
+                return
+            try:
+                await self._round(who)
+            except AccountError as e:
+                self._error, self._again = str(e), True
+
+    async def _round(self, who) -> None:
+        status, answer = await self._ask(who, "GET", "/sync/projects")
+        if status != 200:
+            raise AccountError(_reason(answer))
+        there = self._there = {p["id"]: p for p in answer["projects"]}
+        gone = set(answer["deleted"])
+        user = await self._user()
+        found = await designs(self._db, user)
+        async with self._db() as session:
+            deleted_here = set(await session.scalars(select(DeletedProject.project_id)))
+        rows = await self._rows(who)
+        for pid in there.keys() - rows.keys():
+            rows[pid] = await self._keep(who, pid, on=True)
+        # A project needs its subflows on the other computers too.
+        for pid in self._needed({p: r for p, r in rows.items() if r.on}, found):
+            if (pid not in rows or not rows[pid].on) and (pid in found or pid in there):
+                rows[pid] = await self._keep(who, pid, on=True)
+
+        def is_subflow(pid: str) -> bool:
+            return (found.get(pid) or there.get(pid) or {}).get("kind") == "subflow"
+
+        deleting = []
+        for pid in sorted((p for p, r in rows.items() if r.on), key=lambda p: not is_subflow(p)):
+            if pid not in found and pid in deleted_here or pid not in there and pid in gone:
+                deleting.append(pid)  # after what uses them
+                continue
+            await self._guard(who, pid, self._one(who, user, rows[pid], found.get(pid), there))
+        for pid in sorted(deleting, key=is_subflow):
+            deletion = self._deletion(who, user, rows[pid], found.get(pid), there.get(pid))
+            await self._guard(who, pid, deletion)
+
+    async def _guard(self, who, pid: str, step) -> None:
+        """One project that can't be synced must not keep the others from it."""
+        try:
+            await step
+        except DesignError as e:
+            await self._keep(who, pid, problem=str(e))
+            self._again = True
+        except (_LaterError, ChangedError):
+            self._again = True
+
+    async def _one(self, who, user: str, row, design: dict | None, there: dict) -> None:
+        pid = row.project_id
+        theirs = there[pid]["fingerprint"] if pid in there else None
+        mine = fingerprint(design) if design else None
+        if mine is None and theirs is None:
+            await self._drop(who, pid)
+        elif mine == theirs:
+            if row.base != mine or row.problem:
+                await self._keep(who, pid, base=mine, problem=None)
+        elif mine is None or (mine == row.base and theirs is not None):
+            await self._fetch(who, user, pid, mine)
+        elif theirs is None or theirs == row.base:
+            await self._send(who, pid, design, theirs)
+        else:
+            await self._keep(who, pid, problem="changed")
+
+    async def _deletion(self, who, user: str, row, design: dict | None, there: dict | None):
+        pid = row.project_id
+        if design is None:  # deleted here
+            if there is None:
+                await self._drop(who, pid)
+            elif there["fingerprint"] == row.base:
+                path = f"/sync/projects/{pid}?base={row.base}"
+                status, answer = await self._ask(who, "DELETE", path)
+                if status in (409, 412):
+                    raise _LaterError
+                if status != 204:
+                    raise AccountError(_reason(answer))
+                await self._drop(who, pid)
+                self._there.pop(pid, None)
+            else:  # it was edited on another computer since, and that is not lost
+                await self._fetch(who, user, pid, None)
+        elif row.base is None:  # it was sent never, or is wanted again
+            await self._send(who, pid, design, None)
+        elif fingerprint(design) == row.base:
+            await self._delete_here(who, user, pid, row.base)
+        else:
+            await self._keep(who, pid, problem="deleted")
+
+    async def _send(self, who, pid: str, design: dict, base: str | None) -> None:
+        body = {"base": base, "design": design}
+        status, answer = await self._ask(who, "PUT", f"/sync/projects/{pid}", body)
+        if status in (409, 410, 412):
+            raise _LaterError
+        if status != 200:
+            raise DesignError(_reason(answer))
+        await self._keep(who, pid, base=answer["fingerprint"], problem=None)
+
+    async def _fetch(self, who, user: str, pid: str, mine: str | None) -> None:
+        await self._require_no_run(pid)
+        status, answer = await self._ask(who, "GET", f"/sync/projects/{pid}")
+        if status != 200:
+            raise _LaterError
+        base = await self._write(user, pid, self._read(answer["design"]), mine)
+        await self._keep(who, pid, base=base, problem=None)
+        self._again = True  # it can use subflows that are not here
+
+    # ── Inside ──
+
+    async def _write(self, user: str, pid: str, design: Design, mine: str | None) -> str:
+        result = await put_design(self._db, user, pid, design, mine)
+        self._version += 1
+        self._received[pid] = self._received.get(pid, 0) + 1
+        return result
+
+    async def _delete_here(self, who, user: str, pid: str, mine: str) -> None:
+        """What was saved in it was never sent, so it stays with the user."""
+        await self._require_no_run(pid)
+        now = (await designs(self._db, user, pid)).get(pid)
+        if now is not None and fingerprint(now) != mine:
+            raise ChangedError
+        try:
+            await delete_projects(self._db, user, [pid], "user")
+        except RunningError:
+            raise _LaterError from None
+        await self._drop(who, pid)
+        self._version += 1
+
+    @staticmethod
+    def _read(design: dict) -> Design:
+        try:
+            return Design.model_validate(design)
+        except ValidationError:
+            raise DesignError(
+                "It has something that this version of AI-NO does not know. Update AI-NO"
+            ) from None
+
+    @staticmethod
+    def _needed(on: dict, found: dict[str, dict]) -> set[str]:
+        """The subflows that these projects use, and those that they use themselves."""
+        needed: set[str] = set()
+        looking = [pid for pid in on if pid in found and found[pid]["kind"] == "project"]
+        while looking:
+            new = _subflows_in(found[looking.pop()]) - needed
+            needed |= new
+            looking += [pid for pid in new if pid in found]
+        return needed
+
+    async def _require_no_run(self, pid: str) -> None:
+        if await WorkflowRunRepository(self._db).running_in(Workflow.project_id == pid):
+            raise _LaterError
+
+    async def _user(self) -> str:
+        return (await UserRepository(self._db).only_one()).id
+
+    async def _signed_in(self):
+        who = await asyncio.to_thread(self._link.who)
+        if not who:
+            raise SyncError("Sign in first", 401)
+        return who
+
+    async def _ask(self, who, method: str, path: str, body: dict | None = None):
+        return await asyncio.to_thread(self._link.request, who, method, path, body)
+
+    async def _rows(self, who) -> dict[str, SyncedProject]:
+        """For a guest: of whoever was signed in, to show that they wait."""
+        query = select(SyncedProject)
+        if who:
+            query = query.where(SyncedProject.account == " ".join(who))
+        async with self._db() as session:
+            return {row.project_id: row for row in await session.scalars(query)}
+
+    async def _keep(self, who, pid: str, **values) -> SyncedProject:
+        async with self._db() as session:
+            row = await session.get(SyncedProject, (pid, " ".join(who)))
+            if row is None:
+                row = SyncedProject(project_id=pid, account=" ".join(who), on=True)
+                session.add(row)
+            for key, value in values.items():
+                setattr(row, key, value)
+            await session.commit()
+            return row
+
+    async def _drop(self, who, pid: str) -> None:
+        async with self._db() as session:
+            await session.execute(
+                delete(SyncedProject).where(
+                    SyncedProject.project_id == pid, SyncedProject.account == " ".join(who)
+                )
+            )
+            await session.commit()
+
+    async def _forget_deletion(self, pid: str) -> None:
+        async with self._db() as session:
+            await session.execute(delete(DeletedProject).where(DeletedProject.project_id == pid))
+            await session.commit()
+
+
+sync = ProjectSync()

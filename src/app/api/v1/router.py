@@ -14,6 +14,7 @@ from .endpoints.nodes import nodes_router
 from .endpoints.preferences import preferences_router
 from .endpoints.projects import projects_router
 from .endpoints.subflows import subflows_router
+from .endpoints.sync import sync_router
 from .endpoints.workflows import workflow_router
 
 api_router = APIRouter(prefix="/v1", tags=["v1"])
@@ -34,3 +35,4 @@ local_router = APIRouter(prefix="/v1", tags=["v1"])
 local_router.include_router(account_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)
+local_router.include_router(sync_router)

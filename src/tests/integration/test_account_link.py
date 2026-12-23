@@ -88,6 +88,21 @@ def test_two_devices_stay_signed_in(server, store):
     assert _who(AccountLink()) == (EMAIL, True)
 
 
+def test_a_token_that_ran_out_is_renewed(server, store):
+    link = AccountLink()
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
+    who = link.who()
+    assert link.request(who, "GET", "/sync/projects") == (200, {"projects": [], "deleted": []})
+    link._access = "ran.out.now"
+    assert link.request(who, "GET", "/sync/projects")[0] == 200
+    with pytest.raises(AccountError):  # somebody else signed in meanwhile
+        link.request(("other@test.com", who[1]), "GET", "/sync/projects")
+    link._access, link._session["refresh_token"] = None, "used up"
+    with pytest.raises(AccountError):
+        link.request(who, "GET", "/sync/projects")
+    assert link.who() is None and "Sign in again" in link.state()["notice"]
+
+
 def test_a_forgotten_password(server):
     AccountLink().sign_up(EMAIL, PASSWORD, *RECOVERY)
     link = AccountLink()

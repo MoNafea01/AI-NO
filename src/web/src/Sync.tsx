@@ -1,0 +1,213 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useAccount } from "./App";
+import { api, type Workflow, type Project, type Sync, type SyncChoice, type SyncedProject } from "./api";
+import { errorText, FormDialog, type MenuItem, useToast } from "./ui";
+
+type Named = Pick<Project, "id" | "name">;
+
+function useSync(): Sync | undefined {
+  const { isLocal } = useAccount();
+  return useQuery({
+    queryKey: ["sync"],
+    queryFn: api.sync,
+    enabled: isLocal,
+    // Something can come from another computer only while somebody is signed in.
+    refetchInterval: (q) => (q.state.data?.signed_in ? 4000 : false),
+  }).data;
+}
+
+/** How a project is synced; undefined if it is not. */
+export function useSyncOf(id: string): SyncedProject | undefined {
+  return useSync()?.projects.find((p) => p.id === id);
+}
+
+/** Shows what came from the server, and asks for it when the user comes back to the window. */
+export function SyncWatcher() {
+  const queryClient = useQueryClient();
+  const sync = useSync();
+  const seen = useRef(sync);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = sync;
+    if (!before || !sync || before.version === sync.version) return;
+    void queryClient.invalidateQueries({ predicate: (q) => !KEPT.has(String(q.queryKey[0])) });
+    // The nodes on the screen can have edits that are not sent yet, so only those that changed are asked for.
+    for (const { id, received } of sync.projects) {
+      if (received === (before.projects.find((p) => p.id === id)?.received ?? 0)) continue;
+      for (const { id: wid } of queryClient.getQueryData<Workflow[]>(["workflows", id]) ?? []) {
+        void queryClient.invalidateQueries({ queryKey: ["nodes", wid] });
+      }
+    }
+  }, [queryClient, sync]);
+  useEffect(() => {
+    const onReturn = () => document.visibilityState === "visible" && void api.syncNow().catch(() => {});
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, []);
+  return null;
+}
+/** What is no part of a project, and the nodes. */
+const KEPT = new Set(["nodes", "sync", "health", "closed", "account", "account-notice", "components", "installation"]);
+
+const WORDS = {
+  synced: "Synced",
+  waiting: "Waiting to sync",
+  changed: "Changed in two places",
+  deleted: "Deleted on the server",
+  problem: "Can't be synced",
+} as const;
+
+/** Nothing for a project that is only on this computer. */
+export function SyncMark({ project }: { project: Named }) {
+  const sync = useSync();
+  const item = sync?.projects.find((p) => p.id === project.id);
+  const [open, setOpen] = useState(false);
+  if (!sync || !item) return null;
+  const { status } = item;
+  const text = WORDS[status];
+  if (status === "synced" || status === "waiting") {
+    const why = status === "synced" ? "The same on the server" : !sync.signed_in ? "Sign in to sync it" : sync.error;
+    return (
+      <span className={`sync-mark ${status}`} title={why ?? "Sent in a few seconds"}>
+        {text}
+      </span>
+    );
+  }
+  return (
+    <>
+      <button className={`sync-mark ${status}`} onClick={() => setOpen(true)}>
+        {text}
+      </button>
+      {open && status === "problem" && (
+        <FormDialog title={`${project.name} can't be synced`} submit="Try again" onClose={() => setOpen(false)} onSubmit={api.syncNow}>
+          <p dir="auto">{item.problem}</p>
+          <p className="hint">It stays as it is on this computer.</p>
+        </FormDialog>
+      )}
+      {open && status !== "problem" && <Choose project={project} status={status} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function Choose(props: { project: Named; status: "changed" | "deleted"; onClose: () => void }) {
+  const { project, status } = props;
+  const queryClient = useQueryClient();
+  const changed = status === "changed";
+  const options: [SyncChoice, string, string][] = changed
+    ? [
+        ["both", "Keep both", "The one from the server keeps its name. Yours becomes a project of its own, only on this computer."],
+        ["here", "Keep the one from this computer", "It replaces the one on the server."],
+        ["server", "Keep the one from the server", "Your changes since the last sync are lost."],
+      ]
+    : [
+        ["here", "Keep it", "It is put on the server again."],
+        ["server", "Delete it here too", "Your changes since the last sync are lost. What you saved from it is kept."],
+      ];
+  return (
+    <FormDialog
+      title={changed ? `${project.name} was changed in two places` : `${project.name} was deleted on the server`}
+      submit="Continue"
+      onClose={props.onClose}
+      onSubmit={async ({ keep }) => {
+        queryClient.setQueryData(["sync"], await api.resolveSync(project.id, keep as SyncChoice));
+      }}
+    >
+      <p>{changed ? "Here and on the server, before they could be synced." : "It was changed on this computer since the last sync."}</p>
+      <fieldset className="choices">
+        <legend>What do you want to do?</legend>
+        {options.map(([value, label, note], i) => (
+          <label key={value}>
+            <input type="radio" name="keep" value={value} defaultChecked={!i} />
+            <span>
+              {label}
+              <small>{note}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </FormDialog>
+  );
+}
+
+/** The switch in the menu of a project, and the question before anything is uploaded. */
+export function useSyncItem(project: Named, what: "project" | "subflow"): { items: MenuItem[]; dialog: ReactNode } {
+  const sync = useSync();
+  const queryClient = useQueryClient();
+  const notify = useToast();
+  const account = useQuery({ queryKey: ["account"], queryFn: api.account, enabled: !!sync }).data;
+  const [asking, setAsking] = useState(false);
+  if (!sync) return { items: [], dialog: null };
+  const keep = (now: Sync) => queryClient.setQueryData(["sync"], now);
+  const item = sync.projects.find((p) => p.id === project.id);
+
+  async function stop() {
+    try {
+      keep(await api.switchSync(project.id, false));
+      notify(`${project.name} is no longer synced. It stays here and on the server.`);
+    } catch (e) {
+      notify(errorText(e), { tone: "bad" });
+    }
+  }
+
+  const items: MenuItem[] = item
+    ? [{ label: item.needed ? "Synced with a project" : "Stop syncing", run: () => void stop(), disabled: item.needed || !sync.signed_in }]
+    : [{ label: "Sync…", run: () => setAsking(true) }];
+  const dialog = asking && (
+    <FormDialog
+      title={`Sync ${project.name}?`}
+      submit="Start syncing"
+      blocked={!sync.signed_in}
+      onClose={() => setAsking(false)}
+      onSubmit={async () => void keep(await api.switchSync(project.id, true))}
+    >
+      {sync.signed_in ? (
+        <>
+          <p>
+            Its workflows, nodes and settings are sent to <span dir="ltr">{account?.server}</span>
+            {what === "project" && ", with the subflows it uses"}. You find it on every computer where you sign in, and
+            changes are sent by themselves.
+          </p>
+          <p className="hint">Results, models, history and data files stay on this computer.</p>
+        </>
+      ) : (
+        <p>Sign in first: choose Guest at the top of this page.</p>
+      )}
+    </FormDialog>
+  );
+  return { items, dialog };
+}
+
+/** What the user deleted from this computer only. */
+export function Elsewhere({ kind }: { kind: Project["kind"] }) {
+  const sync = useSync();
+  const queryClient = useQueryClient();
+  const notify = useToast();
+  const found = sync?.elsewhere.filter((p) => p.kind === kind) ?? [];
+  if (!found.length) return null;
+
+  async function bring({ id, name }: Named) {
+    try {
+      queryClient.setQueryData(["sync"], await api.switchSync(id, true));
+      notify(`${name} will be here in a few seconds`);
+    } catch (e) {
+      notify(errorText(e), { tone: "bad" });
+    }
+  }
+
+  return (
+    <section className="elsewhere">
+      <h2>On the server only</h2>
+      <ul>
+        {found.map((p) => (
+          <li key={p.id}>
+            <span dir="auto">{p.name}</span>
+            <button className="link" onClick={() => void bring(p)}>
+              Bring it here
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

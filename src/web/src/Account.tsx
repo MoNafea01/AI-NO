@@ -30,6 +30,7 @@ export function AccountButton() {
   async function signOut() {
     try {
       queryClient.setQueryData(["account"], await api.accountSignOut());
+      void queryClient.invalidateQueries({ queryKey: ["sync"] });
     } catch (e) {
       notify(errorText(e), { tone: "bad" });
     }
@@ -67,7 +68,10 @@ function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
   const [mode, setMode] = useState(props.first);
   useEffect(() => ref.current?.showModal(), []);
   const accounts = useMemo<Accounts>(() => {
-    const keep = (account: LinkedAccount) => queryClient.setQueryData(["account"], account);
+    const keep = (account: LinkedAccount) => {
+      queryClient.setQueryData(["account"], account);
+      void queryClient.invalidateQueries({ queryKey: ["sync"] });
+    };
     return {
       signIn: (...values) => api.accountSignIn(...values).then(keep),
       signUp: (...values) => api.accountSignUp(...values).then(keep),
@@ -86,7 +90,7 @@ function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
       >
         <h2>{modeTitle[mode]}</h2>
         {mode !== "forgot" && (
-          <p className="hint">Your projects stay on this computer. Nothing is uploaded by signing in.</p>
+          <p className="hint">Nothing is uploaded by signing in: you choose which projects to sync. Those that are on the server already come to this computer.</p>
         )}
       </Credentials>
     </dialog>
