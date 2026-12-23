@@ -14,8 +14,8 @@ from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.subflow import SubflowRepository
-from app.services.subflow_update import Use, reset_params, use_version, uses_of, what_it_loses
-from app.services.subflow_use import unpack
+from app.services.subflows.update import Use, reset_params, use_version, uses_of, what_it_loses
+from app.services.subflows.use import unpack
 
 from ...schemas.request import (
     NodeCreate,

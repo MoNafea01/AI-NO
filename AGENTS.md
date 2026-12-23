@@ -61,10 +61,10 @@ npm test                      # Tests of the graph logic
 - **Forgotten password**: no emails are sent. An account has a question its owner chose, and a hashed answer
   (`security.hash_answer`: case and spaces don't count). Five wrong answers block recovery for an hour. A new
   password ends every session.
-- **Sync** (`services/project_sync.py`, used by both editions; endpoints in `server/sync.py`): what is synced is the
+- **Sync** (`services/projects/`, used by both editions; endpoints in `server/sync.py`): what is synced is the
   *design* of a whole project, without results, history or files. It is compared by a fingerprint of its content, so an
   endpoint that edits projects needs to do nothing for it, but a **new column that is part of the design must be added**
-  to `_design` and `Design`. Paths are sent as file names only. `POST /sync/projects` stores up to 50 projects with the
+  to `Design` and `design_of` in `design.py`. Paths are sent as file names only. `POST /sync/projects` stores up to 50 projects with the
   queries of one (`put_designs`), and answers for each apart: 412 if it changed since `base`, 410 if it was deleted. The
   app also keeps a request below the 4.5 MB of Vercel. `PUT` for a single one is what AI-NO 0.2.0 sends. The server
   remembers fingerprints in `project_fingerprints`, valid as long as the project's stamp is the same. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
@@ -73,9 +73,9 @@ npm test                      # Tests of the graph logic
   half an hour while a page is in use. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
   only if the user switched it on, or with "Sync new projects automatically" (`preferences.sync_new_since`: by account,
   the id after which a project counts as new). While a page is in use, both sides also ask `GET /sync/changes` every 3 seconds
-  (`project_sync.stamps`: only ids and times are read), and compare the designs only after that answer changed. A
+  (`store.stamps`: only ids and times are read), and compare the designs only after that answer changed. A
   hidden page asks nothing, and one that nobody touches asks every 15 seconds after a minute and no more after five
-  (`web/src/pace.ts`): each question keeps the database of the server awake, and that is what its free plan limits. Its subflows go along. `project_delete.delete_projects` is the one way to delete a
+  (`web/src/pace.ts`): each question keeps the database of the server awake, and that is what its free plan limits. Its subflows go along. `store.delete_projects` is the one way to delete a
   project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
@@ -185,7 +185,8 @@ src/app/
       user.py          # UserRepository: only_one(), the user of this computer
   services/
     node_service.py    # NODE_CLASS_REGISTRY mapping, execute_node()
-    project_transfer.py  # Project export / import
+    projects/          # design.py: what a project is; store.py: sync and delete; copy.py: copy, export, import
+    subflows/          # blueprint.py: what one gives; use.py, update.py, fold.py: in workflows
     local_runner.py    # Worker process of the local edition
     torch_setup.py     # Downloads PyTorch for an installed copy
     local_edition.py   # Its implicit user and request guard
@@ -281,7 +282,7 @@ src/server/            # Not in what users install
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one in the project's artifact folder.
-- **Subflows** (`services/subflows.py`, `/subflows`, table `subflow_versions`) are groups of nodes with inputs and outputs. A subflow
+- **Subflows** (`services/subflows/blueprint.py`, `/subflows`, table `subflow_versions`) are groups of nodes with inputs and outputs. A subflow
   *is* a project with `kind="subflow"` and one workflow, so the editor, runs, history and files need nothing special, and
   it is renamed and deleted through `/projects`. `ProjectRepository`'s lists and "delete empty" leave subflows out.
   - Its `subflow_input` and `subflow_output` nodes are its ports; a version names them by the node's id and by
@@ -293,11 +294,11 @@ src/server/            # Not in what users install
   - A Subflow Input's kind comes from what uses it, the strictest if several do. The port kind `any` exists only for these
     two nodes (`catalog.accepts`); `connections.py` and `whyNot` in `graph.ts` look through a Subflow Input.
   - `connections.py` and `whyNot` look through a Subflow Output in the same way.
-  - `POST /subflows/{id}/copy` (`services/subflow_copy.py`) makes an independent subflow of the canvas, of a published `version`,
+  - `POST /subflows/{id}/copy` (`services/projects/copy.py`) makes an independent subflow of the canvas, of a published `version`,
     or of a `snapshot_id` of its history. It is published at once if it gives what a published version gives.
   - `DELETE /subflows/{id}/versions/{number}` is a 409 while a workflow uses that version. `Project.deleted_version` keeps
     its number from being used again, as history may still name it (`_next_number`).
-- **A subflow in a workflow** (`services/subflow_use.py`, `POST /subflows/{id}/use`) is a `subflow` node, only a frame, plus a real
+- **A subflow in a workflow** (`services/subflows/use.py`, `POST /subflows/{id}/use`) is a `subflow` node, only a frame, plus a real
   copy of each node of the version. `nodes.parent_id` names the frame and `origin_id` the version's node.
   - Cables go to the copies of the subflow's ports, never to the frame. `runner.py` leaves frames out, and a run that
     starts from one starts from the nodes in it. Everything else (cache, results, reasons) sees ordinary nodes.
@@ -308,11 +309,11 @@ src/server/            # Not in what users install
   - `POST /nodes/{id}/unpack` ("Edit in this workflow") leaves ordinary nodes, with their connections and results.
   - A result does not depend on the subflow's ports on the way to it (`ports.without_subflow_ports`, used by `runner.py`), so
     nodes made into a subflow, or taken out of one, are not computed again.
-  - `POST /subflows/from-nodes` (`services/subflow_fold.py`, "Save as subflow") makes a subflow of chosen nodes. What they take from
+  - `POST /subflows/from-nodes` (`services/subflows/fold.py`, "Save as subflow") makes a subflow of chosen nodes. What they take from
     outside becomes Subflow Inputs, what others take from them Subflow Outputs. Node Savers stay outside. With `replace`, the
     chosen rows go into the frame with their results. `POST /subflows/from-nodes/ports` says beforehand which ports it
     would have and which nodes outside need each output; the dialog shows that.
-  - A use stays on its version until the user moves it (`services/subflow_update.py`): `POST /nodes/{id}/subflow-update` for
+  - A use stays on its version until the user moves it (`services/subflows/update.py`): `POST /nodes/{id}/subflow-update` for
     one, `POST /subflows/{id}/update-uses` for all but those running. Nodes are matched by `origin_id`, then by name, and
     keep their results if nothing about them changed. The `GET` of each says which connections would be cut.
   - The params of the nodes in a use can be changed there with the ordinary `PUT /nodes/{id}`. Nothing extra is stored: a
@@ -474,8 +475,8 @@ src/server/            # Not in what users install
   file's own parts; import always creates new ones.
 - `Node.type` / `Node.task` are properties that look the `node_name` up in `NODE_REGISTRY`
   (`"general"` for an unknown name). Do not pass them to `Node(...)`.
-- An export has a `format_version` (`project_transfer.py`); only files of the current one can be imported. Raise it when
-  what is in the file changes: there is no support for older files.
+- An export is a `Design` (`services/projects/design.py`), as in sync, with a `format_version` (`copy.py`); only files of the
+  current one can be imported. Raise it when `Design` changes: there is no support for older files.
 - Re-running a workflow re-executes node constructors — each `Model.__init__` → `execute()` → `EnginePersistence.load_data()` + `EnginePersistence.save_result()` overwrites the .pkl
 - Snapshot restore is `workflows.py::_apply_snapshot`; don't re-implement the delete-then-recreate-with-remap dance
 - Snapshot LRU tracking uses `workflow_snapshots.last_used_at`.

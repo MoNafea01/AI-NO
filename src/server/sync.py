@@ -19,8 +19,9 @@ from app.core.ids import Id
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.workflow import WorkflowRunRepository
-from app.services import project_sync
-from app.services.project_sync import ChangedError, DeletedError, Design, DesignError, Sent
+from app.services.projects import store
+from app.services.projects.design import Design, DesignError, fingerprint
+from app.services.projects.store import ChangedError, DeletedError, Sent
 
 from .compute import gpu_of_the_worker
 from .models import ProjectFingerprint
@@ -86,7 +87,7 @@ _FORMAT = hashlib.sha256(json.dumps(Design.model_json_schema()).encode()).hexdig
 
 async def _fingerprints(db, user_id: str) -> list[SyncedProject]:
     """Of all projects of the user. Only those that were edited since the last time are read."""
-    settled = await project_sync.stamps(db, user_id, settled=True)
+    settled = await store.stamps(db, user_id, settled=True)
     async with db() as session:
         rows = await session.execute(
             select(Project.id, Project.kind, Project.name, ProjectFingerprint)
@@ -102,11 +103,11 @@ async def _fingerprints(db, user_id: str) -> list[SyncedProject]:
             else:
                 missing.append(pid)
         if missing:
-            read = await project_sync.designs(db, user_id, *missing)
+            read = await store.designs(db, user_id, *missing)
             for pid, _, _, row in rows:
                 if pid in known or pid not in read:
                     continue
-                known[pid] = project_sync.fingerprint(read[pid])
+                known[pid] = fingerprint(read[pid])
                 if pid not in settled:
                     continue
                 if row is None:
@@ -126,10 +127,10 @@ async def _fingerprints(db, user_id: str) -> list[SyncedProject]:
 
 async def _find(request: Request, user: dict, project_id: str) -> SyncedDesign:
     db = request.app.state.db_client
-    design = (await project_sync.designs(db, user["id"], project_id)).get(project_id)
+    design = (await store.designs(db, user["id"], project_id)).get(project_id)
     if design is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
-    return SyncedDesign(fingerprint=project_sync.fingerprint(design), design=design)
+    return SyncedDesign(fingerprint=fingerprint(design), design=design)
 
 
 @sync_router.get("/projects", response_model=SyncState)
@@ -142,7 +143,7 @@ async def list_synced(
     db = request.app.state.db_client
     return {
         "projects": await _fingerprints(db, user["id"]),
-        "deleted": await project_sync.deleted_projects(db, user["id"]),
+        "deleted": await store.deleted_projects(db, user["id"]),
         "compute": compute,
     }
 
@@ -171,9 +172,7 @@ async def put_many_synced(
                 "status": 422,
                 "detail": e.errors()[0]["msg"].removeprefix("Value error, "),
             }
-    for item, result in zip(
-        sent, await project_sync.put_designs(db, user["id"], sent), strict=True
-    ):
+    for item, result in zip(sent, await store.put_designs(db, user["id"], sent), strict=True):
         if isinstance(result, str):
             answers[item.project_id] = {"status": 200, "fingerprint": result}
         elif isinstance(result, ChangedError):
@@ -205,7 +204,7 @@ async def put_synced(
     """
     await require_no_run(request, Workflow.project_id == project_id, _owned_by(user["id"]))
     try:
-        found = await project_sync.put_design(
+        found = await store.put_design(
             request.app.state.db_client, user["id"], project_id, body.design, body.base
         )
     except DesignError as e:
@@ -235,4 +234,4 @@ async def delete_synced(
 @sync_router.get("/changes", response_model=dict[Id, str])
 async def list_changes(request: Request, user: dict = Depends(get_current_user)):
     """A text for each project that is another one after a change. Asked every few seconds."""
-    return await project_sync.stamps(request.app.state.db_client, user["id"])
+    return await store.stamps(request.app.state.db_client, user["id"])

@@ -21,8 +21,8 @@ from app.db.sql.models.workflow import Workflow, WorkflowRun
 from app.db.sql.repositories.node import remove_artifact
 from app.db.sql.repositories.workflow import ACTIVE_RUN
 from app.engine.connections import given_kind
-from app.services.subflow_use import files_of, params_here, unpack
-from app.services.subflows import title
+from app.services.subflows.blueprint import title
+from app.services.subflows.use import files_of, params_here, unpack
 
 
 class RunningError(Exception):

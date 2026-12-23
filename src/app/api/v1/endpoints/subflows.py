@@ -16,11 +16,11 @@ from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.snapshot import WorkflowSnapshotRepository
 from app.db.sql.repositories.subflow import SubflowRepository
 from app.db.sql.repositories.workflow import WorkflowRepository
-from app.services.subflow_copy import copy_subflow
-from app.services.subflow_fold import FoldError, make_subflow, ports_of
-from app.services.subflow_update import use_version, uses_of, what_it_loses
-from app.services.subflow_use import use_subflow
-from app.services.subflows import blueprint, same
+from app.services.projects.copy import copy_subflow
+from app.services.subflows.blueprint import blueprint, same
+from app.services.subflows.fold import FoldError, make_subflow, ports_of
+from app.services.subflows.update import use_version, uses_of, what_it_loses
+from app.services.subflows.use import use_subflow
 
 from ...schemas.request import (
     SubflowCopy,

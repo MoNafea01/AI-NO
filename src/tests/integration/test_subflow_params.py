@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.subflow_update import _changed, _with
+from app.services.subflows.update import _changed, _with
 
 from .test_subflow_update import _update
 from .test_subflow_use import _nodes, _use, used  # noqa: F401 - a fixture

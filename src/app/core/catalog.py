@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 # The ports of a subflow, and its place in a workflow that uses it.  That one is not in the file:
-# it is a frame around other nodes and never runs, see ``services/subflow_use.py``.
+# it is a frame around other nodes and never runs, see ``services/subflows/use.py``.
 SUBFLOW_INPUT, SUBFLOW_OUTPUT, SUBFLOW_FRAME = "subflow_input", "subflow_output", "subflow"
 
 DATA_LOADER, NETWORK = "data_loader", "sequential_model"

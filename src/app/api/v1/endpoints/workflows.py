@@ -30,7 +30,7 @@ from app.db.sql.repositories.workflow import (
 )
 from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
-from app.services.subflow_update import unpack_strays
+from app.services.subflows.update import unpack_strays
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import (

@@ -21,8 +21,9 @@ from app.services import offline
 from app.services import sync as sync_module
 from app.services.account import AccountError
 from app.services.local_edition import prepare_local_content
-from app.services.project_delete import delete_projects
-from app.services.project_sync import Design, designs, fingerprint, put_design
+from app.services.projects.copy import copy_project
+from app.services.projects.design import Design, fingerprint
+from app.services.projects.store import delete_projects, designs, put_design
 from app.services.sync import ProjectSync, SyncError
 
 from .test_sync import SYNC, Server, _project
@@ -274,6 +275,8 @@ async def test_a_project_brings_its_subflows(computers, client, user_a):
         "inputs": [],
         "outputs": [],
     }
+    changed = {**node, "params": {"test_size": 0.4}}
+    second = {**version, "id": new_id(), "number": 2, "nodes": [changed]}
     await a.put(
         sub,
         _project(
@@ -281,7 +284,7 @@ async def test_a_project_brings_its_subflows(computers, client, user_a):
             name="Steps",
             workflows=[{"id": w, "name": "Subflow", "description": ""}],
             nodes=[{**node, "workflow_id": w}],
-            versions=[version],
+            versions=[version, second],
         ),
     )
     design = _project()
@@ -305,8 +308,6 @@ async def test_a_project_brings_its_subflows(computers, client, user_a):
 
     # Both of a copy's versions and frames are its own.
     b.use()
-    from app.services.project_sync import copy_project
-
     for old in (sub, pid):
         copied = await copy_project(b.db, old, "Copy")
         made = (await b.all())[copied]
@@ -315,6 +316,9 @@ async def test_a_project_brings_its_subflows(computers, client, user_a):
             len(old[k]) for k in ("nodes", "versions")
         ]
         assert not {x["id"] for x in made["nodes"]} & {x["id"] for x in old["nodes"]}
+        assert {v["number"]: v["nodes"][0]["params"] for v in made["versions"]} == {
+            v["number"]: v["nodes"][0]["params"] for v in old["versions"]
+        }
 
     # Deleting the subflow everywhere leaves its nodes in the project, on both.
     await a.delete(sub)
@@ -621,8 +625,13 @@ async def test_nobody_looking_means_no_questions(computers, shared, monkeypatch)
     a.use()
     a.sync.start(a.db)
     try:
-        await asyncio.sleep(0.5)  # its first round
+        while not a.link.asked:  # its first round
+            await asyncio.sleep(0.05)
         a.sync._watched = float("-inf")
+        asked = -1
+        while asked != len(a.link.asked):  # what had begun before ends
+            asked = len(a.link.asked)
+            await asyncio.sleep(0.5)
         a.link.asked.clear()
         await asyncio.sleep(1)
         assert a.link.asked == []

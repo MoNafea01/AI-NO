@@ -65,11 +65,14 @@ async def test_exported_project_can_be_imported_and_run(client, user_b, make_flo
 async def test_bad_import_is_rejected_and_creates_nothing(client, user_a):
     w, n = new_id(), new_id()
     node = {"id": n, "node_name": "ridge", "workflow_id": w}
-    good = {"format_version": 3, "workflows": [{"id": w, "name": "W"}], "nodes": [node]}
+    node |= {"params": {}, "in_ports": {}, "gui_meta": {}}
+    good = {"format_version": 4, "kind": "project", "name": "P", "nodes": [node]}
+    good["workflows"] = [{"id": w, "name": "W"}]
     bad = [
-        {**good, "format_version": 2},
+        {**good, "format_version": 3},
         {k: v for k, v in good.items() if k != "format_version"},
         {**good, "workflows": []},
+        {**good, "kind": "subflow"},
         *(
             {**good, "nodes": nodes}
             for nodes in (
@@ -82,6 +85,8 @@ async def test_bad_import_is_rejected_and_creates_nothing(client, user_a):
                 [{**node, "id": 1}],
                 [{**node, "workflow_id": None}],
                 [{**node, "params": [1]}],
+                # Never what only the engine may write.
+                [{**node, "payload": {"node_data": "C:/secret"}}],
             )
         ),
     ]
@@ -90,12 +95,17 @@ async def test_bad_import_is_rejected_and_creates_nothing(client, user_a):
         r = await client.post(url, json={"data": data}, headers=headers)
         assert r.status_code == 400, (data, r.text)
     assert (await client.get("/api/v1/projects/", headers=headers)).json() == []
-    # Never what only the engine may write.
-    node["payload"] = {"node_data": "C:/secret"}
     r = await client.post(url, json={"data": good}, headers=headers)
     assert r.status_code == 200, r.text
     _, _, nodes = await _open(client, headers, r.json()["project_id"])
-    assert not nodes["ridge"]["payload"]
+    assert nodes["ridge"]["params"]["model_name"] == "ridge"
+
+
+async def test_a_subflow_is_not_exported(client, user_a):
+    r = await client.post("/api/v1/subflows/", json={"name": "S"}, headers=user_a["headers"])
+    body = {"project_id": r.json()["id"]}
+    r = await client.post(f"{IO}/export-project", json=body, headers=user_a["headers"])
+    assert r.status_code == 400
 
 
 async def test_import_needs_a_source(client, user_a):
