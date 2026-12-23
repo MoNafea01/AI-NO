@@ -42,6 +42,17 @@ A new version publishes itself. In the pull request, set `__version__` in `src/a
 `CHANGELOG.md`. Once that is on `main` and the tests pass there, GitHub builds the installer, tries it, and makes the
 tag and the release (`.github/workflows/release.yml`). Without a new number, nothing is published.
 
+## Signing In
+
+AI-NO works without an account. **Guest** in the header signs in to a server or creates an account there. Projects stay on
+this computer for now: sending them to the server is the next step (see `ROADMAP.md`). The server is
+`http://localhost:8000`, the Docker one below. To use another, write its address in `~/.aino/server.env` and open AI-NO
+again. It has to start with `https://`, unless it is on the same computer:
+
+```
+SERVER_URL=https://aino.example.com
+```
+
 ## Run Locally
 
 To run it from the source code, with Python 3.12. Build the web UI once (needs Node.js), and again

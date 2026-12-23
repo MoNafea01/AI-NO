@@ -46,6 +46,9 @@ npm test                      # Tests of the graph logic
   the source code the browser is used, and so it is where WebView2 is missing. Closing the window stops the server and
   the other way round. Before it closes it asks about a running workflow, and waits for the page's `beforeunload` to
   stop objecting, which means that every edit is saved. pywebview is in `installer/requirements.txt` only.
+- **Account** (`services/account.py`): the local app can sign in to a server; a guest never contacts it. Its backend
+  talks to the server, not the page. It keeps only the refresh token, in `services/credentials.py`, and never the
+  password. The address is `SERVER_URL`, from `server.env` in the data folder first. Plain `http` only to this computer.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
   a new number on `main` is published to all users by itself (`release.yml`), so change it only for a release, with a

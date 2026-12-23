@@ -210,6 +210,13 @@ input[type="checkbox"]:checked::before {
 /* ── Projects ── */
 .projects > header { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 8px 24px; }
 .projects { min-height: 100dvh; background: var(--page); }
+.sign-in form { display: grid; gap: 4px; }
+.sign-in h2 { margin-bottom: 2px; }
+.account { display: flex; align-items: center; gap: 7px; }
+.account > [dir] { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account small { opacity: 0.75; }
+.account.online::before, .account.offline::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+.account.online::before { background: var(--bar-ok); border-color: transparent; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; text-decoration: none; }
 .projects main { max-width: 1120px; margin: 0 auto; padding: 24px; }

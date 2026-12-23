@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from .endpoints.account import account_router
 from .endpoints.components import components_router
 from .endpoints.compute import compute_router
 from .endpoints.files import files_router
@@ -30,5 +31,6 @@ api_router.include_router(preferences_router)
 
 # Only on the user's own computer; a server shows no one its folders.
 local_router = APIRouter(prefix="/v1", tags=["v1"])
+local_router.include_router(account_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)

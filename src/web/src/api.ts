@@ -194,6 +194,14 @@ export interface Update {
   ready: boolean;
   error: string | null;
 }
+/** The account on the server that this computer is signed in to. */
+export interface LinkedAccount {
+  server: string;
+  /** Null for a guest. */
+  email: string | null;
+  online: boolean | null;
+  notice: string | null;
+}
 export interface Installation {
   can_quit: boolean;
   /** A workflow is, and closing would stop it. */
@@ -451,6 +459,12 @@ export const api = {
   compute: () => json<Compute>("GET", "/compute/"),
   device: () => json<{ device: Device }>("GET", "/compute/device"),
   setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
+  account: () => json<LinkedAccount>("GET", "/account/"),
+  accountSignIn: (email: string, password: string) =>
+    json<LinkedAccount>("POST", "/account/sign-in", { email, password }),
+  accountSignUp: (email: string, password: string) =>
+    json<LinkedAccount>("POST", "/account/sign-up", { email, password }),
+  accountSignOut: () => json<LinkedAccount>("POST", "/account/sign-out"),
   installation: () => json<Installation>("GET", "/installation/"),
   /** Installs a version in the background, or removes the one there is. */
   setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),

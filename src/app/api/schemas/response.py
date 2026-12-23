@@ -214,6 +214,15 @@ class ComputeResponse(BaseSchema):
     reason: str | None = None
 
 
+class AccountResponse(BaseSchema):
+    """The account that the user's own computer is signed in to. Without an email: a guest."""
+
+    server: str
+    email: str | None = None
+    online: bool | None = None
+    notice: str | None = None
+
+
 class TorchState(BaseSchema):
     """The PyTorch that networks need, and the download of another one."""
 
