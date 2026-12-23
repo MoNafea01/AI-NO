@@ -121,6 +121,8 @@ def test_every_endpoint_of_the_server_asks_who_it_is(server_app):
         "/api/v1/auth/login",
         "/api/v1/auth/refresh",
         "/api/v1/auth/logout",
+        "/api/v1/auth/recovery/question",
+        "/api/v1/auth/recovery/reset",
     }
     asked = [(m, p) for m, p in _requests(server_app) if p not in open_to_all]
     assert len(asked) > 50

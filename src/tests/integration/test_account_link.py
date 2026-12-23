@@ -12,6 +12,7 @@ from app.services.account import AccountError, AccountLink
 from app.services.credentials import credentials as system_store
 
 EMAIL, PASSWORD = "desktop@test.com", "secret123"
+RECOVERY = ("First pet?", "Luna")
 
 
 class _Memory(dict):
@@ -59,7 +60,7 @@ def _who(link):
 def test_sign_up_restart_and_sign_out(server, store):
     link = AccountLink()
     assert _who(link) == (None, None)
-    link.sign_up(EMAIL, PASSWORD)
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     assert _who(link) == (EMAIL, True)
     assert PASSWORD not in str(store)
 
@@ -75,7 +76,7 @@ def test_sign_up_restart_and_sign_out(server, store):
 
 def test_two_devices_stay_signed_in(server, store):
     first = AccountLink()
-    first.sign_up(EMAIL, PASSWORD)
+    first.sign_up(EMAIL, PASSWORD, *RECOVERY)
     kept = dict(store)
     store.clear()
     AccountLink().sign_in(EMAIL, PASSWORD)
@@ -84,22 +85,36 @@ def test_two_devices_stay_signed_in(server, store):
     assert _who(AccountLink()) == (EMAIL, True)
 
 
+def test_a_forgotten_password(server):
+    AccountLink().sign_up(EMAIL, PASSWORD, *RECOVERY)
+    link = AccountLink()
+    link.sign_out()
+    with pytest.raises(AccountError, match="no account"):
+        link.recovery_question("nobody@test.com")
+    assert link.recovery_question(EMAIL) == "First pet?"
+    with pytest.raises(AccountError, match="not the right answer"):
+        link.reset_password(EMAIL, "Rex", "new-secret")
+    assert _who(link) == (None, None)
+    link.reset_password(EMAIL, "luna", "new-secret")
+    assert _who(link) == (EMAIL, True)
+
+
 def test_what_goes_wrong_is_said(server):
     link = AccountLink()
-    link.sign_up(EMAIL, PASSWORD)
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     with pytest.raises(AccountError, match="already exists") as e:
-        link.sign_up(EMAIL, PASSWORD)
+        link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     assert e.value.status == 409
     with pytest.raises(AccountError, match="Incorrect email or password"):
         link.sign_in(EMAIL, "wrong-password")
     with pytest.raises(AccountError, match="email"):
-        link.sign_up("nobody", PASSWORD)
+        link.sign_up("nobody", PASSWORD, *RECOVERY)
     assert _who(link) == (EMAIL, True)  # none of it ended the session
 
 
 def test_offline_keeps_the_session_and_an_ended_one_is_forgotten(server, store):
     link = AccountLink()
-    link.sign_up(EMAIL, PASSWORD)
+    link.sign_up(EMAIL, PASSWORD, *RECOVERY)
     kept = dict(store)
     AccountLink().state()  # uses up the token that is in ``kept``
     store.clear()

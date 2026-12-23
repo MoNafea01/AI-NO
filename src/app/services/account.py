@@ -97,10 +97,24 @@ class AccountLink:
             tokens = self._send("/auth/login", form, "application/x-www-form-urlencoded")
             self._keep(email, tokens)
 
-    def sign_up(self, email: str, password: str) -> None:
+    def sign_up(self, email: str, password: str, question: str, answer: str) -> None:
         with self._lock:
             self._load()
-            self._send("/auth/register", {"email": email, "password": password})
+            body = {"email": email, "password": password}
+            body |= {"recovery_question": question, "recovery_answer": answer}
+            self._send("/auth/register", body)
+            self.sign_in(email, password)
+
+    def recovery_question(self, email: str) -> str:
+        with self._lock:
+            self._load()
+            return self._send("/auth/recovery/question", {"email": email})["question"]
+
+    def reset_password(self, email: str, answer: str, password: str) -> None:
+        with self._lock:
+            self._load()
+            body = {"email": email, "answer": answer, "password": password}
+            self._send("/auth/recovery/reset", body)
             self.sign_in(email, password)
 
     def sign_out(self) -> None:
@@ -179,7 +193,7 @@ class AccountLink:
             if e.code == 429:
                 raise AccountError("Too many tries. Wait a minute and try again", 429) from None
             reason = _reason(e.read())
-            if e.code in (401, 403, 409, 422) and reason:
+            if e.code in (401, 403, 404, 409, 422) and reason and reason != "Not Found":
                 raise AccountError(reason, e.code) from None
             if e.code >= 500:
                 raise _OfflineError() from None

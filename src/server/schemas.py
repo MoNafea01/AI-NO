@@ -1,6 +1,8 @@
 """Bodies of the sign-in endpoints."""
 
-from pydantic import EmailStr, Field, field_validator
+from typing import Annotated
+
+from pydantic import AfterValidator, EmailStr, Field, StringConstraints
 
 from app.api.schemas.base import BaseSchema
 from app.core.ids import Id
@@ -8,16 +10,37 @@ from app.core.ids import Id
 from .security import MAX_PASSWORD_BYTES
 
 
+def _fits_bcrypt(value: str) -> str:
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
+    return value
+
+
+NewPassword = Annotated[str, Field(min_length=8), AfterValidator(_fits_bcrypt)]
+
+
+def _trimmed(min_length: int, max_length: int) -> StringConstraints:
+    return StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length)
+
+
 class RegisterRequest(BaseSchema):
     email: EmailStr
-    password: str = Field(..., min_length=8)
+    password: NewPassword
+    recovery_question: Annotated[str, _trimmed(5, 200)]
+    recovery_answer: Annotated[str, _trimmed(2, 200)]
 
-    @field_validator("password")
-    @classmethod
-    def _fits_bcrypt(cls, value: str) -> str:
-        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
-        return value
+
+class RecoveryRequest(BaseSchema):
+    email: str = Field(..., max_length=255)
+
+
+class RecoveryQuestion(BaseSchema):
+    question: str
+
+
+class ResetPasswordRequest(RecoveryRequest):
+    answer: str = Field(..., max_length=200)
+    password: NewPassword
 
 
 class RegisterResponse(BaseSchema):

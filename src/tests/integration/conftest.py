@@ -132,7 +132,15 @@ async def client(app):
 
 
 async def _register_and_login(client: AsyncClient, email: str, password: str = "secret123") -> dict:
-    r = await client.post("/api/v1/auth/register", json={"email": email, "password": password})
+    r = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": password,
+            "recovery_question": "First pet?",
+            "recovery_answer": "Luna",
+        },
+    )
     assert r.status_code == 201, r.text
     r = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
     assert r.status_code == 200, r.text

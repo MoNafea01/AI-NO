@@ -13,6 +13,19 @@ class SignIn(BaseSchema):
     password: SecretStr = Field(..., min_length=1, max_length=200)
 
 
+class SignUp(SignIn):
+    recovery_question: str = Field(..., max_length=200)
+    recovery_answer: SecretStr = Field(..., max_length=200)
+
+
+class AccountEmail(BaseSchema):
+    email: str = Field(..., min_length=3, max_length=255)
+
+
+class ResetPassword(SignIn):
+    answer: SecretStr = Field(..., max_length=200)
+
+
 # ── Node Schemas ──
 # The side of the node its outputs are on; the inputs are always on the opposite side.
 Direction = Literal["right", "down", "left", "up"]

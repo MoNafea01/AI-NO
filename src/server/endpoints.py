@@ -14,12 +14,22 @@ from app.core.ids import Id
 
 from .accounts import AccountRepository
 from .models import RefreshToken
-from .schemas import RefreshRequest, RegisterRequest, RegisterResponse, TokenPairResponse
+from .schemas import (
+    RecoveryQuestion,
+    RecoveryRequest,
+    RefreshRequest,
+    RegisterRequest,
+    RegisterResponse,
+    ResetPasswordRequest,
+    TokenPairResponse,
+)
 from .security import (
     RATE_LIMIT_AUTH,
     create_access_token,
+    hash_answer,
     hash_password,
     limiter,
+    verify_answer,
     verify_password,
 )
 
@@ -120,6 +130,8 @@ async def register(body: RegisterRequest, request: Request):
     account = await repo.create(
         email=body.email,
         hashed_password=hash_password(body.password),
+        recovery_question=body.recovery_question,
+        hashed_answer=hash_answer(body.recovery_answer),
     )
     return RegisterResponse(id=account.id, email=account.email)
 
@@ -180,3 +192,30 @@ async def logout(body: RefreshRequest, request: Request):
     """Revoke a refresh token (server-side logout)."""
     sf = _get_session_factory(request)
     await _revoke_refresh_token(sf, body.refresh_token)
+
+
+@auth_router.post("/recovery/question", response_model=RecoveryQuestion)
+@limiter.limit(RATE_LIMIT_AUTH)
+async def recovery_question(body: RecoveryRequest, request: Request):
+    """The question that the owner of this account chose."""
+    account = await _get_account_repo(request).get_by_email(body.email)
+    if not account or not account.recovery_question:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "There is no account with this email that has a question"
+        )
+    return RecoveryQuestion(question=account.recovery_question)
+
+
+@auth_router.post("/recovery/reset", status_code=204)
+@limiter.limit(RATE_LIMIT_AUTH)
+async def reset_password(body: ResetPasswordRequest, request: Request):
+    """Choose a new password by answering the question. Signs out every device."""
+    right = await _get_account_repo(request).answer_recovery(
+        body.email, lambda hashed: verify_answer(body.answer, hashed), hash_password(body.password)
+    )
+    if right is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Too many wrong answers. Try again in an hour"
+        )
+    if not right:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This is not the right answer")

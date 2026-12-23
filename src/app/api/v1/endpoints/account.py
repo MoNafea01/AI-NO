@@ -6,8 +6,8 @@ from fastapi import APIRouter, HTTPException
 
 from app.services.account import AccountError, account_link
 
-from ...schemas.request import SignIn
-from ...schemas.response import AccountResponse
+from ...schemas.request import AccountEmail, ResetPassword, SignIn, SignUp
+from ...schemas.response import AccountResponse, RecoveryQuestionResponse
 
 account_router = APIRouter(prefix="/account", tags=["account"])
 
@@ -16,11 +16,15 @@ async def _state() -> dict:
     return await asyncio.to_thread(account_link.state)
 
 
-async def _change(change, *values) -> dict:
+async def _ask(call, *values):
     try:
-        await asyncio.to_thread(change, *values)
+        return await asyncio.to_thread(call, *values)
     except AccountError as e:
         raise HTTPException(e.status, str(e)) from None
+
+
+async def _change(change, *values) -> dict:
+    await _ask(change, *values)
     return await _state()
 
 
@@ -36,9 +40,32 @@ async def sign_in(body: SignIn):
 
 
 @account_router.post("/sign-up", response_model=AccountResponse)
-async def sign_up(body: SignIn):
+async def sign_up(body: SignUp):
     """Create an account, and sign in to it."""
-    return await _change(account_link.sign_up, body.email, body.password.get_secret_value())
+    return await _change(
+        account_link.sign_up,
+        body.email,
+        body.password.get_secret_value(),
+        body.recovery_question,
+        body.recovery_answer.get_secret_value(),
+    )
+
+
+@account_router.post("/recovery-question", response_model=RecoveryQuestionResponse)
+async def recovery_question(body: AccountEmail):
+    """What to answer to choose a new password."""
+    return {"question": await _ask(account_link.recovery_question, body.email)}
+
+
+@account_router.post("/reset-password", response_model=AccountResponse)
+async def reset_password(body: ResetPassword):
+    """Choose a new password, and sign in with it."""
+    return await _change(
+        account_link.reset_password,
+        body.email,
+        body.answer.get_secret_value(),
+        body.password.get_secret_value(),
+    )
 
 
 @account_router.post("/sign-out", response_model=AccountResponse)

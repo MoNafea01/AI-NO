@@ -2,94 +2,179 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "./api";
 import { errorText, Mark } from "./ui";
 
-/** Email and password, to sign in or for a new account. */
+export type SignInMode = "in" | "up" | "forgot";
+
+/** Where the accounts are: the server of this page, or the one that this computer signs in to. */
+export interface Accounts {
+  signIn: (email: string, password: string) => Promise<unknown>;
+  signUp: (email: string, password: string, question: string, answer: string) => Promise<unknown>;
+  question: (email: string) => Promise<{ question: string }>;
+  /** Signs in too. */
+  reset: (email: string, answer: string, password: string) => Promise<unknown>;
+}
+
+const QUESTIONS = [
+  "What was the name of your first pet?",
+  "What town were you born in?",
+  "What was the name of your first school?",
+  "Who was your best friend as a child?",
+];
+const OWN = "own";
+
+export const modeTitle = { in: "Sign in", up: "Create an account", forgot: "Choose a new password" };
+
+/** Signs in, makes a new account, or replaces a forgotten password. */
 export function Credentials(props: {
-  isNew: boolean;
-  onChange: (isNew: boolean) => void;
-  /** May throw: the message is shown. */
-  onSubmit: (email: string, password: string) => Promise<unknown>;
+  mode: SignInMode;
+  onMode: (mode: SignInMode) => void;
+  accounts: Accounts;
+  onDone: () => void;
   onCancel?: () => void;
   children: ReactNode;
 }) {
-  const { isNew } = props;
+  const { mode, accounts } = props;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState(QUESTIONS[0]!);
+  /** The question of the account whose password was forgotten. */
+  const [asked, setAsked] = useState<string | null>(null);
+
+  function go(next: SignInMode) {
+    props.onMode(next);
+    setError("");
+    setAsked(null);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "");
     setBusy(true);
     setError("");
     try {
-      await props.onSubmit(String(form.get("email")), String(form.get("password")));
+      if (mode === "forgot" && asked === null) {
+        setAsked((await accounts.question(text("email"))).question);
+        setBusy(false);
+        return;
+      }
+      if (mode === "forgot") await accounts.reset(text("email"), text("answer"), text("password"));
+      else if (mode === "in") await accounts.signIn(text("email"), text("password"));
+      else {
+        const question = picked === OWN ? text("own-question") : picked;
+        await accounts.signUp(text("email"), text("password"), question, text("answer"));
+      }
+      props.onDone();
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
     }
   }
 
+  const isNew = mode !== "in";
+  const asksPassword = mode !== "forgot" || asked !== null;
   return (
     <form onSubmit={submit}>
       {props.children}
       <label className="field">
         Email
-        <input name="email" type="email" autoComplete="username" required autoFocus />
+        <input name="email" type="email" autoComplete="username" required autoFocus readOnly={asked !== null} />
       </label>
-      <label className="field">
-        Password
-        <input
-          name="password"
-          type="password"
-          autoComplete={isNew ? "new-password" : "current-password"}
-          minLength={isNew ? 8 : undefined}
-          required
-        />
-        {isNew && <small>At least 8 characters</small>}
-      </label>
+      {asked !== null && (
+        <label className="field">
+          <span dir="auto">{asked}</span>
+          <input name="answer" autoComplete="off" maxLength={200} required autoFocus />
+        </label>
+      )}
+      {asksPassword && (
+        <label className="field">
+          {mode === "forgot" ? "New password" : "Password"}
+          <input
+            key={mode}
+            name="password"
+            type="password"
+            autoComplete={isNew ? "new-password" : "current-password"}
+            minLength={isNew ? 8 : undefined}
+            required
+          />
+          {isNew && <small>At least 8 characters</small>}
+        </label>
+      )}
+      {mode === "up" && (
+        <>
+          <label className="field">
+            If you forget your password, ask me
+            <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+              {QUESTIONS.map((q) => (
+                <option key={q}>{q}</option>
+              ))}
+              <option value={OWN}>My own question…</option>
+            </select>
+          </label>
+          {picked === OWN && (
+            <label className="field">
+              Your question
+              <input name="own-question" dir="auto" minLength={5} maxLength={200} required autoFocus />
+            </label>
+          )}
+          <label className="field">
+            Answer
+            <input name="answer" dir="auto" autoComplete="off" minLength={2} maxLength={200} required />
+            <small>It opens your account, so pick one that others can't guess or look up. It can be made up.</small>
+          </label>
+        </>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       <button className="button primary" disabled={busy}>
-        {isNew ? "Create account" : "Sign in"}
+        {mode === "in" ? "Sign in" : mode === "up" ? "Create account" : asked === null ? "Continue" : "Save and sign in"}
       </button>
       {props.onCancel && (
         <button type="button" className="button quiet" onClick={props.onCancel}>
           Cancel
         </button>
       )}
-      <button
-        type="button"
-        className="link"
-        onClick={() => {
-          props.onChange(!isNew);
-          setError("");
-        }}
-      >
-        {isNew ? "I already have an account" : "Create an account"}
+      {mode === "in" && (
+        <button type="button" className="link" onClick={() => go("forgot")}>
+          I forgot my password
+        </button>
+      )}
+      <button type="button" className="link" onClick={() => go(mode === "in" ? "up" : "in")}>
+        {mode === "in" ? "Create an account" : mode === "up" ? "I already have an account" : "Back to sign in"}
       </button>
     </form>
   );
 }
 
+const here: Accounts = {
+  signIn: api.login,
+  async signUp(email, password, question, answer) {
+    await api.register(email, password, question, answer);
+    await api.login(email, password);
+  },
+  question: api.recoveryQuestion,
+  async reset(email, answer, password) {
+    await api.resetPassword(email, answer, password);
+    await api.login(email, password);
+  },
+};
+
 export function Login({ onSignedIn }: { onSignedIn: () => void }) {
-  const [isNew, setIsNew] = useState(false);
+  const [mode, setMode] = useState<SignInMode>("in");
+  const text = {
+    in: "Sign in to your workflows.",
+    up: "Create an account to build workflows.",
+    forgot: "Answer your question to choose a new password.",
+  };
   return (
     <main className="login">
-      <Credentials
-        isNew={isNew}
-        onChange={setIsNew}
-        onSubmit={async (email, password) => {
-          if (isNew) await api.register(email, password);
-          await api.login(email, password);
-          onSignedIn();
-        }}
-      >
+      <Credentials mode={mode} onMode={setMode} accounts={here} onDone={onSignedIn}>
         <h1>
           <Mark /> AI-NO
         </h1>
-        <p>{isNew ? "Create an account to build and run workflows." : "Sign in to your workflows."}</p>
+        <p>{text[mode]}</p>
       </Credentials>
     </main>
   );

@@ -1,6 +1,8 @@
 """Passwords, access tokens and rate limits."""
 
+import hashlib
 import logging
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -36,6 +38,20 @@ def verify_password(plain: str, hashed: str) -> bool:
     if len(plain.encode("utf-8")) > MAX_PASSWORD_BYTES:
         return False
     return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+
+
+def _plain_answer(answer: str) -> str:
+    """The same for "Luna", " luna " and other ways to type it, and short enough for bcrypt."""
+    words = unicodedata.normalize("NFKC", answer).casefold().split()
+    return hashlib.sha256(" ".join(words).encode("utf-8")).hexdigest()
+
+
+def hash_answer(answer: str) -> str:
+    return hash_password(_plain_answer(answer))
+
+
+def verify_answer(answer: str, hashed: str) -> bool:
+    return verify_password(_plain_answer(answer), hashed)
 
 
 # ============== Access Tokens ==============
