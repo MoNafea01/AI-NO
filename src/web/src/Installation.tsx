@@ -5,8 +5,8 @@ import { useAccount } from "./App";
 import { errorText } from "./ui";
 
 const VERSIONS: { id: "cpu" | "gpu"; label: string; size: string }[] = [
-  { id: "cpu", label: "CPU", size: "about 130 MB" },
-  { id: "gpu", label: "NVIDIA GPU", size: "several GB" },
+  { id: "cpu", label: "CPU", size: "about 145 MB" },
+  { id: "gpu", label: "NVIDIA GPU", size: "about 2.3 GB" },
 ];
 
 /** What an installed copy knows about itself; nothing on a server. */
@@ -40,7 +40,7 @@ function Progress({ torch }: { torch: Torch }) {
     percent === null
       ? "Getting PyTorch ready…"
       : percent < 100
-        ? `Downloading a PyTorch file: ${percent}%`
+        ? `Downloading PyTorch: ${percent}%`
         : "Finishing PyTorch installation…";
   return (
     <div className="torch-progress">

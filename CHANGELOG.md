@@ -2,6 +2,14 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.3.2
+
+Neural networks on an NVIDIA GPU work in the installed app.
+
+- Fixed runs with convolution layers that ended with "The worker process stopped unexpectedly" on the GPU
+- The download of PyTorch goes on where it stopped after closing or updating AI-NO, or when the connection breaks
+- The progress is that of the whole download, and no longer starts over with each file
+
 ## 0.3.1
 
 - Fixed GPU PyTorch startup in the installed Windows app

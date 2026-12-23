@@ -1,9 +1,13 @@
 """Installing, swapping and removing PyTorch in an installed copy, without downloading it."""
 
+import hashlib
+import http.server
+import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -16,33 +20,80 @@ from app.services.torch_setup import TorchSetup, TorchSetupError
 
 SRC = Path(__file__).parents[2]
 
-# Stands for pip: says how far it is, and leaves a tiny "torch" in the folder.
+# Stands for pip: says which files there are, and later leaves a tiny "torch" in the folder.
 FAKE_PIP = """
-import os, sys, time
-folder, seconds, code = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
-print("Progress 50000000 of 100000000", flush=True)
-time.sleep(seconds)
-if code:
-    sys.exit(code)
+import os, shutil, sys
+code, report, *args = sys.argv[1:]
+if "--dry-run" in args:
+    shutil.copy(report, args[args.index("--report") + 1])
+    sys.exit()
+if int(code):
+    sys.exit(int(code))
+folder = args[args.index("--target") + 1]
+assert [os.path.getsize(f) for f in args if f.endswith(".whl")] == [3_000_000, 1_000_000]
 os.makedirs(os.path.join(folder, "torch"))
 open(os.path.join(folder, "torch", "__init__.py"), "w").write("here = True")
 """
+WHEELS = {"/torch-1%2Bx.whl": b"t" * 3_000_000, "/cuda-1.whl": b"c" * 1_000_000}
+
+
+class _Files(http.server.BaseHTTPRequestHandler):
+    def do_HEAD(self):  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(WHEELS[self.path])))
+        self.end_headers()
+
+    def do_GET(self):  # noqa: N802
+        content, how = WHEELS[self.path], self.server.how
+        start = int(self.headers.get("Range", "bytes=0-")[6:-1])
+        how["asked"].append((self.path, start))
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(len(content) - start))
+        self.end_headers()
+        stop = how["stops"].pop(0) if how["stops"] else len(content)
+        self.wfile.write(content[start:stop])
+        self.wfile.flush()
+        if stop < len(content):
+            how["free"].wait(how["seconds"])  # then the connection is closed
+
+    def log_message(self, *_):
+        pass
 
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     monkeypatch.setenv("AINO_TORCH_DIR", str(tmp_path / "torch"))
-    how = {"seconds": 0.0, "code": 0}
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Files)
+    how = {"code": 0, "asked": [], "stops": [], "seconds": 0, "free": threading.Event()}
+    server.how = how
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    report = tmp_path / "files.json"
 
-    def command(version, folder):
-        return [sys.executable, "-c", FAKE_PIP, folder, str(how["seconds"]), str(how["code"])]
+    def offer(damaged=False):
+        wheels = []
+        for path, content in WHEELS.items():
+            digest = hashlib.sha256(b"other" if damaged else content).hexdigest()
+            url = f"http://127.0.0.1:{server.server_port}{path}"
+            wheels.append(
+                {"download_info": {"url": url, "archive_info": {"hashes": {"sha256": digest}}}}
+            )
+        report.write_text(json.dumps({"install": wheels}))
 
-    monkeypatch.setattr(module, "_command", command)
+    offer()
+    monkeypatch.setattr(
+        module,
+        "_pip",
+        lambda *a: [sys.executable, "-c", FAKE_PIP, str(how["code"]), str(report), *a],
+    )
+    monkeypatch.setattr(module, "_WAIT", 0)
     renewed = []
     monkeypatch.setattr(local_runner, "renew_workers", lambda: renewed.append(1))
     made = TorchSetup()
-    made.how, made.renewed, made.root = how, renewed, tmp_path / "torch"
-    return made
+    made.how, made.offer, made.renewed, made.root = how, offer, renewed, tmp_path / "torch"
+    yield made
+    how["free"].set()
+    server.shutdown()
+    server.server_close()
 
 
 def _until(ready, seconds=20):
@@ -71,7 +122,7 @@ def test_install_swap_and_remove(setup):
     setup.install("gpu")
     _wait(setup)
     assert setup.state()["version"] == "gpu" and len(setup.renewed) == 2
-    folders = [p.name for p in setup.root.iterdir() if p.is_dir()]
+    folders = [p.name for p in setup.root.iterdir() if p.is_dir()]  # nor what was downloaded
     assert folders == [f"gpu-{module.VERSION}"]  # the other one is gone
     assert not (setup.root / "wanted.txt").exists()
 
@@ -86,12 +137,14 @@ def test_a_failed_or_cancelled_download_keeps_the_version_that_works(setup):
     setup.install("gpu")
     _wait(setup)
     state = setup.state()
-    assert state["version"] == "cpu" and "internet connection" in state["error"]
+    assert state["version"] == "cpu" and state["error"] == module._FAILED
     assert (setup.root / "wanted.txt").read_text() == "gpu"  # tried again at the next start
 
-    setup.how.update(code=0, seconds=30)
+    setup.install("cpu")  # already there
+    module.shutil.rmtree(setup.root / "downloads")
+    setup.how.update(code=0, seconds=3, stops=[2_000_000])
     setup.install("gpu")
-    _until(lambda: setup.state()["percent"] == 50)
+    _until(lambda: setup.state()["percent"] == 50)  # of all files together
     assert setup.state()["installing"] == "gpu"
     with pytest.raises(TorchSetupError, match="already"):
         setup.install("cpu")
@@ -99,7 +152,58 @@ def test_a_failed_or_cancelled_download_keeps_the_version_that_works(setup):
     _wait(setup)
     state = setup.state()
     assert (state["version"], state["error"]) == ("cpu", None)
-    assert not (setup.root / "wanted.txt").exists()
+    assert not (setup.root / "wanted.txt").exists() and not (setup.root / "downloads").exists()
+
+
+def test_a_download_goes_on_where_it_stopped(setup):
+    setup.how.update(seconds=3, stops=[2_000_000])
+    setup.install("gpu")
+    _until(lambda: setup.state()["percent"] == 50)
+    setup.pause()  # AI-NO is closed, or updated
+    _wait(setup)
+    assert (setup.root / "wanted.txt").read_text() == "gpu"
+
+    setup.how.update(seconds=0, asked=[], stops=[2_500_000])  # and the connection breaks once
+    again = TorchSetup()
+    again.resume()
+    _wait(again)
+    torch, cuda = WHEELS
+    assert setup.how["asked"] == [(torch, 2_000_000), (torch, 2_500_000), (cuda, 0)]
+    assert again.state()["version"] == "gpu" and not (setup.root / "downloads").exists()
+
+
+def test_files_that_are_complete_are_not_fetched_again(setup):
+    setup.how["code"] = 1  # pip can't unpack them
+    setup.install("gpu")
+    _wait(setup)
+    setup.how.update(code=0, asked=[])
+    setup.install("gpu")
+    _wait(setup)
+    assert setup.state()["version"] == "gpu" and setup.how["asked"] == []
+
+
+def test_no_connection_and_a_damaged_file(setup):
+    setup.how["stops"] = [0] * module._TRIES
+    setup.install("gpu")
+    _wait(setup)
+    assert "internet connection" in setup.state()["error"]
+    setup.offer(damaged=True)
+    setup.install("gpu")
+    _wait(setup)
+    assert "damaged" in setup.state()["error"] and setup.state()["version"] is None
+    assert not list((setup.root / "downloads").rglob("*.whl*"))
+
+
+def test_windows_finds_the_libraries_of_nvidia(tmp_path, monkeypatch):
+    """cuDNN ends the process if its parts are not in PATH, which importing PyTorch does not show."""
+    place = tmp_path / "nvidia" / "cudnn" / "bin"
+    place.mkdir(parents=True)
+    (place / "cudnn64_9.dll").touch()
+    monkeypatch.setenv("PATH", "before")
+    monkeypatch.setattr(compute.os, "add_dll_directory", lambda path: path, raising=False)
+    compute._add_cuda(str(tmp_path / "nvidia"))
+    compute._add_cuda(str(tmp_path / "nvidia"))
+    assert os.environ["PATH"].split(os.pathsep) == [str(place), "before"]
 
 
 def test_the_choice_of_the_installer_is_fetched_at_the_first_start(setup):
