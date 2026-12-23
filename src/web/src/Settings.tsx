@@ -4,8 +4,10 @@ import {
 } from "./appearance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Device } from "./api";
+import { useAccount } from "./App";
 import { QuitButton, TorchSetting, useInstallation } from "./Installation";
 import { ProfileSetting, SecuritySetting, useMe } from "./Profile";
+import { useSync } from "./Sync";
 import { errorText } from "./ui";
 import { AboutSetting } from "./Updates";
 import { hardToSee, PARTS } from "./colours";
@@ -96,10 +98,12 @@ function Personalization() {
 }
 
 function Compute() {
+  const { isLocal, canRun } = useAccount();
   return (
     <>
       <TorchSetting />
-      <DeviceSetting />
+      {isLocal || canRun ? <DeviceSetting /> : <p className="hint">Workflows don't run on this server. They run in AI-NO on your computer.</p>}
+      <ServerCompute />
     </>
   );
 }
@@ -110,8 +114,24 @@ const DEVICES: { id: Device; label: string }[] = [
   { id: "cpu", label: "CPU" },
 ];
 
+/** What runs that are started on the server's own page can use. It changes nothing about runs from here. */
+function ServerCompute() {
+  const found = useSync()?.server_compute;
+  if (!found) return null;
+  return (
+    <fieldset>
+      <legend>On the server</legend>
+      <p className="settings-value">{found.gpu ?? "No GPU"}</p>
+      <p className="hint">
+        {found.gpu ? "For workflows that you run on the server's page." : `${found.reason}.`} What you run here uses this computer.
+      </p>
+    </fieldset>
+  );
+}
+
 /** What all networks train and predict on. */
 function DeviceSetting() {
+  const { isLocal } = useAccount();
   const queryClient = useQueryClient();
   const device = useQuery({ queryKey: ["device"], queryFn: api.device });
   const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
@@ -133,7 +153,7 @@ function DeviceSetting() {
   if (torch?.changeable && !torch.version) return null; // nothing to choose yet
   return (
     <fieldset>
-      <legend>Neural networks run on</legend>
+      <legend>{isLocal ? "Neural networks on this computer" : "Neural networks run on"}</legend>
       <div className="segments">
         {DEVICES.map(({ id, label }) => (
           <label key={id}>

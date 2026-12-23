@@ -53,3 +53,13 @@ class RateLimit(ServerBase):
     key = Column(String(64), primary_key=True)
     minute = Column(Integer, nullable=False)  # since 1970
     count = Column(Integer, nullable=False)
+
+
+class WorkerGpu(ServerBase):
+    """One row: what the worker can train on. See ``compute.py``."""
+
+    __tablename__ = "worker_gpu"
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    gpu = Column(String(200))
+    reason = Column(String(200))  # why there is none

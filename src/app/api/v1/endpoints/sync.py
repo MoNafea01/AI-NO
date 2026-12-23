@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 
 from app.api.schemas.base import BaseSchema
+from app.api.schemas.response import ComputeResponse
 from app.core.ids import Id
 from app.services.account import AccountError
 from app.services.sync import SyncError, sync
@@ -32,6 +33,7 @@ class SyncResponse(BaseSchema):
     version: int
     projects: list[SyncedHere]
     elsewhere: list[OnServer]
+    server_compute: ComputeResponse | None = None  # null until the server said it
 
 
 class SyncSwitch(BaseSchema):

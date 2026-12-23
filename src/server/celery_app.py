@@ -1,7 +1,7 @@
 """Celery application configuration for AI-NO."""
 
 from celery import Celery
-from celery.signals import worker_init
+from celery.signals import worker_init, worker_ready
 
 from app.core.config import settings
 
@@ -43,3 +43,10 @@ celery_app.conf.default_queue = "default"
 def _load_engine(**_kwargs) -> None:
     """Load PyTorch once, before the worker processes are forked."""
     import app.services.node_service  # noqa: F401
+
+
+@worker_ready.connect
+def _record_gpu(**_kwargs) -> None:
+    from .compute import start_recording
+
+    start_recording()

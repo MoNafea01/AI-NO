@@ -1,11 +1,10 @@
 """Image datasets, where networks are trained, and networks combined with classic models."""
 
+import asyncio
 import io
 import zipfile
-from types import SimpleNamespace
 
 import numpy as np
-import pytest
 from PIL import Image
 
 from app.core.storage import uploads_dir
@@ -195,16 +194,48 @@ async def test_a_result_that_cannot_be_read_is_explained(make_flow, monkeypatch)
     assert "cannot be read. Run that node again" in steps["compile"][1]
 
 
-@pytest.mark.parametrize("mode", ["cloud", "local"])
-async def test_compute_tells_what_training_can_use(client, user_a, monkeypatch, mode):
+async def test_the_server_tells_what_its_worker_can_use(app, client, user_a, monkeypatch):
+    from server import compute
+
+    async def told():
+        r = await client.get("/api/v1/compute/", headers=user_a["headers"])
+        synced = await client.get("/api/v1/sync/projects", headers=user_a["headers"])
+        assert r.json() == synced.json()["compute"]
+        return r.json()
+
+    assert (await client.get("/api/v1/compute/")).status_code == 401
+    assert "not started" in (await told())["reason"]
+    # The worker starts, and later again with a GPU.
+    for found in ({"gpu": None, "reason": "No driver"}, {"gpu": "Some GPU", "reason": None}):
+        monkeypatch.setattr(compute, "gpu_of_this_computer", lambda found=found: found)
+        await asyncio.to_thread(compute.record_gpu)
+        assert await told() == found
+
+    monkeypatch.setattr(compute.settings, "ALLOW_RUNS", False)
+    assert (await told())["gpu"] is None
+
+
+async def test_a_computer_tells_its_own_gpu(monkeypatch):
     from app.api.v1.endpoints import compute
 
     found = {"gpu": "Some GPU", "reason": None}
     monkeypatch.setattr(compute, "gpu_of_this_computer", lambda: found)
-    monkeypatch.setattr(compute, "settings", SimpleNamespace(is_local=mode == "local"))
-    response = await client.get("/api/v1/compute/", headers=user_a["headers"])
-    assert response.status_code == 200, response.text
-    assert response.json() == (found if mode == "local" else {"gpu": None, "reason": None})
+    assert (await compute.gpu_of_runs()).model_dump() == found
+
+
+def test_the_worker_tries_again_until_the_tables_are_there(monkeypatch):
+    from server import compute
+
+    tries = []
+
+    def record():
+        tries.append(1)
+        if len(tries) < 3:
+            raise RuntimeError("no such table")
+
+    monkeypatch.setattr(compute, "record_gpu", record)
+    compute._keep_trying(tries=5, wait=0)
+    assert len(tries) == 3
 
 
 async def test_one_setting_says_what_all_networks_run_on(client, user_b, make_flow, monkeypatch):

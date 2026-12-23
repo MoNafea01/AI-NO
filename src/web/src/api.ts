@@ -213,6 +213,8 @@ export interface Sync {
   projects: SyncedProject[];
   /** On the server, and not wanted here. */
   elsewhere: { id: string; name: string; kind: Project["kind"] }[];
+  /** What runs of the server can use; null until it said so. */
+  server_compute: Compute | null;
 }
 export type SyncChoice = "here" | "server" | "both";
 
