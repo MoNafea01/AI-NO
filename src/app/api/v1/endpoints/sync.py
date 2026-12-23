@@ -21,7 +21,7 @@ class SyncedHere(BaseSchema):
     received: int  # how often it was changed from the server since AI-NO started
 
 
-class OnServer(BaseSchema):
+class Listed(BaseSchema):
     id: Id
     name: str
     kind: str
@@ -32,7 +32,9 @@ class SyncResponse(BaseSchema):
     error: str | None = None
     version: int
     projects: list[SyncedHere]
-    elsewhere: list[OnServer]
+    elsewhere: list[Listed]  # on the server, and not wanted here
+    only_here: list[Listed]
+    sync_new: bool  # every new project is synced by itself
     server_compute: ComputeResponse | None = None  # null until the server said it
 
 
@@ -61,6 +63,18 @@ async def get_sync():
 async def sync_now() -> None:
     """The user came back to the window; other computers may have changed something."""
     sync.nudge()
+
+
+@sync_router.put("/", response_model=SyncResponse)
+async def switch_sync_of_new(body: SyncSwitch):
+    """Whether projects that are made from now on are synced by themselves."""
+    return await _change(sync.switch_new(body.on))
+
+
+@sync_router.post("/all", response_model=SyncResponse)
+async def sync_all():
+    """Every project on this computer, from now on."""
+    return await _change(sync.switch_all())
 
 
 @sync_router.put("/{project_id}", response_model=SyncResponse)

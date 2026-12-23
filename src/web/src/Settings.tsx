@@ -7,7 +7,7 @@ import { api, type Device } from "./api";
 import { useAccount } from "./App";
 import { QuitButton, TorchSetting, useInstallation } from "./Installation";
 import { ProfileSetting, SecuritySetting, useMe } from "./Profile";
-import { useSync } from "./Sync";
+import { SyncSetting, useSync } from "./Sync";
 import { errorText } from "./ui";
 import { AboutSetting } from "./Updates";
 import { hardToSee, PARTS } from "./colours";
@@ -15,16 +15,20 @@ import { hardToSee, PARTS } from "./colours";
 const SECTIONS = [
   { id: "profile", label: "Profile", Content: ProfileSetting },
   { id: "security", label: "Security", Content: SecuritySetting },
+  { id: "sync", label: "Sync", Content: SyncSetting },
   { id: "personalization", label: "Personalization", Content: Personalization },
   { id: "compute", label: "Compute", Content: Compute },
   { id: "about", label: "About", Content: AboutSetting },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
+/** They are about an account. */
+const SIGNED_IN: SectionId[] = ["profile", "security", "sync"];
 
 export function SettingsDialog({ first = "personalization", onClose }: { first?: SectionId; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<SectionId>(first);
   const signedIn = !!useMe()?.email;
+  const { isLocal } = useAccount();
   const { label, Content } = SECTIONS.find((s) => s.id === section)!;
   useEffect(() => ref.current?.showModal(), []);
 
@@ -32,7 +36,7 @@ export function SettingsDialog({ first = "personalization", onClose }: { first?:
     <dialog ref={ref} className="dialog settings" aria-label="Settings" onClose={onClose}>
       <nav aria-label="Settings">
         <h2>Settings</h2>
-        {SECTIONS.filter((s) => signedIn || (s.id !== "profile" && s.id !== "security")).map((s) => (
+        {SECTIONS.filter((s) => (signedIn || !SIGNED_IN.includes(s.id)) && (isLocal || s.id !== "sync")).map((s) => (
           <button key={s.id} aria-current={s.id === section || undefined} onClick={() => setSection(s.id)}>
             {s.label}
           </button>
