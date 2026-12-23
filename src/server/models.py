@@ -20,6 +20,9 @@ class Account(ServerBase):
     id = Column(IdType, ForeignKey(User.id, ondelete="CASCADE"), primary_key=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
+    # Empty in accounts from before it was asked; the page then asks.
+    first_name = Column(String(50))
+    last_name = Column(String(50))
     # The user's own question, and its answer, to choose a new password without an email.
     recovery_question = Column(String(200))
     hashed_answer = Column(String(255))

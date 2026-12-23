@@ -94,6 +94,11 @@ class ProjectSync:
     def nudge(self) -> None:
         self._woken.set()
 
+    def signed_in(self) -> None:
+        """The server answered just now, so an old error says nothing any more."""
+        self._error = None
+        self.nudge()
+
     async def _loop(self) -> None:
         again = _AGAIN
         while True:

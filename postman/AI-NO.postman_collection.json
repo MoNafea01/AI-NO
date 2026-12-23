@@ -150,7 +150,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"first_name\": \"Test\",\n  \"recovery_question\": \"First pet?\",\n  \"recovery_answer\": \"Luna\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

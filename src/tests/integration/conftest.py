@@ -137,6 +137,7 @@ async def _register_and_login(client: AsyncClient, email: str, password: str = "
         json={
             "email": email,
             "password": password,
+            "first_name": email.partition("@")[0].title(),
             "recovery_question": "First pet?",
             "recovery_answer": "Luna",
         },

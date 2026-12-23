@@ -9,23 +9,6 @@ import { errorText } from "./ui";
 import { UpdateSetting } from "./Updates";
 import { hardToSee, PARTS } from "./colours";
 
-/** The gear and the dialog it opens. */
-export function Settings() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="icon-button" aria-label="Settings" title="Settings" onClick={() => setOpen(true)}>
-        <svg className="gear" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M3 6h7M15 6h2M3 14h2M10 14h7" />
-          <circle cx="12.5" cy="6" r="2.4" />
-          <circle cx="7.5" cy="14" r="2.4" />
-        </svg>
-      </button>
-      {open && <SettingsDialog onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 const SECTIONS = [
   { id: "personalization", label: "Personalization", Content: Personalization },
   { id: "compute", label: "Compute", Content: Compute },
