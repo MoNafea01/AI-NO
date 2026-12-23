@@ -2,6 +2,21 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.2.0
+
+Your projects on every computer, and in the browser.
+
+- Sign in or create an account from Guest in the header. AI-NO still works without one
+- Choose Sync... in the menu of a project to keep it the same on all your computers and at https://ai-no-blue.vercel.app. Results, models and data files stay on your computer
+- Or let Settings, Sync do that for every new project, or for all that are on this computer
+- Changes from another computer show within seconds, with no need to reload
+- If a project was changed in two places at once, AI-NO asks which one to keep, or keeps both
+- On the website you can build and edit workflows; running them is only on your computer for now
+- Forgot your password? The question you choose when you sign up lets you set a new one
+- Your name, password and recovery question can be changed in Settings
+
+Your projects are kept when you update.
+
 ## 0.1.0
 
 The first version of AI-NO for Windows.
