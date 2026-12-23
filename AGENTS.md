@@ -52,6 +52,11 @@ npm test                      # Tests of the graph logic
 - **Forgotten password**: no emails are sent. An account has a question its owner chose, and a hashed answer
   (`security.hash_answer`: case and spaces don't count). Five wrong answers block recovery for an hour. A new
   password ends every session.
+- **Sync** (`services/project_sync.py`, used by both editions; endpoints in `server/sync.py`): what is synced is the
+  *design* of a whole project, without results, history or files. It is compared by a fingerprint of its content, so an
+  endpoint that edits projects needs to do nothing for it, but a **new column that is part of the design must be added**
+  to `_design` and `Design`. Paths are sent as file names only. `PUT` answers 412 if the project changed since `base`,
+  410 if it was deleted. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
   a higher number and an `.exe` with a SHA-256 counts. The version is `app.__version__` and nowhere else:
   a new number on `main` is published to all users by itself (`release.yml`), so change it only for a release, with a

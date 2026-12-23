@@ -1,4 +1,5 @@
 from .base import SQLAlchemyBase, TimestampMixin
+from .deleted_project import DeletedProject
 from .execution_cache import ExecutionCache
 from .node import Node
 from .project import Project
@@ -11,6 +12,7 @@ from .workflow_snapshot import WorkflowSnapshot
 __all__ = [
     "SQLAlchemyBase",
     "TimestampMixin",
+    "DeletedProject",
     "Project",
     "Node",
     "SavedNode",
