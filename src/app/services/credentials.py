@@ -93,9 +93,9 @@ class _FileStore:
 
     def write(self, name: str, secret: str) -> None:
         path = self._path(name)
-        with open(
-            os.open(f"{path}.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w"
-        ) as file:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        only_mine = os.open(f"{path}.tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with open(only_mine, "w", encoding="utf-8") as file:
             file.write(secret)
         os.replace(f"{path}.tmp", path)
 

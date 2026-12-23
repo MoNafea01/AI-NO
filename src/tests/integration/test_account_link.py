@@ -1,14 +1,17 @@
 """The app on the user's computer signs in to a real server, over HTTP."""
 
 import socket
+import sys
 import threading
 import time
 
 import pytest
 import uvicorn
 
+from app.core.config import settings
 from app.services import account
 from app.services.account import AccountError, AccountLink
+from app.services.credentials import _FileStore
 from app.services.credentials import credentials as system_store
 
 EMAIL, PASSWORD = "desktop@test.com", "secret123"
@@ -138,12 +141,16 @@ def test_a_password_is_not_sent_unencrypted(store, monkeypatch, url):
         AccountLink().sign_in(EMAIL, PASSWORD)
 
 
-def test_the_system_store():
+@pytest.mark.parametrize("store", [system_store, _FileStore()])
+def test_the_places_that_keep_the_session(store, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "LOCAL_DATA_DIR", str(tmp_path / "not made yet"))
     name = "AI-NO test, may be deleted"
     try:
-        system_store.write(name, "s\u00e9cret")
-        assert system_store.read(name) == "s\u00e9cret"
+        store.write(name, "s\u00e9cret")
+        assert store.read(name) == "s\u00e9cret"
+        for file in tmp_path.rglob("*.secret"):
+            assert sys.platform == "win32" or file.stat().st_mode & 0o777 == 0o600
     finally:
-        system_store.delete(name)
-    assert system_store.read(name) is None
-    system_store.delete(name)
+        store.delete(name)
+    assert store.read(name) is None
+    store.delete(name)
