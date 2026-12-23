@@ -33,7 +33,7 @@ class BaseRepository(Generic[T]):
 
     async def get_all(self, user_id: str | None = None, skip: int = 0, limit: int = 100) -> list[T]:
         async with self.session_factory() as session:
-            query = select(self.model).offset(skip).limit(limit)
+            query = select(self.model).order_by(self.model.id).offset(skip).limit(limit)
             if user_id is not None and self._has_user_id():
                 query = query.where(getattr(self.model, "user_id") == user_id)
             result = await session.execute(query)

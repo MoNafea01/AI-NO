@@ -38,7 +38,11 @@ class NodeRepository(BaseRepository[Node]):
     async def get_by_project(self, project_id: str, skip: int = 0, limit: int = 1000) -> list[Node]:
         async with self.session_factory() as session:
             result = await session.execute(
-                select(Node).where(Node.project_id == project_id).offset(skip).limit(limit)
+                select(Node)
+                .where(Node.project_id == project_id)
+                .order_by(Node.id)
+                .offset(skip)
+                .limit(limit)
             )
             return list(result.scalars().all())
 
@@ -49,6 +53,7 @@ class NodeRepository(BaseRepository[Node]):
             result = await session.execute(
                 select(Node)
                 .where(Node.workflow_id == workflow_id, Node.project_id == project_id)
+                .order_by(Node.id)
                 .offset(skip)
                 .limit(limit)
             )
@@ -65,7 +70,9 @@ class NodeRepository(BaseRepository[Node]):
     async def get_inside(self, frame_id: str) -> list[Node]:
         """The nodes of a subflow used in a workflow."""
         async with self.session_factory() as session:
-            result = await session.execute(select(Node).where(Node.parent_id == frame_id))
+            result = await session.execute(
+                select(Node).where(Node.parent_id == frame_id).order_by(Node.id)
+            )
             return list(result.scalars().all())
 
     async def update_many(self, project_id: str, edits: dict, changes) -> list[str]:
@@ -153,6 +160,7 @@ class NodeRepository(BaseRepository[Node]):
                     Node.project_id == project_id,
                     Node.workflow_id == workflow_id,
                 )
+                .order_by(Node.id)
                 .all()
             )
 

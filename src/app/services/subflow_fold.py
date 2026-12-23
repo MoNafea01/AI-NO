@@ -89,7 +89,9 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
 
 async def _nodes(session, project_id: str, workflow_id: str) -> list[Node]:
     rows = await session.execute(
-        select(Node).where(Node.workflow_id == workflow_id, Node.project_id == project_id)
+        select(Node)
+        .where(Node.workflow_id == workflow_id, Node.project_id == project_id)
+        .order_by(Node.id)
     )
     return list(rows.scalars().all())
 

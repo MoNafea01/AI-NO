@@ -14,6 +14,7 @@ on a bare checkout.  CI installs ``.[dev]`` and provides a DB via ``DATABASE_URL
 import os
 
 import pytest
+from sqlalchemy import event
 
 pytest.importorskip("pytest_asyncio")
 pytest.importorskip("httpx")
@@ -33,6 +34,21 @@ DB_URL = (
 )
 
 
+def _reverse_unordered(engine):
+    """Without an ORDER BY, SQLite gives rows the other way round.
+
+    PostgreSQL may give them in any order, and changes it after updates. Code that depends on
+    the order without asking for it then fails here every time, not once in a while in CI.
+    """
+    if engine.dialect.name == "sqlite":
+
+        @event.listens_for(engine, "connect")
+        def _on_connect(connection, _record):
+            cursor = connection.cursor()
+            cursor.execute("PRAGMA reverse_unordered_selects = ON")
+            cursor.close()
+
+
 @pytest_asyncio.fixture(scope="session")
 async def _engine():
     from app.db.sql.models import SQLAlchemyBase  # imports every model
@@ -42,6 +58,7 @@ async def _engine():
         engine = make_async_engine(
             DB_URL, poolclass=NullPool
         )  # tests and fixtures use different event loops, so connections must not be shared
+        _reverse_unordered(engine.sync_engine)
         async with engine.begin() as conn:
             await conn.run_sync(SQLAlchemyBase.metadata.drop_all)
             await conn.run_sync(SQLAlchemyBase.metadata.create_all)
@@ -68,6 +85,7 @@ def sync_db(_engine, monkeypatch):
 
     url = DB_URL.replace("+asyncpg", "+psycopg2").replace("+aiosqlite", "")
     engine = make_engine(url, poolclass=NullPool)
+    _reverse_unordered(engine)
     monkeypatch.setattr(
         db, "_SyncSessionLocal", sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     )

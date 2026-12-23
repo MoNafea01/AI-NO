@@ -152,7 +152,9 @@ def _cut(
 
 async def _loaded(session, frame_id: str) -> tuple[Node, dict[str, Node]]:
     frame = await session.get(Node, frame_id)
-    rows = await session.execute(select(Node).where(Node.workflow_id == frame.workflow_id))
+    rows = await session.execute(
+        select(Node).where(Node.workflow_id == frame.workflow_id).order_by(Node.id)
+    )
     return frame, {n.id: n for n in rows.scalars()}
 
 
