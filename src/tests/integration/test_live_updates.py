@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 
 import pytest
 
@@ -114,6 +115,13 @@ async def test_web_ui_is_served_next_to_the_api(tmp_path, monkeypatch):
         for path in ("/", "/projects/1/2", "/%2e%2e/secret.txt"):
             r = await c.get(path)
             assert r.text == "the app" and r.headers["cache-control"] == "no-cache"
+        # On Vercel another version has the same file time, and can have the same size.
+        page = tmp_path / "web" / "index.html"
+        before = page.stat()
+        page.write_text("the new")
+        os.utime(page, ns=(before.st_atime_ns, before.st_mtime_ns))
+        assert (await c.get("/")).headers["etag"] != r.headers["etag"]
+
         r = await c.get("/assets/a-1.js")
         assert r.text == "code" and "immutable" in r.headers["cache-control"]
         for path in ("/api/v1/nope", "/assets/nope.js", "/assets/%2e%2e/%2e%2e/secret.txt"):
