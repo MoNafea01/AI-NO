@@ -45,6 +45,21 @@ def _find_port() -> tuple[int, bool]:
     return _PORTS[0], False
 
 
+def _wait_for_end(processes: list[int]) -> None:
+    """Until then Windows keeps their files locked."""
+    if sys.platform != "win32":  # only the Windows installer needs it
+        return
+    import ctypes
+
+    windows = ctypes.WinDLL("kernel32")
+    windows.OpenProcess.restype = ctypes.c_void_p
+    for pid in processes:
+        handle = windows.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE: may wait for it
+        if handle:  # else it has already ended
+            windows.WaitForSingleObject(ctypes.c_void_p(handle), 30_000)
+            windows.CloseHandle(ctypes.c_void_p(handle))
+
+
 def _stop() -> None:
     """Close the installed AI-NO, so that its files can be replaced or removed."""
     for port in _PORTS:
@@ -52,13 +67,12 @@ def _stop() -> None:
             continue
         url = f"http://127.0.0.1:{port}/api/v1/installation/quit"
         try:
-            urllib.request.urlopen(urllib.request.Request(url, method="POST"), timeout=5).close()
+            request = urllib.request.Request(url, method="POST")
+            with urllib.request.urlopen(request, timeout=5) as response:
+                processes = json.load(response)["processes"]
         except OSError:
             continue  # a copy that was started by hand, which is not ours to close
-        for _ in range(60):
-            if not _is_taken(port):
-                break
-            time.sleep(0.5)
+        _wait_for_end(processes)
 
 
 def _use_installed_folder() -> None:
