@@ -226,6 +226,7 @@ class TorchState(BaseSchema):
 
 class InstallationResponse(BaseSchema):
     can_quit: bool
+    running: bool  # a workflow, which closing would stop
     torch: TorchState
 
 

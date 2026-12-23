@@ -75,6 +75,7 @@ The user installs one application. It starts a local server and opens the UI in 
 ### 2. Installer
 - [x] Windows application that needs no Python; data stays in `~/.aino` (`installer/`)
 - [x] PyTorch is chosen while installing (CPU, NVIDIA GPU or not now) and can be changed in Settings
+- [x] A window of its own instead of a browser tab. It shows the same local pages, not the website
 - [ ] Sign it, so that Windows does not warn about an unknown publisher
 
 ### Server code apart from the app ✅

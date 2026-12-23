@@ -65,6 +65,7 @@ def add_python() -> None:
 def add_libraries() -> None:
     target = APP / "python" / "Lib" / "site-packages"
     platform = ["--platform", "win_amd64", "--python-version", "3.12", "--only-binary", ":all:"]
+    platform += ["--no-binary", "proxy-tools"]  # a few lines of Python without a wheel
     pip = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-deps"]
     subprocess.run(
         [*pip, "--no-compile", *platform, "--target", target, "-r", HERE / "requirements.txt"],

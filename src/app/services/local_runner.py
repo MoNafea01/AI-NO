@@ -103,7 +103,8 @@ class _DirectoryLock:
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(self._file.fileno(), msvcrt.LK_NBLCK, 1)
+                # Waits up to 10 seconds, for a copy that was closed just before this start.
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_LOCK, 1)
             else:
                 import fcntl
 
@@ -157,6 +158,9 @@ class LocalRunner:
             raise RuntimeError("The local runner is not running")
         self._jobs.put(job)
 
+    def is_busy(self) -> bool:
+        return self._jobs.unfinished_tasks > 0
+
     def renew_workers(self) -> None:
         """Replace each worker process once it is idle."""
         self._generation += 1
@@ -188,6 +192,8 @@ class LocalRunner:
                 except Exception:
                     logger.exception("Could not supervise run %s", job["run_id"])
                     self._abandon(job["run_id"], "The run could not be started")
+                finally:
+                    self._jobs.task_done()
         finally:
             worker.kill()
 

@@ -39,8 +39,8 @@ Type: filesandordirs; Name: "{app}\python"
 Source: "build\AI-NO\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\AI-NO"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; IconFilename: "{app}\aino.ico"
-Name: "{autodesktop}\AI-NO"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; IconFilename: "{app}\aino.ico"; Tasks: desktop
+Name: "{autoprograms}\AI-NO"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; IconFilename: "{app}\aino.ico"; AppUserModelID: "AI-NO"
+Name: "{autodesktop}\AI-NO"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; IconFilename: "{app}\aino.ico"; AppUserModelID: "AI-NO"; Tasks: desktop
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m app.local --installed"; WorkingDir: "{app}"; Description: "Open AI-NO"; Flags: postinstall nowait skipifsilent
