@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 DEVICES = ("auto", "cpu", "gpu")
 _choice = "auto"
+_torch_dll_handles: list = []
+_torch_dll_dirs: set[str] = set()
 
 
 # ── Finding PyTorch ───────────────────────────────────────────────────
@@ -55,7 +57,17 @@ def installed_torch() -> str | None:
 def add_torch() -> None:
     """Let this process import the version in use.  Our own libraries go before its copies."""
     if name := active_torch():
-        sys.path.append(os.path.join(torch_dir(), name))
+        folder = os.path.join(torch_dir(), name)
+        sys.path.append(folder)
+        if os.name == "nt":
+            # PyTorch 2.16 gets CUDA DLLs from NVIDIA wheels outside normal site-packages.
+            # Windows otherwise cannot resolve their dependencies from AI-NO's private folder.
+            for root, _, files in os.walk(os.path.join(folder, "nvidia")):
+                if any(file.lower().endswith(".dll") for file in files):
+                    path = os.path.normcase(root)
+                    if path not in _torch_dll_dirs:
+                        _torch_dll_handles.append(os.add_dll_directory(root))
+                        _torch_dll_dirs.add(path)
 
 
 def need_torch() -> None:

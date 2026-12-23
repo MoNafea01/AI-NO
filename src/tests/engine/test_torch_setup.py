@@ -115,7 +115,7 @@ def test_the_choice_of_the_installer_is_fetched_at_the_first_start(setup):
 
 def test_a_full_disk_is_said_before_the_download(setup, monkeypatch):
     monkeypatch.setattr(module.shutil, "disk_usage", lambda _: type("U", (), {"free": 10}))
-    with pytest.raises(TorchSetupError, match="3 GB of free disk space"):
+    with pytest.raises(TorchSetupError, match="6 GB of free disk space"):
         setup.install("gpu")
     assert not setup.state()["installing"]
 
