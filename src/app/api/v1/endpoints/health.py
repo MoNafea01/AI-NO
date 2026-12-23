@@ -9,4 +9,9 @@ health_router = APIRouter(tags=["health"])
 
 @health_router.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "AI-NO", "mode": "local" if settings.is_local else "cloud"}
+    return {
+        "status": "ok",
+        "service": "AI-NO",
+        "mode": "local" if settings.is_local else "cloud",
+        "can_run": settings.can_run,
+    }

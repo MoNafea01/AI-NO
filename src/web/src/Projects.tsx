@@ -47,6 +47,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
 }
 
 export function Projects() {
+  const { canRun } = useAccount();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -143,7 +144,7 @@ export function Projects() {
             <h2>Start with something that works</h2>
             <p>
               The example loads the iris flower data, trains a classifier and measures its accuracy.
-              Run it, then change anything you like.
+              {canRun ? "Run it, then change anything you like." : "Change anything you like."}
             </p>
             <button className="button primary" disabled={busy} onClick={openExample}>
               Open the example

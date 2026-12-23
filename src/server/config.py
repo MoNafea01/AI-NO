@@ -30,6 +30,8 @@ class ServerSettings(Settings):
     FILE_STORAGE_PATH: str = "data/files"
     ARTIFACT_DIR: str = "data/artifacts"
     RUN_TIME_LIMIT: int = 600  # seconds
+    # Off: the server keeps and edits workflows, and users run them on their own computers.
+    ALLOW_RUNS: bool = False
 
     # PostgreSQL
     POSTGRES_USERNAME: str = "postgres"
@@ -78,6 +80,10 @@ class ServerSettings(Settings):
 
     QDRANT_HOST: str | None = "localhost"
     QDRANT_PORT: int = 6333
+
+    @property
+    def can_run(self) -> bool:
+        return self.ALLOW_RUNS
 
     def database_url(self, *, use_async: bool) -> str:
         url = URL.create(

@@ -3,6 +3,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { AccountButton } from "../Account";
+import { useAccount } from "../App";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
 import { TorchNotice } from "../Installation";
@@ -90,6 +91,7 @@ function Bench(props: {
   const wid = workflow.id;
   const store = useWorkflow(pid, wid);
   const { add, nodes, running, start } = store;
+  const { canRun } = useAccount();
   const flow = useReactFlow();
   const [chosen, setChosen] = useState<string[]>([]);
   // The canvas tells it on every render, so the same selection must stay the same array.
@@ -220,13 +222,13 @@ function Bench(props: {
   }, [start]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running) return;
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || !canRun) return;
       event.preventDefault();
       runNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [running, runNow]);
+  }, [canRun, running, runNow]);
 
   const { undo, redo } = store;
   useEffect(() => {
@@ -284,6 +286,10 @@ function Bench(props: {
           <button className="button danger" onClick={() => void store.cancel()}>
             {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
           </button>
+        ) : !canRun ? (
+          <span className="hint" title="This server keeps and edits workflows. It does not run them.">
+            Running is off
+          </span>
         ) : (
           <button
             className="button primary"

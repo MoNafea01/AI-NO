@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     log_format: str = "json"
 
     @property
+    def can_run(self) -> bool:
+        """Whether workflows can be run here, or only kept and edited."""
+        return True
+
+    @property
     def local_data_dir(self) -> str:
         return os.path.abspath(os.path.expanduser(self.LOCAL_DATA_DIR))
 

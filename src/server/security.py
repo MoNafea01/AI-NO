@@ -96,6 +96,8 @@ limiter = Limiter(key_func=get_remote_address)
 @limiter.limit(RATE_LIMIT_RUNS)
 async def limit_runs(request: Request) -> None:
     """Stands in for the app's ``may_start_run``, which lets every run start."""
+    if not settings.can_run:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Running is turned off on this server")
 
 
 def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { useAccount } from "../App";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, findOutput, formatValue, inOrder, missingInputs, needsData, parseParam, portLabel, recomputedIn,
@@ -38,6 +39,7 @@ export function Inspector(props: {
   onDuplicate: () => void;
 }) {
   const { node, component, store } = props;
+  const { canRun } = useAccount();
   const [saving, setSaving] = useState(false);
   const result = store.results.get(node.id);
   const kind = component?.displayed_name ?? node.node_name;
@@ -99,14 +101,16 @@ export function Inspector(props: {
       )}
 
       <footer>
-        <button
-          className="button"
-          disabled={store.running}
-          title="Runs what this needs and has not run yet, then this, then what comes after it"
-          onClick={() => void store.start([node.id])}
-        >
-          Run from here
-        </button>
+        {canRun && (
+          <button
+            className="button"
+            disabled={store.running}
+            title="Runs what this needs and has not run yet, then this, then what comes after it"
+            onClick={() => void store.start([node.id])}
+          >
+            Run from here
+          </button>
+        )}
         <button className="button quiet" onClick={props.onDuplicate}>
           Duplicate
         </button>

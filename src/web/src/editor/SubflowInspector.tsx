@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
+import { useAccount } from "../App";
 import { api, type ApiNode, type Component } from "../api";
 import { subflowParts, nodeTitle, outdated, portLabel, sameParam } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -17,6 +18,7 @@ export function SubflowInspector(props: {
   onDuplicate: () => void;
 }) {
   const { node, store } = props;
+  const { canRun } = useAccount();
   const [unpacking, setUnpacking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const toast = useToast();
@@ -148,14 +150,16 @@ export function SubflowInspector(props: {
       )}
 
       <footer>
-        <button
-          className="button"
-          disabled={store.running}
-          title="Runs what this needs and has not run yet, then this, then what comes after it"
-          onClick={() => void store.start([node.id])}
-        >
-          Run from here
-        </button>
+        {canRun && (
+          <button
+            className="button"
+            disabled={store.running}
+            title="Runs what this needs and has not run yet, then this, then what comes after it"
+            onClick={() => void store.start([node.id])}
+          >
+            Run from here
+          </button>
+        )}
         <button className="button quiet" onClick={props.onDuplicate}>
           Duplicate
         </button>
