@@ -1,0 +1,134 @@
+"""The app on the user's computer signs in to a real server, over HTTP."""
+
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+
+from app.services import account
+from app.services.account import AccountError, AccountLink
+from app.services.credentials import credentials as system_store
+
+EMAIL, PASSWORD = "desktop@test.com", "secret123"
+
+
+class _Memory(dict):
+    read = dict.get
+    write = dict.__setitem__
+
+    def delete(self, name):
+        self.pop(name, None)
+
+
+@pytest.fixture
+def store(monkeypatch):
+    memory = _Memory()
+    monkeypatch.setattr(account, "credentials", memory)
+    monkeypatch.setattr(account, "_CHECK_EVERY", -1)  # ask every time
+    return memory
+
+
+@pytest.fixture
+def server(app, store, monkeypatch):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    running = uvicorn.Server(uvicorn.Config(app, port=port, lifespan="off", log_level="error"))
+    thread = threading.Thread(target=running.run, daemon=True)
+    thread.start()
+    while not running.started:
+        time.sleep(0.02)
+    monkeypatch.setattr(account, "_server_url", lambda: f"http://127.0.0.1:{port}")
+
+    def stop():
+        running.should_exit = True
+        thread.join(10)
+
+    running.stop = stop
+    yield running
+    stop()
+
+
+def _who(link):
+    state = link.state()
+    return state["email"], state["online"]
+
+
+def test_sign_up_restart_and_sign_out(server, store):
+    link = AccountLink()
+    assert _who(link) == (None, None)
+    link.sign_up(EMAIL, PASSWORD)
+    assert _who(link) == (EMAIL, True)
+    assert PASSWORD not in str(store)
+
+    before = str(store)
+    link = AccountLink()  # AI-NO was closed and opened again
+    assert _who(link) == (EMAIL, True)
+    assert str(store) != before  # the old token has been used
+
+    link.sign_out()
+    assert _who(link) == (None, None) and not store
+    assert _who(AccountLink()) == (None, None)
+
+
+def test_two_devices_stay_signed_in(server, store):
+    first = AccountLink()
+    first.sign_up(EMAIL, PASSWORD)
+    kept = dict(store)
+    store.clear()
+    AccountLink().sign_in(EMAIL, PASSWORD)
+    store.clear()
+    store.update(kept)
+    assert _who(AccountLink()) == (EMAIL, True)
+
+
+def test_what_goes_wrong_is_said(server):
+    link = AccountLink()
+    link.sign_up(EMAIL, PASSWORD)
+    with pytest.raises(AccountError, match="already exists") as e:
+        link.sign_up(EMAIL, PASSWORD)
+    assert e.value.status == 409
+    with pytest.raises(AccountError, match="Incorrect email or password"):
+        link.sign_in(EMAIL, "wrong-password")
+    with pytest.raises(AccountError, match="email"):
+        link.sign_up("nobody", PASSWORD)
+    assert _who(link) == (EMAIL, True)  # none of it ended the session
+
+
+def test_offline_keeps_the_session_and_an_ended_one_is_forgotten(server, store):
+    link = AccountLink()
+    link.sign_up(EMAIL, PASSWORD)
+    kept = dict(store)
+    AccountLink().state()  # uses up the token that is in ``kept``
+    store.clear()
+    store.update(kept)
+    ended = AccountLink()
+    assert _who(ended) == (None, None) and "Sign in again" in ended.state()["notice"]
+    assert not store
+
+    link.sign_in(EMAIL, PASSWORD)
+    server.stop()
+    assert _who(link) == (EMAIL, False)
+    assert _who(AccountLink()) == (EMAIL, False)
+    link.sign_out()
+    assert _who(link) == (None, None) and not store
+
+
+@pytest.mark.parametrize("url", ["http://example.com", "ftp://localhost", "example.com"])
+def test_a_password_is_not_sent_unencrypted(store, monkeypatch, url):
+    monkeypatch.setattr(account, "_server_url", lambda: url)
+    with pytest.raises(AccountError, match="https"):
+        AccountLink().sign_in(EMAIL, PASSWORD)
+
+
+def test_the_system_store():
+    name = "AI-NO test, may be deleted"
+    try:
+        system_store.write(name, "s\u00e9cret")
+        assert system_store.read(name) == "s\u00e9cret"
+    finally:
+        system_store.delete(name)
+    assert system_store.read(name) is None
+    system_store.delete(name)

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     debug: bool = False
 
     LOCAL_DATA_DIR: str = "~/.aino"
+    # The server to sign in to. ``server.env`` in the data folder can name another one.
+    SERVER_URL: str = "http://localhost:8000"
     # Where an installed copy looks for a newer one. Empty: it does not look.
     RELEASES_URL: str = "https://api.github.com/repos/MoNafea01/AI-NO/releases/latest"
     LOCAL_WORKERS: int = Field(default=1, ge=1)  # each one is a process holding PyTorch

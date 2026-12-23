@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
@@ -45,14 +45,12 @@ async def _create_refresh_token(
         days=settings.refresh_token_expire_days,
     )
     async with sf() as session:
-        # Revoke ALL existing tokens for this user via bulk update
+        # Those of other devices stay: signing in on one does not sign out the rest.
         await session.execute(
-            update(RefreshToken)
-            .where(
+            delete(RefreshToken).where(
                 RefreshToken.account_id == account_id,
-                RefreshToken.revoked.is_(False),
+                RefreshToken.expires_at < datetime.now(timezone.utc),
             )
-            .values(revoked=True)
         )
 
         session.add(

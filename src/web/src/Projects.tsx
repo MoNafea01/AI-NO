@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
+import { AccountButton } from "./Account";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample } from "./example";
@@ -20,6 +21,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
           <Mark /> AI-NO
         </span>
         <span className="header-actions">
+          <AccountButton />
           <Settings />
           {signOut && (
             <button className="button quiet" onClick={signOut}>

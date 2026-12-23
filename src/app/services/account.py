@@ -1,0 +1,193 @@
+"""The account on the server that this copy of AI-NO is signed in to, if any.
+
+Without one the user is a guest, and nothing contacts the server. The password only passes through:
+what is kept is the refresh token, in the system's credential store. The server replaces that token
+each time it is used.
+"""
+
+import http.client
+import ipaddress
+import json
+import logging
+import os
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from dotenv import dotenv_values
+
+from app.core.config import settings
+from app.services.credentials import credentials
+
+logger = logging.getLogger(__name__)
+
+_CHECK_EVERY = 30  # seconds
+
+
+class AccountError(Exception):
+    """Why it cannot be done, for the user, with the HTTP status that says the same."""
+
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
+
+class _OfflineError(AccountError):
+    def __init__(self):
+        super().__init__("The AI-NO server can't be reached. Try again later", 503)
+
+
+def _server_url() -> str:
+    """``SERVER_URL`` in ``server.env`` of the data folder comes first: an update leaves it alone."""
+    path = os.path.join(settings.local_data_dir, "server.env")
+    # Notepad may put a byte order mark at the start.
+    own = dotenv_values(path, encoding="utf-8-sig").get("SERVER_URL")
+    return (own or settings.SERVER_URL).strip().rstrip("/")
+
+
+def _is_safe(url: str) -> bool:
+    """Passwords go over the network only encrypted."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "http":
+        return parts.scheme == "https" and bool(parts.hostname)
+    try:
+        return ipaddress.ip_address(parts.hostname or "").is_loopback
+    except ValueError:
+        return parts.hostname == "localhost"
+
+
+def _reason(answer: bytes) -> str | None:
+    """What the server says is wrong."""
+    try:
+        detail = json.loads(answer)["detail"]
+        return detail if isinstance(detail, str) else str(detail[0]["msg"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+class AccountLink:
+    def __init__(self):
+        self._lock = threading.RLock()  # a refresh token works once
+        self._url: str | None = None
+        self._session: dict | None = None  # email, refresh_token
+        self._online: bool | None = None
+        self._verified = False  # since AI-NO started
+        self._checked_at = float("-inf")
+        self._notice: str | None = None
+
+    def state(self) -> dict:
+        """Asks the server too, now and then, when somebody is signed in."""
+        with self._lock:
+            self._load()
+            if self._session and time.monotonic() - self._checked_at > _CHECK_EVERY:
+                self._check()
+            return {
+                "server": self._url,
+                "email": self._session["email"] if self._session else None,
+                "online": self._online if self._session else None,
+                "notice": self._notice,
+            }
+
+    def sign_in(self, email: str, password: str) -> None:
+        with self._lock:
+            self._load()
+            form = urllib.parse.urlencode({"username": email, "password": password}).encode()
+            tokens = self._send("/auth/login", form, "application/x-www-form-urlencoded")
+            self._keep(email, tokens)
+
+    def sign_up(self, email: str, password: str) -> None:
+        with self._lock:
+            self._load()
+            self._send("/auth/register", {"email": email, "password": password})
+            self.sign_in(email, password)
+
+    def sign_out(self) -> None:
+        """Works offline too; the server then forgets the session when it expires."""
+        with self._lock:
+            self._load()
+            session = self._session
+            self._forget()
+            if session:
+                try:
+                    self._send("/auth/logout", {"refresh_token": session["refresh_token"]})
+                except AccountError as e:
+                    logger.info("Signed out on this computer only: %s", e)
+
+    # ── Inside ──
+
+    @property
+    def _name(self) -> str:
+        return f"AI-NO {self._url}"
+
+    def _load(self) -> None:
+        if self._url is not None:
+            return
+        self._url = _server_url()
+        try:
+            self._session = json.loads(credentials.read(self._name) or "null")
+        except (OSError, ValueError):
+            logger.exception("Could not read the saved session")
+
+    def _keep(self, email: str, tokens: dict) -> None:
+        self._session = {"email": email, "refresh_token": tokens["refresh_token"]}
+        self._online, self._verified, self._notice = True, True, None
+        self._checked_at = time.monotonic()
+        try:
+            credentials.write(self._name, json.dumps(self._session))
+        except OSError:
+            logger.exception("Could not save the session")
+            self._notice = "Windows could not keep the sign-in, so it ends when AI-NO closes"
+
+    def _forget(self) -> None:
+        self._session = self._online = self._notice = None
+        self._verified = False
+        try:
+            credentials.delete(self._name)
+        except OSError:
+            logger.exception("Could not remove the saved session")
+
+    def _check(self) -> None:
+        self._checked_at = time.monotonic()
+        try:
+            if self._verified:
+                self._send("/health")
+                self._online = True
+            else:
+                old = self._session
+                tokens = self._send("/auth/refresh", {"refresh_token": old["refresh_token"]})
+                self._keep(old["email"], tokens)
+        except AccountError as e:
+            if e.status == 401:
+                self._forget()
+                self._notice = "Your session has ended. Sign in again"
+            else:
+                self._online = False
+
+    def _send(self, path: str, body: dict | bytes | None = None, kind="application/json") -> dict:
+        if not _is_safe(self._url):
+            raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
+        data = json.dumps(body).encode() if isinstance(body, dict) else body
+        request = urllib.request.Request(
+            f"{self._url}/api/v1{path}", data, {"Content-Type": kind, "User-Agent": "AI-NO"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return json.loads(answer.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise AccountError("Too many tries. Wait a minute and try again", 429) from None
+            reason = _reason(e.read())
+            if e.code in (401, 403, 409, 422) and reason:
+                raise AccountError(reason, e.code) from None
+            if e.code >= 500:
+                raise _OfflineError() from None
+            raise AccountError(f"There is no AI-NO server at {self._url}") from None
+        except ValueError:
+            raise AccountError(f"There is no AI-NO server at {self._url}") from None
+        except (OSError, http.client.HTTPException):
+            raise _OfflineError() from None
+
+
+account_link = AccountLink()

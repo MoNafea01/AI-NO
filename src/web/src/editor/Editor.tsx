@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
+import { AccountButton } from "../Account";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
 import { TorchNotice } from "../Installation";
@@ -275,6 +276,7 @@ function Bench(props: {
         <button className="button quiet" onClick={() => setShowHistory(true)}>
           History
         </button>
+        <AccountButton />
         <Settings />
         {isSubflow && <SubflowUses id={pid} />}
         {isSubflow && <Publish id={pid} store={store} />}
