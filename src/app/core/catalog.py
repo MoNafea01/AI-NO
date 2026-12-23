@@ -12,6 +12,8 @@ from pathlib import Path
 # it is a frame around other nodes and never runs, see ``services/subflow_use.py``.
 SUBFLOW_INPUT, SUBFLOW_OUTPUT, SUBFLOW_FRAME = "subflow_input", "subflow_output", "subflow"
 
+DATA_LOADER, NETWORK = "data_loader", "sequential_model"
+
 PATH = Path(__file__).with_name("components.json")
 
 # What may be connected to an input of each kind, besides an output of the same kind.
@@ -79,6 +81,19 @@ def _by_name() -> dict[str, dict]:
 def component(node_name: str) -> dict | None:
     """A node as the file has it."""
     return _by_name().get(node_name)
+
+
+@functools.cache
+def model_names() -> dict[str, str]:
+    """What to call the model that each node makes, for the nodes that make one."""
+    models = {n: i["display_name"] for n, i in _by_name().items() if i["type"] == "model"}
+    return {**models, NETWORK: "Neural network"}
+
+
+def dataset_of(params: dict) -> str | None:
+    """The name of what a data loader with these params loads: a file goes before a built-in one."""
+    path = str(params.get("dataset_path") or "").replace("\\", "/")
+    return path.rstrip("/").rsplit("/", 1)[-1] or params.get("dataset_name") or None
 
 
 def title(node_name: str, displayed_name: str | None = None) -> str:

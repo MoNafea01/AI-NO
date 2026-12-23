@@ -95,15 +95,11 @@ class WorkflowUpdate(BaseSchema):
 class ProjectCreate(BaseSchema):
     name: str = Field(..., max_length=255)
     description: str = ""
-    model: str | None = None
-    dataset: str | None = None
 
 
 class ProjectUpdate(BaseSchema):
     name: str | None = Field(None, max_length=255)
     description: str | None = None
-    model: str | None = None
-    dataset: str | None = None
 
 
 class SubflowCreate(BaseSchema):
