@@ -1,18 +1,42 @@
 # AI-NO: Node-Based Machine Learning Workflow System
 
-AI-NO is a machine learning workflow platform that lets users build, manage, and execute ML pipelines through a visual node-based editor backed by a FastAPI + Celery architecture.
+AI-NO lets you build, run and compare machine learning pipelines by connecting nodes in a visual editor. It is an
+application that runs on your own computer: no account, database server or Docker needed.
 
 ## Overview
 
-- **Frontend**: React web UI with a visual node editor, served by the API (`src/web`)
-- **Backend**: FastAPI (async) + SQLAlchemy + Alembic + PostgreSQL (or SQLite, see [Run Locally](#run-locally))
-- **Engine**: Synchronous ML execution layer (scikit-learn, PyTorch)
-- **Task Queue**: Celery + RabbitMQ + Redis for background workflow execution
-- **Infrastructure**: Docker Compose (FastAPI, Celery worker, Celery beat, Flower, PostgreSQL, RabbitMQ, Redis, Qdrant, Nginx)
+- **Editor**: a React web UI, opened in your browser and served by the app itself (`src/web`)
+- **API**: FastAPI (async) + SQLAlchemy + Alembic
+- **Engine**: runs the nodes, with scikit-learn and PyTorch
+
+The same code comes in two editions:
+
+| | Local (what users run) | Server |
+|---|---|---|
+| Database | SQLite, one file | PostgreSQL |
+| Runs | a worker process on the computer | Celery workers, with RabbitMQ |
+| Users | one, without sign-in | accounts (JWT) |
+| Files | `~/.aino` | a Docker volume |
+| Start | the installer, or `python -m app.local` | Docker Compose |
+
+The server edition is the base of a hosted version that is still being built (see [ROADMAP.md](ROADMAP.md)). The two do
+not talk to each other yet.
+
+## Windows Installer
+
+The installer needs no Python. It asks for PyTorch, which only neural networks need: the CPU version, the NVIDIA GPU
+version, or not now. This can be changed later in Settings. To build it (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+and the built web UI, see below):
+
+```bash
+python installer/build.py
+```
+
+The result is `installer/dist/AI-NO-Setup-<version>.exe`. It is not signed yet, so Windows warns about an unknown publisher.
 
 ## Run Locally
 
-No Docker, database server or account needed. Build the web UI once (needs Node.js), and again
+To run it from the source code, with Python 3.12. Build the web UI once (needs Node.js), and again
 after changing it:
 
 ```bash
@@ -29,9 +53,13 @@ pip install -r requirements.txt
 python -m app.local
 ```
 
+This opens the editor at http://127.0.0.1:8900, or the next free port (the API is documented at `/docs`). Projects,
+datasets and results are stored in `~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
+Workflows run in a background process on your computer.
+
 **Training on an NVIDIA GPU.** On Windows the command above installs a PyTorch that only
-uses the CPU. Replace it once with the GPU build (a download of about 2.5 GB), then choose
-GPU under "Train on" in a Network Fitter node:
+uses the CPU. Replace it once with the GPU build (a download of about 550 MB). The GPU is then used
+automatically; Settings can choose the CPU or the GPU for all networks:
 
 ```bash
 pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132 --force-reinstall --no-deps
@@ -43,109 +71,89 @@ of both. It asks whether to make one project with three workflows, or three publ
 to use in your own workflows; `--as project` or `--as subflow` answers beforehand. AI-NO must be running. For the Docker edition add
 `--url http://127.0.0.1:8080`; the script then asks for your account.
 
-This opens the editor at http://127.0.0.1:8900 (the API is documented at `/docs`). Projects, datasets and results are stored in
-`~/.aino` (change it with `--data-dir`); `--port` and `--no-browser` are also available.
-Workflows run in a background process on your computer.
-
 ## Architecture
 
+The local edition, which is what users run. Everything is on one computer:
+
 ```
-┌──────────────┐     HTTP      ┌──────────────┐     Celery     ┌──────────────┐
-│ React web UI │ ───────────►  │   FastAPI    │ ────────────►  │ Celery Worker│
-│  (Node Ed.)  │               │  (async API) │               │  (sync exec) │
-└──────────────┘               └──────────────┘               └──────┬───────┘
-                                                                     │
-                                          ┌──────────────────────────┤
-                                          │                          │
-                                     ┌────▼─────┐            ┌──────▼──────┐
-                                     │PostgreSQL│            │  .pkl files  │
-                                     │  (DB)    │            │  (artifacts) │
-                                     └──────────┘            └─────────────┘
+┌──────────────┐   HTTP    ┌──────────────┐  start a run  ┌────────────────┐
+│ React web UI │ ────────► │   FastAPI    │ ────────────► │ Worker process │
+│  (browser)   │ ◄──────── │ (async API)  │               │    (engine)    │
+└──────────────┘  live run └──────┬───────┘               └───────┬────────┘
+                  progress        │                               │
+                                  └───────────────┬───────────────┘
+                                                  │
+                                    ┌─────────────▼─────────────┐
+                                    │          ~/.aino          │
+                                    │  SQLite file and results  │
+                                    └───────────────────────────┘
+```
+
+The server edition runs the same API and engine, with other parts around them:
+
+```
+┌──────────────┐   HTTP    ┌──────────────┐   RabbitMQ    ┌────────────────┐
+│ React web UI │ ────────► │   FastAPI    │ ────────────► │ Celery workers │
+│  (browser)   │  (nginx)  │ (async API)  │               │    (engine)    │
+└──────────────┘           └──────┬───────┘               └───────┬────────┘
+                                  │                               │
+                                  └───────────────┬───────────────┘
+                                                  │
+                                    ┌─────────────▼─────────────┐
+                                    │  PostgreSQL, and results  │
+                                    │     in a Docker volume    │
+                                    └───────────────────────────┘
 ```
 
 ### Two-Phase Repository Architecture
 
 - **API layer** (async): `db/sql/repositories/` — CRUD, never touches `.pkl` files
 - **Engine layer** (sync): `engine/repositories/execution.py` — `.pkl` I/O + DB reads during execution
-- Each Celery worker thread creates its own sync DB session via `get_sync_session()`
+- The worker (local process or Celery) is a separate process. Each of its threads creates its own sync DB session via
+  `get_sync_session()`
+- What passes between nodes is kept as `.pkl`. What a user saves or downloads gets the format of its kind: networks `.pth`,
+  tables `.csv`, images `.npz`, everything else `.joblib`
 
 ## Project Structure
 
 ```
-src/app/
-├── api/v1/endpoints/         # FastAPI route handlers
-│   ├── auth.py               # Register, login, refresh, logout
-│   ├── nodes.py              # Unified node CRUD (POST /v1/nodes/)
-│   ├── workflows.py          # Workflow CRUD + run trigger
-│   ├── components.py         # Component catalog sync
-│   ├── projects.py           # Project management
-│   ├── io.py                 # Import/export (JSON)
-│   ├── health.py             # Health check
-│   └── _helpers.py           # Shared node creation logic
-├── core/                     # Auth, config, middleware, security
-│   ├── auth.py               # JWT authentication
-│   ├── config.py             # Settings from env vars
-│   ├── components.json       # Component definitions (source of truth)
-│   ├── middleware.py          # CORS, rate limiting, security headers
-│   └── security.py           # Password hashing, JWT tokens
-├── engine/                   # ML execution engine
-│   ├── base_node.py          # BaseNode — extracts metadata, stores params
-│   ├── schemas.py            # NodePayload, NodeContext DTOs
-│   ├── exceptions.py         # Engine error hierarchy
-│   ├── validation.py         # Node parameter validation
-│   ├── action_mixin.py       # ActionMixin for action nodes
-│   ├── dag.py                # DAG builder, order of the nodes, hashing
-│   ├── utils.py              # NodeNameHandler, PayloadBuilder
-│   ├── configs/
-│   │   ├── registry.py       # NODE_REGISTRY — the engine's view of components.json
-│   │   ├── defaults.py       # sklearn class refs + default params
-│   │   └── const_.py         # SAVING_DIR, base_dir
-│   ├── model/                # Model nodes
-│   │   ├── model.py          # Model creation (sklearn instantiation)
-│   │   ├── fit.py            # ModelFitter (sklearn .fit())
-│   │   ├── predict.py        # ModelPredictor (sklearn .predict())
-│   │   └── evaluator.py      # Evaluator (metrics)
-│   ├── preprocessing/        # Preprocessor nodes
-│   │   ├── preprocessor.py   # Preprocessor creation
-│   │   ├── fit.py            # FitPreprocessor
-│   │   ├── transform.py      # Transform
-│   │   └── fit_transform.py  # FitTransform (multi-output)
-│   ├── nets/                 # Neural network nodes
-│   │   ├── base_layer.py     # BaseLayer (shared by layer nodes)
-│   │   ├── sequential.py     # SequentialNet (chain builder)
-│   │   ├── compile.py        # CompileModel
-│   │   ├── fit.py            # FitNet (training)
-│   │   ├── network.py        # Network: layers, training and prediction in PyTorch
-│   │   ├── features.py       # FeatureExtractor (network → features for a classic model)
-│   │   ├── dnn_layers.py     # Dense, Dropout, BatchNormalization
-│   │   └── cnn_layers.py     # Conv2D, MaxPooling2D
-│   ├── other/
-│   │   ├── dataLoader.py     # DataLoader (datasets, CSV, images, pkl)
-│   │   ├── train_test_split.py
-│   │   └── custom.py         # Joiner, Splitter, Node Saver / Loader
-│   └── repositories/
-│       ├── execution.py      # EnginePersistence (sync .pkl + DB)
-│       └── db.py             # get_sync_session, NodeModel, ComponentModel
-├── db/sql/
-│   ├── models/               # SQLAlchemy ORM models
-│   │   ├── user.py           # User (email, hashed_password)
-│   │   ├── project.py        # Project
-│   │   ├── node.py           # Node (in_ports, gui_meta as JSONB)
-│   │   ├── workflow.py       # Workflow, WorkflowRun, WorkflowStep
-│   │   ├── workflow_snapshot.py  # Versioned workflow snapshots
-│   │   ├── component.py      # Component (category_id FK)
-│   │   ├── execution_cache.py
-│   │   └── refresh_token.py  # RefreshToken (DB-stored for revocation)
-│   └── repositories/         # Async CRUD (API layer)
-│       ├── node.py           # NodeRepository (CRUD, upsert, delete_with_files)
-│       ├── component.py      # ComponentRepository (sync catalog)
-│       └── user.py           # UserRepository
-├── services/
-│   └── node_service.py       # NODE_CLASS_REGISTRY + execute_node()
-├── tasks/
-│   └── workflow.py           # Celery task: DAG execution with ThreadPoolExecutor
-└── celery_app.py             # Celery app configuration
+installer/                    # Builds the Windows installer
+src/
+├── web/                      # The editor (React + TypeScript), built into src/app/web
+├── docker/                   # The server edition: Dockerfile, Compose files, nginx
+├── examples/                 # Scripts that build example projects through the API
+├── tests/                    # engine/ and api/ need no database; integration/ does
+└── app/
+    ├── local.py              # Starts the local edition
+    ├── main.py               # The FastAPI app of both editions
+    ├── celery_app.py, tasks/ # Server edition only: runs through Celery
+    ├── api/v1/endpoints/     # Route handlers: nodes, workflows, projects, subflows, files, …
+    ├── core/                 # Settings, sign-in, ownership checks, safe paths
+    │   └── components.json   # The catalog: the one description of every node
+    ├── db/sql/
+    │   ├── models/           # Project, Workflow, Node, SubflowVersion, SavedNode, User, …
+    │   ├── repositories/     # Async CRUD for the API
+    │   └── alembic/          # Migrations, for both databases
+    ├── engine/
+    │   ├── runner.py         # Runs one workflow
+    │   ├── dag.py            # Order of the nodes, and the hashes of their results
+    │   ├── workflow_executor.py  # Hands a run to the local worker or to Celery
+    │   ├── compute.py        # CPU or GPU, and which PyTorch is there
+    │   ├── configs/          # NODE_REGISTRY, built from components.json; ports; defaults
+    │   ├── model/            # Create, train, predict and evaluate scikit-learn models
+    │   ├── preprocessing/    # Scalers, encoders and other preprocessors
+    │   ├── nets/             # Neural networks in PyTorch
+    │   ├── other/            # Load, split and join data; save and load nodes
+    │   └── repositories/     # Sync: results on disk, saved nodes, file formats
+    └── services/
+        ├── node_service.py   # NODE_CLASS_REGISTRY + execute_node()
+        ├── local_runner.py   # The worker process of the local edition
+        ├── local_edition.py  # Its single user, and its guard against other websites
+        ├── torch_setup.py    # Downloads PyTorch for an installed copy
+        └── subflow*.py       # Publishing, using, updating and copying subflows
 ```
+
+[AGENTS.md](AGENTS.md) describes the rules and decisions behind each part.
 
 ## Node System
 
@@ -170,7 +178,7 @@ POST /api/v1/nodes/?project_id={id}&workflow_id={id}
 - `node_name`: Node name (e.g., `"data_loader"`, `"linear_regression"`)
 - `params`: Node-specific data (dataset name, model params, etc.)
 - `in_ports`: What is connected to each input (dict)
-- `gui_node_data`: Frontend metadata (position, display name, selected output)
+- `location_x`, `location_y`, `displayed_name`, `direction`, …: how the editor shows it
 
 A node's `type` and `task` are not stored: they follow from its `node_name` through `NODE_REGISTRY`,
 which maps it to the correct engine class. A `type` sent with a node is ignored.
@@ -185,11 +193,11 @@ which maps it to the correct engine class. A `type` sent with a node is ignored.
   "display_name": "Ridge Regression",
   "description": "...",
   "name": "ridge",
-  "type": "create_model",
+  "type": "model",
   "family": "linear_models",
   "task": "regression",
   "inputs": null,
-  "outputs": [{"name": "Model", "ports": [{"key": "model", "name": "model", "type": "node"}]}],
+  "outputs": [{"name": "Model", "ports": [{"key": "model", "name": "model", "type": "model"}]}],
   "parameters": [{"name": "alpha", "type": "float", "default": 1.0}]
 }
 ```
@@ -211,31 +219,26 @@ nodes; `test_every_node_is_described_completely` checks that no field is missing
 1. Client sends `POST /v1/nodes/` with `node_name` and `in_ports`
 2. `_helpers.py` resolves `node_name` → `NODE_REGISTRY` → `node_type` + `metadata`
 3. Node is saved to DB with `in_ports` (no execution yet)
-4. Client triggers workflow via `POST /workflows/{id}/run`
-5. `WorkflowExecutor` hands the run to a worker, which builds the DAG from port connections and starts each node as soon as the nodes before it have finished
+4. Client triggers workflow via `POST /v1/workflows/{project_id}/{id}/run`
+5. `WorkflowExecutor` hands the run to a worker (a local process, or Celery on the server), which builds the DAG from port connections and starts each node as soon as the nodes before it have finished
 6. Each node's `execute()` loads upstream data via `EnginePersistence.load_port()`
 7. Results saved to `.pkl` files + DB via `EnginePersistence.save_result()`
 
 ### Engine Execution
 
+`NODE_CLASS_REGISTRY` in `services/node_service.py` maps each `type` of the catalog to its engine class:
+
 ```python
-# services/node_service.py
 NODE_CLASS_REGISTRY = {
     "data_loader": DataLoader,
-    "create_model": Model,
+    "model": Model,
     "fit_model": FitModel,
     "predict": Predict,
     "evaluate": Evaluate,
-    "create_preprocessor": Preprocessor,
-    "fit_preprocessor": FitPreprocessor,
-    "transform": Transform,
+    "preprocessor": Preprocessor,
     "fit_transform": FitTransform,
-    "create_input": InputLayer,
-    "dense": DenseLayer,
-    "conv2d": Conv2DLayer,
-    "sequential": SequentialNet,
-    "compile": CompileModel,
-    "fit_net": FitNet,
+    "dense": "DenseLayer",  # by name: loaded only when a network node runs, as it needs PyTorch
+    "fit_net": "FitNet",
     # ... more
 }
 ```
@@ -248,7 +251,9 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 
 ## API Endpoints
 
-### Authentication
+The most used ones; `/docs` lists them all.
+
+### Authentication (server edition only)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/v1/auth/register` | Create user account |
@@ -264,20 +269,24 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 | PUT | `/api/v1/nodes/{id}` | Update node (merges gui_meta, selected_output) |
 | PUT | `/api/v1/nodes/?project_id={id}` | Save edits of several nodes at once |
 | DELETE | `/api/v1/nodes/{id}` | Delete node + .pkl files |
-| DELETE | `/api/v1/nodes/` | Clear all nodes in project/workflow |
+| GET | `/api/v1/nodes/{id}/result` | Preview of what the node last produced |
+| DELETE | `/api/v1/nodes/clear-workflow/` | Delete all nodes of a workflow |
+| GET / POST | `/api/v1/nodes/saved` | List saved nodes, or save the result of one |
+| GET | `/api/v1/nodes/saved/{id}/download` | Download a saved node |
 
 ### Workflows
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/workflows/` | Create workflow |
-| GET | `/api/v1/workflows/` | List workflows |
-| PATCH | `/api/v1/workflows/{id}` | Update workflow |
-| DELETE | `/api/v1/workflows/{id}` | Delete workflow |
-| POST | `/api/v1/workflows/{id}/run` | Trigger background execution |
-| POST | `/api/v1/workflows/{id}/clone` | Clone workflow (new node IDs + port remapping) |
-| GET | `/api/v1/workflows/{id}/snapshots` | List snapshots |
-| POST | `/api/v1/workflows/{id}/snapshots` | Save snapshot |
-| POST | `/api/v1/workflows/{id}/snapshots/restore` | Restore snapshot (new node IDs + port remapping) |
+| POST | `/api/v1/workflows/{project_id}/` | Create workflow |
+| GET | `/api/v1/workflows/{project_id}/` | List workflows |
+| GET | `/api/v1/workflows/{project_id}/{id}` | Get workflow with its nodes |
+| PUT | `/api/v1/workflows/{project_id}/{id}` | Update workflow |
+| DELETE | `/api/v1/workflows/{project_id}/{id}` | Delete workflow |
+| POST | `/api/v1/workflows/{project_id}/{id}/clone` | Clone workflow (new node IDs + port remapping) |
+| GET | `/api/v1/workflows/{project_id}/{id}/snapshots` | List saved versions |
+| POST | `/api/v1/workflows/{project_id}/{id}/snapshots` | Save a version |
+| POST | `/api/v1/workflows/{project_id}/{id}/snapshots/{snapshot_id}/restore` | Restore a version |
+| DELETE | `/api/v1/workflows/{project_id}/{id}/snapshots/{snapshot_id}` | Delete a version |
 
 ### Subflows
 | Method | Endpoint | Description |
@@ -315,20 +324,33 @@ Ids are UUIDv7 strings: unique across computers, so projects created locally can
 
 The catalog is `src/app/core/components.json`, read only: it comes with each version.
 
+### Settings
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET / PUT | `/api/v1/compute/device` | What networks train on: automatic, CPU or GPU |
+| GET | `/api/v1/installation/` | Which PyTorch an installed copy has (local edition only) |
+| PUT | `/api/v1/installation/torch` | Download the CPU or GPU version, or remove it (local edition only) |
+
 ### Projects & I/O
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/v1/projects/` | Create project |
 | GET | `/api/v1/projects/` | List projects |
+| POST | `/api/v1/files/` | Upload a dataset (csv, tsv, xlsx, or a zip of image folders) |
 | POST | `/api/v1/io/export-project` | Export a project as JSON |
 | POST | `/api/v1/io/import-project` | Import an exported project |
 
 ## Docker Deployment
 
+For the server edition only. Put its settings in `src/docker/env` first: the Compose file names one `.env` for each service
+that needs one, and `src/app/.env.example` lists the settings of the app (`env/app/.env`). Then:
+
 ```bash
 cd src/docker
 docker compose up -d
 ```
+
+AI-NO is then at http://127.0.0.1:8080.
 
 To let the worker train on an NVIDIA GPU (the first build downloads a few gigabytes):
 
@@ -347,15 +369,15 @@ COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml
 **Services:**
 | Service | Port | Purpose |
 |---------|------|---------|
-| fastapi | 8000 | API server |
+| fastapi | 8000 (this computer only) | API server |
 | celery-worker | — | Background task execution |
-| celery-beat | — | Periodic task scheduler |
+| celery-beat | — | Periodic task scheduler (no periodic tasks yet) |
 | flower | 5555 | Celery monitoring |
 | postgres | 5432 | Database |
 | rabbitmq | 5672/15672 | Message broker |
-| redis | 6379 | Cache + result backend |
-| qdrant | 6333/6334 | Vector database |
-| nginx | 8080 | Reverse proxy |
+| redis | 6379 | Celery result backend (runs keep their status in PostgreSQL) |
+| qdrant | 6333/6334 | Vector database (not used yet) |
+| nginx | 8080 | Reverse proxy: the address to use |
 
 ## Development
 
@@ -368,24 +390,37 @@ pip install -e ".[dev]"
 
 ### Commands
 
+From `src/`:
+
 ```bash
-# Lint
-ruff check src/app/engine
+# Lint and formatting (both are checked by CI)
+ruff check app
+ruff format app
 
-# Auto-fix
-ruff check --fix <path>
-
-# Tests (requires running DB)
+# Tests. Without a database, those in tests/integration are skipped
 pytest
+TEST_DATABASE_URL="sqlite+aiosqlite:///test.db" pytest
 
-# Dev server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# The local edition
+python -m app.local
+```
 
-# Apply migrations
+The editor, from `src/web/`:
+
+```bash
+npm run dev    # http://localhost:3000, uses the API of a running local edition
+npm test
+```
+
+The server edition without Docker needs PostgreSQL and RabbitMQ, and the settings of `src/app/.env.example`:
+
+```bash
+# from src/app/db/sql/
 alembic upgrade head
 
-# Celery worker
-celery -A celery_app worker --loglevel=info -Q default,workflow_queue
+# from src/
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+celery -A app.celery_app worker --loglevel=info -Q default,workflow_queue
 ```
 
 ## Key Conventions
@@ -395,9 +430,9 @@ celery -A celery_app worker --loglevel=info -Q default,workflow_queue
 - **`type`** in API responses comes from `node_name` → `NODE_REGISTRY` → `node_type` → `NODE_CLASS_REGISTRY`; it is not stored
 - **`selected_output`** stored in `params` for multi-output nodes (e.g., DataLoader has 3 output groups)
 - **`gui_meta`** stores `location_x`, `location_y`, `displayed_name`, and the port set shown on the node (`input_group`, `output_group`), and `direction`, the side its outputs are on (no `children`/`parent`)
-- **Engine classes** are synchronous, called via `asyncio.to_thread()` for async endpoints
+- **Engine classes** are synchronous, and run in the threads of the worker process, never in the API
 - **`self.params`** contains remaining kwargs after BaseNode extracts metadata + user hyperparams merged with defaults
-- **Refresh tokens**: login/refresh revokes ALL previous non-revoked tokens (one active token per user)
+- **Refresh tokens** (server edition): login/refresh revokes ALL previous non-revoked tokens (one active token per user)
 
 ## License
 
