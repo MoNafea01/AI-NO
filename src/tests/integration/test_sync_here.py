@@ -432,3 +432,60 @@ async def test_an_open_page_sees_changes_from_elsewhere_by_itself(computers, sha
         assert b.link.asked == []  # the server is left alone
     finally:
         await b.sync.stop()
+
+
+async def test_new_projects_are_synced_by_themselves(computers, shared):
+    a, b = computers
+    old = new_id()
+    await a.put(old, _project(name="Old"))
+    await a.round()
+    assert not (await a.sync.state())["sync_new"]
+    await a.sync.switch_new(True)
+    assert (await a.sync.state())["sync_new"]
+    new = new_id()
+    await a.put(new, _project(name="New"))
+    await a.round()
+    await b.round()
+    assert await a.status(new) == "synced" and await a.status(old) is None
+    assert "New" in await b.names() and "Old" not in await b.names()
+
+    await a.sync.switch(new, False)  # one can still be stopped
+    await a.round()
+    assert await a.status(new) is None
+
+    a.link.email = "other@b.c"  # who did not choose it
+    assert not (await a.sync.state())["sync_new"]
+    a.link.email = "a@b.c"
+    await a.sync.switch_new(False)
+    later = new_id()
+    await a.put(later, _project(name="Later"))
+    await a.round()
+    assert await a.status(later) is None
+    a.link.email = None
+    with pytest.raises(SyncError):
+        await a.sync.switch_new(True)
+
+
+async def test_everything_here_is_synced_at_once(computers, shared):
+    a, b = computers
+    stopped, never = new_id(), new_id()
+    await a.put(stopped, _project(name="Stopped"))
+    await a.sync.switch(stopped, True)
+    await a.round()
+    await b.round()
+    await a.sync.switch(stopped, False)
+    await b.delete(stopped)  # from the server too
+    await b.round()
+    await a.put(never, _project(name="Never"))
+    await a.round()
+    assert [p["name"] for p in (await a.sync.state())["only_here"]] == ["Stopped", "Never"]
+    a.link.away = True
+    with pytest.raises(AccountError):
+        await a.sync.switch_all()
+    a.link.away = False
+    await a.sync.switch_all()
+    await a.round()
+    await b.round()
+    state = await a.sync.state()
+    assert state["only_here"] == [] and {p["status"] for p in state["projects"]} == {"synced"}
+    assert await a.names() == await b.names() and {"Stopped", "Never"} <= set(await b.names())

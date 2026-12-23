@@ -205,6 +205,7 @@ export interface SyncedProject {
   /** How often it was changed from the server since AI-NO started. */
   received: number;
 }
+type Listed = Pick<Project, "id" | "name" | "kind">;
 export interface Sync {
   signed_in: boolean;
   /** Why the server could not be asked. */
@@ -212,7 +213,11 @@ export interface Sync {
   version: number;
   projects: SyncedProject[];
   /** On the server, and not wanted here. */
-  elsewhere: { id: string; name: string; kind: Project["kind"] }[];
+  elsewhere: Listed[];
+  /** Not synced. */
+  only_here: Listed[];
+  /** Every new project is synced by itself. */
+  sync_new: boolean;
   /** What runs of the server can use; null until it said so. */
   server_compute: Compute | null;
 }
@@ -521,6 +526,8 @@ export const api = {
   sync: () => json<Sync>("GET", "/sync/"),
   syncNow: () => json("POST", "/sync/now"),
   switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
+  syncNew: (on: boolean) => json<Sync>("PUT", "/sync/", { on }),
+  syncAll: () => json<Sync>("POST", "/sync/all"),
   resolveSync: (id: string, keep: SyncChoice) => json<Sync>("POST", `/sync/${id}/resolve`, { keep }),
   installation: () => json<Installation>("GET", "/installation/"),
   /** Installs a version in the background, or removes the one there is. */

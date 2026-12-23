@@ -152,6 +152,7 @@ input[type="checkbox"]:checked::before {
 .settings-part .hint { margin-bottom: 12px; }
 .settings-save { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .settings-save [role="status"] { color: var(--muted); }
+.dialog .names { max-height: 30vh; overflow: auto; margin: 0 0 14px; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .settings-value { margin: 0 0 4px; }
 .versions { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin: 0 0 8px; }
 .versions dd { margin: 0; font-variant-numeric: tabular-nums; }
@@ -168,7 +169,7 @@ input[type="checkbox"]:checked::before {
 .segments label:hover { background: var(--canvas); }
 .segments label:has(:checked) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .segments label:has(:disabled) { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
-.segments + .hint, .torch-row + .hint { margin-top: 8px; }
+.segments + .hint, .torch-row + .hint, .settings fieldset > .button + .hint { margin-top: 8px; }
 .torch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .torch-row .torch-progress { flex: 1; }
 .torch-progress { display: grid; gap: 6px; min-width: 180px; }

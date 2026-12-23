@@ -140,7 +140,7 @@ function Choose(props: { project: Named; status: "changed" | "deleted"; onClose:
   const changed = status === "changed";
   const options: [SyncChoice, string, string][] = changed
     ? [
-        ["both", "Keep both", "The one from the server keeps its name. Yours becomes a project of its own, only on this computer."],
+        ["both", "Keep both", "The one from the server keeps its name. Yours becomes a project of its own."],
         ["here", "Keep the one from this computer", "It replaces the one on the server."],
         ["server", "Keep the one from the server", "Your changes since the last sync are lost."],
       ]
@@ -220,6 +220,89 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
     </FormDialog>
   );
   return { items, dialog };
+}
+
+/** In the settings: what is synced without choosing it for each project. */
+export function SyncSetting() {
+  const sync = useSync();
+  const queryClient = useQueryClient();
+  const server = useQuery({ queryKey: ["account"], queryFn: api.account }).data?.server;
+  const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
+  if (!sync?.signed_in) return null;
+  const left = sync.only_here;
+  const what = left.some((p) => p.kind === "subflow") ? "projects and subflows" : "projects";
+  const count = left.length === 1 ? `1 ${left[0]!.kind}` : `${left.length} ${what}`;
+
+  async function choose(on: boolean) {
+    setError("");
+    try {
+      queryClient.setQueryData(["sync"], await api.syncNew(on));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  return (
+    <>
+      <fieldset>
+        <legend>New projects</legend>
+        <label className="field check">
+          <input type="checkbox" checked={sync.sync_new} onChange={(e) => void choose(e.target.checked)} />
+          <span>
+            Sync new projects automatically
+            <small>
+              What you make or import from now on is sent to <span dir="ltr">{server}</span>. Projects that are already
+              here stay as they are, and Stop syncing in a project's menu still works.
+            </small>
+          </span>
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>Projects on this computer</legend>
+        {left.length ? (
+          <>
+            <p>
+              {count} {left.length === 1 ? "is" : "are"} only on this computer.
+            </p>
+            <button className="button" onClick={() => setAsking(true)}>
+              Sync all projects…
+            </button>
+          </>
+        ) : (
+          <p>All of them are synced.</p>
+        )}
+        <p className="hint">Results, models, history and data files always stay on this computer.</p>
+      </fieldset>
+      {asking && (
+        <FormDialog
+          title={`Sync ${count}?`}
+          submit="Start syncing"
+          blocked={!left.length}
+          onClose={() => setAsking(false)}
+          onSubmit={async () => void queryClient.setQueryData(["sync"], await api.syncAll())}
+        >
+          <p>
+            Their workflows, nodes and settings are sent to <span dir="ltr">{server}</span>, and you find them on every
+            computer where you sign in:
+          </p>
+          <ul className="names">
+            {left.map((p) => (
+              <li key={p.id}>
+                <bdi>{p.name}</bdi>
+                {p.kind === "subflow" && " (subflow)"}
+              </li>
+            ))}
+          </ul>
+        </FormDialog>
+      )}
+    </>
+  );
 }
 
 /** What the user deleted from this computer only. */

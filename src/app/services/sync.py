@@ -13,7 +13,9 @@ from pydantic import ValidationError
 from sqlalchemy import delete, select
 
 from app.core.catalog import SUBFLOW_FRAME
+from app.core.ids import new_id
 from app.db.sql.models.deleted_project import DeletedProject
+from app.db.sql.models.project import Project
 from app.db.sql.models.synced_project import SyncedProject
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.user import UserRepository
@@ -43,6 +45,8 @@ _LOOK = 3
 _WATCHED = 5  # seconds since a page asked
 
 _CONFLICTS = ("changed", "deleted")
+# In the user's preferences: since which id every new project is synced, by account.
+_SYNC_NEW = "sync_new_since"
 
 
 class SyncError(Exception):
@@ -188,6 +192,8 @@ class ProjectSync:
             "version": self._version,
             "projects": projects,
             "elsewhere": elsewhere,
+            "only_here": await self._only_here(on) if who else [],
+            "sync_new": bool(who and await self._new_since(who)),
             "server_compute": self._compute if who else None,
         }
 
@@ -219,6 +225,33 @@ class ProjectSync:
                     raise SyncError("It is not on the server any more", 404)
             await self._forget_deletion(project_id)
             await self._keep(who, project_id, **values)
+
+    async def switch_new(self, on: bool) -> None:
+        """Sync every project made from now on. Those that are here stay as they are."""
+        async with self._busy:
+            who = await self._signed_in()
+            users = UserRepository(self._db)
+            user = await users.only_one()
+            kept = user.preferences or {}
+            since = {**kept.get(_SYNC_NEW, {})}
+            since.pop(" ".join(who), None)
+            if on:
+                since[" ".join(who)] = new_id()  # sorting by id is sorting by creation
+            await users.update(user.id, preferences={**kept, _SYNC_NEW: since})
+
+    async def switch_all(self) -> None:
+        """Sync everything on this computer, also what the user had switched off."""
+        async with self._busy:
+            who = await self._signed_in()
+            status, answer = await self._ask(who, "GET", "/sync/projects")
+            if status != 200:
+                raise SyncError(_reason(answer), 502)
+            there = {p["id"] for p in answer["projects"]}
+            on = {pid for pid, row in (await self._rows(who)).items() if row.on}
+            for project in await self._only_here(on):
+                # Deleted there while it was off here: that is no reason to do so too.
+                forget = {} if project["id"] in there else {"base": None}
+                await self._keep(who, project["id"], on=True, problem=None, **forget)
 
     async def resolve(self, project_id: str, keep: str) -> None:
         """``keep``: "here", "server" or "both", after a project was changed on both sides."""
@@ -284,6 +317,10 @@ class ProjectSync:
         rows = await self._rows(who)
         for pid in there.keys() - rows.keys():
             rows[pid] = await self._keep(who, pid, on=True)
+        if since := await self._new_since(who):
+            for pid in found.keys() - rows.keys():
+                if pid > since:
+                    rows[pid] = await self._keep(who, pid, on=True)
         # A project needs its subflows on the other computers too.
         for pid in self._needed({p: r for p, r in rows.items() if r.on}, found):
             if (pid not in rows or not rows[pid].on) and (pid in found or pid in there):
@@ -424,6 +461,17 @@ class ProjectSync:
 
     async def _ask(self, who, method: str, path: str, body: dict | None = None):
         return await asyncio.to_thread(self._link.request, who, method, path, body)
+
+    async def _new_since(self, who) -> str | None:
+        user = await UserRepository(self._db).only_one()
+        return (user.preferences or {}).get(_SYNC_NEW, {}).get(" ".join(who))
+
+    async def _only_here(self, on) -> list[dict]:
+        """The projects that are not synced."""
+        query = select(Project.id, Project.name, Project.kind).order_by(Project.id)
+        async with self._db() as session:
+            rows = await session.execute(query.where(Project.user_id == await self._user()))
+            return [{"id": i, "name": n, "kind": k} for i, n, k in rows if i not in on]
 
     async def _rows(self, who) -> dict[str, SyncedProject]:
         """For a guest: of whoever was signed in, to show that they wait."""

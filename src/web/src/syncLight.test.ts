@@ -6,7 +6,7 @@ const sync = (error: string | null, ...states: SyncedProject["status"][]): Sync 
   signed_in: true,
   error,
   version: 0,
-  elsewhere: [], server_compute: null,
+  elsewhere: [], only_here: [], sync_new: false, server_compute: null,
   projects: states.map((status, i) => ({ id: String(i), status, problem: null, needed: false, received: 0 })),
 });
 
