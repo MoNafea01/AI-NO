@@ -38,8 +38,10 @@ celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue
 
 ### Running with Docker
 
+From `src/docker/`, with the code of this folder, reloaded after a change (see "Docker Deployment" in the readme):
+
 ```bash
-docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
 ## Code Style

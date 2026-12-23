@@ -368,6 +368,16 @@ COMPOSE_PATH_SEPARATOR=,
 COMPOSE_FILE=docker-compose.yml,docker-compose.gpu.yml
 ```
 
+To work on the server's code without building the image after every change:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+
+The containers then run the code of `src/app` and `src/server`, and restart by themselves after a change to it. Build
+(`--build`) the first time, and after a change to `requirements.txt` or the Dockerfile. The editor is the one that
+`npm run build` left in `src/app/web`. After adding a migration, run `docker compose restart fastapi`.
+
 **Services:**
 | Service | Port | Purpose |
 |---------|------|---------|

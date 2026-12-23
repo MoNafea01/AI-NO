@@ -11,6 +11,8 @@ pytest                        # Unit tests; tests/integration/ needs a database 
                               # and run both before merging; without a DB they are skipped)
 python -m app.local           # Local edition: SQLite, no login, no Docker (http://127.0.0.1:8900)
 uvicorn server.main:app --reload --port 8000  # Server edition; its settings are in server/.env
+# Or in Docker, from src/docker/: runs this code and reloads it
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 python -m server.migrate      # Create or update the database of the server edition
 # web UI, from src/web/ (Node.js):
 npm ci && npm run build       # Type-check and build into src/app/web, which the API serves
