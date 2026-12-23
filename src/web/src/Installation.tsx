@@ -146,6 +146,9 @@ export function QuitButton() {
           <button className="button danger" onClick={() => void quit()}>
             Close AI-NO
           </button>
+          <button className="button quiet" onClick={() => setAsking(false)}>
+            Cancel
+          </button>
         </>
       ) : (
         <button className="button quiet" onClick={() => setAsking(true)}>
