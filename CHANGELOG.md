@@ -2,6 +2,15 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.4.1
+
+Clearer syncing when you use more than one account.
+
+- A project that was synced with another account says so, instead of "Can't be synced", and you can sync a copy of it with the account you use now
+- Starting to sync a project while you work offline now says to go online first
+- Fixed copies of subflows with several versions: each version keeps its own settings
+- Exported project files have a new format, so files exported by earlier versions can't be imported
+
 ## 0.4.0
 
 Work offline when you want to.
