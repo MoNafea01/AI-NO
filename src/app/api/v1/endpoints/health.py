@@ -14,4 +14,5 @@ async def health_check():
         "service": "AI-NO",
         "mode": "local" if settings.is_local else "cloud",
         "can_run": settings.can_run,
+        "can_upload": settings.can_upload,
     }

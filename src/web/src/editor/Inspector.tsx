@@ -253,7 +253,8 @@ const usedBefore = (node: string, param: string) =>
   NEWER.has(param) || (param === "random_state" && SEEDED.has(node));
 
 function FilePicker(props: { pid: string; value: unknown; onChange: (value: string) => void }) {
-  const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid) });
+  const { canUpload } = useAccount();
+  const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid), enabled: canUpload });
   const queryClient = useQueryClient();
   const toast = useToast();
   const chooser = useRef<HTMLInputElement>(null);
@@ -295,23 +296,25 @@ function FilePicker(props: { pid: string; value: unknown; onChange: (value: stri
           ))}
         </select>
       </label>
-      <div className="upload-here">
-        <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
-          {busy ? "Uploading…" : "Upload a file…"}
-        </button>
-        <small>CSV, TSV, Excel, or a zip of images. It is added to the Data tab too.</small>
-        <input
-          ref={chooser}
-          type="file"
-          hidden
-          accept=".csv,.tsv,.xlsx,.zip"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void upload(file);
-            e.target.value = "";
-          }}
-        />
-      </div>
+      {canUpload && (
+        <div className="upload-here">
+          <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
+            {busy ? "Uploading…" : "Upload a file…"}
+          </button>
+          <small>CSV, TSV, Excel, or a zip of images. It is added to the Data tab too.</small>
+          <input
+            ref={chooser}
+            type="file"
+            hidden
+            accept=".csv,.tsv,.xlsx,.zip"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void upload(file);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      )}
       {replacing && (
         <FormDialog
           title={`Replace ${replacing.name}?`}

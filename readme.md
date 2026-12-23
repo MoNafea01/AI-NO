@@ -416,6 +416,23 @@ Without the second file, the containers keep the code they were built with: afte
 
 The second file also turns running on. To see the server without it, set `ALLOW_RUNS=false` in `src/docker/.env`.
 
+### The server on the internet
+
+The repository is ready for [Vercel](https://vercel.com), with a database of [Neon](https://neon.com). Both have a
+free plan; Vercel's is only for personal, non-commercial use. This server keeps accounts and projects. It runs nothing
+and keeps no data files.
+
+1. In Vercel, choose **Add New → Project** and import this repository. Leave the root folder and the preset as they are.
+2. Under **Environment Variables**, add `SECRET_KEY` as a secret. Make one with
+   `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Then choose **Deploy**. This first try stops with
+   "DATABASE_URL is missing".
+3. In the project, open **Storage**, create a **Neon** database on the free plan in Frankfurt, with **Auth** off, and
+   connect it to the project for **Production** only. Vercel then knows `DATABASE_URL` by itself.
+4. Under **Deployments**, open the menu of the last one and choose **Redeploy**.
+
+`https://<your project>.vercel.app/api/v1/health` then answers `"status":"ok"`. From then on, every merge to `main`
+updates the tables and publishes the new version.
+
 **Services:**
 | Service | Port | Purpose |
 |---------|------|---------|

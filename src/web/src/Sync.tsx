@@ -13,7 +13,10 @@ function useSync(): Sync | undefined {
     queryFn: api.sync,
     enabled: isLocal,
     // Something can come from another computer only while somebody is signed in.
-    refetchInterval: (q) => (q.state.data?.signed_in ? 4000 : false),
+    refetchInterval: ({ state: { data } }) => {
+      if (!data?.signed_in) return false;
+      return !data.error && data.projects.some((p) => p.status === "waiting") ? 1000 : 4000;
+    },
   }).data;
 }
 

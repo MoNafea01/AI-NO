@@ -43,7 +43,6 @@ server = [
     "python-jose[cryptography]>=3.3.0",
     "bcrypt>=4.0.0",
     "email-validator>=2.0.0",
-    "slowapi>=0.1.9",
     "prometheus-fastapi-instrumentator>=7.0.0",
     # Planned: building workflows with a language model
     "groq>=0.33.0",

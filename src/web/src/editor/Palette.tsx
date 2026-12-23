@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { useAccount } from "../App";
 import { api, ApiError, type Component, type DataFile } from "../api";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, useToast } from "../ui";
@@ -117,7 +118,8 @@ function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: N
 }
 
 function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) {
-  const files = useQuery({ queryKey: ["files", pid], queryFn: () => api.files(pid) });
+  const { canUpload } = useAccount();
+  const files = useQuery({ queryKey: ["files", pid], queryFn: () => api.files(pid), enabled: canUpload });
   const queryClient = useQueryClient();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -140,6 +142,13 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
     }
   }
 
+  if (!canUpload) {
+    return (
+      <div className="palette-body">
+        <p className="hint">This server keeps no data files. Add yours in AI-NO on your computer.</p>
+      </div>
+    );
+  }
   return (
     <div
       className={`palette-body${over ? " drop-here" : ""}`}

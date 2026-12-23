@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "regions": ["fra1"],
+  "git": { "deploymentEnabled": { "main": true, "**": false } },
+  "functions": {
+    "src/vercel_app.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{.github/**,assets/**,chatbot/**,cli/**,installer/**,postman/**,src/docker/**,src/examples/**,src/tests/**,src/web/**,*.ipynb,*.md}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}

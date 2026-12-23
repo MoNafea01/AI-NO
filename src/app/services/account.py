@@ -10,6 +10,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -23,7 +24,8 @@ from app.services.credentials import credentials
 
 logger = logging.getLogger(__name__)
 
-_CHECK_EVERY = 30  # seconds
+_CHECK_EVERY = 1800  # seconds; each time wakes up the server
+_CHECK_OFFLINE = 30
 
 
 class AccountError(Exception):
@@ -82,7 +84,8 @@ class AccountLink:
         """Asks the server too, now and then, when somebody is signed in."""
         with self._lock:
             self._load()
-            if self._session and time.monotonic() - self._checked_at > _CHECK_EVERY:
+            every = _CHECK_EVERY if self._online else min(_CHECK_EVERY, _CHECK_OFFLINE)
+            if self._session and time.monotonic() - self._checked_at > every:
                 self._check()
             return {
                 "server": self._url,
@@ -148,6 +151,9 @@ class AccountLink:
             status, answer = self._open(method, path, data, {"Authorization": f"Bearer {used}"})
             if status != 401:
                 break
+        self._online, self._checked_at = True, time.monotonic()
+        if status == 413:  # answered by what is in front of the server
+            return status, {"detail": "This project is too large for the server"}
         try:
             return status, json.loads(answer) if answer else None
         except ValueError:
@@ -171,7 +177,9 @@ class AccountLink:
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         headers = {"Content-Type": "application/json", "User-Agent": "AI-NO", **headers}
-        request = urllib.request.Request(f"{self._url}/api/v1{path}", data, headers, method=method)
+        # Windows tries "localhost" as ::1 first, and waits 2 seconds if only 127.0.0.1 answers.
+        place = re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", self._url, flags=re.I)
+        request = urllib.request.Request(f"{place}/api/v1{path}", data, headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=30) as answer:
                 return answer.status, answer.read()

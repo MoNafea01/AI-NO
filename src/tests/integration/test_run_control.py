@@ -163,26 +163,44 @@ async def test_password_rules(client, user_a):
     assert r.status_code == 401
 
 
-async def test_changing_the_api_key_header_does_not_reset_the_login_limit(client):
-    from server.security import limiter
+@pytest.fixture
+def limits(monkeypatch):
+    from server import security
 
-    limiter.enabled = True
-    limiter.reset()
-    try:
-        codes = [
-            (
-                await client.post(
-                    "/api/v1/auth/login",
-                    data={"username": "n@test.com", "password": "wrong"},
-                    headers={"X-API-Key": str(i)},
-                )
-            ).status_code
-            for i in range(12)
-        ]
-    finally:
-        limiter.reset()
-        limiter.enabled = False
-    assert codes[0] == 401 and codes[-1] == 429
+    monkeypatch.setattr(security.limiter, "enabled", True)
+    now = [60_000_000.0]
+    monkeypatch.setattr(security.time, "time", lambda: now[0])
+    return now
+
+
+async def _login(client, **headers):
+    data = {"username": "n@test.com", "password": "wrong"}
+    return (await client.post("/api/v1/auth/login", data=data, headers=headers)).status_code
+
+
+async def test_a_header_of_the_caller_does_not_reset_the_login_limit(client, limits):
+    names = {"X-API-Key", "X-Forwarded-For"}
+    codes = [await _login(client, **{n: str(i) for n in names}) for i in range(11)]
+    assert codes == [401] * 10 + [429]
+    r = await client.post("/api/v1/auth/recovery/question", json={"email": "n@test.com"})
+    assert r.status_code == 404  # each has a count of its own
+    limits[0] += 60
+    assert await _login(client) == 401
+
+
+async def test_behind_a_proxy_each_caller_has_a_limit(client, limits, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "CLIENT_ADDRESS_HEADER", "X-Forwarded-For")
+    codes = [await _login(client, **{"X-Forwarded-For": "1.1.1.1"}) for _ in range(11)]
+    assert codes[-1] == 429
+    assert await _login(client, **{"X-Forwarded-For": "2.2.2.2"}) == 401
+
+
+async def test_starting_too_many_runs_is_refused(client, limits):
+    url = "/api/v1/workflows/{0}/{0}/run".format("0192f0c1-2b3a-7c4d-8e5f-000000000001")
+    codes = [(await client.post(url, json=[])).status_code for _ in range(31)]
+    assert codes[-1] == 429
 
 
 @pytest.mark.parametrize("variable", ["ENV", "environment"])

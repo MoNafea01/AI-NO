@@ -78,7 +78,7 @@ def add_libraries() -> None:
     shutil.rmtree(target / "bin", ignore_errors=True)
 
 
-SERVER_LIBRARIES = ("asyncpg", "psycopg2", "celery", "redis", "jose", "bcrypt", "slowapi")
+SERVER_LIBRARIES = ("asyncpg", "psycopg2", "celery", "redis", "jose", "bcrypt")
 
 
 def check_no_server_code() -> None:

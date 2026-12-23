@@ -169,3 +169,35 @@ def test_the_places_that_keep_the_session(store, tmp_path, monkeypatch):
         store.delete(name)
     assert store.read(name) is None
     store.delete(name)
+
+
+def test_what_is_too_large_for_the_server_is_said(store, monkeypatch):
+    link = AccountLink()
+    link._url, link._session = "https://server.test", {"email": EMAIL, "user_id": "1"}
+    link._access = "token"
+    monkeypatch.setattr(link, "who", lambda: "1")
+    monkeypatch.setattr(link, "_open", lambda *a: (413, b"Request Entity Too Large"))
+    status, answer = link.request("1", "PUT", "/sync/x", {})
+    assert status == 413 and "too large" in answer["detail"]
+
+
+@pytest.mark.parametrize(
+    ("server", "asked"),
+    [
+        ("http://localhost:8000", "http://127.0.0.1:8000"),
+        ("https://localhost.example.com", "https://localhost.example.com"),
+    ],
+)
+def test_localhost_is_asked_by_its_number(store, monkeypatch, server, asked):
+    opened = []
+
+    def urlopen(request, timeout):
+        opened.append(request.full_url)
+        raise OSError
+
+    monkeypatch.setattr(account.urllib.request, "urlopen", urlopen)
+    link = AccountLink()
+    link._url = server
+    with pytest.raises(account._OfflineError):
+        link._open("GET", "/health", None, {})
+    assert opened == [f"{asked}/api/v1/health"]

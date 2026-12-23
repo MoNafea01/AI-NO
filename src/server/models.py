@@ -40,3 +40,13 @@ class RefreshToken(ServerBase):
     expires_at = Column(UtcDateTime, nullable=False)
     revoked = Column(Boolean, nullable=False, default=False)
     created_at = Column(UtcDateTime, server_default=func.now(), nullable=False)
+
+
+class RateLimit(ServerBase):
+    """How often somebody asked for something in a minute. See ``security.RateLimiter``."""
+
+    __tablename__ = "rate_limits"
+
+    key = Column(String(64), primary_key=True)
+    minute = Column(Integer, nullable=False)  # since 1970
+    count = Column(Integer, nullable=False)

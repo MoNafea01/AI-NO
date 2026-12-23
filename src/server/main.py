@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from prometheus_fastapi_instrumentator import Instrumentator
-from slowapi.errors import RateLimitExceeded
 
 from app.application import build_application, open_database
 from app.core.auth import get_current_user, may_start_run
@@ -14,7 +13,7 @@ from app.core.config import settings
 from app.core.web import mount_web_ui
 
 from .endpoints import auth_router
-from .security import limit_runs, limiter, rate_limit_exceeded_handler, signed_in_user
+from .security import limit_runs, signed_in_user
 from .sync import sync_router
 from .tasks import execute_workflow
 
@@ -43,9 +42,6 @@ def create_application() -> FastAPI:
     # Without the first one the app refuses every request, see ``app/core/auth.py``.
     app.dependency_overrides[get_current_user] = signed_in_user
     app.dependency_overrides[may_start_run] = limit_runs
-
-    app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
     Instrumentator(
         should_group_status_codes=True,

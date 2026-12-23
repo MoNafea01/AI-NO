@@ -1,0 +1,36 @@
+# Only for the server on Vercel, which reads this file in the root folder of the repository.
+# The project itself is described in src/pyproject.toml. No scikit-learn, pandas or PyTorch
+# here: this server does not run workflows, and has room for 500 MB.
+[project]
+name = "aino-server"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "fastapi==0.115.5",
+    "pydantic==2.10.3",
+    "pydantic-settings==2.6.1",
+    "sqlalchemy[asyncio]==2.0.36",
+    "alembic==1.14.0",
+    "asyncpg==0.30.0",
+    "psycopg2-binary==2.9.10",
+    "python-dotenv==1.0.1",
+    "python-multipart==0.0.9",
+    "structlog==24.4.0",
+    "prometheus-fastapi-instrumentator==7.0.0",
+    "celery==5.5.3",
+    "python-jose[cryptography]>=3.3.0",
+    "bcrypt>=4.0.0",
+    "email-validator>=2.0.0",
+]
+
+[tool.vercel]
+entrypoint = "src.vercel_app:app"
+
+[tool.vercel.scripts]
+build = "python src/vercel_build.py"
+
+# The files of the web UI have nothing to protect: Vercel gives them out without waking up
+# the server.
+[tool.vercel.fastapi.static]
+cdn = true
+exclude = true
