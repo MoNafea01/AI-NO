@@ -2,6 +2,14 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.4.0
+
+Work offline when you want to.
+
+- Work offline, in the menu under your name and in Settings, Sync, stops syncing and looking for updates until you choose Go online. Your projects, runs and other settings work as always
+- What you changed meanwhile is synced when you go online. If a project was changed in two places, you choose which one to keep
+- AI-NO asks the server less when you are not using it: after a minute without a touch it asks less often, after five minutes not at all, and it catches up as soon as you come back
+
 ## 0.3.2
 
 Neural networks on an NVIDIA GPU work in the installed app.
