@@ -41,6 +41,8 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   repositories and the engine are shared: no PostgreSQL-only SQL or column types there. Use
   `db/sql/column_types.py` (`IdType`, `JsonB`, `UtcDateTime`) and `WorkflowRunRepository`'s
   `_lock_workflow` instead of `FOR UPDATE`.
+- A query that returns several rows needs an `ORDER BY` if their order matters (`Node.id` is the order of creation):
+  PostgreSQL changes it after updates. The tests make SQLite give unordered rows the other way round.
 - Create engines with `db/sql/setup.py`; it turns on foreign keys and WAL for SQLite.
 - Migrations run on both databases (SQLite goes through alembic batch mode). The first one,
   `c1d2e3f4a5b6`, creates every table; `test_migrations.py` checks that together they make what

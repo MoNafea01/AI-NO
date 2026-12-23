@@ -17,6 +17,7 @@ class ProjectRepository(BaseRepository[Project]):
             result = await session.execute(
                 select(Project)
                 .where(Project.user_id == user_id, Project.kind == "project")
+                .order_by(Project.id)
                 .offset(skip)
                 .limit(limit)
             )

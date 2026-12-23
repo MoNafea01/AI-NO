@@ -125,7 +125,9 @@ async def unpack(session_factory, frame: Node) -> None:
     Results stay: every node still gets the same values.
     """
     async with session_factory() as session:
-        rows = await session.execute(select(Node).where(Node.workflow_id == frame.workflow_id))
+        rows = await session.execute(
+            select(Node).where(Node.workflow_id == frame.workflow_id).order_by(Node.id)
+        )
         nodes = list(rows.scalars().all())
         inner = [n for n in nodes if n.parent_id == frame.id]
         ports = {n.id: n for n in inner if n.node_name in (SUBFLOW_INPUT, SUBFLOW_OUTPUT)}

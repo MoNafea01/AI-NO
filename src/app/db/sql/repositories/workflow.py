@@ -79,7 +79,7 @@ class WorkflowRepository(BaseRepository[Workflow]):
             await session.flush()
 
             nodes_result = await session.execute(
-                select(Node).where(Node.workflow_id == workflow_id)
+                select(Node).where(Node.workflow_id == workflow_id).order_by(Node.id)
             )
 
             old_to_new: dict[str, str] = {}
