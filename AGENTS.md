@@ -326,6 +326,10 @@ src/server/            # Not in what users install
   cancelling. `create_run` and `sync_start` lock the workflow row to enforce it, so never
   create or restart a run any other way. A node that outlives its run saves nothing
   (`cancellation.raise_if_run_over`).
+- A run holds the flows it is about (`WorkflowRun.node_ids`, found by `dag.flows_to_run` when it is created): every
+  node connected to one that has to run. Until it ends, changing their parameters or cables, or deleting them, is a
+  409 (`_helpers.require_not_running`), and the editor refuses it first (`useWorkflow.ts::free`). Moving and renaming
+  are fine, and so is everything in the other flows. A node added meanwhile waits for the next run.
 - A run fails itself shortly before `RUN_TIME_LIMIT`, because the process is then
   killed without warning. If the worker died, `expire_stale` fails the run once it is past
   the limit; it is called when a run is read or a new one is requested.

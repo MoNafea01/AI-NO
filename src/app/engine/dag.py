@@ -7,9 +7,11 @@ No database access — pure data transformations only.
 import hashlib
 import json
 import logging
+import os
 from collections import deque
 from collections.abc import Callable
 
+from app.core.catalog import SUBFLOW_FRAME
 from app.core.ports import ref_node_id
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,30 @@ def build_dag(nodes: list) -> dict[str, set[str]]:
             if parent_id in existing and parent_id != n.id:
                 dag[parent_id].add(n.id)
     return dag
+
+
+def result_is_lost(node) -> bool:
+    """Whether a completed node's file was deleted from outside."""
+    path = (node.payload or {}).get("node_data")
+    return node.status == "completed" and bool(path) and not os.path.exists(path)
+
+
+def flows_to_run(nodes: list, changed_node_ids: list[str]) -> set[str]:
+    """The nodes of every flow that a run is about: all that are connected to a node it starts from.
+
+    A subflow's frame is one of them if a node in it is.
+    """
+    frames = {n.id for n in nodes if n.node_name == SUBFLOW_FRAME}
+    steps = [n for n in nodes if n.id not in frames]
+    changed = set(changed_node_ids)
+    if changed:
+        start = [n.id for n in steps if n.id in changed or n.parent_id in changed]
+    else:
+        start = [n.id for n in steps if n.status != "completed" or result_is_lost(n)]
+    dag = build_dag(steps)
+    parents = find_parents(dag)
+    found = find_downstream({nid: dag[nid] | parents[nid] for nid in dag}, start)
+    return found | {n.parent_id for n in steps if n.id in found and n.parent_id}
 
 
 def find_parents(dag: dict[str, set[str]]) -> dict[str, set[str]]:

@@ -38,7 +38,7 @@ from ...schemas.response import (
     WorkflowDetailResponse,
     WorkflowResponse,
 )
-from ._helpers import build_snapshot, node_response, node_result
+from ._helpers import build_snapshot, node_response, node_result, require_not_running
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
 
@@ -75,6 +75,7 @@ def _run_state(run) -> dict:
         "workflow_id": run.workflow_id,
         "status": run.status,
         "changed_node_ids": run.changed_node_ids,
+        "node_ids": run.node_ids or [],
         "error": run.error,
         "steps": [
             {
@@ -519,6 +520,10 @@ async def restore_snapshot(
     if not snap or snap.workflow_id != workflow_id:
         raise HTTPException(status_code=404, detail="Snapshot not found")
 
+    nodes = await NodeRepository(request.app.state.db_client).get_by_workflow(
+        workflow_id=workflow_id, project_id=project_id
+    )
+    await require_not_running(request, project_id, {n.id for n in nodes})
     return await _apply_snapshot(request, wf_repo, project_id, workflow_id, snap)
 
 

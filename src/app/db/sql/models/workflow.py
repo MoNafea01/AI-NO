@@ -49,6 +49,8 @@ class WorkflowRun(SQLAlchemyBase, TimestampMixin):
     status = Column(String(32), nullable=False, default="pending")
     # pending | running | completed | completed_with_errors | failed | cancelling | cancelled
     changed_node_ids = Column(JSON, default=list)
+    # Every node of the flows it runs, see ``dag.flows_to_run``. They cannot be edited meanwhile.
+    node_ids = Column(JSON, default=list)
     result = Column(JsonB, nullable=True)
     error = Column(Text, nullable=True)
 

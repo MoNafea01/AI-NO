@@ -6,7 +6,7 @@ import logging
 from fastapi import HTTPException, Request
 
 from app.core.ids import Id
-from app.db.sql.repositories.workflow import WorkflowStepRepository
+from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.configs.ports import key_of
 
 from ...schemas.response import NodeResponse, NodeResultResponse
@@ -147,3 +147,20 @@ async def create_pending_node(
     response = node_response(node)
     response.message = message
     return response
+
+
+async def nodes_in_use(request: Request, project_id: str) -> set[str]:
+    """The nodes of a project that are being run, with all that is connected to them."""
+    return await WorkflowRunRepository(request.app.state.db_client).nodes_in_use(project_id)
+
+
+def running_error() -> HTTPException:
+    return HTTPException(
+        status_code=409, detail="This flow is running. Wait until it ends, or stop it"
+    )
+
+
+async def require_not_running(request: Request, project_id: str, node_ids: set[str]) -> None:
+    """A run works with the nodes as they were when it began, so changing them would not match its results."""
+    if node_ids & await nodes_in_use(request, project_id):
+        raise running_error()

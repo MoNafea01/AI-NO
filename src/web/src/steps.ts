@@ -111,6 +111,12 @@ export function patchesOf(edits: Edit[], nodes: Shape[]): Map<string, NodePatch>
   return patches as Map<string, NodePatch>;
 }
 
+/** The nodes whose results undoing or redoing the step would make out of date, or take away. */
+export const resultsChangedBy = ({ created, deleted, edits }: Step): string[] => [
+  ...[...created, ...deleted].map((n) => n.id),
+  ...edits.filter((e) => e.part !== "gui_meta").map((e) => e.id),
+];
+
 /** Says what a step did, as in "Move Split". */
 export function describeStep({ created, deleted, edits, restored }: Step, nodes: Shape[]): string {
   if (restored) return `Restore ${restored.name}`;

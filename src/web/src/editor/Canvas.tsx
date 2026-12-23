@@ -341,6 +341,11 @@ export function Canvas(props: {
       onClickConnectStart={(event, { nodeId, handleId, handleType }) => {
         if (handleType === "target" && nodeId && handleId) pick(event, nodeId, handleId);
       }}
+      onBeforeDelete={async ({ nodes: chosen, edges }) => {
+        const gone = new Set(chosen.map((n) => n.id));
+        // The cables of a deleted node come along, and only matter where they end in another one.
+        return store.free([...gone, ...edges.filter((e) => !gone.has(e.target)).map((e) => toConnection(e).target)]);
+      }}
       onDelete={({ nodes: chosen, edges }) => {
         const gone = new Set(chosen.map((n) => n.id));
         const cut = edges.filter((e) => !gone.has(e.source) && !gone.has(e.target));

@@ -33,6 +33,7 @@ from app.engine.dag import (
     compute_node_hash,
     find_downstream,
     find_parents,
+    result_is_lost,
 )
 from app.engine.recompute import execution_inputs, file_fingerprint, recompute_reason
 from app.engine.repositories.execution import EnginePersistence
@@ -99,6 +100,9 @@ def run_workflow_job(
             return {"status": "not_started", "run_id": run_id}
 
         nodes = NodeRepository.sync_get_by_workflow(project_id, workflow_id)
+        # What was added since the run was asked for waits for the next one.
+        included = WorkflowRunRepository.sync_node_ids(run_id)
+        nodes = [n for n in nodes if n.id in included]
         # A subflow stands for the nodes in it, and is not run itself.
         frames = {n.id for n in nodes if n.node_name == catalog.SUBFLOW_FRAME}
         nodes = [n for n in nodes if n.id not in frames]
@@ -122,9 +126,7 @@ def run_workflow_job(
         if changed_node_ids:
             needed &= find_downstream(parents, find_downstream(dag, changed_node_ids))
         unfinished = {
-            n.id
-            for n in nodes
-            if n.id in needed and (n.status != "completed" or _result_is_lost(n))
+            n.id for n in nodes if n.id in needed and (n.status != "completed" or result_is_lost(n))
         }
         outdated = find_downstream(dag, {*changed_node_ids, *unfinished}) & node_map.keys()
         NodeRepository.sync_reset_status_batch(outdated)
@@ -269,12 +271,6 @@ def _time_out(run_id: str, limit: int, unfinished: list[str]) -> dict:
 
 def _title(node) -> str:
     return catalog.title(node.node_name, (node.gui_meta or {}).get("displayed_name"))
-
-
-def _result_is_lost(node) -> bool:
-    """Whether a completed node's file was deleted from outside."""
-    path = (node.payload or {}).get("node_data")
-    return node.status == "completed" and bool(path) and not os.path.exists(path)
 
 
 def _record_not_run(run_id: str, node, status: str, reason: str) -> None:

@@ -541,11 +541,6 @@ export function describe(output: Output): string {
 
 // ── Parameters ──────────────────────────────────────────────────────
 
-/** Parameters the engine keeps for itself; the user never edits them. */
-const INTERNAL = new Set(["model_name", "model_type", "preprocessor_name", "preprocessor_type", "task", "saved_id"]);
-
-export const isInternalParam = (name: string) => INTERNAL.has(name);
-
 export function showParam(value: unknown): string {
   if (value === null || value === undefined) return "";
   return Array.isArray(value) ? value.join(", ") : String(value);

@@ -5,7 +5,7 @@ import { Edits } from "../edits";
 import {
   type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
-import { describeStep, patchesOf, possible, reversed, type Shape, Steps } from "../steps";
+import { describeStep, patchesOf, possible, resultsChangedBy, reversed, type Shape, Steps } from "../steps";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
@@ -151,6 +151,17 @@ export function useWorkflow(pid: string, wid: string) {
   }, [edits]);
 
   // ── Editing ──
+  const inUse = useRef<Set<string> | "all">(new Set()); // what is being run; all of it until the server says
+  /** Whether these can be changed now. A run works with its nodes as they were when it began. */
+  const free = useCallback(
+    (ids: Iterable<string>) => {
+      const used = inUse.current;
+      if (![...ids].some((id) => used === "all" || used.has(id))) return true;
+      toast("This flow is running. Wait until it ends, or stop it, to change it.");
+      return false;
+    },
+    [toast],
+  );
   const [, showSteps] = useState(0);
   const steps = useMemo(() => new Steps(wid, current, () => showSteps((n) => n + 1)), [current, wid]);
   const note = useCallback((): void => {
@@ -168,21 +179,23 @@ export function useWorkflow(pid: string, wid: string) {
   );
   const patch = useCallback(
     (id: string, values: NodePatch) => {
+      if ((values.params || values.in_ports) && !free([id])) return;
       note();
       put(id, values);
     },
-    [note, put],
+    [free, note, put],
   );
 
   /** In a used subflow: make parameters that were changed here follow the subflow again. */
   const resetParams = useCallback(
     async (id: string, names: string[]) => {
+      if (!free([id])) return;
       const node = await save(() => api.resetParams(id, names));
       if (!node) return;
       note();
       change((nodes) => nodes.map((n) => (n.id === id ? { ...n, params: node.params, status: node.status } : n)));
     },
-    [change, note, save],
+    [change, free, note, save],
   );
 
   const adding = useRef(0);
@@ -256,6 +269,7 @@ export function useWorkflow(pid: string, wid: string) {
 
   const disconnect = useCallback(
     (removed: Connection[]) => {
+      if (!free(removed.map((c) => c.target))) return;
       for (const id of new Set(removed.map((c) => c.target))) {
         const inputs = new Set(removed.filter((c) => c.target === id).map((c) => c.input));
         const node = current().find((n) => n.id === id);
@@ -265,14 +279,14 @@ export function useWorkflow(pid: string, wid: string) {
         });
       }
     },
-    [current, patch],
+    [current, free, patch],
   );
 
   /** Show another set of ports. Cables move to the port with the same value, or are cut if there is none. */
   const setLayout = useCallback(
     (id: string, component: Component | undefined, side: "inputs" | "outputs", layout: number) => {
       const node = current().find((n) => n.id === id);
-      if (!node) return;
+      if (!node || !free([id])) return;
       const all = connections(current());
       const used = all.filter((c) => c.source === id);
       const before = {
@@ -301,7 +315,7 @@ export function useWorkflow(pid: string, wid: string) {
         action: { label: "Undo", run: () => void travel.current("undo", step) },
       });
     },
-    [current, disconnect, patch, steps, toast],
+    [current, disconnect, free, patch, steps, toast],
   );
 
   /** Take nodes away, and the cables to them. A subflow goes with everything in it. */
@@ -325,6 +339,7 @@ export function useWorkflow(pid: string, wid: string) {
 
   const remove = useCallback(
     (ids: string[]) => {
+      if (!free(ids)) return;
       const step = steps.note();
       const deleted = erase(ids);
       if (!deleted.length) return;
@@ -332,7 +347,7 @@ export function useWorkflow(pid: string, wid: string) {
         action: { label: "Undo", run: () => void travel.current("undo", step) },
       });
     },
-    [erase, steps, toast],
+    [erase, free, steps, toast],
   );
 
   /**
@@ -401,6 +416,7 @@ export function useWorkflow(pid: string, wid: string) {
         toast(`Stop the run first: this would replace the nodes that are running.`);
         return;
       }
+      if (next && !free(resultsChangedBy(next))) return;
       const moved = steps.move(way, id);
       if (!moved) return;
       const wanted = () => (way === "undo" ? reversed(steps.find(moved.id)!) : steps.find(moved.id)!);
@@ -470,6 +486,7 @@ export function useWorkflow(pid: string, wid: string) {
           runId,
           (state) => {
             last = state;
+            inUse.current = new Set(isActive(state.status) ? state.node_ids : []);
             setRun(state);
             change((nodes) => withRun(nodes, state));
             const done = state.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
@@ -503,9 +520,10 @@ export function useWorkflow(pid: string, wid: string) {
   const start = useCallback(
     async (nodeIds: string[] = []) => {
       await settled(); // run what is on the screen
+      inUse.current = "all";
       try {
         const { run_id } = await api.run(pid, wid, nodeIds);
-        setRun({ id: run_id, status: "pending", error: null, steps: [] });
+        setRun({ id: run_id, status: "pending", error: null, node_ids: [], steps: [] });
         const ended = await follow(run_id);
         if (ended?.status !== "completed" || ended.steps.length) return;
         // Nothing had to run. Keep showing what the run before it did, instead of "Reused" everywhere.
@@ -513,6 +531,8 @@ export function useWorkflow(pid: string, wid: string) {
         toast("Nothing to run: no node has changed since its last run.");
       } catch (e) {
         toast(errorText(e), { tone: "bad" });
+      } finally {
+        if (inUse.current === "all") inUse.current = new Set();
       }
     },
     [follow, pid, run, settled, toast, wid],
@@ -543,6 +563,7 @@ export function useWorkflow(pid: string, wid: string) {
     };
   }, [follow, pid, wid]);
 
+  const locked = useMemo(() => new Set(run && isActive(run.status) ? run.node_ids : []), [run]);
   const results = useMemo(
     () => new Map((resultsQuery.data ?? []).map((r) => [r.node_id, r])),
     [resultsQuery.data],
@@ -553,6 +574,8 @@ export function useWorkflow(pid: string, wid: string) {
     nodes: nodesQuery.data,
     error: nodesQuery.error,
     running: run !== null && isActive(run.status),
+    /** The nodes that cannot be changed while they are being run. `free` also says so on the screen. */
+    locked, free,
     /** Resolves once every edit made so far has reached the server. */
     settled,
     patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, remove, start, cancel,

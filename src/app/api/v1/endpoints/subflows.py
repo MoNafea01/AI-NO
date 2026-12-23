@@ -43,7 +43,7 @@ from ...schemas.response import (
     SubflowVersionNodes,
     SubflowVersionResponse,
 )
-from ._helpers import build_snapshot, node_response
+from ._helpers import build_snapshot, node_response, require_not_running
 
 subflows_router = APIRouter(prefix="/subflows", tags=["subflows"])
 
@@ -107,6 +107,7 @@ async def make_subflow_from_nodes(
         raise HTTPException(
             status_code=400, detail="A subflow cannot be used inside another subflow yet"
         )
+    await require_not_running(request, project.id, set(body.node_ids))
     try:
         subflow, version, node_id = await make_subflow(
             request.app.state.db_client,

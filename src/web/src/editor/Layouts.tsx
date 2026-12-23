@@ -40,7 +40,7 @@ export function Layouts({ node, component, store }: { node: ApiNode; component?:
           {all.length > 1 ? (
             <label className="field">
               {label}
-              <select value={value} onChange={(e) => store.setLayout(node.id, component, side, Number(e.target.value))}>
+              <select value={value} disabled={store.locked.has(node.id)} onChange={(e) => store.setLayout(node.id, component, side, Number(e.target.value))}>
                 {all.map((group, i) => (
                   <option key={group.name} value={i}>
                     {group.name}
