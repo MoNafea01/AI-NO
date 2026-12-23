@@ -167,7 +167,7 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
         and block the workflow.
         """
         cutoff = datetime.now(timezone.utc) - timedelta(
-            seconds=settings.CELERY_TASK_TIME_LIMIT + _STALE_GRACE_SECONDS
+            seconds=settings.RUN_TIME_LIMIT + _STALE_GRACE_SECONDS
         )
         async with self.session_factory() as session:
             result = await session.execute(

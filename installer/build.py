@@ -75,6 +75,20 @@ def add_libraries() -> None:
     shutil.rmtree(target / "bin", ignore_errors=True)
 
 
+SERVER_LIBRARIES = ("asyncpg", "psycopg2", "celery", "redis", "jose", "bcrypt", "slowapi")
+
+
+def check_no_server_code() -> None:
+    """What a user installs holds nothing that only the server needs."""
+    text = "".join(f.read_text("utf-8") for f in (APP / "app").rglob("*.py"))
+    imported = set(re.findall(r"^\s*(?:from|import) (\w+)", text, re.M))
+    libraries = {p.name for p in (APP / "python" / "Lib" / "site-packages").iterdir()}
+    found = (imported | libraries) & {"server", *SERVER_LIBRARIES}
+    found |= {str(p.relative_to(APP)) for p in (APP / "app").rglob(".env*")}
+    if found or (APP / "server").exists():
+        sys.exit(f"Server code got into the installer: {', '.join(sorted(found)) or 'server'}")
+
+
 def add_app() -> None:
     if not (SRC / "app" / "web" / "index.html").is_file():
         sys.exit("Build the web UI first: npm run build in src/web")
@@ -109,6 +123,7 @@ def main() -> None:
     add_python()
     add_libraries()
     add_app()
+    check_no_server_code()
     size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file())
     print(f"{APP}: {size / 1e6:.0f} MB")
     if inno:

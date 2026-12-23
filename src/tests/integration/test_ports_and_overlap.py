@@ -186,7 +186,7 @@ async def test_run_over_the_time_limit_is_reported_as_failed(make_flow, monkeypa
             at_deadline.append(session.get(WorkflowRun, args["run_id"]).status)
         return {"message": "gave up", "error": True}
 
-    monkeypatch.setattr(settings, "CELERY_TASK_TIME_LIMIT", 2)
+    monkeypatch.setattr(settings, "RUN_TIME_LIMIT", 2)
     monkeypatch.setattr(NodeService, "execute_node", staticmethod(slow))
     await flow.execute(args)
 
@@ -197,7 +197,7 @@ async def test_run_over_the_time_limit_is_reported_as_failed(make_flow, monkeypa
     run = (await flow.c.get(f"/api/v1/workflows/runs/{args['run_id']}", headers=flow.h)).json()
     assert "time limit" in run["error"]
 
-    monkeypatch.setattr(settings, "CELERY_TASK_TIME_LIMIT", 600)
+    monkeypatch.setattr(settings, "RUN_TIME_LIMIT", 600)
     monkeypatch.setattr(NodeService, "execute_node", staticmethod(original))
     assert (await flow.run())[0] == "completed"
 

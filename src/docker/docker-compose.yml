@@ -37,7 +37,7 @@ services:
       redis: { condition: service_healthy }
     env_file: [ ./env/app/.env ]
     volumes: [ aino_data:/app/data ]
-    command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info", "-Q", "default,workflow_queue" ]
+    command: [ "celery", "-A", "server.celery_app", "worker", "--loglevel=info", "-Q", "default,workflow_queue" ]
 
   # ── Celery Beat ──
   celery-beat:
@@ -51,7 +51,7 @@ services:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
     env_file: [ ./env/app/.env ]
-    command: [ "python", "-m", "celery", "-A", "celery_app", "beat", "--loglevel=info" ]
+    command: [ "python", "-m", "celery", "-A", "server.celery_app", "beat", "--loglevel=info" ]
 
   # ── Flower ──
   flower:

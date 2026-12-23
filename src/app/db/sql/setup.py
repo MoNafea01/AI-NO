@@ -1,12 +1,9 @@
 """Engine creation for both databases, and first-run setup of the local one."""
 
-import logging
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Connection, Engine, create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-
-logger = logging.getLogger(__name__)
 
 
 def _prepare_sqlite(engine: Engine) -> None:
@@ -42,14 +39,19 @@ def make_async_engine(url: str, **options) -> AsyncEngine:
     return engine
 
 
-def prepare_local_database(url: str) -> None:
-    """Create the local edition's database, or upgrade an existing one."""
+def migrate(connection: Connection, folder: Path = Path(__file__).parent / "alembic") -> None:
+    """Run the migrations in ``folder``, in the transaction of ``connection``."""
     from alembic import command
     from alembic.config import Config
 
-    folder = Path(__file__).parent
-    config = Config(str(folder / "alembic.ini"))
-    config.set_main_option("script_location", str(folder / "alembic").replace("%", "%%"))
+    config = Config()
+    config.set_main_option("script_location", str(folder).replace("%", "%%"))
+    config.attributes["connection"] = connection
+    command.upgrade(config, "head")
+
+
+def prepare_local_database(url: str) -> None:
+    """Create the database of this computer, or upgrade an existing one."""
     engine = make_engine(url)
     try:
         with engine.connect() as connection:
@@ -58,8 +60,7 @@ def prepare_local_database(url: str) -> None:
             connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
             connection.commit()
             with connection.begin():
-                config.attributes["connection"] = connection
-                command.upgrade(config, "head")
+                migrate(connection)
             broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
             connection.exec_driver_sql("PRAGMA foreign_keys = ON")
             connection.commit()

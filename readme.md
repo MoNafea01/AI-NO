@@ -123,12 +123,14 @@ src/
 ├── docker/                   # The server edition: Dockerfile, Compose files, nginx
 ├── examples/                 # Scripts that build example projects through the API
 ├── tests/                    # engine/ and api/ need no database; integration/ does
-└── app/
+├── server/                   # Only for the server edition, and not in what users install:
+│                             # accounts, sign-in, PostgreSQL and Celery. It imports app/
+└── app/                      # What users install
     ├── local.py              # Starts the local edition
-    ├── main.py               # The FastAPI app of both editions
-    ├── celery_app.py, tasks/ # Server edition only: runs through Celery
+    ├── main.py               # Its FastAPI app
+    ├── application.py        # The parts of it that the server uses too
     ├── api/v1/endpoints/     # Route handlers: nodes, workflows, projects, subflows, files, …
-    ├── core/                 # Settings, sign-in, ownership checks, safe paths
+    ├── core/                 # Settings, ownership checks, safe paths
     │   └── components.json   # The catalog: the one description of every node
     ├── db/sql/
     │   ├── models/           # Project, Workflow, Node, SubflowVersion, SavedNode, User, …
@@ -137,7 +139,7 @@ src/
     ├── engine/
     │   ├── runner.py         # Runs one workflow
     │   ├── dag.py            # Order of the nodes, and the hashes of their results
-    │   ├── workflow_executor.py  # Hands a run to the local worker or to Celery
+    │   ├── workflow_executor.py  # Creates a run and hands it to a worker
     │   ├── compute.py        # CPU or GPU, and which PyTorch is there
     │   ├── configs/          # NODE_REGISTRY, built from components.json; ports; defaults
     │   ├── model/            # Create, train, predict and evaluate scikit-learn models
@@ -343,7 +345,7 @@ The catalog is `src/app/core/components.json`, read only: it comes with each ver
 ## Docker Deployment
 
 For the server edition only. Put its settings in `src/docker/env` first: the Compose file names one `.env` for each service
-that needs one, and `src/app/.env.example` lists the settings of the app (`env/app/.env`). Then:
+that needs one, and `src/server/.env.example` lists the settings of the app (`env/app/.env`). Then:
 
 ```bash
 cd src/docker
@@ -394,8 +396,8 @@ From `src/`:
 
 ```bash
 # Lint and formatting (both are checked by CI)
-ruff check app
-ruff format app
+ruff check app server
+ruff format app server
 
 # Tests. Without a database, those in tests/integration are skipped
 pytest
@@ -412,15 +414,14 @@ npm run dev    # http://localhost:3000, uses the API of a running local edition
 npm test
 ```
 
-The server edition without Docker needs PostgreSQL and RabbitMQ, and the settings of `src/app/.env.example`:
+The server edition without Docker needs PostgreSQL and RabbitMQ, and the settings of `src/server/.env.example` in
+`src/server/.env`:
 
 ```bash
-# from src/app/db/sql/
-alembic upgrade head
-
 # from src/
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-celery -A app.celery_app worker --loglevel=info -Q default,workflow_queue
+python -m server.migrate
+uvicorn server.main:app --reload --port 8000
+celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue
 ```
 
 ## Key Conventions

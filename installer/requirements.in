@@ -18,10 +18,4 @@ pydantic-settings
 python-dotenv
 python-multipart
 structlog
-python-jose[cryptography]
-passlib[bcrypt]
-bcrypt
-email-validator
-slowapi
-prometheus-fastapi-instrumentator
 pip

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 
 def get_client():
-    from app.main import app
+    from server.main import app
 
     return TestClient(app)
 

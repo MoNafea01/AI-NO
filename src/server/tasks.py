@@ -1,12 +1,13 @@
-"""Celery entry point for workflow runs (server edition)."""
+"""Celery entry point for workflow runs."""
 
-from app.celery_app import celery_app
 from app.engine.runner import run_workflow_job
+
+from .celery_app import celery_app
 
 
 @celery_app.task(
     bind=True,
-    name="app.tasks.workflow.execute_workflow",
+    name="server.tasks.execute_workflow",
     max_retries=3,
     default_retry_delay=5,
 )

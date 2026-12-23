@@ -1,6 +1,6 @@
 """Pure helper functions for DAG-based workflow execution.
 
-These are shared between the async ``WorkflowExecutor`` and the Celery task.
+These are shared between the async ``WorkflowExecutor`` and the runner.
 No database access — pure data transformations only.
 """
 

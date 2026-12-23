@@ -11,14 +11,14 @@ USER_ID = "0192f0c1-2b3a-7c4d-8e5f-000000000001"
 
 @pytest.fixture
 def client():
-    from app.main import app
+    from server.main import app
     return TestClient(app)
 
 
 # ── Register ─────────────────────────────────────────────────
 
 class TestRegister:
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._get_account_repo")
     def test_register_success(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=None)
@@ -33,7 +33,7 @@ class TestRegister:
         assert data["email"] == "new@test.com"
         assert "id" in data
 
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._get_account_repo")
     def test_register_duplicate_email(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=MagicMock(id=USER_ID, email="dup@test.com"))
@@ -51,7 +51,7 @@ class TestRegister:
         })
         assert resp.status_code == 422
 
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._get_account_repo")
     def test_register_short_password(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=None)
@@ -67,11 +67,11 @@ class TestRegister:
 # ── Login ────────────────────────────────────────────────────
 
 class TestLogin:
-    @patch("app.api.v1.endpoints.auth._create_refresh_token", new_callable=AsyncMock)
-    @patch("app.api.v1.endpoints.auth._get_session_factory")
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._create_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._get_session_factory")
+    @patch("server.endpoints._get_account_repo")
     def test_login_success(self, mock_get_repo, mock_get_sf, mock_create_rt, client):
-        from app.core.security import hash_password
+        from server.security import hash_password
         user = MagicMock(
             id=USER_ID,
             email="user@test.com",
@@ -92,9 +92,9 @@ class TestLogin:
         assert data["refresh_token"] == "refresh_token_value"
         assert data["token_type"] == "bearer"
 
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._get_account_repo")
     def test_login_wrong_password(self, mock_get_repo, client):
-        from app.core.security import hash_password
+        from server.security import hash_password
         user = MagicMock(
             id=USER_ID, email="user@test.com",
             hashed_password=hash_password("correct"),
@@ -109,7 +109,7 @@ class TestLogin:
         })
         assert resp.status_code == 401
 
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
+    @patch("server.endpoints._get_account_repo")
     def test_login_nonexistent_user(self, mock_get_repo, client):
         repo = mock_get_repo.return_value
         repo.get_by_email = AsyncMock(return_value=None)
@@ -124,11 +124,11 @@ class TestLogin:
 # ── Refresh ──────────────────────────────────────────────────
 
 class TestRefresh:
-    @patch("app.api.v1.endpoints.auth._get_session_factory")
-    @patch("app.api.v1.endpoints.auth._validate_refresh_token", new_callable=AsyncMock)
-    @patch("app.api.v1.endpoints.auth._revoke_refresh_token", new_callable=AsyncMock)
-    @patch("app.api.v1.endpoints.auth._get_user_repo")
-    @patch("app.api.v1.endpoints.auth._create_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._get_session_factory")
+    @patch("server.endpoints._validate_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._revoke_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._get_account_repo")
+    @patch("server.endpoints._create_refresh_token", new_callable=AsyncMock)
     def test_refresh_success(
         self, mock_create_rt, mock_get_repo, mock_revoke, mock_validate, mock_get_sf, client,
     ):
@@ -145,8 +145,8 @@ class TestRefresh:
         assert "access_token" in data
         assert data["refresh_token"] == "new_refresh"
 
-    @patch("app.api.v1.endpoints.auth._get_session_factory")
-    @patch("app.api.v1.endpoints.auth._validate_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._get_session_factory")
+    @patch("server.endpoints._validate_refresh_token", new_callable=AsyncMock)
     def test_refresh_invalid_token(self, mock_validate, mock_get_sf, client):
         from fastapi import HTTPException
         mock_validate.side_effect = HTTPException(status_code=401, detail="Invalid refresh token")
@@ -160,8 +160,8 @@ class TestRefresh:
 # ── Logout ───────────────────────────────────────────────────
 
 class TestLogout:
-    @patch("app.api.v1.endpoints.auth._get_session_factory")
-    @patch("app.api.v1.endpoints.auth._revoke_refresh_token", new_callable=AsyncMock)
+    @patch("server.endpoints._get_session_factory")
+    @patch("server.endpoints._revoke_refresh_token", new_callable=AsyncMock)
     def test_logout_success(self, mock_revoke, mock_get_sf, client):
         resp = client.post("/api/v1/auth/logout", json={
             "refresh_token": "some_token",

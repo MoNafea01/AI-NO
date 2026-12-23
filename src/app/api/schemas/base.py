@@ -1,6 +1,6 @@
 """Base Pydantic schemas with common configuration."""
 
-from pydantic import BaseModel, ConfigDict, EmailStr  # noqa: F401
+from pydantic import BaseModel, ConfigDict
 
 
 class BaseSchema(BaseModel):

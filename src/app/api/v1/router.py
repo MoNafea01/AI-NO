@@ -2,9 +2,6 @@
 
 from fastapi import APIRouter
 
-from app.core.config import settings
-
-from .endpoints.auth import auth_router
 from .endpoints.components import components_router
 from .endpoints.compute import compute_router
 from .endpoints.files import files_router
@@ -20,8 +17,6 @@ from .endpoints.workflows import workflow_router
 
 api_router = APIRouter(prefix="/v1", tags=["v1"])
 
-if not settings.is_local:  # the local edition has one user and no accounts
-    api_router.include_router(auth_router)
 api_router.include_router(health_router)
 api_router.include_router(components_router)
 api_router.include_router(compute_router)
@@ -32,6 +27,8 @@ api_router.include_router(nodes_router)
 api_router.include_router(io_router)
 api_router.include_router(files_router)
 api_router.include_router(preferences_router)
-if settings.is_local:  # the user's own computer; a server shows no one its folders
-    api_router.include_router(folders_router)
-    api_router.include_router(installation_router)
+
+# Only on the user's own computer; a server shows no one its folders.
+local_router = APIRouter(prefix="/v1", tags=["v1"])
+local_router.include_router(folders_router)
+local_router.include_router(installation_router)

@@ -10,6 +10,9 @@ _TMP = tempfile.mkdtemp(prefix="aino_tests_")
 os.environ["ARTIFACT_DIR"] = os.path.join(_TMP, "artifacts")
 os.environ["FILE_STORAGE_PATH"] = os.path.join(_TMP, "files")
 
+# Most tests use the server's application, because it has several users.
+import server  # noqa: E402, F401 — before ``app``, whose settings it replaces
+
 
 @pytest.fixture(scope="session", autouse=True)
 def override_settings():
@@ -19,7 +22,7 @@ def override_settings():
     os.environ["ENV"] = "testing"
     os.environ["POSTGRES_MAIN_DB"] = "aino_test_db"
 
-    from app.core.security import limiter
+    from server.security import limiter
 
     limiter.enabled = False
     yield
@@ -28,7 +31,7 @@ def override_settings():
 @pytest.fixture
 def auth_headers():
     """Generate a valid JWT for test authentication."""
-    from app.core.auth import create_access_token
+    from server.security import create_access_token
 
     token = create_access_token({"sub": "test@test.com", "user_id": "0192f0c1-2b3a-7c4d-8e5f-000000000001"})
     return {"Authorization": f"Bearer {token}"}

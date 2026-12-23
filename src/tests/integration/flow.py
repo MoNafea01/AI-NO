@@ -56,7 +56,7 @@ class Flow:
 
     async def execute(self, task_args):
         """Run the Celery task body in-process."""
-        from app.tasks.workflow import execute_workflow
+        from server.tasks import execute_workflow
 
         await asyncio.to_thread(execute_workflow.apply, kwargs=task_args)
 

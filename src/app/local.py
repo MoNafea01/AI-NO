@@ -106,9 +106,8 @@ def main() -> None:
             _open(url)
         return
 
-    # Read when the settings are first imported, and inherited by the worker process.
-    os.environ["APP_MODE"] = "local"
     if args.data_dir:
+        # Read when the settings are first imported, and inherited by the worker process.
         os.environ["LOCAL_DATA_DIR"] = os.path.abspath(args.data_dir)
 
     if args.installed:

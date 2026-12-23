@@ -49,10 +49,19 @@ def _reverse_unordered(engine):
             cursor.close()
 
 
+def _drop_all(connection):
+    from app.db.sql.models import SQLAlchemyBase
+    from server.models import ServerBase
+
+    ServerBase.metadata.drop_all(connection)  # they refer to the others
+    SQLAlchemyBase.metadata.drop_all(connection)
+
+
 @pytest_asyncio.fixture(scope="session")
 async def _engine():
     from app.db.sql.models import SQLAlchemyBase  # imports every model
     from app.db.sql.setup import make_async_engine
+    from server.models import ServerBase
 
     try:
         engine = make_async_engine(
@@ -60,13 +69,14 @@ async def _engine():
         )  # tests and fixtures use different event loops, so connections must not be shared
         _reverse_unordered(engine.sync_engine)
         async with engine.begin() as conn:
-            await conn.run_sync(SQLAlchemyBase.metadata.drop_all)
+            await conn.run_sync(_drop_all)
             await conn.run_sync(SQLAlchemyBase.metadata.create_all)
+            await conn.run_sync(ServerBase.metadata.create_all)
     except Exception as exc:  # noqa: BLE001 — missing driver / no DB, not a failure
         pytest.skip(f"No test database usable at {DB_URL}: {exc}", allow_module_level=True)
     yield engine
     async with engine.begin() as conn:
-        await conn.run_sync(SQLAlchemyBase.metadata.drop_all)
+        await conn.run_sync(_drop_all)
     await engine.dispose()
 
 
@@ -95,17 +105,19 @@ def sync_db(_engine, monkeypatch):
 async def _clean_tables(_engine):
     """Wipe all rows between tests for isolation (schema is kept)."""
     from app.db.sql.models import SQLAlchemyBase
+    from server.models import ServerBase
 
+    tables = [*SQLAlchemyBase.metadata.sorted_tables, *ServerBase.metadata.sorted_tables]
     yield
     async with _engine.begin() as conn:
-        for table in reversed(SQLAlchemyBase.metadata.sorted_tables):
+        for table in reversed(tables):
             await conn.execute(table.delete())
 
 
 @pytest_asyncio.fixture
 async def app(db_client, sync_db):
-    from app.core.security import limiter
-    from app.main import app as fastapi_app
+    from server.main import app as fastapi_app
+    from server.security import limiter
 
     limiter.enabled = False  # rate limits would make repeated calls flaky
     fastapi_app.state.db_client = db_client
@@ -141,7 +153,7 @@ async def user_a(client):
 @pytest.fixture
 def make_flow(client, user_a, sync_db, monkeypatch):
     """Factory for a Flow in a fresh project; tests run the task body in-process."""
-    from app.tasks.workflow import execute_workflow
+    from server.tasks import execute_workflow
 
     from .flow import Flow
 

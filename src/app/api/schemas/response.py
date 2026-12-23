@@ -261,14 +261,3 @@ class ComponentResponse(BaseSchema):
 class MessageResponse(BaseSchema):
     message: str
     data: Any | None = None
-
-
-class TokenPairResponse(BaseSchema):
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-
-
-class RegisterResponse(BaseSchema):
-    id: Id
-    email: str
