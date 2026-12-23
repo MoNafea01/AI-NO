@@ -226,6 +226,17 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             )
             return {node_id for (ids,) in rows for node_id in ids or []}
 
+    async def running_in(self, *places) -> bool:
+        """Whether a run is active in the workflows that match these conditions."""
+        async with self.session_factory() as session:
+            found = await session.execute(
+                select(WorkflowRun.id)
+                .join(Workflow, Workflow.id == WorkflowRun.workflow_id)
+                .where(WorkflowRun.status.in_(ACTIVE_RUN), *places)
+                .limit(1)
+            )
+            return found.first() is not None
+
     async def update_run_status(
         self, run_id: str, status: str, error: str = None, result: dict = None
     ):

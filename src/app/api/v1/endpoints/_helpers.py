@@ -160,6 +160,14 @@ def running_error() -> HTTPException:
     )
 
 
+async def require_no_run(request: Request, *places) -> None:
+    """What is deleted takes its runs along, while the worker still writes to them."""
+    if await WorkflowRunRepository(request.app.state.db_client).running_in(*places):
+        raise HTTPException(
+            status_code=409, detail="A workflow is running. Wait until it ends, or stop it"
+        )
+
+
 async def require_not_running(request: Request, project_id: str, node_ids: set[str]) -> None:
     """A run works with the nodes as they were when it began, so changing them would not match its results."""
     if node_ids & await nodes_in_use(request, project_id):

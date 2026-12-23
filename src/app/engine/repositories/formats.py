@@ -9,17 +9,19 @@ What passes between the nodes of a workflow is not kept in these, see ``executio
 Only ``joblib`` files can run code when they are opened.
 """
 
+from __future__ import annotations
+
 import os
 import uuid
 from collections.abc import Callable
 from typing import Any
 
-import joblib
-import numpy as np
-import pandas as pd
+from app.core.lazy import lazy
 
 from ..compute import need_torch
 from ..exceptions import ConfigurationError, DataLoadError
+
+joblib, np, pd = lazy("joblib"), lazy("numpy"), lazy("pandas")
 
 FORMATS = ("pth", "csv", "npz", "joblib")
 # What is in a file that nothing else is known about.  A joblib file can hold anything.

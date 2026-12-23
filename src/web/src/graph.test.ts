@@ -3,7 +3,7 @@ import { type ApiNode, type Component, type PortDef, readEvents, type Run, type 
 import {
   cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newOrder, needsData, outdated, outputLayout,
   familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
-  withRun,
+  roomAround, withRun,
 } from "./graph";
 
 /** A port is written "name/type", or "key=name/type" when its key is not its name. */
@@ -344,4 +344,13 @@ test("a subflow in a workflow is one card", () => {
   expect(subflowStatus(parts.all)).toBe("completed");
   expect(subflowStatus([...parts.all, { ...parts.steps[0]!, status: "skipped" }])).toBe("skipped");
   expect(subflowStatus([])).toBe("pending");
+});
+
+test("the canvas ends a little past the outermost nodes", () => {
+  const at = (location_x: number, location_y: number, parent_id: string | null = null) =>
+    ({ id: `${location_x}`, node_name: "n", parent_id, gui_meta: { location_x, location_y } }) as unknown as ApiNode;
+  expect(roomAround([], 1000, 600)).toEqual([[-850, -510], [1850, 1110]]);
+  // The nodes in a subflow are not on the canvas themselves.
+  expect(roomAround([at(0, 100), at(800, -50), at(9000, 9000, "frame")], 1000, 600)).toEqual([[-850, -560], [1850, 810]]);
+  expect(roomAround([at(1e9, 0)], 1000, 600)[1][0]).toBe(11050);
 });

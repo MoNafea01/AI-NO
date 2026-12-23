@@ -539,6 +539,32 @@ export function describe(output: Output): string {
   }
 }
 
+// ── The canvas ──
+
+/** How far a node can be from the middle, in every direction. The API has the same limit (`schemas/request.py`). */
+const FARTHEST = 10_000;
+export const WHOLE_CANVAS: [[number, number], [number, number]] = [[-FARTHEST, -FARTHEST], [FARTHEST, FARTHEST]];
+const CARD = 200;
+/** How much of what is on the screen can be empty canvas past the last node. */
+const EMPTY = 0.85;
+
+/**
+ * The part of the canvas to move around in, when this much of it is on the screen. It grows with the workflow, and
+ * a node can always be seen.
+ */
+export function roomAround(nodes: ApiNode[], width: number, height: number): [[number, number], [number, number]] {
+  const cards = nodes.filter((n) => !n.parent_id);
+  const side = (key: "location_x" | "location_y", seen: number) => {
+    const room = seen * EMPTY;
+    const all = cards.map((n) => n.gui_meta?.[key] ?? 0);
+    if (!all.length) return [-room, seen + room] as const;
+    const within = (value: number) => Math.max(-FARTHEST, Math.min(FARTHEST, value));
+    return [within(Math.min(...all)) - room, within(Math.max(...all)) + CARD + room] as const;
+  };
+  const [x, y] = [side("location_x", width), side("location_y", height)];
+  return [[x[0], y[0]], [x[1], y[1]]];
+}
+
 // ── Parameters ──────────────────────────────────────────────────────
 
 export function showParam(value: unknown): string {

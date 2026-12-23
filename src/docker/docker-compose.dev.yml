@@ -1,4 +1,5 @@
-# Runs the code of this folder instead of the copy in the image, and reloads it after a change.
+# Runs the code of this folder instead of the copy in the image, and starts it again after a change.
+# The entrypoint runs each time, so a new migration reaches the database too.
 # Build again only after a change to requirements.txt or the Dockerfile.
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 x-code: &code
@@ -14,11 +15,11 @@ x-reloading: &reloading
 services:
   fastapi:
     <<: *reloading
-    command: [ "uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--reload", "--reload-dir", "app", "--reload-dir", "server" ]
+    command: [ "watchfiles", "--filter", "python", "/entrypoint.sh uvicorn server.main:app --host 0.0.0.0 --port 8000 --proxy-headers", "app", "server" ]
 
   celery-worker:
     <<: *reloading
-    command: [ "watchfiles", "--filter", "python", "celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue", "app", "server" ]
+    command: [ "watchfiles", "--filter", "python", "/entrypoint.sh celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue", "app", "server" ]
 
   # Every container runs the migrations when it starts, so they must all have the same ones.
   celery-beat: *code

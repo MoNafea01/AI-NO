@@ -60,7 +60,7 @@ async def test_stream_follows_a_run_to_its_end(app, make_flow, fast_stream):
 async def test_idle_stream_stays_alive_and_ends_when_the_run_is_deleted(
     app, make_flow, fast_stream, monkeypatch
 ):
-    from app.db.sql.repositories.workflow import WorkflowRunRepository
+    from app.db.sql.repositories.workflow import WorkflowRepository, WorkflowRunRepository
 
     monkeypatch.setattr(workflows, "_STREAM_HEARTBEAT_SECONDS", 0.04)
     flow = await make_flow()
@@ -71,8 +71,7 @@ async def test_idle_stream_stays_alive_and_ends_when_the_run_is_deleted(
     async with asyncio.timeout(20):
         assert (await anext(updates)).startswith("data: ")
         assert (await anext(updates)).startswith(":")
-        r = await flow.c.delete(f"/api/v1/workflows/{flow.pid}/{flow.wid}", headers=flow.h)
-        assert r.is_success
+        await WorkflowRepository(app.state.db_client).delete(flow.wid)
         assert not [u async for u in updates if u.startswith("data")]
 
 

@@ -9,8 +9,10 @@ import {
   useEdgesState,
   useNodesInitialized,
   useNodesState,
+  useOptionsStore,
   useReactFlow,
   useReactFlowStoreApi,
+  useViewportStore,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +22,7 @@ import {
   type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
-  realConnection, whyNot,
+  realConnection, roomAround, WHOLE_CANVAS, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
@@ -56,6 +58,17 @@ const asDrawn = (c: FlowConnection | Edge): Connection => ({
   target: c.target,
   input: c.targetHandle ?? "",
 });
+
+/** Keeps the nodes in reach. Apart from the canvas, as it is drawn again with every change of the zoom. */
+function CanvasEdge({ nodes }: { nodes: ApiNode[] }) {
+  const width = useViewportStore((s) => s.width / s.transform[2]);
+  const height = useViewportStore((s) => s.height / s.transform[2]);
+  const setExtent = useOptionsStore((s) => s.setTranslateExtent);
+  useEffect(() => {
+    if (width && height) setExtent(roomAround(nodes, width, height));
+  }, [height, nodes, setExtent, width]);
+  return null;
+}
 
 export function Canvas(props: {
   store: WorkflowStore;
@@ -364,6 +377,7 @@ export function Canvas(props: {
       deleteKeyCode={["Delete", "Backspace"]}
       elevateEdgesOnSelect={false} // a raised cable would cover the readings
       connectionRadius={28}
+      nodeExtent={WHOLE_CANVAS}
       minZoom={0.2}
       maxZoom={1.6}
       fitViewOptions={FIT}
@@ -376,6 +390,7 @@ export function Canvas(props: {
       ) : (
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
       )}
+      <CanvasEdge nodes={nodes} />
       <Controls showInteractive={false} position="bottom-right">
         {MODES.map((mode) => (
           <ControlButton

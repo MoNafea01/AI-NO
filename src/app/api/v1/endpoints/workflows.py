@@ -16,6 +16,7 @@ from app.core.auth import get_current_user, may_start_run
 from app.core.ids import Id, new_id
 from app.core.ownership import require_project
 from app.core.ports import remap_port_refs
+from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.snapshot import (
@@ -38,7 +39,13 @@ from ...schemas.response import (
     WorkflowDetailResponse,
     WorkflowResponse,
 )
-from ._helpers import build_snapshot, node_response, node_result, require_not_running
+from ._helpers import (
+    build_snapshot,
+    node_response,
+    node_result,
+    require_no_run,
+    require_not_running,
+)
 
 workflow_router = APIRouter(prefix="/workflows", tags=["workflows"])
 
@@ -252,6 +259,7 @@ async def delete_workflow(
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    await require_no_run(request, Workflow.id == workflow_id)
     files = await asyncio.to_thread(
         saved.release, project.user_id, workflow_id=workflow_id, keep=keep_saved
     )

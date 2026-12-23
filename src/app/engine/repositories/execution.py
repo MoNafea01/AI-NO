@@ -12,10 +12,9 @@ import logging
 import os
 from io import BytesIO
 
-import joblib
-
 from app.core import catalog
 from app.core.ids import new_id, parse_id
+from app.core.lazy import lazy
 from app.core.paths import is_within, safe_join
 from app.engine.cancellation import raise_if_run_over
 from app.engine.configs.const_ import SAVING_DIR
@@ -27,6 +26,7 @@ from app.engine.utils import NodeNameHandler
 from .db import NodeModel, get_sync_session
 from .formats import written
 
+joblib = lazy("joblib")
 logger = logging.getLogger(__name__)
 
 

@@ -4,12 +4,16 @@ Built by the worker when a result is saved, so the API can show results without
 ever unpickling an artifact (slow, and unsafe by nature).
 """
 
+from __future__ import annotations
+
 import logging
 import math
 import re
 from typing import Any
 
-import numpy as np
+from app.core.lazy import lazy
+
+np = lazy("numpy")
 
 logger = logging.getLogger(__name__)
 
