@@ -3,11 +3,11 @@
 from unittest.mock import MagicMock
 
 from app.engine.dag import (
+    ReadyQueue,
     build_dag,
     compute_node_hash,
     extract_node_ids,
     find_downstream,
-    topological_levels,
     topological_sort,
 )
 
@@ -105,36 +105,42 @@ class TestTopologicalSort:
         assert set(result) == {1, 2}
 
 
-class TestTopologicalLevels:
-    def test_linear_chain(self):
-        dag = {1: {2}, 2: {3}, 3: set()}
-        levels = topological_levels(dag, {1, 2, 3})
-        assert levels == [[1], [2], [3]]
+class TestReadyQueue:
+    def test_a_node_is_ready_when_all_before_it_finished(self):
+        queue = ReadyQueue({1: {3}, 2: {3}, 3: set()}, [1, 2, 3])
+        assert (queue.take(), queue.take(), queue.take()) == (1, 2, None)
+        queue.finish(2)
+        assert queue.take() is None
+        queue.finish(1)
+        assert queue.take() == 3
+        assert queue.unreached() == []
 
-    def test_diamond(self):
-        dag = {1: {2, 3}, 2: {4}, 3: {4}, 4: set()}
-        levels = topological_levels(dag, {1, 2, 3, 4})
-        assert levels[0] == [1]
-        assert set(levels[1]) == {2, 3}
-        assert levels[2] == [4]
+    def test_a_short_branch_does_not_hold_back_a_long_one(self):
+        queue = ReadyQueue({1: set(), 2: {3}, 3: {4}, 4: set()}, [1, 2, 3, 4])
+        assert (queue.take(), queue.take()) == (1, 2)
+        queue.finish(2)
+        assert queue.take() == 3  # while 1 still runs
+        queue.finish(3)
+        assert queue.take() == 4
 
-    def test_independent_nodes(self):
-        dag = {1: set(), 2: set(), 3: set()}
-        levels = topological_levels(dag, {1, 2, 3})
-        assert len(levels) == 1
-        assert set(levels[0]) == {1, 2, 3}
+    def test_nodes_outside_the_run_are_not_waited_for(self):
+        queue = ReadyQueue({1: {2}, 2: {3}, 3: set()}, [2])
+        assert queue.take() == 2
+        queue.finish(2)
+        assert queue.take() is None
 
-    def test_wide_dag(self):
-        dag = {1: {2}, 2: {3, 4}, 3: {5}, 4: {5}, 5: set()}
-        levels = topological_levels(dag, {1, 2, 3, 4, 5})
-        assert levels[0] == [1]
-        assert levels[1] == [2]
-        assert set(levels[2]) == {3, 4}
-        assert levels[3] == [5]
+    def test_a_node_held_back_keeps_its_place(self):
+        queue = ReadyQueue({1: set(), 2: set()}, [1, 2])
+        assert queue.take(lambda n: n != 1) == 2
+        assert queue.take(lambda n: n != 1) is None
+        assert queue.take() == 1
 
-    def test_empty_dag(self):
-        levels = topological_levels({}, set())
-        assert levels == []
+    def test_a_cycle_and_what_follows_it_are_never_reached(self):
+        queue = ReadyQueue({1: {2}, 2: {3}, 3: {2, 4}, 4: set()}, [1, 2, 3, 4])
+        assert queue.take() == 1
+        queue.finish(1)
+        assert queue.take() is None
+        assert queue.unreached() == [2, 3, 4]
 
 
 class TestComputeNodeHash:

@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 from collections import deque
+from collections.abc import Callable
 
 from app.core.ports import ref_node_id
 
@@ -74,38 +75,44 @@ def topological_sort(dag: dict[str, set[str]], subset: set[str]) -> list[str]:
     return ordered
 
 
-def topological_levels(dag: dict[str, set[str]], subset: set[str]) -> list[list[str]]:
-    """Return nodes grouped by topological depth for parallel execution.
+class ReadyQueue:
+    """Hands out nodes once every node before them, among those to run, has finished.
 
-    Each inner list is a "rank level" — all nodes whose predecessors have
-    already completed.  Nodes within the same level can run concurrently.
+    Finished means that it ran, failed or was skipped: a node with several nodes before
+    it is only looked at when the outcome of all of them is known.
     """
-    in_degree: dict[str, int] = {nid: 0 for nid in subset}
-    for src in subset:
-        for dst in dag.get(src, set()):
-            if dst in subset:
-                in_degree[dst] += 1
 
-    levels: list[list[str]] = []
-    current = [nid for nid, deg in in_degree.items() if deg == 0]
+    def __init__(self, dag: dict[str, set[str]], node_ids: list[str]):
+        self._dag = dag
+        self._waiting_for = dict.fromkeys(node_ids, 0)
+        for node_id in node_ids:
+            for child in dag[node_id]:
+                if child in self._waiting_for:
+                    self._waiting_for[child] += 1
+        self._ready = [nid for nid in node_ids if not self._waiting_for[nid]]
+        for node_id in self._ready:
+            del self._waiting_for[node_id]
 
-    while current:
-        levels.append(current)
-        next_level = []
-        for nid in current:
-            for dst in dag.get(nid, set()):
-                if dst in subset:
-                    in_degree[dst] -= 1
-                    if in_degree[dst] == 0:
-                        next_level.append(dst)
-        current = next_level
+    def take(self, may_run: Callable[[str], bool] = lambda _: True) -> str | None:
+        """The next ready node that ``may_run`` accepts; the others keep their place."""
+        for node_id in self._ready:
+            if may_run(node_id):
+                self._ready.remove(node_id)
+                return node_id
+        return None
 
-    remaining = [nid for nid in subset if in_degree.get(nid, 0) > 0]
-    if remaining:
-        logger.warning("Cycle detected among %s — executing as final level", remaining)
-        levels.append(remaining)
+    def finish(self, node_id: str) -> None:
+        """Make ready whatever was only waiting for this node."""
+        for child in self._dag[node_id]:
+            if child in self._waiting_for:
+                self._waiting_for[child] -= 1
+                if not self._waiting_for[child]:
+                    del self._waiting_for[child]
+                    self._ready.append(child)
 
-    return levels
+    def unreached(self) -> list[str]:
+        """Nodes still waiting. When all the others have finished: a cycle and what follows it."""
+        return list(self._waiting_for)
 
 
 # Part of every hash: raise it when nodes start giving other results for the same inputs.
@@ -157,6 +164,6 @@ __all__ = [
     "find_downstream",
     "find_parents",
     "topological_sort",
-    "topological_levels",
+    "ReadyQueue",
     "compute_node_hash",
 ]

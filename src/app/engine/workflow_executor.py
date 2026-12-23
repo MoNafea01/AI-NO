@@ -1,6 +1,6 @@
 """Workflow executor — background execution with DAG-based ordering and status tracking.
 
-Runs nodes in topological levels with parallel execution via ThreadPoolExecutor.
+The run itself is ``runner.py``: each node starts as soon as the nodes before it have finished.
 Dispatches to the Celery ``workflow_queue`` (so runs appear in Flower), or in the
 local edition to a worker process on this computer.
 Uses hash-based execution caching to skip nodes whose inputs haven't changed.

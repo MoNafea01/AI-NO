@@ -94,7 +94,7 @@ src/app/
 │   ├── exceptions.py         # Engine error hierarchy
 │   ├── validation.py         # Node parameter validation
 │   ├── action_mixin.py       # ActionMixin for action nodes
-│   ├── dag.py                # DAG builder, topological sort, hashing
+│   ├── dag.py                # DAG builder, order of the nodes, hashing
 │   ├── utils.py              # NodeNameHandler, PayloadBuilder
 │   ├── configs/
 │   │   ├── registry.py       # NODE_REGISTRY — the engine's view of components.json
@@ -212,7 +212,7 @@ nodes; `test_every_node_is_described_completely` checks that no field is missing
 2. `_helpers.py` resolves `node_name` → `NODE_REGISTRY` → `node_type` + `metadata`
 3. Node is saved to DB with `in_ports` (no execution yet)
 4. Client triggers workflow via `POST /workflows/{id}/run`
-5. `WorkflowExecutor` builds DAG from port connections, runs nodes in topological order
+5. `WorkflowExecutor` hands the run to a worker, which builds the DAG from port connections and starts each node as soon as the nodes before it have finished
 6. Each node's `execute()` loads upstream data via `EnginePersistence.load_port()`
 7. Results saved to `.pkl` files + DB via `EnginePersistence.save_result()`
 
