@@ -172,6 +172,21 @@ export interface Compute {
   reason: string | null;
 }
 
+/** The PyTorch that networks need. */
+export interface Torch {
+  version: "cpu" | "gpu" | null;
+  /** Only in a copy from the installer. */
+  changeable: boolean;
+  installing: "cpu" | "gpu" | null;
+  /** Null while it is not known. */
+  percent: number | null;
+  error: string | null;
+}
+export interface Installation {
+  can_quit: boolean;
+  torch: Torch;
+}
+
 export interface NodeResult {
   node_id: string;
   status: NodeStatus;
@@ -419,6 +434,11 @@ export const api = {
   compute: () => json<Compute>("GET", "/compute/"),
   device: () => json<{ device: Device }>("GET", "/compute/device"),
   setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
+  installation: () => json<Installation>("GET", "/installation/"),
+  /** Installs a version in the background, or removes the one there is. */
+  setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),
+  cancelTorch: () => json<Installation>("DELETE", "/installation/torch/download"),
+  quit: () => json("POST", "/installation/quit"),
   health: () => json<{ mode: "local" | "cloud" }>("GET", "/health"),
 
   async login(email: string, password: string) {

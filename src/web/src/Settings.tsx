@@ -4,6 +4,7 @@ import {
 } from "./appearance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Device } from "./api";
+import { QuitButton, TorchSetting, useInstallation } from "./Installation";
 import { errorText } from "./ui";
 import { hardToSee, PARTS } from "./colours";
 
@@ -24,7 +25,7 @@ export function Settings() {
   );
 }
 
-function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const look = useAppearance();
@@ -64,6 +65,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </fieldset>
+      <TorchSetting />
       <DeviceSetting />
       <ColourSettings look={look} />
       <p className="hint" role="status">
@@ -72,6 +74,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           : "Saved automatically, and kept if you clear this browser."}
       </p>
       <div className="dialog-actions">
+        <QuitButton />
         <button className="button primary" onClick={() => ref.current?.close()}>
           Done
         </button>
@@ -93,6 +96,7 @@ function DeviceSetting() {
   const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
   const [error, setError] = useState("");
   const chosen = device.data?.device;
+  const torch = useInstallation()?.torch;
 
   async function choose(id: Device) {
     setError("");
@@ -105,6 +109,7 @@ function DeviceSetting() {
     }
   }
 
+  if (torch?.changeable && !torch.version) return null; // nothing to choose yet
   return (
     <fieldset>
       <legend>Neural networks run on</legend>

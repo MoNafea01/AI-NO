@@ -34,7 +34,7 @@ uses the CPU. Replace it once with the GPU build (a download of about 2.5 GB), t
 GPU under "Train on" in a Network Fitter node:
 
 ```bash
-pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126 --force-reinstall --no-deps
+pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132 --force-reinstall --no-deps
 ```
 
 **Example.** `python examples/garbage_classification.py <folder of class folders>` recognises

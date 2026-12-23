@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
-import { Settings } from "../Settings";
+import { TorchNotice } from "../Installation";
+import { Settings, SettingsDialog } from "../Settings";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
@@ -96,6 +97,7 @@ function Bench(props: {
     [],
   );
   const selected = chosen.length === 1 ? chosen[0]! : null;
+  const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   // The run whose problems were seen: its popup is closed, and the canvas looks as usual again.
   const [seenRun, setSeenRun] = useState<string | null>(null);
@@ -321,6 +323,10 @@ function Bench(props: {
           ) : (
             <p className="notice">Opening…</p>
           )}
+          {nodes?.some((n) => components.get(n.node_name)?.category_name === "networks") && (
+            <TorchNotice onSettings={() => setShowSettings(true)} />
+          )}
+          {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
           {nodes?.length === 0 && (
             <div className="empty-canvas">
               <h2>Start with data</h2>

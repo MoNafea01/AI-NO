@@ -28,6 +28,7 @@ export function App() {
     retryDelay: 1500,
     staleTime: Infinity,
   });
+  const closed = useQuery({ queryKey: ["closed"], queryFn: () => false, initialData: false, staleTime: Infinity });
   const isCloud = health.data?.mode === "cloud";
 
   const leave = useCallback(() => {
@@ -55,6 +56,7 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", onReturn);
   }, [canSync]);
 
+  if (closed.data) return <p className="notice">AI-NO is closed. Open it again from the Start menu.</p>;
   if (!health.data) {
     return (
       <p className="notice" role="status">

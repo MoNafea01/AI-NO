@@ -28,6 +28,13 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 | User | accounts + JWT | one implicit user, no auth routes |
 | Data | `.env` settings | `LOCAL_DATA_DIR` (`~/.aino`); `.env` is not read |
 
+- **Windows installer** (`installer/`): `python installer/build.py` puts a private Python, the locked libraries of
+  `requirements.txt` and the app in one folder, and Inno Setup makes the `.exe`. A library the local edition starts to
+  need goes in `requirements.in` too. An installed copy is started with `--installed`, which sets `AINO_TORCH_DIR`:
+  only then can the app download, swap or remove PyTorch (`services/torch_setup.py`) and close itself. It has no
+  console, so it logs to `~/.aino/aino.log`.
+- PyTorch may be missing. Import it inside functions or in `engine/nets`, which `node_service.py` loads only for a
+  network node, and call `compute.need_torch()` first where a user can get there.
 - Start the local one with `python -m app.local`. `APP_MODE` is read when the settings are
   first imported, so it must be an environment variable.
 - Branch on `settings.is_local` only at the edges (start-up, auth, dispatch). Endpoints,
@@ -122,6 +129,7 @@ src/app/
     node_service.py    # NODE_CLASS_REGISTRY mapping, execute_node()
     project_transfer.py  # Project export / import
     local_runner.py    # Worker process of the local edition
+    torch_setup.py     # Downloads PyTorch for an installed copy
     local_edition.py   # Its implicit user and request guard
 ```
 

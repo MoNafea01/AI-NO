@@ -3,25 +3,14 @@
 Maps node type keys to real engine classes and executes them.
 """
 
+import importlib
 import logging
 from typing import Any
 
+from app.engine.compute import need_torch
 from app.engine.exceptions import EngineError
 from app.engine.model import Evaluator as Evaluate
 from app.engine.model import FitModel, Model, Predict
-from app.engine.nets import (
-    BatchNormLayer,
-    CompileModel,
-    Conv2DLayer,
-    DenseLayer,
-    DropoutLayer,
-    FeatureExtractor,
-    FitNet,
-    FlattenLayer,
-    InputLayer,
-    MaxPool2DLayer,
-    SequentialNet,
-)
 from app.engine.other.custom import (
     Joiner,
     NodeLoader,
@@ -38,6 +27,8 @@ from app.engine.preprocessing.transform import Transform
 
 logger = logging.getLogger(__name__)
 
+# The classes of ``app.engine.nets`` go by their names: importing them loads PyTorch, which
+# takes seconds and may not be installed.
 NODE_CLASS_REGISTRY = {
     "data_loader": DataLoader,
     "train_test_split": TrainTestSplit,
@@ -51,22 +42,30 @@ NODE_CLASS_REGISTRY = {
     "fit_preprocessor": FitPreprocessor,
     "transform": Transform,
     "fit_transform": FitTransform,
-    "create_input": InputLayer,
-    "dense": DenseLayer,
-    "conv2d": Conv2DLayer,
-    "maxpool2d": MaxPool2DLayer,
-    "flatten": FlattenLayer,
-    "dropout": DropoutLayer,
-    "batchnorm": BatchNormLayer,
-    "sequential": SequentialNet,
-    "compile": CompileModel,
-    "fit_net": FitNet,
-    "extract_features": FeatureExtractor,
+    "create_input": "InputLayer",
+    "dense": "DenseLayer",
+    "conv2d": "Conv2DLayer",
+    "maxpool2d": "MaxPool2DLayer",
+    "flatten": "FlattenLayer",
+    "dropout": "DropoutLayer",
+    "batchnorm": "BatchNormLayer",
+    "sequential": "SequentialNet",
+    "compile": "CompileModel",
+    "fit_net": "FitNet",
+    "extract_features": "FeatureExtractor",
     "save_node": NodeSaver,
     "load_template": NodeLoader,
     "subflow_input": SubflowPort,
     "subflow_output": SubflowPort,
 }
+
+
+def _engine_class(node_type: str) -> type:
+    found = NODE_CLASS_REGISTRY[node_type]
+    if isinstance(found, str):
+        need_torch()
+        found = getattr(importlib.import_module("app.engine.nets"), found)
+    return found
 
 
 class NodeService:
@@ -77,7 +76,7 @@ class NodeService:
         if node_type not in NODE_CLASS_REGISTRY:
             return {"message": f"Unknown node type: {node_type}", "error": True}
         try:
-            cls = NODE_CLASS_REGISTRY[node_type]
+            cls = _engine_class(node_type)
             logger.info(f"Executing node '{node_type}' via {cls.__name__} with data {data}")
             if "params" in data and isinstance(data["params"], dict):
                 logger.info(f"Node '{node_type}' params: {data['params']}")

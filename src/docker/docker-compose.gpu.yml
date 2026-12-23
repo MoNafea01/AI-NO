@@ -3,7 +3,7 @@
 services:
   celery-worker:
     build:
-      args: { TORCH_BUILD: cu126 }
+      args: { TORCH_BUILD: cu132 }
     # Few runs at a time, because they share the memory of one GPU.
     command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info", "-Q", "default,workflow_queue", "--concurrency=2" ]
     deploy:
