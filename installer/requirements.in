@@ -1,0 +1,27 @@
+# The libraries of the local edition. After changing it or src/requirements.txt, run
+#   python installer/build.py --lock
+# which takes the versions of src/requirements.txt: the ones that the tests run on.
+# The server's own (PostgreSQL, Celery, Redis, ...) are not here, and PyTorch is downloaded by the app.
+fastapi
+uvicorn
+sqlalchemy[asyncio]
+alembic
+aiosqlite
+scikit-learn
+numpy
+pandas
+openpyxl
+pillow
+joblib
+pydantic
+pydantic-settings
+python-dotenv
+python-multipart
+structlog
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+email-validator
+slowapi
+prometheus-fastapi-instrumentator
+pip

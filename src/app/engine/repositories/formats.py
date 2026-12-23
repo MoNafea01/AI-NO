@@ -18,7 +18,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from ..exceptions import DataLoadError
+from ..compute import need_torch
+from ..exceptions import ConfigurationError, DataLoadError
 
 FORMATS = ("pth", "csv", "npz", "joblib")
 # What is in a file that nothing else is known about.  A joblib file can hold anything.
@@ -89,6 +90,7 @@ def _write_npz(value: Any, path: str) -> None:
 
 
 def _write_pth(value: Any, path: str) -> None:
+    need_torch()
     import torch
 
     torch.save(value.state(), path)
@@ -137,6 +139,7 @@ def _read_npz(path: str) -> Any:
 
 
 def _read_pth(path: str) -> Any:
+    need_torch()
     import torch
 
     from ..nets.network import Network
@@ -160,6 +163,8 @@ def read_file(path: str) -> tuple[Any, list[str] | None]:
             return _read_pth(path), None
         if kind == "joblib":
             return joblib.load(path), None
+    except ConfigurationError:
+        raise
     except Exception as e:
         what = "a network saved by AI-NO" if kind == "pth" else f"a .{kind} file that can be read"
         raise DataLoadError(f"{name} is not {what}: {str(e).splitlines()[0][:200]}") from e

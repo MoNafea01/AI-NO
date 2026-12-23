@@ -25,7 +25,8 @@ def _free_port() -> int:
 
 
 class Server:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, env: dict | None = None):
+        self.env = env or {}
         self.data_dir, self.port, self.process = data_dir, _free_port(), None
         self.log = data_dir.parent / "server.log"
 
@@ -35,7 +36,7 @@ class Server:
 
     def start(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(CLOUD_ONLY)}
-        env["PYTHONPATH"] = str(SRC)
+        env |= {"PYTHONPATH": str(SRC), **self.env}
         with self.log.open("a") as log:
             self.process = subprocess.Popen(
                 self.command(), cwd=self.data_dir.parent, env=env, stdout=log, stderr=log
@@ -194,6 +195,39 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     # Taking it off the list leaves the user's own file alone.
     assert (await flow.c.delete(f"/api/v1/nodes/saved/{saved[0]['id']}")).is_success
     assert file.is_file()
+
+
+async def test_an_installed_copy_closes_itself(tmp_path):
+    copy = Server(tmp_path / "data", {"AINO_TORCH_DIR": str(tmp_path / "torch")})
+    copy.start()
+    async with httpx.AsyncClient(base_url=f"{copy.url}/api/v1/installation", timeout=30) as client:
+        state = (await client.get("/")).json()
+        assert state["can_quit"] and state["torch"]["changeable"]
+        assert state["torch"]["version"] is None
+        assert (await client.put("/torch", json={"version": "tpu"})).status_code == 422
+        assert (await client.post("/quit")).status_code == 202
+    assert copy.process.wait(20) == 0, copy.log.read_text(errors="replace")
+
+
+async def test_a_copy_started_by_hand_is_not_closed(server, flow):
+    assert (await flow.c.post("/api/v1/installation/quit")).status_code == 409
+    state = (await flow.c.get("/api/v1/installation/")).json()
+    assert state["torch"]["version"] in ("cpu", "gpu") and not state["torch"]["changeable"]
+    r = await flow.c.put("/api/v1/installation/torch", json={"version": "gpu"})
+    assert r.status_code == 409
+
+
+def test_another_program_on_the_usual_port_is_no_problem(monkeypatch):
+    import socket
+
+    from app import local
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        monkeypatch.setattr(local, "_PORTS", range(busy.getsockname()[1], 65535))
+        port, running = local._find_port()
+    assert port > local._PORTS[0] and not running
 
 
 async def test_stuck_run_can_be_released(flow):

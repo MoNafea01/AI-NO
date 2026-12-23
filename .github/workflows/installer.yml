@@ -1,0 +1,39 @@
+name: Windows installer
+
+# Started by hand, or by a version tag.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the web UI
+        working-directory: src/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - run: python installer/build.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-NO-Setup
+          path: installer/dist/*.exe

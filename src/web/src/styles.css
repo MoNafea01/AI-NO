@@ -148,7 +148,12 @@ input[type="checkbox"]:checked::before {
 .segments label:hover { background: var(--canvas); }
 .segments label:has(:checked) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .segments label:has(:disabled) { color: var(--muted); opacity: 0.55; cursor: not-allowed; }
-.segments + .hint { margin-top: 8px; }
+.segments + .hint, .torch-row + .hint { margin-top: 8px; }
+.torch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.torch-row .torch-progress { flex: 1; }
+.torch-progress { display: grid; gap: 6px; min-width: 180px; }
+.torch-progress progress { width: 100%; height: 6px; accent-color: var(--primary); }
+.quit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-end: auto; }
 .segments label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .sample {
@@ -335,6 +340,7 @@ input[type="checkbox"]:checked::before {
 .palette-toggle:hover { color: var(--ink); background: var(--sunken); }
 .palette-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .empty-canvas { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 20px; pointer-events: none; }
+.torch-notice { position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; width: max-content; max-width: calc(100% - 96px); padding: 8px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--shadow); }
 .empty-canvas button { pointer-events: auto; margin-top: 8px; }
 
 /* ── Palette ── */

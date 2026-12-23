@@ -214,6 +214,25 @@ class ComputeResponse(BaseSchema):
     reason: str | None = None
 
 
+class TorchState(BaseSchema):
+    """The PyTorch that networks need, and the download of another one."""
+
+    version: Literal["cpu", "gpu"] | None = None
+    changeable: bool = False  # only in a copy from the installer
+    installing: Literal["cpu", "gpu"] | None = None
+    percent: int | None = None  # null while it is not known
+    error: str | None = None
+
+
+class InstallationResponse(BaseSchema):
+    can_quit: bool
+    torch: TorchState
+
+
+class TorchChoice(BaseSchema):
+    version: Literal["cpu", "gpu"] | None  # null removes it
+
+
 class DeviceChoice(BaseSchema):
     device: Literal["auto", "gpu", "cpu"]
 

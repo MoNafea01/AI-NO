@@ -4,14 +4,72 @@ PyTorch is imported inside the functions, so the API can import this module.
 """
 
 import functools
+import importlib.util
 import logging
 import multiprocessing
+import os
+import re
+import sys
 from concurrent.futures import ProcessPoolExecutor
+
+from app.engine.exceptions import ConfigurationError
 
 logger = logging.getLogger(__name__)
 
 DEVICES = ("auto", "cpu", "gpu")
 _choice = "auto"
+
+
+# ── Finding PyTorch ───────────────────────────────────────────────────
+
+
+def torch_dir() -> str:
+    """Where an installed AI-NO keeps PyTorch; empty in any other copy."""
+    return os.environ.get("AINO_TORCH_DIR", "")
+
+
+def active_torch() -> str:
+    """The folder of the version in use, in :func:`torch_dir`; empty if there is none."""
+    try:
+        with open(os.path.join(torch_dir(), "active.txt"), encoding="utf-8") as file:
+            name = file.read().strip()
+    except OSError:
+        return ""
+    return name if name and os.path.isdir(os.path.join(torch_dir(), name)) else ""
+
+
+def installed_torch() -> str | None:
+    """``"cpu"`` or ``"gpu"``; None if there is no PyTorch.  Does not load it."""
+    if torch_dir():
+        return active_torch().partition("-")[0] or None
+    spec = importlib.util.find_spec("torch")
+    if spec is None or not spec.origin:
+        return None
+    try:
+        with open(os.path.join(os.path.dirname(spec.origin), "version.py"), encoding="utf-8") as f:
+            return "cpu" if re.search(r"^cuda\b.*= None$", f.read(), re.M) else "gpu"
+    except OSError:
+        return "cpu"
+
+
+def add_torch() -> None:
+    """Let this process import the version in use.  Our own libraries go before its copies."""
+    if name := active_torch():
+        sys.path.append(os.path.join(torch_dir(), name))
+
+
+def need_torch() -> None:
+    try:
+        import torch  # noqa: F401
+    except ImportError as e:
+        if e.name != "torch":
+            raise
+        raise ConfigurationError(
+            "Neural networks need PyTorch, which is not installed. Install it in Settings"
+        ) from None
+
+
+# ── Choosing the device ───────────────────────────────────────────────
 
 
 def use_device(choice: str | None) -> None:
@@ -36,9 +94,17 @@ def device_of(project_id: str) -> str | None:
     return (found or {}).get("device")
 
 
+def _look_for_gpu() -> dict:
+    add_torch()
+    return describe_gpu()
+
+
 def describe_gpu() -> dict:
     """``{"gpu": name}``, or ``{"gpu": None, "reason": why not}``.  Loads PyTorch."""
-    import torch
+    try:
+        import torch
+    except ModuleNotFoundError:
+        return {"gpu": None, "reason": "PyTorch is not installed"}
 
     if torch.cuda.is_available():
         return {"gpu": torch.cuda.get_device_name(0), "reason": None}
@@ -56,7 +122,7 @@ def gpu_of_this_computer() -> dict:
         # Spawned like a worker process, so it sees exactly what a worker sees.
         context = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(1, mp_context=context) as pool:
-            return pool.submit(describe_gpu).result()
+            return pool.submit(_look_for_gpu).result()
     except Exception:
         logger.warning("Could not look for a GPU", exc_info=True)
         return {"gpu": None, "reason": "PyTorch could not be started"}

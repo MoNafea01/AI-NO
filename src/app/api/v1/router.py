@@ -10,6 +10,7 @@ from .endpoints.compute import compute_router
 from .endpoints.files import files_router
 from .endpoints.folders import folders_router
 from .endpoints.health import health_router
+from .endpoints.installation import installation_router
 from .endpoints.io import io_router
 from .endpoints.nodes import nodes_router
 from .endpoints.preferences import preferences_router
@@ -33,3 +34,4 @@ api_router.include_router(files_router)
 api_router.include_router(preferences_router)
 if settings.is_local:  # the user's own computer; a server shows no one its folders
     api_router.include_router(folders_router)
+    api_router.include_router(installation_router)

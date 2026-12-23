@@ -72,8 +72,20 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] Save and download each result in the format of its kind: networks `.pth`, scikit-learn `.joblib`, tables `.csv`
   with their column names, images `.npz`
 
-### 2. Installer — next
-- [ ] Windows application that needs no Python; data stays in `~/.aino`
+### 2. Installer
+- [x] Windows application that needs no Python; data stays in `~/.aino` (`installer/`)
+- [x] PyTorch is chosen while installing (CPU, NVIDIA GPU or not now) and can be changed in Settings
+- [ ] Sign it, so that Windows does not warn about an unknown publisher
+
+### Server code apart from the app
+Before anyone else gets the installer: what a user installs holds no server code.
+- [ ] `src/server` holds what only the server needs: the Celery app and tasks, Flower, sign-in, tokens,
+  passwords, API keys, and the PostgreSQL, Celery and Redis settings. It imports `src/app`, never the other
+  way round
+- [ ] The installer ships only `src/app`, and a test fails if server code gets into either
+- [ ] The local `users` table keeps one row with an id and preferences, which owns the projects (accounts and
+  sync need it later). Email, password and tokens move to tables that only the server has
+- [ ] Leave `.env.example` out of the installer
 
 ### 3. Cloud deployment
 - [ ] Domain, HTTPS, automated backups of database and files

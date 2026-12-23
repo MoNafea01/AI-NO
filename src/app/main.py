@@ -31,6 +31,7 @@ from app.core.web import mount_web_ui
 from app.db.sql.setup import make_async_engine, prepare_local_database
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
+from app.services.torch_setup import torch_setup
 
 # Configure logging
 configure_logging()
@@ -51,12 +52,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if settings.is_local:
         await prepare_local_content(app.state.db_client)
         await asyncio.to_thread(local_runner.start)
+        await asyncio.to_thread(torch_setup.resume)
     logger.info("✅ Database ready")
 
     yield
 
     # ── Shutdown ──
     if settings.is_local:
+        torch_setup.pause()
         await asyncio.to_thread(local_runner.stop)
     await app.state.db_engine.dispose()
     logger.info("🔌 Database connections closed")

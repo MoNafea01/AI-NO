@@ -31,7 +31,7 @@ ENV UV_HTTP_TIMEOUT=1800 UV_CONCURRENT_DOWNLOADS=3
 # docker-compose.gpu.yml asks for the GPU build, for the worker only.
 ARG TORCH_BUILD=cpu
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/${TORCH_BUILD} --system
+    uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/${TORCH_BUILD} --system
 
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
