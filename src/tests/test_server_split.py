@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import tomllib
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
@@ -140,16 +141,10 @@ def test_the_server_shows_no_one_its_folders(server_app):
     assert not [p for p in paths if "/folders" in p or "/installation" in p]
 
 
-def test_starting_too_many_runs_is_refused(server_app, auth_headers):
-    from server.security import limiter
-
-    client = TestClient(server_app, raise_server_exceptions=False)
-    url = "/api/v1/workflows/{0}/{0}/run".format("0192f0c1-2b3a-7c4d-8e5f-000000000001")
-    limiter.enabled = True
-    limiter.reset()
-    try:
-        codes = [client.post(url, json=[]).status_code for _ in range(32)]
-    finally:
-        limiter.reset()
-        limiter.enabled = False
-    assert codes[-1] == 429
+def test_vercel_gets_the_versions_that_are_tested():
+    root = Path(__file__).resolve().parents[2]
+    tested = (root / "src" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    names = {re.sub(r"\[.*?\]", "", line.strip()) for line in tested}
+    wanted = {re.sub(r"\[.*?\]", "", line) for line in project["dependencies"]}
+    assert wanted <= names

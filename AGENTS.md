@@ -59,7 +59,7 @@ npm test                      # Tests of the graph logic
   410 if it was deleted. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
   The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
   they were last the same), a few seconds after any request that is not a GET, when the window is shown again, and every
-  five minutes. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
+  half an hour. A project that is only on the server is fetched, unless it is off here; one that is only here is sent
   only if the user switched it on. Its subflows go along. `project_delete.delete_projects` is the one way to delete a
   project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
@@ -354,7 +354,15 @@ src/server/            # Not in what users install
   409 (`_helpers.require_not_running`), and the editor refuses it first (`useWorkflow.ts::free`). Moving and renaming
   are fine, and so is everything in the other flows. A node added meanwhile waits for the next run.
 - A server refuses runs (403) unless `ALLOW_RUNS=true`; the page then hides the Run buttons (`can_run` of
-  `GET /health`). `docker-compose.dev.yml` turns it on.
+  `GET /health`). `docker-compose.dev.yml` turns it on. `ALLOW_UPLOADS=false` does the same to data files
+  (`can_upload`).
+- How often somebody may try to sign in, recover an account or start a run is counted in the database
+  (`rate_limits`, `server/security.py::RateLimiter`), because a server can be several processes. The caller is the
+  address that connected, or `CLIENT_ADDRESS_HEADER` behind a proxy that overwrites that header.
+- The public server runs on Vercel: `vercel.json` and `pyproject.toml` in the root folder, `src/vercel_app.py`
+  (settings and start) and `src/vercel_build.py` (web UI and migrations). It installs only the packages listed in
+  that `pyproject.toml`, so nothing that a request imports may need scikit-learn, pandas or PyTorch; only runs do.
+  There is no disk that lasts and no worker. A request or an answer holds at most 4.5 MB. Merging to `main` publishes it.
 - A run fails itself shortly before `RUN_TIME_LIMIT`, because the process is then
   killed without warning. If the worker died, `expire_stale` fails the run once it is past
   the limit; it is called when a run is read or a new one is requested.

@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import SettingsConfigDict
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 
 from app.core.config import Settings
 
@@ -32,8 +32,14 @@ class ServerSettings(Settings):
     RUN_TIME_LIMIT: int = 600  # seconds
     # Off: the server keeps and edits workflows, and users run them on their own computers.
     ALLOW_RUNS: bool = False
+    # Off where the disk does not last. Synced projects need no files.
+    ALLOW_UPLOADS: bool = True
+    # The header in which the proxy in front of the server puts who is asking, if it always
+    # overwrites what the caller sent there. Empty: whoever is connected.
+    CLIENT_ADDRESS_HEADER: str = ""
 
-    # PostgreSQL
+    # PostgreSQL: one address, as a hosted database gives it, or its parts.
+    DATABASE_URL: str | None = None
     POSTGRES_USERNAME: str = "postgres"
     POSTGRES_PASSWORD: str = ""
     POSTGRES_HOST: str = "localhost"
@@ -85,9 +91,20 @@ class ServerSettings(Settings):
     def can_run(self) -> bool:
         return self.ALLOW_RUNS
 
+    @property
+    def can_upload(self) -> bool:
+        return self.ALLOW_UPLOADS
+
     def database_url(self, *, use_async: bool) -> str:
+        driver = "postgresql+asyncpg" if use_async else "postgresql+psycopg2"
+        if self.DATABASE_URL:
+            given = make_url(self.DATABASE_URL)
+            ssl = given.query.get("sslmode")  # the drivers have other names for it
+            query = {"ssl" if use_async else "sslmode": ssl} if ssl else {}
+            url = given.set(drivername=driver, query=query)
+            return url.render_as_string(hide_password=False)
         url = URL.create(
-            "postgresql+asyncpg" if use_async else "postgresql+psycopg2",
+            driver,
             username=self.POSTGRES_USERNAME,
             password=self.POSTGRES_PASSWORD,
             host=self.POSTGRES_HOST,

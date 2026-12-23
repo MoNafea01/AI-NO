@@ -63,6 +63,10 @@ class Settings(BaseSettings):
         return True
 
     @property
+    def can_upload(self) -> bool:
+        return True
+
+    @property
     def local_data_dir(self) -> str:
         return os.path.abspath(os.path.expanduser(self.LOCAL_DATA_DIR))
 

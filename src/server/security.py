@@ -1,7 +1,9 @@
 """Passwords, access tokens and rate limits."""
 
 import hashlib
+import hmac
 import logging
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
@@ -9,15 +11,14 @@ import bcrypt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-from slowapi import Limiter
-from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
-from starlette.responses import JSONResponse
+from sqlalchemy import case, delete
+from sqlalchemy.dialects import postgresql, sqlite
 
 from app.core.config import settings
 from app.core.ids import parse_id
 
 from .accounts import AccountRepository
+from .models import RateLimit
 
 logger = logging.getLogger(__name__)
 
@@ -102,29 +103,58 @@ async def signed_in_user(request: Request, token: str = Depends(oauth2_scheme)) 
 
 # ============== Rate Limiting ==============
 
-RATE_LIMIT_RUNS = "30/minute"
-RATE_LIMIT_AUTH = "10/minute"
 
-# Keyed by address only: a header the client chooses would let it reset its own limit.
-limiter = Limiter(key_func=get_remote_address)
+def _caller(request: Request) -> str:
+    """Never from a header the caller chooses: it could reset its own limit."""
+    if settings.CLIENT_ADDRESS_HEADER:
+        return request.headers.get(settings.CLIENT_ADDRESS_HEADER, "")
+    return request.client.host if request.client else ""
 
 
-@limiter.limit(RATE_LIMIT_RUNS)
+class RateLimiter:
+    """Counts in the database: a server can be several processes, on several computers."""
+
+    enabled = True
+
+    def per_minute(self, name: str, most: int):
+        """A dependency that refuses a caller who asks for ``name`` more often than that."""
+
+        async def check(request: Request) -> None:
+            if self.enabled and await self._count(request, name) > most:
+                raise HTTPException(
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    "Too many tries. Wait a minute and try again",
+                    headers={"Retry-After": "60"},
+                )
+
+        return check
+
+    async def _count(self, request: Request, name: str) -> int:
+        # The address itself is not kept.
+        text = f"{name} {_caller(request)}".encode()
+        key = hmac.new(settings.secret_key.encode(), text, hashlib.sha256).hexdigest()
+        minute = int(time.time() // 60)
+        async with request.app.state.db_client() as session:
+            dialect = sqlite if session.get_bind().dialect.name == "sqlite" else postgresql
+            row = dialect.insert(RateLimit).values(key=key, minute=minute, count=1)
+            again = case((RateLimit.minute == minute, RateLimit.count + 1), else_=1)
+            count = await session.scalar(
+                row.on_conflict_do_update(
+                    index_elements=[RateLimit.key], set_={"minute": minute, "count": again}
+                ).returning(RateLimit.count)
+            )
+            if count == 1:
+                await session.execute(delete(RateLimit).where(RateLimit.minute < minute - 1))
+            await session.commit()
+        return count
+
+
+limiter = RateLimiter()
+_limit_runs = limiter.per_minute("runs", 30)
+
+
 async def limit_runs(request: Request) -> None:
     """Stands in for the app's ``may_start_run``, which lets every run start."""
+    await _limit_runs(request)
     if not settings.can_run:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Running is turned off on this server")
-
-
-def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
-    """Custom handler for rate limit exceeded errors."""
-    return JSONResponse(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        content={
-            "error": "Rate limit exceeded",
-            "detail": str(exc.detail),
-            "retry_after": (
-                exc.detail.split(" per ")[1] if " per " in str(exc.detail) else "1 minute"
-            ),
-        },
-    )

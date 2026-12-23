@@ -33,10 +33,11 @@ from app.services.subflow_update import RunningError
 
 logger = logging.getLogger(__name__)
 
-_QUIET = 3  # seconds without an edit before sending
+_QUIET = 1  # seconds without an edit before sending
 _LONGEST = 15  # seconds of editing after which it is sent anyway
-_AGAIN = 30  # seconds, when something is left to do
-_IDLE = 300  # seconds, to see what other computers changed
+_AGAIN = 30  # seconds, when something is left to do; longer each time it still is
+# Seconds, to see what other computers changed. Seldom, as each time wakes up the server.
+_IDLE = 1800
 
 _CONFLICTS = ("changed", "deleted")
 
@@ -94,11 +95,13 @@ class ProjectSync:
         self._woken.set()
 
     async def _loop(self) -> None:
+        again = _AGAIN
         while True:
             try:
-                await asyncio.wait_for(self._woken.wait(), _AGAIN if self._again else _IDLE)
+                await asyncio.wait_for(self._woken.wait(), again if self._again else _IDLE)
+                again = _AGAIN
             except TimeoutError:
-                pass
+                again = min(again * 2, _IDLE)
             first = time.monotonic()
             while self._woken.is_set() and time.monotonic() - first < _LONGEST:
                 self._woken.clear()
@@ -264,8 +267,7 @@ class ProjectSync:
         try:
             await step
         except DesignError as e:
-            await self._keep(who, pid, problem=str(e))
-            self._again = True
+            await self._keep(who, pid, problem=str(e))  # tried again after the next edit
         except (_LaterError, ChangedError):
             self._again = True
 

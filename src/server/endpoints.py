@@ -24,7 +24,6 @@ from .schemas import (
     TokenPairResponse,
 )
 from .security import (
-    RATE_LIMIT_AUTH,
     create_access_token,
     hash_answer,
     hash_password,
@@ -36,6 +35,10 @@ from .security import (
 logger = logging.getLogger(__name__)
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _limit(name: str):
+    return Depends(limiter.per_minute(name, 10))
 
 
 def _get_account_repo(request: Request) -> AccountRepository:
@@ -114,8 +117,9 @@ async def _validate_refresh_token(
 # ── Routes ───────────────────────────────────────────────────
 
 
-@auth_router.post("/register", response_model=RegisterResponse, status_code=201)
-@limiter.limit(RATE_LIMIT_AUTH)
+@auth_router.post(
+    "/register", response_model=RegisterResponse, status_code=201, dependencies=[_limit("register")]
+)
 async def register(body: RegisterRequest, request: Request):
     """Register a new user account."""
     repo = _get_account_repo(request)
@@ -136,8 +140,7 @@ async def register(body: RegisterRequest, request: Request):
     return RegisterResponse(id=account.id, email=account.email)
 
 
-@auth_router.post("/login", response_model=TokenPairResponse)
-@limiter.limit(RATE_LIMIT_AUTH)
+@auth_router.post("/login", response_model=TokenPairResponse, dependencies=[_limit("login")])
 async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
     """Authenticate and return an access + refresh token pair."""
     repo = _get_account_repo(request)
@@ -164,8 +167,7 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
     return TokenPairResponse(access_token=access_token, refresh_token=refresh_token)
 
 
-@auth_router.post("/refresh", response_model=TokenPairResponse)
-@limiter.limit(RATE_LIMIT_AUTH)
+@auth_router.post("/refresh", response_model=TokenPairResponse, dependencies=[_limit("refresh")])
 async def refresh(body: RefreshRequest, request: Request):
     """Exchange a valid refresh token for a new token pair (rotation)."""
     sf = _get_session_factory(request)
@@ -194,8 +196,9 @@ async def logout(body: RefreshRequest, request: Request):
     await _revoke_refresh_token(sf, body.refresh_token)
 
 
-@auth_router.post("/recovery/question", response_model=RecoveryQuestion)
-@limiter.limit(RATE_LIMIT_AUTH)
+@auth_router.post(
+    "/recovery/question", response_model=RecoveryQuestion, dependencies=[_limit("question")]
+)
 async def recovery_question(body: RecoveryRequest, request: Request):
     """The question that the owner of this account chose."""
     account = await _get_account_repo(request).get_by_email(body.email)
@@ -206,8 +209,7 @@ async def recovery_question(body: RecoveryRequest, request: Request):
     return RecoveryQuestion(question=account.recovery_question)
 
 
-@auth_router.post("/recovery/reset", status_code=204)
-@limiter.limit(RATE_LIMIT_AUTH)
+@auth_router.post("/recovery/reset", status_code=204, dependencies=[_limit("answer")])
 async def reset_password(body: ResetPasswordRequest, request: Request):
     """Choose a new password by answering the question. Signs out every device."""
     right = await _get_account_repo(request).answer_recovery(

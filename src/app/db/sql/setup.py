@@ -22,7 +22,8 @@ def _options(url: str, options: dict) -> dict:
     if url.startswith("sqlite"):
         # Writers take turns; wait for ours instead of failing at once.
         return {"connect_args": {"timeout": 30}, **options}
-    return options
+    # A hosted database closes connections that were not used for a while.
+    return options if "poolclass" in options else {"pool_pre_ping": True, **options}
 
 
 def make_engine(url: str, **options) -> Engine:

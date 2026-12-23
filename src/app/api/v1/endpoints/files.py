@@ -66,6 +66,8 @@ async def upload_file(
     _project=Depends(require_project),
 ):
     """Upload a dataset (csv, tsv, xlsx, or a zip of class folders with images)."""
+    if not settings.can_upload:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Uploading is turned off on this server")
     name = _clean_name(file.filename)
     folder = uploads_dir(project_id)
     if not overwrite and os.path.exists(os.path.join(folder, name)):
