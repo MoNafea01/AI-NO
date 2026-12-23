@@ -223,7 +223,7 @@ async def test_time_limit_while_two_flows_run(make_flow, before_node, monkeypatc
             assert timed_out.wait(PATIENCE)
 
     monkeypatch.setattr(runner, "_time_out", time_out)
-    monkeypatch.setattr(settings, "CELERY_TASK_TIME_LIMIT", 10)
+    monkeypatch.setattr(settings, "RUN_TIME_LIMIT", 10)
     before_node(hook)
     status, steps = await flow.run()
     assert status == "failed"

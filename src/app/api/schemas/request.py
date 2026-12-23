@@ -1,10 +1,10 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from app.core.ids import Id
 
-from .base import BaseSchema, EmailStr
+from .base import BaseSchema
 
 # ── Node Schemas ──
 # The side of the node its outputs are on; the inputs are always on the opposite side.
@@ -167,19 +167,3 @@ class ImportProjectRequest(BaseSchema):
     name: str | None = ""
     description: str | None = ""
     project_id: Id | None = None
-
-
-class RegisterRequest(BaseSchema):
-    email: EmailStr
-    password: str = Field(..., min_length=8)
-
-    @field_validator("password")
-    @classmethod
-    def _fits_bcrypt(cls, value: str) -> str:
-        if len(value.encode("utf-8")) > 72:
-            raise ValueError("Password must be at most 72 bytes")
-        return value
-
-
-class RefreshRequest(BaseSchema):
-    refresh_token: str

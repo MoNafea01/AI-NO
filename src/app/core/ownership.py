@@ -36,15 +36,6 @@ async def get_owned_project(request: Request, project_id: Id, user: dict):
     return project
 
 
-async def require_admin(user: dict = Depends(get_current_user)) -> dict:
-    """Allow only administrators — for resources shared by every account."""
-    if not user.get("is_admin"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Administrator access required"
-        )
-    return user
-
-
 async def require_project(
     request: Request,
     project_id: Id | None = None,

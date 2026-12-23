@@ -22,10 +22,7 @@ PGPASSWORD=${POSTGRES_PASSWORD} psql -h ${POSTGRES_HOST} -U ${POSTGRES_USERNAME}
 PGPASSWORD=${POSTGRES_PASSWORD} psql -h ${POSTGRES_HOST} -U ${POSTGRES_USERNAME} -d postgres -c "CREATE DATABASE ${POSTGRES_MAIN_DB};"
 
 echo "Running Database Migrations..."
-export PYTHONPATH=/app/db/sql:/app:$PYTHONPATH
-cd /app/db/sql/
-alembic upgrade head
-cd /app
+python -m server.migrate
 echo "Database Migrations Completed."
 
 exec "$@"

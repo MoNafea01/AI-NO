@@ -6,7 +6,7 @@ Thank you for your interest in contributing to AI-NO! This guide will help you g
 
 ### Prerequisites
 
-- Python 3.10+
+- Python 3.11+
 - PostgreSQL
 - Redis
 - [uv](https://docs.astral.sh/uv/) (recommended) or pip
@@ -23,18 +23,17 @@ cd src
 uv sync --all-extras
 # or: pip install -e ".[dev]"
 
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your database and Redis credentials
+# Start the local edition
+python -m app.local
 
-# Apply database migrations
-alembic upgrade head
-
-# Start the dev server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Or the server edition, which needs PostgreSQL and RabbitMQ.
+# Edit server/.env with their addresses and passwords
+cp server/.env.example server/.env
+python -m server.migrate
+uvicorn server.main:app --reload --port 8000
 
 # In a separate terminal, start the Celery worker
-celery -A app.celery_app worker --loglevel=info
+celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue
 ```
 
 ### Running with Docker
@@ -55,7 +54,7 @@ ruff check src/app/engine
 ruff check --fix src/app/engine
 
 # Format code
-ruff format src/app
+ruff format src/app src/server
 ```
 
 ### Key Conventions
@@ -70,13 +69,13 @@ ruff format src/app
 ## Project Structure
 
 ```
-src/app/
+src/app/         # What users install
   api/           # FastAPI route handlers
-  core/          # Auth, config, middleware
+  core/          # Config, middleware, ownership checks
   engine/        # Node execution engine
   db/sql/        # SQLAlchemy models + Alembic migrations
   services/      # Business logic services
-  tasks/         # Celery task definitions
+src/server/      # Accounts, PostgreSQL and Celery: only for the server edition
 ```
 
 ## Submitting Changes
@@ -88,7 +87,7 @@ src/app/
 
 2. Make your changes and ensure lint passes:
    ```bash
-   ruff check src/app
+   ruff check src/app src/server
    ```
 
 3. Commit with a descriptive message following [Conventional Commits](https://www.conventionalcommits.org/):

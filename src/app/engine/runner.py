@@ -78,14 +78,14 @@ def run_workflow_job(
     batch); nodes that did not finish go back to ``pending``.
     Hash-based caching skips nodes whose inputs haven't changed.
 
-    The process is killed at ``CELERY_TASK_TIME_LIMIT`` without a chance to
+    The process is killed at ``RUN_TIME_LIMIT`` without a chance to
     record anything, so the run fails itself shortly before that.
 
     Raises if the run itself broke (it is then marked ``failed``); a failing node
     only affects the nodes after it.
     """
     # Taken first: the clock is already running during the slow import below.
-    limit = settings.CELERY_TASK_TIME_LIMIT
+    limit = settings.RUN_TIME_LIMIT
     deadline = time.monotonic() + limit - min(30, limit * 0.1)
 
     from app.services.node_service import NODE_CLASS_REGISTRY

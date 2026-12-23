@@ -4,21 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*"]
+include = ["app*", "server*"]
 
 [project]
 name = "aino"
 version = "0.1.0"
 description = "AI-NO: Node-Based Machine Learning Workflow System"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
     "alembic>=1.14.0",
-    "asyncpg>=0.30.0",
     "aiosqlite>=0.20.0",
-    "psycopg2-binary>=2.9.10",
     "scikit-learn>=1.6.0",
     "numpy>=1.26.0",
     "pandas>=2.2.0",
@@ -28,25 +26,30 @@ dependencies = [
     "joblib>=1.4.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
-    "celery>=5.5.0",
-    "redis>=6.2.0",
     "python-dotenv>=1.0.0",
     "python-multipart>=0.0.9",
     "structlog>=24.0.0",
-    "groq>=0.33.0",
-    "openai>=1.35.0",
-    "cohere>=4.45.0",
-    "python-jose[cryptography]>=3.3.0",
-    "passlib[bcrypt]>=1.7.4",
-    "bcrypt>=4.0.0",
-    "email-validator>=2.0.0",
-    "slowapi>=0.1.9",
-    "qdrant-client>=1.10.0",
-    "prometheus-fastapi-instrumentator>=7.0.0",
 ]
 
 [project.optional-dependencies]
+server = [
+    "asyncpg>=0.30.0",
+    "psycopg2-binary>=2.9.10",
+    "celery>=5.5.0",
+    "redis>=6.2.0",
+    "python-jose[cryptography]>=3.3.0",
+    "bcrypt>=4.0.0",
+    "email-validator>=2.0.0",
+    "slowapi>=0.1.9",
+    "prometheus-fastapi-instrumentator>=7.0.0",
+    # Planned: building workflows with a language model
+    "groq>=0.33.0",
+    "openai>=1.35.0",
+    "cohere>=4.45.0",
+    "qdrant-client>=1.10.0",
+]
 dev = [
+    "aino[server]",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.28.0",
@@ -65,8 +68,6 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 "*/alembic/versions/*.py" = ["E501"]
-"app/main.py" = ["E402"]
-"app/celery_app.py" = ["E402"]
 "app/services/node_service.py" = ["E402"]
 "app/engine/model/predict.py" = ["N803", "N806"]
 "app/api/schemas/base.py" = ["UP007"]
@@ -77,7 +78,6 @@ ignore = ["E501"]
 "app/engine/other/dataLoader.py" = ["N806", "N803", "N811", "N999"]
 "app/engine/other/train_test_split.py" = ["N806", "N803"]
 "app/engine/nets/fit.py" = ["N806"]
-"app/tasks/workflow.py" = ["N806"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -12,11 +12,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, may_start_run
 from app.core.ids import Id, new_id
 from app.core.ownership import require_project
 from app.core.ports import remap_port_refs
-from app.core.security import RATE_LIMIT_DEFAULT, limiter
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.snapshot import (
@@ -300,8 +299,7 @@ async def list_results(
 # ── Execution ──────────────────────────────────────────────────────────────
 
 
-@workflow_router.post("/{project_id}/{workflow_id}/run")
-@limiter.limit(RATE_LIMIT_DEFAULT)
+@workflow_router.post("/{project_id}/{workflow_id}/run", dependencies=[Depends(may_start_run)])
 async def run_workflow(
     request: Request,
     project_id: Id,
@@ -330,6 +328,7 @@ async def run_workflow(
             project_id=project_id,
             changed_node_ids=changed_node_ids,
             db_client=request.app.state.db_client,
+            submit=request.app.state.submit_run,
         )
     except RunInProgressError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None

@@ -199,7 +199,7 @@ class LocalRunner:
             worker.connection.send(job)
         except OSError:
             return "The worker process stopped unexpectedly"
-        limit = settings.CELERY_TASK_TIME_LIMIT
+        limit = settings.RUN_TIME_LIMIT
         deadline = time.monotonic() + limit + _TIME_LIMIT_GRACE_SECONDS
         released_at = None
         while True:

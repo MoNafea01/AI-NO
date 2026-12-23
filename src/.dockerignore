@@ -1,12 +1,12 @@
-__pycache__
+**/__pycache__
 *.pyc
 *.pyo
 .pytest_cache
 .ruff_cache
 .git
 .gitignore
-.env
-.env.*
+**/.env
+**/.env.*
 tests/
 docker/nginx/
 *.md

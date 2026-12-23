@@ -25,10 +25,10 @@ jobs:
         run: pip install ruff
 
       - name: Ruff check
-        run: ruff check app
+        run: ruff check app server
 
       - name: Ruff format check
-        run: ruff format --check app
+        run: ruff format --check app server
 
   web:
     name: Web UI
@@ -110,9 +110,8 @@ jobs:
           pip install -e . --no-deps
 
       - name: Apply migrations
-        working-directory: src/app/db/sql
         run: |
-          alembic upgrade head
+          python -m server.migrate
 
       - name: Run tests
         run: |

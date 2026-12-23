@@ -120,7 +120,7 @@ async def test_unreachable_broker_fails_fast_without_blocking(client, user_a, ma
     flow = await make_flow(patch_dispatch=False)
     await flow.add("m", "ridge")
 
-    from app.celery_app import celery_app
+    from server.celery_app import celery_app
 
     old = celery_app.conf.broker_url
     celery_app.conf.broker_url = celery_app.conf.broker_write_url = (
@@ -164,7 +164,7 @@ async def test_password_rules(client, user_a):
 
 
 async def test_changing_the_api_key_header_does_not_reset_the_login_limit(client):
-    from app.core.security import limiter
+    from server.security import limiter
 
     limiter.enabled = True
     limiter.reset()
@@ -187,7 +187,7 @@ async def test_changing_the_api_key_header_does_not_reset_the_login_limit(client
 
 @pytest.mark.parametrize("variable", ["ENV", "environment"])
 def test_both_environment_names_trigger_the_production_guard(monkeypatch, variable):
-    from app.core.config import Settings
+    from server.config import ServerSettings as Settings
 
     for name in ("ENV", "ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)

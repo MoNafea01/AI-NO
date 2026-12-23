@@ -77,15 +77,11 @@ The user installs one application. It starts a local server and opens the UI in 
 - [x] PyTorch is chosen while installing (CPU, NVIDIA GPU or not now) and can be changed in Settings
 - [ ] Sign it, so that Windows does not warn about an unknown publisher
 
-### Server code apart from the app
-Before anyone else gets the installer: what a user installs holds no server code.
-- [ ] `src/server` holds what only the server needs: the Celery app and tasks, Flower, sign-in, tokens,
-  passwords, API keys, and the PostgreSQL, Celery and Redis settings. It imports `src/app`, never the other
-  way round
-- [ ] The installer ships only `src/app`, and a test fails if server code gets into either
-- [ ] The local `users` table keeps one row with an id and preferences, which owns the projects (accounts and
-  sync need it later). Email, password and tokens move to tables that only the server has
-- [ ] Leave `.env.example` out of the installer
+### Server code apart from the app ✅
+- [x] What a user installs (`src/app`) holds no server code. `src/server` has the accounts, sign-in, Celery and the
+  PostgreSQL settings, and imports `src/app`, never the other way round. A test and the installer's build check it
+- [x] The local `users` table keeps one row with an id and preferences, which owns the projects. Accounts and tokens are
+  in tables that only the server has. When the local app gets accounts (step 4), it adds a small table for the linked one
 
 ### 3. Cloud deployment
 - [ ] Domain, HTTPS, automated backups of database and files

@@ -6,7 +6,7 @@ RUN npm ci
 COPY web/ .
 RUN WEB_OUT_DIR=/dist npm run build
 
-FROM ghcr.io/astral-sh/uv:0.6.14-python3.10-bookworm
+FROM ghcr.io/astral-sh/uv:0.6.14-python3.12-bookworm
 
 WORKDIR /app
 
@@ -39,15 +39,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install -r requirements.txt --system
 
 # Copy application code and the built web UI
-COPY app/ .
-COPY --from=web /dist /app/web
+COPY app/ app/
+COPY server/ server/
+COPY --from=web /dist app/web
 
 ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
-
-# Create alembic directory if not exists
-RUN mkdir -p /app/db/sql/
 
 # Copy entrypoint script
 COPY docker/aino/entrypoint.sh /entrypoint.sh
@@ -63,4 +61,4 @@ EXPOSE 8000
 
 ENTRYPOINT ["/entrypoint.sh"]
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--proxy-headers"]
+CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--proxy-headers"]

@@ -3,30 +3,37 @@
 ## Commands
 ```sh
 # run from src/
-ruff check app                # Lint (CI gate)
-ruff format --check app       # Format check (CI gate); `ruff format app` to fix
+ruff check app server         # Lint (CI gate)
+ruff format --check app server  # Format check (CI gate); `ruff format app server` to fix
 ruff check --fix <path>       # Auto-fix lint issues
 pytest                        # Unit tests; tests/integration/ needs a database + pytest-asyncio
                               # (set TEST_DATABASE_URL to Postgres or sqlite+aiosqlite:///<file>,
                               # and run both before merging; without a DB they are skipped)
 python -m app.local           # Local edition: SQLite, no login, no Docker (http://127.0.0.1:8900)
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000  # Dev server
+uvicorn server.main:app --reload --port 8000  # Server edition; its settings are in server/.env
+python -m server.migrate      # Create or update the database of the server edition
 # web UI, from src/web/ (Node.js):
 npm ci && npm run build       # Type-check and build into src/app/web, which the API serves
 npm run dev                   # http://localhost:3000, forwards /api to the local edition
 npm test                      # Tests of the graph logic
-# back in src/
-alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 ```
 
 ## Two editions, one codebase
 
-| | `APP_MODE=cloud` (default) | `APP_MODE=local` |
+| | Server: `src/server` around `src/app` | Local: `src/app` alone |
 |---|---|---|
-| Database | PostgreSQL, migrated with alembic | SQLite file, created and migrated at start-up |
-| Runs | Celery worker (`tasks/workflow.py`) | worker process (`services/local_runner.py`) |
+| Database | PostgreSQL, migrated by `server/migrate.py` | SQLite file, created and migrated at start-up |
+| Runs | Celery worker (`server/tasks.py`) | worker process (`services/local_runner.py`) |
 | User | accounts + JWT | one implicit user, no auth routes |
-| Data | `.env` settings | `LOCAL_DATA_DIR` (`~/.aino`); `.env` is not read |
+| Data | `server/.env` settings | `LOCAL_DATA_DIR` (`~/.aino`); no `.env` |
+
+- **`server` imports `app`, never the other way round**, and only `app` is installed on a user's computer. Code or a
+  library that only the server needs goes in `src/server`; `tests/test_server_split.py` and `installer/build.py` refuse
+  it anywhere else. Code of the local app that *talks* to the server (sign-in, sync) belongs in `app`.
+- `server/__init__.py` replaces `app.core.config.settings`, so import `server` before any other part of `app`.
+  `server/main.py` puts its own functions in place of `get_current_user` and `may_start_run` (`core/auth.py`), and
+  gives `build_application` the function that hands a run to Celery (`app.state.submit_run`).
+- `app` alone has no sign-in. With the server's settings and without the server's `get_current_user`, it refuses everybody.
 
 - **Windows installer** (`installer/`): `python installer/build.py` puts a private Python, the locked libraries of
   `requirements.txt` and the app in one folder, and Inno Setup makes the `.exe`. A library the local edition starts to
@@ -35,21 +42,23 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
   console, so it logs to `~/.aino/aino.log`.
 - PyTorch may be missing. Import it inside functions or in `engine/nets`, which `node_service.py` loads only for a
   network node, and call `compute.need_torch()` first where a user can get there.
-- Start the local one with `python -m app.local`. `APP_MODE` is read when the settings are
-  first imported, so it must be an environment variable.
-- Branch on `settings.is_local` only at the edges (start-up, auth, dispatch). Endpoints,
+- Start the local one with `python -m app.local`.
+- Branch on `settings.is_local` only where a shared function must differ. Endpoints,
   repositories and the engine are shared: no PostgreSQL-only SQL or column types there. Use
   `db/sql/column_types.py` (`IdType`, `JsonB`, `UtcDateTime`) and `WorkflowRunRepository`'s
   `_lock_workflow` instead of `FOR UPDATE`.
 - A query that returns several rows needs an `ORDER BY` if their order matters (`Node.id` is the order of creation):
   PostgreSQL changes it after updates. The tests make SQLite give unordered rows the other way round.
 - Create engines with `db/sql/setup.py`; it turns on foreign keys and WAL for SQLite.
-- Migrations run on both databases (SQLite goes through alembic batch mode). The first one,
+- The migrations of `app` run on both databases (SQLite goes through alembic batch mode). To write one, set
+  `LOCAL_DATA_DIR` to a folder for trying things and use `alembic` in `app/db/sql/`. The server's own tables (`accounts`,
+  `refresh_tokens`) have another metadata, `server/alembic/` and version table, and are migrated after them. The first one,
   `c1d2e3f4a5b6`, creates every table; `test_migrations.py` checks that together they make what
   the models describe. The local edition migrates with SQLite's foreign keys off (rebuilding a
   table would otherwise run cascades) and checks them all afterwards.
 - The local API has no login; `LocalOnlyMiddleware` rejects foreign `Host` / `Origin` headers
-  so that other websites cannot use it. Never bind it to anything but 127.0.0.1.
+  and other senders,
+  so that other websites and computers cannot use it. Never bind it to anything but 127.0.0.1.
 - The local runner executes one run at a time (`LOCAL_WORKERS`), kills a worker that outlives
   a cancelled or timed-out run, and fails leftover runs at start-up.
 - `import app.main` must not load PyTorch or scikit-learn (it would triple the start-up
@@ -89,7 +98,9 @@ alembic upgrade head          # Apply DB migrations (from src/app/db/sql/)
 ```
 src/app/
   api/v1/endpoints/    # FastAPI route handlers
-  core/                # Auth, config, middleware, security
+  application.py       # build_application(): what both editions share
+  main.py              # The application of the local edition
+  core/                # Config, middleware, who a request is from
     ownership.py       # require_project / require_node deps — object-level authz
     paths.py           # safe_join() — filesystem path containment
     ids.py             # new_id() / parse_id() / the Id type of API ids
@@ -111,7 +122,7 @@ src/app/
       saved.py         # Saved nodes: their files, levels, moving, copying, deleting
       db.py            # get_sync_session, NodeModel, ComponentModel (sync SQLAlchemy)
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
-    workflow_executor.py  # Creates a run and hands it to Celery or the local runner
+    workflow_executor.py  # Creates a run and hands it to what the application says
     runner.py          # run_workflow_job(): executes one run, whatever started it
     cancellation.py    # Cooperative cancel checks (between nodes and training batches)
     compute.py         # CPU or GPU: what this computer has, what a node asked for
@@ -120,19 +131,27 @@ src/app/
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/
-      user.py          # User model (email, hashed_password, is_active)
-      refresh_token.py # RefreshToken model (DB-stored for revocation)
+      user.py          # User model (id and preferences; it owns the projects)
     repositories/      # Async CRUD (API layer)
       node.py          # NodeRepository: async CRUD + delete_with_files
       workflow.py      # WorkflowRepository.get_for_project(wf_id, project_id) — the ownership-safe fetch
       component.py     # ComponentRepository: async CRUD + clear_all
-      user.py          # UserRepository: get_by_email()
+      user.py          # UserRepository: only_one(), the user of this computer
   services/
     node_service.py    # NODE_CLASS_REGISTRY mapping, execute_node()
     project_transfer.py  # Project export / import
     local_runner.py    # Worker process of the local edition
     torch_setup.py     # Downloads PyTorch for an installed copy
     local_edition.py   # Its implicit user and request guard
+src/server/            # Not in what users install
+  config.py            # ServerSettings: PostgreSQL, Celery, SECRET_KEY, ...
+  main.py              # Its application
+  endpoints.py         # Register, login, refresh, logout
+  security.py          # Passwords, JWT, signed_in_user(), rate limits
+  models.py            # Account (same id as its User), RefreshToken
+  accounts.py          # AccountRepository
+  celery_app.py, tasks.py  # Runs through Celery
+  migrate.py, alembic/ # The app's migrations, then its own
 ```
 
 - **DataLoader**, **Splitter**, **FitTransform** now inherit from `BaseNode` (not standalone).
@@ -170,8 +189,6 @@ src/app/
   (`node_type`, family, task, defaults, metadata) from it. To add a node, add one entry with
   `type` (the engine class, `node_type` in the code), `family`, `task` and a `default` for every
   parameter, plus its engine class and its `ports.py` entry; `test_every_node_is_described_completely` names what is missing.
-- `require_admin` (`users.is_admin`) is kept for admin-only routes; none uses it now.
-  There is no endpoint to grant it: `UPDATE users SET is_admin = true WHERE email = '…';`
 
 ## Execution semantics
 
@@ -303,7 +320,7 @@ src/app/
   cancelling. `create_run` and `sync_start` lock the workflow row to enforce it, so never
   create or restart a run any other way. A node that outlives its run saves nothing
   (`cancellation.raise_if_run_over`).
-- A run fails itself shortly before `CELERY_TASK_TIME_LIMIT`, because the process is then
+- A run fails itself shortly before `RUN_TIME_LIMIT`, because the process is then
   killed without warning. If the worker died, `expire_stale` fails the run once it is past
   the limit; it is called when a run is read or a new one is requested.
 - Cancelling takes effect before the next node or training batch; a scikit-learn `fit`
@@ -333,10 +350,10 @@ src/app/
   and are readable by that project only; files directly in `FILE_STORAGE_PATH` are shared.
   API and worker must see the same `FILE_STORAGE_PATH` and `ARTIFACT_DIR`.
 - `Settings` defaults: `debug=False`; CORS methods/headers are explicit lists, not `*`.
-  A `model_validator` refuses to start when `ENV` is non-dev and `SECRET_KEY` is a
+  A `model_validator` of `ServerSettings` refuses to start when `ENV` is non-dev and `SECRET_KEY` is a
   placeholder / < 32 chars, or CORS is `*` with credentials.
-- `@limiter.limit(...)` is applied to `/auth/login|register|refresh` and
-  `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
+- `@limiter.limit(...)` (`server/security.py`) is applied to `/auth/login|register|refresh` and, through
+  `limit_runs`, to `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
   Behind nginx the IP comes from `X-Forwarded-For`, which nginx overwrites and the API trusts
   (`FORWARDED_ALLOW_IPS`), so port 8000 must stay bound to localhost. Counters are kept in
   memory per uvicorn worker, so the effective limit is up to 4x the configured one.
@@ -372,11 +389,11 @@ src/app/
 | `app/engine/configs/const_.py` | NODES_ORDERING, DICT_NODES, MULTI_CHANNEL_NODES |
 | `app/db/sql/repositories/node.py` | Async NodeRepository (CRUD, delete_with_files) |
 | `app/services/node_service.py` | NODE_CLASS_REGISTRY |
-| `app/core/auth.py` | JWT authentication |
+| `app/core/auth.py` | `get_current_user`: the one user, or what the server puts in place |
 | `app/core/ownership.py` | `require_project` / `require_node` authz dependencies |
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
-| `app/api/v1/endpoints/auth.py` | Register, login, refresh, logout (rate-limited) |
+| `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, saved nodes |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
@@ -385,7 +402,7 @@ src/app/
 ## Known Pitfalls
 
 - `@property node_name` on Model/Preprocessor blocks `setattr` — BaseNode handles this with property check
-- JWT auth required on all endpoints except `/health` (cloud edition)
+- JWT auth required on all endpoints except `/health` (server edition)
 - `project_id` is now **required and ownership-checked** on node + workflow routes
   (`list_nodes`, `create_node`, `clear-project`, `clear-workflow`);
   a missing one is 422/400, someone else's is 404
