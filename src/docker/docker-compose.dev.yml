@@ -1,0 +1,24 @@
+# Runs the code of this folder instead of the copy in the image, and reloads it after a change.
+# Build again only after a change to requirements.txt or the Dockerfile.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+x-code: &code
+  volumes:
+    - ../app:/app/app:ro
+    - ../server:/app/server:ro
+
+x-reloading: &reloading
+  <<: *code
+  # Changes made on Windows and macOS send no event to the container.
+  environment: { WATCHFILES_FORCE_POLLING: "true" }
+
+services:
+  fastapi:
+    <<: *reloading
+    command: [ "uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--reload", "--reload-dir", "app", "--reload-dir", "server" ]
+
+  celery-worker:
+    <<: *reloading
+    command: [ "watchfiles", "--filter", "python", "celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue", "app", "server" ]
+
+  # Every container runs the migrations when it starts, so they must all have the same ones.
+  celery-beat: *code
