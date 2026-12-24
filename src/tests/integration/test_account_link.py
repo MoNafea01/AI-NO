@@ -39,7 +39,9 @@ def server(app, store, monkeypatch):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(app, port=port, lifespan="off", log_level="error"))
+    # Not uvloop, which uvicorn takes on Linux: it is set for the whole process, also for the test's own loop.
+    config = uvicorn.Config(app, port=port, lifespan="off", log_level="error", loop="asyncio")
+    running = uvicorn.Server(config)
     thread = threading.Thread(target=running.run, daemon=True)
     thread.start()
     while not running.started:
