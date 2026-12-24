@@ -205,6 +205,7 @@ class FolderResponse(BaseSchema):
 class FileResponse(BaseSchema):
     name: str
     size: int
+    sha256: str | None = None  # only when asked for
 
 
 class ComputeResponse(BaseSchema):

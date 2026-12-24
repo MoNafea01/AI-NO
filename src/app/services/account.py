@@ -11,11 +11,13 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 from dotenv import dotenv_values
 
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 _CHECK_EVERY = 1800  # seconds; each time wakes up the server
 _CHECK_OFFLINE = 30
+_LONG = 300  # seconds without an answer, for files
+_PIECE = 1024 * 1024
 
 
 class AccountError(Exception):
@@ -190,21 +194,74 @@ class AccountLink:
         Raises ``AccountError`` if it can't be asked, or somebody else is signed in by now.
         """
         data = None if body is None else json.dumps(body).encode()
+        status, answer = self._as(who, lambda auth: self._open(method, path, data, auth))
+        if status == 413:  # answered by what is in front of the server
+            return status, {"detail": "This project is too large for the server"}
+        return status, self._parsed(answer)
+
+    def upload(self, who: tuple[str, str], path: str, file: str):
+        """Send a file as a form does, piece by piece; answers like :meth:`request`."""
+        name, size = os.path.basename(file), os.path.getsize(file)
+        mark = uuid.uuid4().hex
+        disposition = f'form-data; name="file"; filename="{name}"'
+        head = f"--{mark}\r\nContent-Disposition: {disposition}\r\n\r\n".encode()
+        tail = f"\r\n--{mark}--\r\n".encode()
+
+        def pieces():
+            yield head
+            with open(file, "rb") as source:
+                while piece := source.read(_PIECE):
+                    yield piece
+            yield tail
+
+        def send(auth: dict):
+            auth["Content-Type"] = f"multipart/form-data; boundary={mark}"
+            auth["Content-Length"] = str(len(head) + size + len(tail))
+            return self._open("POST", path, pieces(), auth, timeout=_LONG)
+
+        status, answer = self._as(who, send)
+        try:
+            return status, self._parsed(answer)
+        except AccountError:
+            if status != 413:
+                raise
+            return status, {"detail": f"{name} is too large for the server"}
+
+    def download(self, who: tuple[str, str], path: str, into) -> tuple[int, str | None]:
+        """Write what the server gives to the open file ``into``.
+
+        ``(status, Content-Disposition)``, or why not in place of the second.
+        """
+        named = {}
+
+        def keep(answer) -> bytes:
+            named["it"] = answer.headers.get("Content-Disposition")
+            shutil.copyfileobj(answer, into)
+            return b""
+
+        status, answer = self._as(
+            who, lambda auth: self._open("GET", path, None, auth, timeout=_LONG, read=keep)
+        )
+        return status, named.get("it") if status == 200 else _reason(answer)
+
+    # ── Inside ──
+
+    def _as(self, who: tuple[str, str], send) -> tuple[int, bytes]:
+        """``send`` with the headers that say who asks."""
         used = None
         for _ in range(2):  # the token can have run out
             used = self._token(who, used)
-            status, answer = self._open(method, path, data, {"Authorization": f"Bearer {used}"})
+            status, answer = send({"Authorization": f"Bearer {used}"})
             if status != 401:
                 break
         self._online, self._checked_at = True, time.monotonic()
-        if status == 413:  # answered by what is in front of the server
-            return status, {"detail": "This project is too large for the server"}
+        return status, answer
+
+    def _parsed(self, answer: bytes):
         try:
-            return status, json.loads(answer) if answer else None
+            return json.loads(answer) if answer else None
         except ValueError:
             raise AccountError(f"There is no AI-NO server at {self._url}") from None
-
-    # ── Inside ──
 
     def _put(self, path: str, body: dict) -> dict | None:
         """Change something of the account that is signed in."""
@@ -231,16 +288,24 @@ class AccountLink:
                     raise
             return self._access
 
-    def _open(self, method: str, path: str, data: bytes | None, headers: dict) -> tuple[int, bytes]:
+    def _open(
+        self,
+        method: str,
+        path: str,
+        data,
+        headers: dict,
+        timeout=30,
+        read=lambda answer: answer.read(),
+    ) -> tuple[int, bytes]:
         self._require_online()
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
         headers = {"Content-Type": "application/json", "User-Agent": "AI-NO", **headers}
         request = urllib.request.Request(self._address(path), data, headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=30) as answer:
+            with urllib.request.urlopen(request, timeout=timeout) as answer:
                 self._version = answer.headers.get("X-API-Version")
-                return answer.status, answer.read()
+                return answer.status, read(answer)
         except urllib.error.HTTPError as e:
             if e.code == 429:
                 raise AccountError("Too many tries. Wait a minute and try again", 429) from None

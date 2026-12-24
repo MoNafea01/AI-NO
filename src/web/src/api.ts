@@ -225,6 +225,8 @@ export interface Sync {
   sync_new: boolean;
   /** What runs of the server can use; null until it said so. */
   server_compute: Compute | null;
+  /** Workflows can be run there. */
+  server_runs: boolean;
 }
 export type SyncChoice = "here" | "server" | "both";
 
@@ -266,6 +268,16 @@ export interface Installation {
   running: boolean;
   torch: Torch;
   update: Update;
+}
+
+/** Where a workflow runs, and whose results are shown: here, or on the server that this computer syncs with. */
+export type RunPlace = "here" | "there";
+const at = (place: RunPlace) => (place === "there" ? "/server" : "");
+
+/** The files that have to be sent before a workflow can run on the server, if that is why it was refused. */
+export function filesNeeded(error: unknown): DataFile[] | null {
+  const detail = error instanceof ApiError && error.status === 409 ? (error.detail as { files?: DataFile[] } | undefined) : undefined;
+  return detail?.files ?? null;
 }
 
 export interface NodeResult {
@@ -647,16 +659,17 @@ export const api = {
     json<{ updated: string[] }>("PUT", `/nodes/${query({ project_id: pid })}`, edits),
   deleteNode: (id: string) => json("DELETE", `/nodes/${id}`),
 
-  results: (pid: string, wid: string) =>
-    json<NodeResult[]>("GET", `/workflows/${pid}/${wid}/results`),
-  run: (pid: string, wid: string, nodeIds: string[] = []) =>
-    json<{ run_id: string }>("POST", `/workflows/${pid}/${wid}/run`, nodeIds),
-  runs: (pid: string, wid: string) =>
-    json<RunSummary[]>("GET", `/workflows/${pid}/${wid}/runs?limit=20`),
-  clearRuns: (pid: string, wid: string, only: "all" | "with_errors") =>
-    json<{ deleted: number }>("DELETE", `/workflows/${pid}/${wid}/runs${query({ only })}`),
-  runDetails: (id: string) => json<Run>("GET", `/workflows/runs/${id}`),
-  cancelRun: (id: string) => json<{ status: RunStatus }>("POST", `/workflows/runs/${id}/cancel`),
+  results: (pid: string, wid: string, place: RunPlace) =>
+    json<NodeResult[]>("GET", `${at(place)}/workflows/${pid}/${wid}/results`),
+  /** On the server it can need files that are only here. See `filesNeeded`. */
+  run: (pid: string, wid: string, nodeIds: string[], place: RunPlace, sendFiles = false) =>
+    json<{ run_id: string }>("POST", `${at(place)}/workflows/${pid}/${wid}/run${sendFiles ? "?send_files=true" : ""}`, nodeIds),
+  runs: (pid: string, wid: string, place: RunPlace) =>
+    json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs?limit=20`),
+  clearRuns: (pid: string, wid: string, only: "all" | "with_errors", place: RunPlace) =>
+    json<{ deleted: number }>("DELETE", `${at(place)}/workflows/${pid}/${wid}/runs${query({ only })}`),
+  runDetails: (id: string, place: RunPlace) => json<Run>("GET", `${at(place)}/workflows/runs/${id}`),
+  cancelRun: (id: string, place: RunPlace) => json<{ status: RunStatus }>("POST", `${at(place)}/workflows/runs/${id}/cancel`),
 
   snapshots: (pid: string, wid: string) =>
     json<Snapshot[]>("GET", `/workflows/${pid}/${wid}/snapshots`),
@@ -679,6 +692,12 @@ export const api = {
   copySaved: (id: string, place: Place, name: string) =>
     json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
   downloadSaved: async (id: string) => (await send(`/nodes/saved/${id}/download`)).blob(),
+  /** A node's result as a file, and the format that suits it. */
+  downloadResult: async (node: string, port: string, place: RunPlace) => {
+    const response = await send(`${at(place)}/nodes/${node}/download${query({ port })}`);
+    const format = /\.(\w+)"?$/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "bin";
+    return { blob: await response.blob(), format };
+  },
   deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
   folder: (path: string, extensions = "") =>
     json<Folder>("GET", `/folders/${query({ path, extensions })}`),
@@ -718,10 +737,19 @@ export function readEvents(buffer: string, onData: (data: string) => void): stri
  * reconnecting after a lost connection is all it takes to be up to date again.
  * (`EventSource` cannot send the Authorization header, hence `fetch`.)
  */
-export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal) {
+export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal, place: RunPlace) {
   let finished = false;
   for (let failures = 0; !finished && !signal.aborted; ) {
     try {
+      if (place === "there") {
+        const run = await api.runDetails(id, place);
+        if (signal.aborted) return;
+        failures = 0;
+        finished = !isActive(run.status);
+        onState(run);
+        if (!finished) await new Promise((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
       const response = await send(`/workflows/runs/${id}/stream`, { signal });
       const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";

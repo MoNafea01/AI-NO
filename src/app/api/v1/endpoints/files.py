@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from app.core.config import settings
 from app.core.ids import Id
 from app.core.ownership import require_project
-from app.core.storage import uploads_dir
+from app.core.storage import sha256_of, uploads_dir
 from app.core.utils import get_clean_file_name
 
 from ...schemas.response import FileResponse, MessageResponse
@@ -58,7 +58,12 @@ def _store(source, folder: str, name: str, max_bytes: int) -> int:
             os.remove(tmp_path)
 
 
-@files_router.post("/", response_model=FileResponse, status_code=status.HTTP_201_CREATED)
+@files_router.post(
+    "/",
+    response_model=FileResponse,
+    response_model_exclude_none=True,
+    status_code=status.HTTP_201_CREATED,
+)
 async def upload_file(
     project_id: Id,
     file: UploadFile = File(...),
@@ -77,9 +82,9 @@ async def upload_file(
     return FileResponse(name=name, size=size)
 
 
-@files_router.get("/", response_model=list[FileResponse])
-async def list_files(project_id: Id, _project=Depends(require_project)):
-    """List the project's uploaded datasets."""
+@files_router.get("/", response_model=list[FileResponse], response_model_exclude_none=True)
+async def list_files(project_id: Id, digest: bool = False, _project=Depends(require_project)):
+    """List the project's uploaded datasets. ``digest`` also tells what is in them."""
     folder = uploads_dir(project_id)
     if not os.path.isdir(folder):
         return []
@@ -89,6 +94,9 @@ async def list_files(project_id: Id, _project=Depends(require_project)):
             for e in entries
             if e.is_file() and not e.name.startswith(".")
         ]
+    if digest:
+        for file in files:
+            file.sha256 = await asyncio.to_thread(sha256_of, os.path.join(folder, file.name))
     return sorted(files, key=lambda f: f.name)
 
 

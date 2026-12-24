@@ -37,6 +37,7 @@ class SyncResponse(BaseSchema):
     only_here: list[Listed]
     sync_new: bool  # every new project is synced by itself
     server_compute: ComputeResponse | None = None  # null until the server said it
+    server_runs: bool  # workflows can be run there
 
 
 class SyncSwitch(BaseSchema):

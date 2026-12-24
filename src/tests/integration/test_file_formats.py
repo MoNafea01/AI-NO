@@ -2,6 +2,7 @@
 
 import io
 
+import joblib
 import numpy as np
 import pandas as pd
 import torch
@@ -124,3 +125,35 @@ async def test_a_loader_is_not_connected_where_its_file_does_not_fit(make_flow):
     nodes = {n.id: n for n in NodeRepository.sync_get_by_workflow(flow.pid, flow.wid)}
     problem = wrong_inputs(nodes[flow.ids["predict"]], nodes, flow.pid)
     assert problem and problem.endswith("gives data")
+
+
+async def test_a_result_is_downloaded_without_saving_it(make_flow, user_b):
+    import os
+
+    from app.engine.configs.const_ import SAVING_DIR
+
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("split", "train_test_splitter")
+    await flow.add("model", "ridge", params={"alpha": 3.0}, displayed_name="نموذج")
+    await flow.wire(("load", "X", "split", "X"), ("load", "y", "split", "y"))
+
+    async def get(key, port="", headers=None):
+        url = f"{NODES}/{flow.ids[key]}/download"
+        return await flow.c.get(url, params={"port": port}, headers=headers or flow.h)
+
+    assert (await get("split", "x_test")).status_code == 400  # it has not run yet
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    r = await get("split", "x_test")
+    assert r.status_code == 200 and r.headers["content-disposition"].rstrip('"').endswith(".csv")
+    table = pd.read_csv(io.BytesIO(r.content))
+    assert list(table.columns)[0] == "sepal length (cm)" and len(table) == 45
+    r = await get("model", "model")
+    assert joblib.load(io.BytesIO(r.content)).alpha == 3.0
+    assert r.headers["content-disposition"].endswith(".joblib")
+    assert (await get("model", "nothing")).status_code == 400
+    assert (await get("model", "model", user_b["headers"])).status_code == 404
+    folder = f"{SAVING_DIR}/_saved"
+    assert not [f for f in os.listdir(folder) if f.startswith(".")]
+    assert not await _saved(flow)

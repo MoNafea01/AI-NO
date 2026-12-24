@@ -12,6 +12,7 @@ async def test_runs_can_be_turned_off(make_flow, client, user_a, monkeypatch, al
     h = user_a["headers"]
 
     assert (await client.get("/api/v1/health")).json()["can_run"] is allowed
+    assert (await client.get("/api/v1/sync/projects", headers=h)).json()["can_run"] is allowed
     r = await client.post(f"/api/v1/workflows/{flow.pid}/{flow.wid}/run", json=[], headers=h)
     if not allowed:
         assert r.status_code == 403 and "turned off" in r.json()["detail"]

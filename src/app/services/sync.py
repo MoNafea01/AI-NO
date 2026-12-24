@@ -88,6 +88,7 @@ class ProjectSync:
         self._again = False
         self._there: dict[str, dict] = {}  # what the server had last, by id
         self._compute: dict | None = None  # what runs of the server can use
+        self._can_run = False  # the server, for its users
         self._version = 0  # goes up when something here was changed from there
         self._received: dict[str, int] = {}  # the same for one project
 
@@ -207,7 +208,29 @@ class ProjectSync:
             "only_here": await self._only_here(on) if who else [],
             "sync_new": bool(who and await self._new_since(who)),
             "server_compute": self._compute if who else None,
+            "server_runs": bool(who and self._can_run and not offline.is_on()),
         }
+
+    async def send_now(self, project_id: str) -> None:
+        """Returns once the project is the same on the server."""
+        await self.run()
+        who = await self._signed_in()
+        row = (await self._rows(who)).get(project_id)
+        mine = (await designs(self._db, await self._user(), project_id)).get(project_id)
+        if row is None or not row.on or mine is None:
+            raise SyncError("Sync this project first, so that the server has it")
+        if self._error:
+            raise SyncError(self._error, 503)
+        if row.problem in _CONFLICTS:
+            raise SyncError("It was changed here and on the server. Choose which one to keep first")
+        if row.problem == _OTHER_ACCOUNT:
+            raise SyncError("Another account has this project on the server. Sync a copy first")
+        if row.problem:
+            raise SyncError(row.problem)
+        if row.base != fingerprint(mine):
+            raise SyncError(
+                "The server has not taken your last changes. It takes none while this runs there"
+            )
 
     async def switch(self, project_id: str, on: bool) -> None:
         """Keep a project the same as on the server from now on, or no longer."""
@@ -335,7 +358,7 @@ class ProjectSync:
             if offline.is_on():
                 return
             if not who:
-                self._there, self._compute = {}, None
+                self._there, self._compute, self._can_run = {}, None, False
                 return
             try:
                 await self._round(who)
@@ -347,7 +370,7 @@ class ProjectSync:
         if status != 200:
             raise AccountError(_reason(answer))
         there = self._there = {p["id"]: p for p in answer["projects"]}
-        self._compute = answer.get("compute")
+        self._compute, self._can_run = answer.get("compute"), answer.get("can_run", False)
         gone = set(answer["deleted"])
         user = await self._user()
         found = await designs(self._db, user)

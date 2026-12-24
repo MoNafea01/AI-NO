@@ -80,6 +80,12 @@ npm test                      # Tests of the graph logic
   A project has one id everywhere, so it belongs to the first account that synced it. With another one its status is
   `other_account`, and the user can sync a copy (`ProjectSync.copy`, `copy_together`): subflows of the other account are
   copied along, and the projects synced with this account use those copies.
+- **Running on the server** (`services/runs_there.py`, endpoints `/api/v1/server/…`, local edition only): offered in the
+  editor when the sync answer says `can_run`. The project must be synced, so both sides have the same ids: `start` first waits
+  until the last edits are there (`ProjectSync.send_now`), then sends the data files the server lacks or has otherwise
+  (compared by SHA-256), only after the user agreed (409 with `files`, then `send_files=true`). Runs and results stay on
+  the server; the page asks for them through the same paths with `/server` in front (`RunPlace` in `web/src/api.ts`), and only
+  the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved nodes are not sent.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
@@ -136,6 +142,7 @@ npm test                      # Tests of the graph logic
   `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
   (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
   `colours.ts` turns the user's own colours into tokens, set on `<html>` over the theme's. Themes differ only by the tokens in `themes.css`:
+  A part with its own colour ("Parts" there) also has its own `color-scheme`, so `light-dark()` tokens suit its background.
   `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
 - `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
   Dockerfile builds it.
@@ -459,7 +466,7 @@ src/server/            # Not in what users install
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
-| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, saved nodes |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved nodes |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |

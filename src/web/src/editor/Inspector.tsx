@@ -10,7 +10,7 @@ import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { LevelField } from "./Saved";
-import { SaveResult } from "./SaveResult";
+import { DownloadResult, SaveResult } from "./SaveResult";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -104,7 +104,7 @@ export function Inspector(props: {
         {canRun && (
           <button
             className="button"
-            disabled={store.running}
+            disabled={store.running || store.starting}
             title="Runs what this needs and has not run yet, then this, then what comes after it"
             onClick={() => void store.start([node.id])}
           >
@@ -115,9 +115,14 @@ export function Inspector(props: {
           Duplicate
         </button>
         {node.status === "completed" && ports.length > 0 && (
-          <button className="button quiet" onClick={() => setSaving(true)}>
-            Save result
-          </button>
+          <>
+            {store.place === "here" && (
+              <button className="button quiet" onClick={() => setSaving(true)}>
+                Save result
+              </button>
+            )}
+            <DownloadResult nodeId={node.id} title={title} ports={ports} place={store.place} />
+          </>
         )}
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
           Delete

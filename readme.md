@@ -58,7 +58,9 @@ looking for updates until you choose **Go online**; your projects work as always
 synced projects show within a few seconds. A project stays on
 this computer until you choose **Sync…** in its menu. **Settings**, **Sync** can also do that for every new project, and for
 all that are on this computer, and shows how many are done. Then its workflows, nodes and settings are the same on the server and
-on every computer where you sign in; results, models, history and data files are not sent. If a project was changed in two
+on every computer where you sign in; results, models, history and data files are not sent. If the server runs workflows,
+**This computer** next to **Run** can be changed to **Server**: a run then sends the data files it needs, after asking you, and its
+results stay on the server, where you see and download them from the same editor. If a project was changed in two
 places before it could be synced, AI-NO asks which one to keep, or keeps both.
 
 The table at the top says which server it is. To use another, write its address in `server.env` in the folder of the
@@ -92,11 +94,11 @@ datasets and results are stored in `~/.aino-dev` (change it with `--data-dir`); 
 Workflows run in a background process on your computer.
 
 **Training on an NVIDIA GPU.** On Windows the command above installs a PyTorch that only
-uses the CPU. Replace it once with the GPU build (a download of about 550 MB). The GPU is then used
-automatically; Settings can choose the CPU or the GPU for all networks:
+uses the CPU. Replace it once with the GPU build, which also downloads the libraries of NVIDIA, and start AI-NO
+again. The GPU is then used automatically; Settings can choose the CPU or the GPU for all networks:
 
 ```bash
-pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132 --force-reinstall --no-deps
+pip install torch==2.16.0+cu132 --extra-index-url https://download.pytorch.org/whl/cu132
 ```
 
 **Example.** `python examples/garbage_classification.py <folder of class folders>` recognises
@@ -312,6 +314,7 @@ The most used ones; `/docs` lists them all.
 | PUT | `/api/v1/nodes/?project_id={id}` | Save edits of several nodes at once |
 | DELETE | `/api/v1/nodes/{id}` | Delete node + .pkl files |
 | GET | `/api/v1/nodes/{id}/result` | Preview of what the node last produced |
+| GET | `/api/v1/nodes/{id}/download?port=` | Download what the node last produced, whole |
 | DELETE | `/api/v1/nodes/clear-workflow/` | Delete all nodes of a workflow |
 | GET / POST | `/api/v1/nodes/saved` | List saved nodes, or save the result of one |
 | GET | `/api/v1/nodes/saved/{id}/download` | Download a saved node |

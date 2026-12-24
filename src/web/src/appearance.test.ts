@@ -102,8 +102,26 @@ test("text stays readable on any colour", () => {
     expect(contrast(colour, textOn(colour))).toBeGreaterThan(4.2);
   }
   expect(tokens({ data: "#ffee00" }, "circuit")["--on-data"]).toBe(textOn("#ffee00"));
+  expect(tokens({ done: "#ffee00" }, "circuit")["--on-done"]).toBe(textOn("#ffee00"));
   expect(tokens({}, "bench")).toEqual({});
   expect(hardToSee("data", "#ffee00", false)).toContain("darker");
   expect(hardToSee("data", "#ffee00", true)).toBeUndefined();
+  // A line is judged against the user's own canvas and nodes, not the theme's.
+  expect(hardToSee("data", "#2350e0", false)).toBeUndefined();
+  expect(hardToSee("data", "#2350e0", false, { stage: "#101115" })).toContain("lighter");
+  expect(hardToSee("panel", "#777777", false)).toBeDefined();
+  expect(hardToSee("panel", "#17231f", false)).toBeUndefined();
   expect(parseColours({ primary: "#ABCDEF", accent: "blue", other: "#000000" })).toEqual({ primary: "#ABCDEF" });
+});
+
+test("each part is coloured apart, with light or dark text to suit it", () => {
+  const top = tokens({ bar: "#102030" }, "bench");
+  expect(top).not.toHaveProperty("--flow-bar"); // themes.css makes it follow the top bar
+  const both = tokens({ bar: "#102030", "flow-bar": "#ffee00" }, "bench");
+  expect(both).toMatchObject({ "--on-bar": "#ffffff", "--flow-bar": "#ffee00", "--on-flow-bar": textOn("#ffee00") });
+  expect(tokens({ panel: "#102030", node: "#fafafa", stage: "#000000" }, "metro")).toMatchObject({
+    "--panel-scheme": "dark",
+    "--node-scheme": "light",
+    "--stage-scheme": "dark",
+  });
 });

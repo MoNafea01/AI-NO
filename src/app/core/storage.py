@@ -1,5 +1,6 @@
 """Where each project's files live on disk, and which dataset files it may read."""
 
+import hashlib
 import logging
 import os
 import shutil
@@ -18,6 +19,11 @@ def _uploads_root() -> str:
 def uploads_dir(project_id: str) -> str:
     """Directory holding one project's uploaded datasets."""
     return os.path.join(_uploads_root(), str(project_id))
+
+
+def sha256_of(path: str) -> str:
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def _dataset_allowed(path: str, project_id: str | None) -> bool:

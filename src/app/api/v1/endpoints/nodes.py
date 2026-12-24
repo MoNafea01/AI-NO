@@ -259,6 +259,19 @@ async def get_node_result(request: Request, node_pk: Id, node=Depends(require_no
     return await node_result(request, node)
 
 
+@nodes_router.get("/{node_pk}/download", response_class=FileResponse)
+async def download_result(node_pk: Id, port: str = "", node=Depends(require_node)):
+    """What the node last produced, whole, in the format that suits it. ``port`` is an output."""
+    from app.engine.repositories import saved
+
+    name = (node.gui_meta or {}).get("displayed_name") or node.node_name
+    ref = f"{node.id}:{port}" if port else node.id
+    file, name = await _saved(
+        saved.download_result, node.project_id, ref, f"{name} {port}" if port else name
+    )
+    return FileResponse(file, filename=name, background=BackgroundTask(saved.remove_files, [file]))
+
+
 _GUI_FIELDS = {
     "location_x",
     "location_y",

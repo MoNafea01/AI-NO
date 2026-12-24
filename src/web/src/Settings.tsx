@@ -10,7 +10,7 @@ import { OnlineOnly, ProfileSetting, SecuritySetting, useMe } from "./Profile";
 import { SyncSetting, useSync } from "./Sync";
 import { errorText } from "./ui";
 import { AboutSetting } from "./Updates";
-import { hardToSee, PARTS } from "./colours";
+import { hardToSee, PART_GROUPS, PARTS } from "./colours";
 
 const SECTIONS = [
   { id: "profile", label: "Profile", Content: ProfileSetting },
@@ -221,28 +221,33 @@ function ColourSettings({ look }: { look: Appearance }) {
       <div>
         <p className="hint">
           For {THEMES.find((t) => t.id === theme)!.label} in {dark ? "dark" : "light"}. Every theme keeps its own, with
-          light and dark apart.
+          light and dark apart. Text turns light or dark to suit the background you choose.
         </p>
-        {PARTS.map(({ id, label, note }) => {
-          const colour = own[id];
-          const warning = colour && hardToSee(id, colour, dark);
-          return (
-            <div className="colour-row" key={id}>
-              <label>
-                <input type="color" value={colour ?? now.get(id)} onChange={(e) => setColour(id, e.target.value)} />
-                <span>
-                  {label}
-                  <small className={warning ? "error" : undefined}>{warning || note}</small>
-                </span>
-              </label>
-              {colour && (
-                <button className="button quiet" aria-label={`Reset ${label}`} onClick={() => setColour(id, undefined)}>
-                  Reset
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {PART_GROUPS.map((group) => (
+          <section key={group.label} aria-label={group.label}>
+            <h4>{group.label}</h4>
+            {group.parts.map(({ id, label, note }) => {
+              const colour = own[id];
+              const warning = colour && hardToSee(id, colour, dark, own);
+              return (
+                <div className="colour-row" key={id}>
+                  <label>
+                    <input type="color" value={colour ?? now.get(id)} onChange={(e) => setColour(id, e.target.value)} />
+                    <span>
+                      {label}
+                      <small className={warning ? "error" : undefined}>{warning || note}</small>
+                    </span>
+                  </label>
+                  {colour && (
+                    <button className="button quiet" aria-label={`Reset ${label}`} onClick={() => setColour(id, undefined)}>
+                      Reset
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        ))}
         {count > 1 && (
           <button className="button" onClick={() => setColours({})}>
             Reset all of them
@@ -279,15 +284,17 @@ function Sample({ theme, style }: { theme: Appearance["theme"]; style: CSSProper
       </pattern>
       <rect className="sheet" width="220" height="132" />
       <rect width="220" height="132" fill={`url(#${grid})`} />
-      <rect className="bar" width="220" height="22" />
-      <path className="bar-line" d="M0 22H220" />
-      <text className="bar-name" x="12" y="15">
+      <rect className="bar" width="220" height="16" />
+      <path className="bar-line" d="M0 16H220" />
+      <text className="bar-name" x="12" y="11.5">
         AI-NO
       </text>
-      <rect className="run" x="184" y="5" width="26" height="12" />
+      <rect className="flow-bar" y="16" width="220" height="16" />
+      <path className="flow-bar-line" d="M0 32H220" />
+      <rect className="run" x="188" y="19" width="24" height="10" />
       <path className="cable" d={CABLES[theme]} />
       {nodes.map(({ x, y, name, carries }) => (
-        <g key={name} className={carries} transform={`translate(${x} ${y})`}>
+        <g key={name} className={`drawn-node ${carries}`} transform={`translate(${x} ${y})`}>
           <rect className="node" width="74" height="42" />
           <path className="head" d="M0 18V9A9 9 0 0 1 9 0H65A9 9 0 0 1 74 9V18z" />
           <text className="name" x="8" y="13">
@@ -296,8 +303,8 @@ function Sample({ theme, style }: { theme: Appearance["theme"]; style: CSSProper
           <rect className="node-line" width="74" height="42" />
         </g>
       ))}
-      <circle className="port data" cx="90" cy="68" r="3.4" />
-      <circle className="port data" cx="130" cy="100" r="3.4" />
+      <circle className="drawn-node port data" cx="90" cy="68" r="3.4" />
+      <circle className="drawn-node port data" cx="130" cy="100" r="3.4" />
     </svg>
   );
 }

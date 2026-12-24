@@ -28,7 +28,6 @@
   --on-bar: var(--ink);
   --on-bar-muted: var(--muted);
   --bar-hover: var(--sunken);
-  --bar-current: var(--canvas);
   --bar-accent: var(--data);
   --bar-ok: var(--ok);
   --bar-busy: var(--busy);
@@ -38,6 +37,7 @@
   --head-ink: var(--ink);
   --on-data: initial; /* set only when the user picks a colour, see colours.ts */
   --on-model: initial;
+  --on-done: initial;
   --head-note: var(--muted);
   --page: none;
   --radius-s: 11px;
@@ -77,7 +77,6 @@
   --on-bar: #eef1ff;
   --on-bar-muted: #b3bde6;
   --bar-hover: rgb(255 255 255 / 0.12);
-  --bar-current: rgb(255 255 255 / 0.16);
   --bar-accent: #7e9dff;
   --bar-ok: #6fe0b4;
   --bar-busy: #ffc478;
@@ -87,6 +86,7 @@
   --head-ink: var(--on-strong);
   --on-data: initial;
   --on-model: initial;
+  --on-done: initial;
   --head-note: var(--on-strong);
   --page:
     linear-gradient(var(--grid) 1px, transparent 1px) 0 -1px / 28px 28px,
@@ -128,7 +128,6 @@
   --on-bar: var(--ink);
   --on-bar-muted: light-dark(#4d4325, #a6acb9);
   --bar-hover: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.1));
-  --bar-current: light-dark(#ffffff, #383c47);
   --bar-accent: light-dark(#6234d5, #ffd02e);
   --bar-ok: light-dark(#0b5530, #54cf8d);
   --bar-busy: light-dark(#6b3400, #ffcb3d);
@@ -138,6 +137,7 @@
   --head-ink: var(--ink);
   --on-data: initial;
   --on-model: initial;
+  --on-done: initial;
   --head-note: var(--muted);
   --page: none;
   --radius-s: 12px;
@@ -151,6 +151,36 @@
   --cable: 4px;
 }
 
-:root { color-scheme: light dark; }
-:root[data-mode="light"] { color-scheme: light; }
-:root[data-mode="dark"] { color-scheme: dark; }
+/* Parts of the page the user can colour apart (colours.ts). In every theme they start as the shared colours.
+   Each part has its own light or dark, so that the theme's text and status colours follow its background. */
+:root, [data-theme] {
+  --flow-bar: var(--bar);
+  --flow-bar-line: var(--bar-line);
+  --flow-bar-hover: var(--bar-hover);
+  --on-flow-bar: var(--on-bar);
+  --on-flow-bar-muted: var(--on-bar-muted);
+  --flow-bar-accent: var(--bar-accent);
+  --flow-bar-ok: var(--bar-ok);
+  --flow-bar-busy: var(--bar-busy);
+  --flow-bar-bad: var(--bar-bad);
+
+  --panel: var(--surface);
+  --panel-scheme: var(--scheme);
+  --panel-muted: var(--muted);
+  --panel-line: var(--line);
+  --panel-sunken: var(--sunken);
+
+  --node: var(--surface);
+  --node-scheme: var(--scheme);
+  --node-muted: var(--muted);
+  --node-line: var(--line);
+  --node-sunken: var(--sunken);
+
+  --stage: var(--canvas);
+  --stage-scheme: var(--scheme);
+  --stage-grid: var(--grid);
+}
+
+:root { --scheme: light dark; color-scheme: var(--scheme); }
+:root[data-mode="light"] { --scheme: light; }
+:root[data-mode="dark"] { --scheme: dark; }
