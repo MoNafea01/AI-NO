@@ -108,6 +108,18 @@ const WORDS = {
 } as const;
 
 /** Nothing for a project that is only on this computer. */
+const CLOUD = "M5 12.8a3.2 3.2 0 0 1-.3-6.4 4.2 4.2 0 0 1 8-.6 3.5 3.5 0 0 1 .3 7Z";
+const IN_CLOUD = { synced: "m6.6 9.2 1.6 1.6 2.9-3.1", waiting: "M8.8 11.2V7.4m-1.7 1.7 1.7-1.7 1.7 1.7", other: "M8.8 7v2.3m0 1.9v.1" };
+
+function Cloud({ status }: { status: keyof typeof WORDS }) {
+  return (
+    <svg className="cloud" viewBox="0 0 17.5 16" aria-hidden="true">
+      <path d={CLOUD} />
+      <path d={status === "synced" || status === "waiting" ? IN_CLOUD[status] : IN_CLOUD.other} />
+    </svg>
+  );
+}
+
 export function SyncMark({ project }: { project: Named }) {
   const sync = useSync();
   const item = sync?.projects.find((p) => p.id === project.id);
@@ -120,6 +132,7 @@ export function SyncMark({ project }: { project: Named }) {
     const why = status === "synced" ? "The same on the server" : !sync.signed_in ? "Sign in to sync it" : offline ? "Sent when you go online" : sync.error;
     return (
       <span className={`sync-mark ${status}`} title={why ?? "Sent in a few seconds"}>
+        <Cloud status={status} />
         {text}
       </span>
     );
@@ -127,6 +140,7 @@ export function SyncMark({ project }: { project: Named }) {
   return (
     <>
       <button className={`sync-mark ${status}`} onClick={() => setOpen(true)}>
+        <Cloud status={status} />
         {text}
       </button>
       {open && status === "problem" && (

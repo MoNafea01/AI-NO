@@ -250,57 +250,63 @@ function Bench(props: {
   return (
     <div className="bench">
       <header className="topbar">
-        <Link
-          to={isSubflow ? "/subflows" : "/"}
-          className="brand"
-          aria-label={isSubflow ? "All subflows" : "All projects"}
-          title={isSubflow ? "All subflows" : "All projects"}
-        >
-          <Mark />
-        </Link>
-        <strong className="project-name" dir="auto">
-          {project.name}
-        </strong>
-        {isSubflow ? <span className="subflow-mark">Subflow</span> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
-        <div className="undo-buttons" role="group" aria-label="Undo and redo">
-          <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
-            title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
-          </button>
-          <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
-            title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
-            <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
-          </button>
-        </div>
-        <span className={`save-state ${store.saveState}`} role="status">
-          {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
-        </span>
-        <SyncMark project={project} />
-        <RunState store={store} />
-        <button className="button quiet" onClick={() => setShowHistory(true)}>
-          History
-        </button>
-        <AccountMenu />
-        {isSubflow && <SubflowUses id={pid} />}
-        {isSubflow && <Publish id={pid} store={store} />}
-        {running ? (
-          <button className="button danger" onClick={() => void store.cancel()}>
-            {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
-          </button>
-        ) : !canRun ? (
-          <span className="hint" title="This server keeps and edits workflows. It does not run them.">
-            Running is off
-          </span>
-        ) : (
-          <button
-            className="button primary"
-            disabled={!nodes?.length}
-            title="Runs everything that is new or has changed (Ctrl+Enter)"
-            onClick={runNow}
+        <div className="project-bar">
+          <Link
+            to={isSubflow ? "/subflows" : "/"}
+            className="brand"
+            aria-label={isSubflow ? "All subflows" : "All projects"}
+            title={isSubflow ? "All subflows" : "All projects"}
           >
-            Run
+            <Mark />
+          </Link>
+          <strong className="project-name" dir="auto">
+            {project.name}
+          </strong>
+          {isSubflow && <span className="subflow-mark">Subflow</span>}
+          <SyncMark project={project} />
+          <AccountMenu />
+        </div>
+        <div className="workflow-bar">
+          {isSubflow ? <SubflowUses id={pid} /> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
+          <div className="workflow-state">
+            <RunState store={store} />
+            <span className={`save-state ${store.saveState}`} role="status">
+              {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
+            </span>
+          </div>
+          <div className="undo-buttons" role="group" aria-label="Undo and redo">
+            <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
+              title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
+            </button>
+            <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
+              title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
+              <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
+            </button>
+          </div>
+          <button className="button quiet" onClick={() => setShowHistory(true)}>
+            History
           </button>
-        )}
+          {isSubflow && <Publish id={pid} store={store} />}
+          {running ? (
+            <button className="button danger" onClick={() => void store.cancel()}>
+              {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
+            </button>
+          ) : !canRun ? (
+            <span className="hint" title="This server keeps and edits workflows. It does not run them.">
+              Running is off
+            </span>
+          ) : (
+            <button
+              className="button primary"
+              disabled={!nodes?.length}
+              title="Runs everything that is new or has changed (Ctrl+Enter)"
+              onClick={runNow}
+            >
+              Run
+            </button>
+          )}
+        </div>
       </header>
       <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (

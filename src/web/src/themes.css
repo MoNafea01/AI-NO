@@ -28,7 +28,6 @@
   --on-bar: var(--ink);
   --on-bar-muted: var(--muted);
   --bar-hover: var(--sunken);
-  --bar-current: var(--canvas);
   --bar-accent: var(--data);
   --bar-ok: var(--ok);
   --bar-busy: var(--busy);
@@ -77,7 +76,6 @@
   --on-bar: #eef1ff;
   --on-bar-muted: #b3bde6;
   --bar-hover: rgb(255 255 255 / 0.12);
-  --bar-current: rgb(255 255 255 / 0.16);
   --bar-accent: #7e9dff;
   --bar-ok: #6fe0b4;
   --bar-busy: #ffc478;
@@ -128,7 +126,6 @@
   --on-bar: var(--ink);
   --on-bar-muted: light-dark(#4d4325, #a6acb9);
   --bar-hover: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.1));
-  --bar-current: light-dark(#ffffff, #383c47);
   --bar-accent: light-dark(#6234d5, #ffd02e);
   --bar-ok: light-dark(#0b5530, #54cf8d);
   --bar-busy: light-dark(#6b3400, #ffcb3d);

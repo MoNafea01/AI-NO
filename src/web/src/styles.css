@@ -265,13 +265,14 @@ input[type="checkbox"]:checked::before {
 .schematic rect.failed { stroke: var(--bad); }
 
 /* ── Syncing ── */
-.sync-mark { font-size: 13px; color: var(--muted); white-space: nowrap; }
-.sync-mark::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--ok); }
-.sync-mark.waiting::before { background: none; border: 2px solid var(--muted); }
+.sync-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.cloud { flex: none; width: 19px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.sync-mark.synced .cloud { color: var(--ok); }
 button.sync-mark { border: 1px solid var(--bad); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); padding: 3px 9px; font-weight: 600; }
-button.sync-mark::before { background: var(--bad); }
-.project-card > .sync-mark { display: block; width: fit-content; margin: -6px 16px 14px; }
+button.sync-mark .cloud { color: var(--bad); }
+.project-card > .sync-mark { display: flex; width: fit-content; margin: -6px 16px 14px; }
 .topbar span.sync-mark { color: var(--on-bar-muted); }
+.topbar span.sync-mark.synced .cloud { color: var(--bar-ok); }
 .choices { min-width: 0; margin: 14px 0; padding: 0; border: 0; }
 .choices legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .choices label { display: flex; gap: 9px; align-items: baseline; padding: 6px 0; }
@@ -295,9 +296,14 @@ button.sync-mark::before { background: var(--bad); }
 }
 
 /* ── Editor frame ── */
-.bench { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
-.subflow-mark { flex: 1; opacity: 0.75; font-size: 14px; }
+.bench { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+/* The project on top, and under it the workflow that is open. */
+.project-bar, .workflow-bar { display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+.project-bar { min-height: 46px; border-bottom: 1px solid color-mix(in srgb, var(--on-bar) 14%, transparent); }
+.project-bar > .menu { margin-inline-start: auto; }
+.workflow-bar { min-height: 46px; }
+.workflow-state { display: flex; gap: 12px; align-items: center; margin-inline-start: auto; }
+.subflow-mark { opacity: 0.75; font-size: 14px; }
 .subflow-actions { display: grid; gap: 8px; margin-bottom: 18px; }
 .subflow-actions .button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 12px; text-align: start; text-decoration: none; }
 .subflow-actions svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -352,11 +358,11 @@ button.sync-mark::before { background: var(--bad); }
 .versions summary { cursor: pointer; font-weight: 550; }
 .versions ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
 .versions li { padding: 8px 0; border-top: 1px solid var(--line); }
-.project-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workflow-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.workflow-tab { display: flex; align-items: center; min-width: 0; border-radius: var(--radius-s); }
-.workflow-tab:hover { background: var(--bar-hover); }
-.workflow-tab[aria-current] { background: var(--bar-current); }
+.project-name { min-width: 0; font-size: 1.07rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-tabs { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 2px; }
+.workflow-tab { align-self: stretch; display: flex; align-items: center; min-width: 0; border-bottom: 2px solid transparent; }
+.workflow-tab:hover { border-color: var(--bar-line); }
+.workflow-tab[aria-current] { flex-shrink: 0; max-width: min(260px, 60%); border-color: var(--bar-accent); }
 .workflow-tab > a { padding: 5px 2px 5px 11px; text-decoration: none; color: var(--on-bar-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 40px; }
 .workflow-tab[aria-current] > a { color: var(--on-bar); font-weight: 600; }
 /* A tab's own menu shows while the pointer is on it, it has the focus or the menu is open. */
@@ -374,6 +380,7 @@ button.sync-mark::before { background: var(--bad); }
 .undo-buttons .icon-button:disabled { opacity: 0.4; cursor: default; }
 .undo-buttons svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .save-state { font-size: 0.88rem; color: var(--on-bar-muted); white-space: nowrap; }
+.run-word:is(.pending, .running, .cancelling) + .save-state.saved { display: none; }
 .save-state.failed { color: var(--bar-bad); font-weight: 600; }
 .run-word { font-weight: 600; font-size: 14px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-word.completed { color: var(--ok); }
@@ -606,13 +613,17 @@ tr + tr td { border-top: 1px solid var(--line); }
   .quit { margin: 0 0 0 auto; }
 }
 @media (max-width: 900px) {
-  .project-name, .save-state.saved, .topbar .run-word { display: none; }
-  .topbar { gap: 6px; padding: 8px; }
+  .save-state.saved, .topbar .run-word { display: none; }
+  .project-bar, .workflow-bar { gap: 6px; padding: 0 8px; }
   .work, .work.with-palette, .work.with-inspector, .work.with-palette.with-inspector { position: relative; grid-template-columns: minmax(0, 1fr); }
   .palette { position: absolute; z-index: 10; inset: 0 auto 0 0; width: 232px; box-shadow: var(--shadow); }
   .with-palette .palette-toggle { left: 232px; }
   .inspector { position: absolute; z-index: 11; inset: auto 0 0 0; max-height: 55%; border: 0; border-top: 1px solid var(--line); box-shadow: var(--shadow); }
   .projects main { padding: 12px; }
+}
+@media (max-width: 640px) {
+  .workflow-bar { flex-wrap: wrap; padding-bottom: 6px; }
+  .workflow-tabs { flex-basis: 100%; min-height: 42px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

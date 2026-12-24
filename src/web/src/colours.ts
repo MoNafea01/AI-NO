@@ -60,7 +60,6 @@ export function tokens(colours: Colours, theme: string): Record<string, string> 
       "--bar": bar,
       "--bar-line": mix(18),
       "--bar-hover": mix(9),
-      "--bar-current": mix(14),
       "--on-bar": ink,
       "--on-bar-muted": mix(86),
       // The usual accent and status colours may not show on this bar; their words still tell.
