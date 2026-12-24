@@ -1,4 +1,4 @@
-"""Connections of the wrong kind, kinds of saved nodes, and results lost from the disk."""
+"""Connections of the wrong kind, kinds of saved results, and results lost from the disk."""
 
 import os
 

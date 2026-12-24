@@ -374,7 +374,7 @@ export interface DataFile {
   size: number;
 }
 
-/** Where a saved node can be seen: one workflow, a whole project, or all of the user's projects. */
+/** Where a saved result can be seen: one workflow, a whole project, or all of the user's projects. */
 export type Level = "workflow" | "project" | "user";
 /** A level, with the project and workflow that are meant by "this" one. */
 export interface Place {
@@ -392,14 +392,16 @@ export interface Saved {
   kind: "data" | "model";
   /** The exact kind, like a port's type; null if it was not recorded. */
   port_type: string | null;
-  /** What it is downloaded as: "pth", "csv", "npz" or "joblib". */
+  /** The outputs of a node that were saved together. */
+  outputs: PortDef[] | null;
+  /** What it is downloaded as: "pth", "csv", "npz", "joblib", or "zip" for several outputs. */
   format: string;
-  /** What its Node Saver called it. A full path is a file in a folder of the user's own. */
+  /** What its Saver called it. A full path is a file in a folder of the user's own. */
   path: string | null;
   saved_at: string | null;
-  /** A Node Saver replaces it on every run. */
+  /** A Saver replaces it on every run. */
   updates: boolean;
-  /** The workflows with a Node Loader that reads it. */
+  /** The workflows with a Loader that reads it. */
   used_in: { project_id: string; project: string; workflow_id: string | null; workflow: string | null }[];
 }
 /** A folder of this computer; only the local edition can show one. */
@@ -686,8 +688,9 @@ export const api = {
   saved: (pid: string, wid = "") =>
     json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
   /** `node` is an output, as "node_id:key". */
-  saveResult: (place: Place, node: string, name: string, description: string, replace: boolean) =>
-    json<Saved>("POST", "/nodes/saved", { ...place, node, name, description, replace }),
+  /** One output of a node, or several kept together. */
+  saveResult: (place: Place, node: string, ports: string[], name: string, description: string, replace: boolean) =>
+    json<Saved>("POST", "/nodes/saved", { ...place, node, ports, name, description, replace }),
   moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),
   copySaved: (id: string, place: Place, name: string) =>
     json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
@@ -700,6 +703,8 @@ export const api = {
     return { blob: await response.blob(), format };
   },
   deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
+  /** What is in a zip file of outputs on this computer. */
+  outputsIn: (path: string) => json<PortDef[]>("GET", `/folders/outputs${query({ path })}`),
   folder: (path: string, extensions = "") =>
     json<Folder>("GET", `/folders/${query({ path, extensions })}`),
 

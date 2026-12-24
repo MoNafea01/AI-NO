@@ -59,6 +59,9 @@ def _differences(old: dict, new: dict, names: dict[str, str]) -> list[str]:
     before, now = old.get("params") or {}, new["params"]
     # Sorted, as a database may hand the keys back in another order.
     changed = sorted(k for k in {**before, **now} if before.get(k) != now.get(k))
+    if "outputs" in changed:  # a list, which a loader gets along with what it loads
+        changed.remove("outputs")
+        found += [] if changed else ["it gives other outputs"]
     found += [f"{k} changed from {_shown(before.get(k))} to {_shown(now.get(k))}" for k in changed]
     if (old.get("in_ports") or {}) != new["in_ports"]:
         found.append("its connections changed")

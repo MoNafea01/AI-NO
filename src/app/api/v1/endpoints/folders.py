@@ -1,4 +1,4 @@
-"""The folders of this computer, for choosing where a Node Saver writes (local edition only).
+"""The folders of this computer, for choosing where a Saver writes (local edition only).
 
 The local edition runs on the user's own computer, for that user alone, so it may
 show them their own folders.  The server edition has no such endpoint.
@@ -55,6 +55,20 @@ def _look(path: str, extensions: set[str]) -> FolderResponse:
         files=sorted(files, key=str.lower),
         places=_places(),
     )
+
+
+@folders_router.get("/outputs", response_model=list[dict[str, str]])
+async def outputs(path: str, _user: dict = Depends(get_current_user)):
+    """What is in a zip file of outputs that was downloaded before: ``[{key, name, type}]``."""
+    from app.engine.exceptions import DataLoadError
+    from app.engine.repositories import formats
+
+    if path.startswith(("\\\\", "//")) or not os.path.isabs(path) or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail=f"File not found: {path}")
+    try:
+        return await asyncio.to_thread(formats.outputs_in, path)
+    except DataLoadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @folders_router.get("/", response_model=FolderResponse)

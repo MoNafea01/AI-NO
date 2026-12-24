@@ -1,4 +1,4 @@
-"""Saved node model — a node's result kept to be used again."""
+"""Saved result model — a node's result kept to be used again."""
 
 from sqlalchemy import JSON, Column, ForeignKey, String, Text, func
 
@@ -29,10 +29,12 @@ class SavedNode(SQLAlchemyBase, TimestampMixin):
     params = Column(JSON, nullable=False, default=dict)
     kind = Column(String(20), nullable=False, default="model")  # "data" or "model"
     port_type = Column(String(50))  # the exact kind, such as "fitted_model"; null if not known
+    # Of several outputs kept together: [{key, name, type}]. A Loader gives them all.
+    outputs = Column(JSON)
     # See engine/repositories/formats.py. The names are a table's, null if not known.
     format = Column(String(10), nullable=False, default="joblib", server_default="joblib")
     columns = Column(JSON)
-    # What its Node Saver called it: a full path is a file in a folder of the user's own.
+    # What its Saver called it: a full path is a file in a folder of the user's own.
     path = Column(Text)
     saver_id = Column(IdType)
     saved_at = Column(UtcDateTime, nullable=False, server_default=func.now())

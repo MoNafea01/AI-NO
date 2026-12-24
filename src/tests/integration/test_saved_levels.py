@@ -1,4 +1,4 @@
-"""Saved nodes and their levels: a workflow, a project, or all of the user's projects."""
+"""Saved results and their levels: a workflow, a project, or all of the user's projects."""
 
 import os
 
@@ -37,7 +37,7 @@ async def _project(flow):
 
 @pytest.fixture
 async def flow(make_flow):
-    """A ridge kept by a Node Saver as "model"."""
+    """A ridge kept by a Saver as "model"."""
     flow = await make_flow()
     await flow.add("m", "ridge", params={"alpha": 1.0})
     await flow.add("save", "node_saver", params={"file_name": "model"})
@@ -229,10 +229,10 @@ async def test_a_name_is_saved_by_hand_once_at_each_level(flow):
         rows = (await flow.c.get(f"{NODES}/saved", params=query, headers=flow.h)).json()
         return sorted((s["name"], s["updates"]) for s in rows)
 
-    # The Node Saver would write over it.
+    # The Saver would write over it.
     for replace in (False, True):
         status, body = await save("model", replace=replace)
-        assert status == 409 and "Node Saver" in body["detail"]["message"]
+        assert status == 409 and "Saver" in body["detail"]["message"]
         assert body["detail"]["by_saver"] and body["detail"]["suggestion"] == "model 2"
     assert await names() == [("model", True)]
 

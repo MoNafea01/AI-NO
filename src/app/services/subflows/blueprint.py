@@ -93,7 +93,7 @@ def _repeated(ports: list[dict], what: str) -> list[str]:
 
 
 def blueprint(rows: list, project_id: str) -> Blueprint:
-    """What publishing these nodes would give. It can ask the database about saved nodes."""
+    """What publishing these nodes would give. It can ask the database about saved results."""
     nodes = {n.id: _as_published(n) for n in rows}
     published = _published(nodes)
     made = Blueprint(nodes=[], inputs=[], outputs=[])

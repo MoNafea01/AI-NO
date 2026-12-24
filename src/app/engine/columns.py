@@ -31,7 +31,7 @@ def columns_of(ref: str, project_id: str) -> list[str] | None:
                 return None
             if found := ((node.payload or {}).get("columns") or {}).get(key):
                 return found
-            source = resolve_output(node.node_name, key)
+            source = resolve_output(node.node_name, key, node.params)
             same = _SAME_AS.get(node.node_name, {}).get(key)
             back = source.key if isinstance(source, Input) else same
             ref = (node.in_ports or {}).get(back) if back else None

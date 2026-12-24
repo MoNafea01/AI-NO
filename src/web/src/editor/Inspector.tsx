@@ -4,7 +4,7 @@ import { useAccount } from "../App";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
   changedParams, describe, findOutput, formatValue, inOrder, missingInputs, needsData, parseParam, portLabel, recomputedIn,
-  outputPorts, sameParam, savedName, showParam,
+  loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { SavedPicker, SavePlace } from "./Places";
@@ -47,7 +47,7 @@ export function Inspector(props: {
   const title = !name || name === node.node_name ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
-  const ports = outputPorts(component, node.gui_meta?.output_group ?? 0, [], node.gui_meta?.output_order);
+  const ports = outputPorts(component, outputLayout(node, component, []), [], node.gui_meta?.output_order);
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
 
@@ -183,12 +183,12 @@ export function Params(props: {
       return <SavePlace key={p.name} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
     }
     if (p.type === "path_file") {
-      // One or the other: a saved node, or a file of the user's own.
-      const { saved_id: _saved, ...others } = values;
+      // One or the other: a saved result, or a file of the user's own.
+      const { saved_id: _saved, outputs: _outputs, ...others } = values;
       return (
-        <SavedPicker key={p.name} pid={store.pid} wid={store.wid} value={savedName(values)}
-          onChange={(id, path) =>
-            store.patch(node.id, { params: { ...others, ...(id ? { saved_id: id } : {}), [p.name]: path } })
+        <SavedPicker key={p.name} pid={store.pid} wid={store.wid} value={savedName(values)} outputs={loadedOutputs(node)}
+          onChange={(id, path, outputs, kind) =>
+            store.load(node.id, { ...others, ...(id ? { saved_id: id } : {}), ...(outputs ? { outputs } : {}), [p.name]: path }, kind)
           }
         />
       );
@@ -209,7 +209,7 @@ export function Params(props: {
   /** The field, and the way back if it was changed where the subflow is used. */
   const marked = (p: ParamDef) => {
     const element = field(p);
-    const names = p.type === "path_file" ? [p.name, "saved_id"] : [p.name];
+    const names = p.type === "path_file" ? [p.name, "saved_id", "outputs"] : [p.name];
     if (!element || !originals || names.every((n) => sameParam(values[n], originals[n]))) return element;
     const original = p.type === "path_file" ? "" : showParam(originals[p.name]);
     return (

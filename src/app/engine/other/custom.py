@@ -1,5 +1,6 @@
 import os
 
+from app.core import catalog
 from app.core.config import settings
 from app.core.paths import safe_join
 from app.core.utils import get_clean_file_name
@@ -229,7 +230,7 @@ class NodeSaver(_SourceNode):
 
 
 class NodeLoader(_SourceNode):
-    """Loads a saved node (``saved_id``) or a saved file (``node_path``)."""
+    """Loads a saved result (``saved_id``) or a saved file (``node_path``)."""
 
     reported_task = "node_loader"
 
@@ -237,10 +238,10 @@ class NodeLoader(_SourceNode):
         node_path = str(self.params.get("node_path") or "")
         wanted = self.params.get("saved_id")
         if not wanted and not node_path:
-            raise ValidationError(["Choose a saved node first"])
+            raise ValidationError(["Choose a saved result first"])
         row = saved.find(self.project_id, self.params)
         if wanted and row is None:
-            raise SavedNodeError("The saved node was deleted. Choose another one")
+            raise SavedNodeError("The saved result was deleted. Choose another one")
         path = str(row.path or "") if row else node_path
         name = row.name if row else node_path
         if not _on_this_computer(path):
@@ -252,6 +253,21 @@ class NodeLoader(_SourceNode):
         file = saved.file_for(self.project_id, self.params)
         if not file or not os.path.isfile(file):
             raise DataLoadError(f"The file of {name} is missing")
+        if formats.is_zip(file) or self.params.get("outputs"):
+            return self._finish(f"Loaded {name}", *self._outputs(name, file))
         data, columns = formats.read_file(file)
         columns = (row and row.columns) or columns
         return self._finish(f"Loaded {name}", data, {"node": columns, "data": columns})
+
+    def _outputs(self, name: str, file: str) -> tuple[dict, dict]:
+        """The outputs of a node that were saved together, and the names of their columns."""
+        shown = catalog.loaded_outputs(self.reported_task, self.params)
+        found = {p["key"]: p for p in formats.read_outputs(file)} if formats.is_zip(file) else {}
+        gone = [p["name"].replace("_", " ") for p in shown if p["key"] not in found]
+        if gone or not shown:
+            what = f" It no longer has {', '.join(gone)}." if gone else ""
+            raise ValidationError(
+                [f"The outputs of {name} are not those of this node.{what} Choose it again here"]
+            )
+        data = {f"0:{i}": found[p["key"]]["value"] for i, p in enumerate(shown)}
+        return data, {p["key"]: found[p["key"]]["columns"] for p in shown}

@@ -4,6 +4,7 @@
 - ``csv``: a table, with the names of its columns
 - ``npz``: images, sparse and very wide data, or several datasets joined together
 - ``joblib``: everything else, such as a scikit-learn model
+- ``zip``: several outputs of a node, each in a file of its kind, and a list of them
 
 What passes between the nodes of a workflow is not kept in these, see ``execution.py``.
 Only ``joblib`` files can run code when they are opened.
@@ -11,11 +12,16 @@ Only ``joblib`` files can run code when they are opened.
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import tempfile
 import uuid
-from collections.abc import Callable
+import zipfile
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
+from app.core import catalog
 from app.core.lazy import lazy
 
 from ..compute import need_torch
@@ -26,6 +32,7 @@ joblib, np, pd = lazy("joblib"), lazy("numpy"), lazy("pandas")
 FORMATS = ("pth", "csv", "npz", "joblib")
 # What is in a file that nothing else is known about.  A joblib file can hold anything.
 KINDS = {"pth": "fitted_model", "csv": "data", "npz": "data"}
+_LIST = "outputs.json"  # in a zip file: what its other files are
 _MOST_COLUMNS = 16_384  # of a sheet in Excel
 
 
@@ -124,6 +131,34 @@ def write_file(value: Any, path: str, names: list[str] | None = None, key: str =
         written(path, lambda part: joblib.dump(value, part))
 
 
+def write_outputs(parts: Iterable[dict], path: str, exact: bool = False) -> list[dict]:
+    """Write several outputs as one zip file; returns what each is, ``[{key, name, type}]``.
+
+    A part also has its ``value`` and ``columns``.  With ``exact`` a table keeps its types,
+    which a CSV file does not.
+    """
+    listed = []
+
+    def write(target: str) -> None:
+        folder = tempfile.TemporaryDirectory(prefix=".", dir=os.path.dirname(path))
+        together = zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=1)
+        with folder as inside, together:
+            for part in parts:
+                ending = format_of(part["value"])
+                ending = "joblib" if exact and ending == "csv" else ending
+                file = os.path.join(inside, f"part.{ending}")
+                write_file(part["value"], file, part["columns"], part["key"])
+                name = f"{part['key']}.{ending}"
+                together.write(file, name)
+                os.remove(file)
+                about = {k: part[k] for k in ("key", "name", "type", "columns")}
+                listed.append({**about, "file": name})
+            together.writestr(_LIST, json.dumps({"outputs": listed}, indent=1))
+
+    written(path, write)
+    return catalog.clean_outputs(listed)
+
+
 # ── Reading ───────────────────────────────────────────────────────────
 
 
@@ -170,5 +205,51 @@ def read_file(path: str) -> tuple[Any, list[str] | None]:
     except Exception as e:
         what = "a network saved by AI-NO" if kind == "pth" else f"a .{kind} file that can be read"
         raise DataLoadError(f"{name} is not {what}: {str(e).splitlines()[0][:200]}") from e
-    allowed = ", ".join(f".{f}" for f in FORMATS)
+    allowed = ", ".join(f".{f}" for f in (*FORMATS, "zip"))
     raise DataLoadError(f"{name} cannot be loaded. Choose one of these files: {allowed}")
+
+
+def is_zip(path: str) -> bool:
+    return str(path).lower().endswith(".zip")
+
+
+def _listed(together: zipfile.ZipFile, name: str) -> list[dict]:
+    try:
+        with together.open(_LIST) as file:
+            found = json.loads(file.read(10_000_000))["outputs"]
+        about = {p["key"]: p for p in reversed(found)}
+        return [{**about[p["key"]], **p} for p in catalog.clean_outputs(found)]
+    except (KeyError, TypeError, ValueError) as e:
+        raise DataLoadError(
+            f"{name} does not say which outputs are in it. Extract it, and choose one of its files"
+        ) from e
+
+
+def _opened(path: str) -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(path)
+    except (OSError, zipfile.BadZipFile) as e:
+        raise DataLoadError(f"{os.path.basename(path)} is not a zip file that can be read") from e
+
+
+def outputs_in(path: str) -> list[dict]:
+    """What is in a zip file of outputs, without opening them: ``[{key, name, type}]``."""
+    with _opened(path) as together:
+        return catalog.clean_outputs(_listed(together, os.path.basename(path)))
+
+
+def read_outputs(path: str) -> Iterator[dict]:
+    """The outputs in a zip file: ``{key, name, type, value, columns}``, one at a time."""
+    name = os.path.basename(path)
+    with _opened(path) as together, tempfile.TemporaryDirectory() as folder:
+        for part in _listed(together, name):
+            # Never under the name it has in the file, which could lead out of the folder.
+            file = os.path.join(folder, f"part.{extension(str(part.get('file'))) or 'unknown'}")
+            try:
+                with together.open(str(part.get("file"))) as packed, open(file, "wb") as out:
+                    shutil.copyfileobj(packed, out)
+                value, columns = read_file(file)
+            except (KeyError, OSError, zipfile.BadZipFile, DataLoadError) as e:
+                raise DataLoadError(f"{part['name']} in {name} cannot be read") from e
+            os.remove(file)
+            yield {**part, "value": value, "columns": part.get("columns") or columns}

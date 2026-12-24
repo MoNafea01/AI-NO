@@ -51,7 +51,7 @@ def _chosen(nodes: list[Node], ids: set[str]) -> list[Node]:
         raise FoldError(
             "A subflow cannot be put in another subflow yet. Leave it out of the selection"
         )
-    # One that only works for its side effect, a Node Saver, stays outside and takes an output.
+    # One that only works for its side effect, a Saver, stays outside and takes an output.
     chosen = [n for n in chosen if (catalog.component(n.node_name) or {}).get("outputs")]
     if not chosen:
         raise FoldError("Choose at least one node that gives something")
@@ -74,7 +74,7 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
     used |= set(map(ref_node_id, given))
     for node in chosen:  # the last ones, which nothing takes from yet
         if node.id not in used:
-            groups = catalog.component(node.node_name)["outputs"]
+            groups = catalog.output_groups(node.node_name, node.params)
             group = (node.gui_meta or {}).get("output_group") or 0
             group = group if group < len(groups) else 0
             given += [f"{node.id}:{p['key']}" for p in groups[group]["ports"]]
@@ -82,7 +82,7 @@ def _ports(chosen: list[Node], others: list[Node]) -> tuple[dict[str, str], dict
     name = _namer()
     for ref in dict.fromkeys(given):
         source = by_id[ref_node_id(ref)]
-        port = catalog.output_port(source.node_name, ref.partition(":")[2])
+        port = catalog.output_port(source.node_name, ref.partition(":")[2], source.params)
         outputs[ref] = name(port["name"] if port else title(source))
     return inputs, outputs
 

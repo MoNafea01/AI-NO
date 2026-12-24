@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
+  componentOf,
   cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newOrder, needsData, outdated, outputLayout,
   familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
   roomAround, withRun,
@@ -84,6 +85,20 @@ test("a node has the colour of what it gives", () => {
   expect(mainOutput(component("node_saver", [], []))).toBe("done");
   expect(["C:\\x", "d:/x", "/home/x"].every(isFullPath)).toBe(true);
   expect(["", "saved/x.pkl", "exports"].some(isFullPath)).toBe(false);
+});
+
+test("a loader of all outputs of a node has those outputs", () => {
+  const all = new Map([...catalog, ["node_loader", component("node_loader", [], [["node=Node/node"], ["data=Data/data"]])]]);
+  const outputs = [{ key: "X", name: "X", type: "data" }, { key: "fitted", name: "Fitted", type: "fitted_model" }];
+  const whole = { ...node("w", "node_loader"), params: { saved_id: "1", outputs }, gui_meta: { output_group: 1 } } as unknown as ApiNode;
+  const own = componentOf(all, whole);
+  expect(outputPorts(own, outputLayout(whole, own, [])).map((p) => `${p.key} ${p.carries}`)).toEqual(["X data", "fitted model"]);
+  const f = node("f", "model_fitter");
+  const why = (sourcePort: string, input: string) => whyNot([whole, f], all, { source: "w", sourcePort, target: "f", input });
+  expect(why("X", "X")).toBeNull();
+  expect(why("fitted", "X")).toContain("gives a trained model");
+  expect(why("data", "X")).toBe("This port no longer exists");
+  expect(componentOf(all, node("l", "node_loader"))).toBe(all.get("node_loader"));
 });
 
 test("ports are matched by key, whatever they are called", () => {

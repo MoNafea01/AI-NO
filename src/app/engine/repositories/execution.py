@@ -397,7 +397,7 @@ class EnginePersistence:
             return data
 
         keyed = isinstance(data, dict) and "0:0" in data
-        source = resolve_output(node["node_name"], key)
+        source = resolve_output(node["node_name"], key, node["params"])
         if isinstance(source, Input):
             upstream = node["in_ports"].get(source.key)
             if not upstream:

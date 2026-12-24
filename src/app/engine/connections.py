@@ -67,11 +67,11 @@ _GIVES = {**_NEEDS, "model": "an untrained model", "network": "an untrained netw
 def output_kind(project_id: str, node_name: str, params: dict | None, key: str) -> str | None:
     """What an output gives; None if the catalog has no such output.
 
-    A loader gives what was saved, whichever of its outputs is used, if that is known.
+    A loader gives what was saved, if that is known.
     """
-    found = catalog.output_port(node_name, key)
-    if found and node_name == "node_loader":
-        return saved.port_type(project_id, params) or found["type"]
+    found = catalog.output_port(node_name, key, params)
+    if found and node_name == catalog.RESULT_LOADER:
+        return saved.port_type(project_id, params, key) or found["type"]
     return found and found["type"]
 
 

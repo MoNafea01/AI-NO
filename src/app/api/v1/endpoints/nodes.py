@@ -131,7 +131,7 @@ async def clear_workflow_nodes(
     return MessageResponse(message=f"Cleared {count} nodes from workflow {workflow_id}")
 
 
-# ── Saved nodes ──
+# ── Saved results ──
 
 
 async def _saved(call, *args, **kwargs):
@@ -181,6 +181,7 @@ async def list_saved(
 async def save_result(request: Request, body: SavedCreate, user: dict = Depends(get_current_user)):
     """Keep the result of a node that has run. ``node`` is ``node_id[:key of an output]``.
 
+    ``ports`` are several outputs of the node, to keep together.
     A name already used at that level is a 409: ``replace`` it, or use another name if a Node
     Saver keeps it up to date (``by_saver``).
     """
@@ -196,6 +197,7 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
         workflow_id=body.workflow_id,
         description=body.description,
         replace=body.replace,
+        ports=body.ports,
     )
     listed = await _saved(saved.listing, user["id"], body.project_id, body.workflow_id)
     return next(s for s in listed if s["id"] == saved_id)
@@ -243,7 +245,7 @@ async def delete_saved(saved_id: Id, user: dict = Depends(get_current_user)):
     from app.engine.repositories import saved
 
     await _saved(saved.delete, user["id"], saved_id)
-    return MessageResponse(message="Saved node deleted")
+    return MessageResponse(message="Saved result deleted")
 
 
 # ── Dynamic paths AFTER static paths ──

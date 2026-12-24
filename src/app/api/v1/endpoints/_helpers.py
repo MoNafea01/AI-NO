@@ -60,7 +60,8 @@ async def node_result(request: Request, node) -> NodeResultResponse:
         step = await WorkflowStepRepository(request.app.state.db_client).latest_for_node(node.id)
         error = step.error if step else None
     outputs = [
-        {**o, "port": key_of(node.node_name, o["port"])} for o in payload.get("preview") or []
+        {**o, "port": key_of(node.node_name, o["port"], node.params)}
+        for o in payload.get("preview") or []
     ]
     return NodeResultResponse(
         node_id=node.id,

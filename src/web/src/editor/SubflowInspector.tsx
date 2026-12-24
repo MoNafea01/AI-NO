@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useAccount } from "../App";
 import { api, type ApiNode, type Component } from "../api";
-import { subflowParts, nodeTitle, outdated, portLabel, sameParam } from "../graph";
+import { componentOf, subflowParts, nodeTitle, outdated, portLabel, sameParam } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CutList, LostList } from "./SubflowUses";
 import { OutputView, Params, paramsOf, TitleInput } from "./Inspector";
@@ -99,11 +99,11 @@ export function SubflowInspector(props: {
         <ul className="subflow-steps">
           {steps.map((n) => {
             const error = n.status === "failed" || n.status === "skipped" ? store.results.get(n.id)?.error : null;
-            const component = props.components.get(n.node_name);
+            const component = componentOf(props.components, n);
             const theirs = originals.get(n.origin_id ?? "");
             const changed = theirs
               ? [...new Set([...Object.keys(theirs), ...Object.keys(n.params ?? {})])].filter(
-                  (name) => !sameParam(n.params?.[name], theirs[name]),
+                  (name) => name !== "outputs" && !sameParam(n.params?.[name], theirs[name]),
                 ).length
               : 0;
             const words = (

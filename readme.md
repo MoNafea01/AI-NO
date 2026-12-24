@@ -148,7 +148,7 @@ The server edition runs the same API and engine, with other parts around them:
 - The worker (local process or Celery) is a separate process. Each of its threads creates its own sync DB session via
   `get_sync_session()`
 - What passes between nodes is kept as `.pkl`. What a user saves or downloads gets the format of its kind: networks `.pth`,
-  tables `.csv`, images `.npz`, everything else `.joblib`
+  tables `.csv`, images `.npz`, everything else `.joblib`. Several outputs of a node together are a `.zip` of these
 
 ## Project Structure
 
@@ -182,7 +182,7 @@ src/
     │   ├── preprocessing/    # Scalers, encoders and other preprocessors
     │   ├── nets/             # Neural networks in PyTorch
     │   ├── other/            # Load, split and join data; save and load nodes
-    │   └── repositories/     # Sync: results on disk, saved nodes, file formats
+    │   └── repositories/     # Sync: results on disk, saved results, file formats
     └── services/
         ├── node_service.py   # NODE_CLASS_REGISTRY + execute_node()
         ├── local_runner.py   # The worker process of the local edition
@@ -314,10 +314,10 @@ The most used ones; `/docs` lists them all.
 | PUT | `/api/v1/nodes/?project_id={id}` | Save edits of several nodes at once |
 | DELETE | `/api/v1/nodes/{id}` | Delete node + .pkl files |
 | GET | `/api/v1/nodes/{id}/result` | Preview of what the node last produced |
-| GET | `/api/v1/nodes/{id}/download?port=` | Download what the node last produced, whole. With several `port`s: a zip file of them |
+| GET | `/api/v1/nodes/{id}/download?port=` | Download what the node last produced, whole. With several `port`s: a zip file of them, which a Loader can open again |
 | DELETE | `/api/v1/nodes/clear-workflow/` | Delete all nodes of a workflow |
-| GET / POST | `/api/v1/nodes/saved` | List saved nodes, or save the result of one |
-| GET | `/api/v1/nodes/saved/{id}/download` | Download a saved node |
+| GET / POST | `/api/v1/nodes/saved` | List saved results, or save the result of a node: one output, or several together (`ports`) |
+| GET | `/api/v1/nodes/saved/{id}/download` | Download a saved result |
 
 ### Workflows
 | Method | Endpoint | Description |

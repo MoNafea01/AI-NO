@@ -159,7 +159,7 @@ async def test_a_result_is_downloaded_without_saving_it(make_flow, user_b):
     r = await get("split", ["x_test", "y_test", "x_test"])
     assert r.status_code == 200 and r.headers["content-disposition"].rstrip('"').endswith(".zip")
     with zipfile.ZipFile(io.BytesIO(r.content)) as together:
-        assert together.namelist() == ["x_test.csv", "y_test.csv"]
+        assert together.namelist() == ["x_test.csv", "y_test.csv", "outputs.json"]
         assert together.read("x_test.csv") == (await get("split", "x_test")).content
     assert (await get("split", ["x_test", "nothing"])).status_code == 400
     folder = f"{SAVING_DIR}/_saved"

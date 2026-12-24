@@ -90,8 +90,8 @@
     },
     {
       "component_id": 1,
-      "display_name": "Node Loader",
-      "description": "Loads saved node data for reuse in machine learning workflows.",
+      "display_name": "Loader",
+      "description": "Loads a result that was saved before, so that nothing has to run for it again. All outputs of a node that were saved together come back as they were.",
       "name": "node_loader",
       "type": "load_template",
       "family": "loader",
@@ -128,7 +128,8 @@
             "pth",
             "joblib",
             "csv",
-            "npz"
+            "npz",
+            "zip"
           ]
         }
       ]
@@ -137,7 +138,7 @@
   "Outputs": [
     {
       "component_id": 2,
-      "display_name": "Node Saver",
+      "display_name": "Saver",
       "description": "Saves the result of the connected node on every run, in place of the one it saved before. Find it in the Saved tab, to use it again without running the node.",
       "name": "node_saver",
       "type": "save_node",

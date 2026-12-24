@@ -1,4 +1,4 @@
-"""What Node Savers keep, the look kept with an account."""
+"""What Savers keep, the look kept with an account."""
 
 import joblib
 
