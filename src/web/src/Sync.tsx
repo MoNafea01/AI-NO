@@ -305,8 +305,8 @@ export function SyncSetting() {
           <span>
             Work offline
             <small>
-              Nothing is synced and AI-NO does not look for updates, until you go online again. Your projects work as
-              always. What you changed meanwhile is synced then, and if a project was changed in two places you choose
+              Nothing is synced and AI-NO does not look for updates by itself, until you go online again. Your projects
+              work as always. What you changed meanwhile is synced then, and if a project was changed in two places you choose
               which one to keep.
             </small>
           </span>

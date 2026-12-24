@@ -190,23 +190,23 @@ function UpdateSetting() {
       <legend>Updates</legend>
       <div className="torch-row">
         {update.latest && (
-          <button className="button primary" disabled={offline} onClick={() => setOpen(true)}>
+          <button className="button primary" onClick={() => setOpen(true)}>
             Update to {update.latest}…
           </button>
         )}
         <button
           className="button"
-          disabled={busy || offline}
+          disabled={busy}
           onClick={() => void change(api.checkForUpdate).then(setChecked)}
         >
           {busy ? "Checking…" : "Check for updates"}
         </button>
       </div>
       <p className="hint" role="status">
-        {offline
-          ? "You are working offline. Go online to look for a new version."
-          : checked && !error && !update.latest
+        {checked && !error && !update.latest
           ? "You have the latest version."
+          : offline
+          ? "You can update while working offline. This only downloads the update: nothing is synced, and your projects and workflows stay as they are."
           : "AI-NO asks GitHub for a new version each time it opens, and sends nothing about you or your projects."}
       </p>
       {error && (

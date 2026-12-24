@@ -110,19 +110,16 @@ def test_a_damaged_download_is_not_installed(github, tmp_path):
 
 def test_no_connection(monkeypatch):
     monkeypatch.setattr(settings, "RELEASES_URL", "http://127.0.0.1:9")
-    with pytest.raises(UpdateError, match="online"):
+    with pytest.raises(UpdateError, match="internet connection"):
         Updates().check()
 
 
-def test_nothing_is_looked_for_while_working_offline(github):
+def test_nothing_is_looked_for_by_itself_while_working_offline(github):
     updates = Updates()
     offline.switch(True)
     updates.start()
     time.sleep(0.2)
     assert updates.state()["latest"] is None and not updates.state()["checking"]
-    for ask in (updates.check, updates.download):
-        with pytest.raises(UpdateError, match="working offline"):
-            ask()
     offline.switch(False)
     updates.look()  # what the start left out
     for _ in range(100):
@@ -130,6 +127,20 @@ def test_nothing_is_looked_for_while_working_offline(github):
             break
         time.sleep(0.05)
     assert updates.state()["latest"] == "0.10.0"
+
+
+def test_the_user_can_update_while_working_offline(github):
+    updates = Updates()
+    offline.switch(True)
+    updates.start()
+    updates.check()
+    assert updates.state()["latest"] == "0.10.0"
+    updates.download()
+    for _ in range(100):
+        if updates.state()["ready"]:
+            break
+        time.sleep(0.05)
+    assert updates.state()["ready"] and offline.is_on()
 
 
 def test_a_copy_that_is_not_installed_does_not_look(github):
