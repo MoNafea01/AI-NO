@@ -67,6 +67,8 @@ from sklearn.tree import (
     DecisionTreeRegressor,
 )
 
+from ..datasets import load_fashion_mnist
+
 MODELS = {
     "ridge": {
         "node": Ridge,
@@ -229,6 +231,7 @@ NETS = {
 DATASETS = {
     "iris": load_iris,
     "digits": load_digits,
+    "fashion_mnist": load_fashion_mnist,
     "diabetes": load_diabetes,
     "make_regression": make_regression,
     "make_classification": make_classification,

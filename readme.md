@@ -101,10 +101,18 @@ again. The GPU is then used automatically; Settings can choose the CPU or the GP
 pip install torch==2.16.0+cu132 --extra-index-url https://download.pytorch.org/whl/cu132
 ```
 
-**Example.** `python examples/garbage_classification.py <folder of class folders>` recognises
-the same images in three ways: a neural network, a support vector classifier, and a hybrid
-of both. It asks whether to make one project with three workflows, or three published subflows
-to use in your own workflows; `--as project` or `--as subflow` answers beforehand. AI-NO must be running. For the Docker edition add
+**Examples.** Press Examples on the projects page and choose one:
+
+- **Iris flowers**: split the data, scale it, train a classifier, predict and measure.
+- **Fashion-MNIST**: recognise ten kinds of clothes with a neural network and a support vector
+  classifier, and compare them. Its 2000 photos come with AI-NO, from
+  [Zalando's dataset](https://github.com/zalandoresearch/fashion-mnist) (MIT licence).
+- **Garbage classification**: recognise images in three ways: a neural network, a support vector
+  classifier, and a hybrid of both. It asks for a zip file with one folder of images per class.
+
+`python examples/garbage_classification.py <folder of class folders>` makes the garbage example from a
+folder instead. It can also make three published subflows to use in your own workflows; `--as project`
+or `--as subflow` chooses beforehand. AI-NO must be running. For the Docker edition add
 `--url http://127.0.0.1:8080`; the script then asks for your account.
 
 ## Architecture
