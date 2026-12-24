@@ -87,7 +87,9 @@ def load_images(
     try:
         chosen = _choose(archive.namelist() if archive else _list_folder(path), per_class, seed)
         if not chosen:
-            raise ValueError("no images found. It needs one folder of images per class")
+            raise ValueError(
+                "no images found. It needs one folder of images per class, or the X and y of a Data Loader"
+            )
         total = len(chosen) * size * size * 3 * 4
         if total > _MAX_ARRAY_BYTES:
             raise ValueError(

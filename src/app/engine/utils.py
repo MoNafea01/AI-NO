@@ -2,6 +2,7 @@ from app.core.ids import new_id
 from app.core.lazy import lazy
 
 np, sklearn_utils = lazy("numpy"), lazy("sklearn.utils")
+sklearn_exceptions = lazy("sklearn.exceptions")
 
 
 class NodeNameHandler:
@@ -50,4 +51,21 @@ def as_table(reader, data):
 
 def model_input(model, data):
     """The data in the form ``model`` reads; only networks take images as they are."""
-    return data if hasattr(model, "layers") else as_table(model, data)
+    if not hasattr(model, "layers"):
+        return as_table(model, data)
+    if model.training is None:  # a file does not say so before it is opened
+        raise sklearn_exceptions.NotFittedError(
+            "This network is not trained yet. Train it with a Network Fitter first"
+        )
+    return data
+
+
+def why_not(doing: str, used, error: Exception) -> str:
+    """Why ``used``, a model or a preprocessor, could not be used."""
+    if not isinstance(error, sklearn_exceptions.NotFittedError):
+        return f"Error {doing}: {error}"
+    if hasattr(used, "layers"):
+        return str(error)
+    if hasattr(used, "transform") and not hasattr(used, "predict"):
+        return "This preprocessor is not fitted yet. Fit it with a Preprocessor Fitter first"
+    return "This model is not trained yet. Train it with a Model Fitter first"

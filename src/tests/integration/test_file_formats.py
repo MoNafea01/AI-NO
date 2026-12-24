@@ -165,3 +165,51 @@ async def test_a_result_is_downloaded_without_saving_it(make_flow, user_b):
     folder = f"{SAVING_DIR}/_saved"
     assert not [f for f in os.listdir(folder) if f.startswith(".")]
     assert not await _saved(flow)
+
+
+async def test_a_network_that_is_not_trained(make_flow, tmp_path, monkeypatch):
+    """What a builder and a compiler give can be trained later, but gives no predictions."""
+    from app.core.config import settings
+
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("out", "dense_layer", params={"units": 3, "activation": "softmax"})
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 2})
+    await flow.add("save", "node_saver", params={"file_name": "mine"})
+    await flow.wire(
+        ("input", "layer", "out", "layer"),
+        ("out", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("compile", "compiled_model", "save", "Result"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+    )
+    status, steps = await flow.run()
+    assert status == "completed", steps
+
+    saved = (await _saved(flow))["mine"]
+    file = tmp_path / "mine.pth"
+    file.write_bytes((await _download(flow, saved)).read())
+    monkeypatch.setattr(type(settings), "is_local", True)
+    await flow.add("back", "node_loader", params={"saved_id": saved["id"]})
+    await flow.add("later", "nn_fitter", params={"epochs": 2})
+    await flow.add("file", "node_loader", params={"node_path": str(file)})
+    await flow.add("predict", "predictor")
+    await flow.wire(
+        ("back", "result", "later", "model"),
+        ("load", "X", "later", "X"),
+        ("load", "y", "later", "y"),
+        ("file", "result", "predict", "Fitted Model"),
+        ("load", "X", "predict", "X"),
+    )
+    _, steps = await flow.run()
+    assert steps["later"][0] == "completed", steps
+    x = np.ones((2, 4))
+    trained = [flow.data(key) for key in ("fit", "later")]
+    trained = [t["0:0"] if isinstance(t, dict) else t for t in trained]
+    np.testing.assert_array_equal(trained[0].predict(x), trained[1].predict(x))
+    assert steps["predict"][0] == "failed" and "not trained yet" in steps["predict"][1]

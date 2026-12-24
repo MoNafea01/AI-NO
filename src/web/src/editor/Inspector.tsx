@@ -272,9 +272,9 @@ function FilePicker(props: { pid: string; value: unknown; onChange: (value: stri
   async function upload(file: File, overwrite = false) {
     setBusy(true);
     try {
-      await api.uploadFile(props.pid, file, overwrite);
+      const { name } = await api.uploadFile(props.pid, file, overwrite); // not always the file's own
       await queryClient.invalidateQueries({ queryKey: ["files", props.pid] });
-      props.onChange(file.name);
+      props.onChange(name);
     } catch (e) {
       if (!overwrite && e instanceof ApiError && e.status === 409) setReplacing(file);
       else if (overwrite) throw e;
@@ -306,7 +306,7 @@ function FilePicker(props: { pid: string; value: unknown; onChange: (value: stri
           <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
             {busy ? "Uploading…" : "Upload a file…"}
           </button>
-          <small>CSV, TSV, Excel, or a zip of images. It is added to the Data tab too.</small>
+          <small>CSV, TSV, Excel, or a zip of images or of X and y. It is added to the Data tab too.</small>
           <input
             ref={chooser}
             type="file"

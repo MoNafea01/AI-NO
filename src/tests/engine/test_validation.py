@@ -141,3 +141,19 @@ class TestValidateNoOp:
 
     def test_load_template(self):
         assert validate_params("load_template", {}) == []
+
+
+def test_what_is_not_trained_says_what_to_do():
+    import numpy as np
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.svm import SVC
+
+    from app.engine.model.predict import ModelPredictor
+    from app.engine.preprocessing.transform import PreprocessorTransformer
+
+    data = np.eye(3)
+    assert "Train it with a Model Fitter" in ModelPredictor(SVC(), data).predict_model()
+    scaled = PreprocessorTransformer(StandardScaler(), data).transform_data()
+    assert "Fit it with a Preprocessor Fitter" in scaled
+    model = SVC().fit(data, [0, 1, 1])
+    assert "Error predicting data: X has 2" in ModelPredictor(model, np.eye(2)).predict_model()

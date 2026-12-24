@@ -3,7 +3,7 @@
     {
       "component_id": 0,
       "display_name": "Data Loader",
-      "description": "Loads a built-in dataset, a table (CSV, TSV, Excel) or a zip file with one folder of images per class.",
+      "description": "Loads a built-in dataset, a table (CSV, TSV, Excel) or a zip file: one folder of images per class, or the X and y downloaded from another Data Loader.",
       "name": "data_loader",
       "type": "data_loader",
       "family": "loader",

@@ -265,6 +265,9 @@ class NameTakenError(Exception):
         self.by_saver, self.suggestion = by_saver, suggestion
         super().__init__(message)
 
+    def __reduce__(self):  # it can come from another process, see ``services/torch_process.py``
+        return type(self), (str(self), self.by_saver, self.suggestion)
+
 
 def _taken(session, user_id: str, name: str, place: dict, replace: bool) -> SavedNode | None:
     """What a result saved by hand replaces: the entry of this name at this level, if any.

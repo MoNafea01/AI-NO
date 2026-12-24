@@ -138,9 +138,10 @@ async def _saved(call, *args, **kwargs):
     """Run one of the engine's saved-node functions; what is wrong becomes a response."""
     from app.engine.exceptions import EngineError, SavedNodeError
     from app.engine.repositories.saved import NameTakenError, UsedElsewhereError
+    from app.services.torch_process import with_torch
 
     try:
-        return await asyncio.to_thread(call, *args, **kwargs)
+        return await asyncio.to_thread(with_torch, call, *args, **kwargs)
     except SavedNodeError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UsedElsewhereError as exc:

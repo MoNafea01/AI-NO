@@ -8,6 +8,7 @@ from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..cancellation import cancel_check
 from ..configs.defaults import DATASETS as datasets
 from ..images import is_image_set, load_images
+from ..repositories import formats
 from ..repositories.execution import EnginePersistence
 from ..utils import NodeNameHandler, PayloadBuilder
 
@@ -69,7 +70,14 @@ class CustomDataLoader(BaseDataLoader):
             path = resolve_dataset_path(str(self.dataset_path), self.project_id)
             extension = os.path.splitext(path)[1].lower()
 
-            if is_image_set(path):
+            if formats.is_outputs(path):  # downloaded from a data loader
+                found = formats.read_dataset(path)
+                X, y = (found.get(key, {}).get("value") for key in ("X", "y"))
+                if getattr(X, "ndim", 2) == 1:  # a table of one column
+                    X = X.reshape(-1, 1)
+                self.columns = tuple(found.get(key, {}).get("columns") for key in ("X", "y"))
+
+            elif is_image_set(path):
                 found = load_images(
                     path,
                     self.image_size,

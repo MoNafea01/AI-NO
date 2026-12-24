@@ -3,6 +3,7 @@
 - ``pth``: a neural network, as a plain description of its layers and its weights
 - ``csv``: a table, with the names of its columns
 - ``npz``: images, sparse and very wide data, or several datasets joined together
+- ``json``: a number, such as a score, a text, or lists of them
 - ``joblib``: everything else, such as a scikit-learn model
 - ``zip``: several outputs of a node, each in a file of its kind, and a list of them
 
@@ -29,7 +30,7 @@ from ..exceptions import ConfigurationError, DataLoadError
 
 joblib, np, pd = lazy("joblib"), lazy("numpy"), lazy("pandas")
 
-FORMATS = ("pth", "csv", "npz", "joblib")
+FORMATS = ("pth", "csv", "npz", "json", "joblib")
 # What is in a file that nothing else is known about.  A joblib file can hold anything.
 KINDS = {"pth": "fitted_model", "csv": "data", "npz": "data"}
 _LIST = "outputs.json"  # in a zip file: what its other files are
@@ -51,6 +52,15 @@ def _is_plain(value: Any) -> bool:
     return isinstance(value, np.ndarray) and value.dtype.kind in "biufcUSmM"
 
 
+def _is_simple(value: Any) -> bool:
+    """Whether a JSON file gives it back as it was."""
+    if isinstance(value, list):
+        return all(map(_is_simple, value))
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _is_simple(v) for k, v in value.items())
+    return value is None or isinstance(value, str | bool | int | float)
+
+
 def format_of(value: Any) -> str:
     """The format that suits a result."""
     if _is_network(value):
@@ -66,7 +76,7 @@ def format_of(value: Any) -> str:
         return "npz" if _is_plain(value) else "joblib"
     if isinstance(value, tuple) and value and all(_is_plain(part) for part in value):
         return "npz"
-    return "joblib"
+    return "json" if _is_simple(value) else "joblib"
 
 
 # ── Writing ───────────────────────────────────────────────────────────
@@ -98,6 +108,11 @@ def _write_npz(value: Any, path: str) -> None:
             np.savez(file, data=value)
 
 
+def _write_json(value: Any, path: str) -> None:
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(value, file, ensure_ascii=False, indent=1)
+
+
 def _write_pth(value: Any, path: str) -> None:
     need_torch()
     import torch
@@ -125,6 +140,8 @@ def write_file(value: Any, path: str, names: list[str] | None = None, key: str =
         written(path, lambda part: _write_csv(value, part, names, key))
     elif kind == "npz":
         written(path, lambda part: _write_npz(value, part))
+    elif kind == "json":
+        written(path, lambda part: _write_json(value, part))
     elif kind == "pth":
         written(path, lambda part: _write_pth(value, part))
     else:
@@ -198,6 +215,9 @@ def read_file(path: str) -> tuple[Any, list[str] | None]:
             return _read_npz(path), None
         if kind == "pth":
             return _read_pth(path), None
+        if kind == "json":
+            with open(path, encoding="utf-8-sig") as file:
+                return json.load(file), None
         if kind == "joblib":
             return joblib.load(path), None
     except ConfigurationError:
@@ -244,11 +264,16 @@ def outputs_in(path: str) -> list[dict]:
         return catalog.clean_outputs(_listed(together, os.path.basename(path)))
 
 
-def read_outputs(path: str) -> Iterator[dict]:
-    """The outputs in a zip file: ``{key, name, type, value, columns}``, one at a time."""
+def read_outputs(path: str, only: tuple[str, ...] = ()) -> Iterator[dict]:
+    """The outputs in a zip file: ``{key, name, type, value, columns}``, one at a time.
+
+    ``only`` are the keys of the ones to read.
+    """
     name = os.path.basename(path)
     with _opened(path) as together, tempfile.TemporaryDirectory() as folder:
         for part in _listed(together, name):
+            if only and part["key"] not in only:
+                continue
             # Never under the name it has in the file, which could lead out of the folder.
             file = os.path.join(folder, f"part.{extension(str(part.get('file'))) or 'unknown'}")
             try:
@@ -259,3 +284,29 @@ def read_outputs(path: str) -> Iterator[dict]:
                 raise DataLoadError(f"{part['name']} in {name} cannot be read") from e
             os.remove(file)
             yield {**part, "value": value, "columns": part.get("columns") or columns}
+
+
+def is_outputs(path: str) -> bool:
+    """Whether it is a zip file made by :func:`write_outputs`."""
+    if not is_zip(path) or not os.path.isfile(path):
+        return False
+    with _opened(path) as together:
+        return _LIST in together.namelist()
+
+
+def read_dataset(path: str) -> dict[str, dict]:
+    """The outputs ``X`` and ``y`` in a zip file, if they are in it.
+
+    Datasets can come from anyone, so a file that can run code is not opened.
+    """
+    name = os.path.basename(path)
+    with _opened(path) as together:
+        listed = {p["key"]: str(p.get("file")) for p in _listed(together, name)}
+    if "X" not in listed:
+        raise DataLoadError(
+            f"{name} has no X, only {', '.join(listed) or 'an empty list'}. "
+            "Use a Loader to get its outputs"
+        )
+    if any(extension(listed.get(key, "")) == "joblib" for key in ("X", "y")):
+        raise DataLoadError(f"{name} is not only data. Use a Loader to get its outputs")
+    return {part["key"]: part for part in read_outputs(path, ("X", "y"))}

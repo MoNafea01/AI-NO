@@ -156,7 +156,7 @@ The server edition runs the same API and engine, with other parts around them:
 - The worker (local process or Celery) is a separate process. Each of its threads creates its own sync DB session via
   `get_sync_session()`
 - What passes between nodes is kept as `.pkl`. What a user saves or downloads gets the format of its kind: networks `.pth`,
-  tables `.csv`, images `.npz`, everything else `.joblib`. Several outputs of a node together are a `.zip` of these
+  tables `.csv`, images `.npz`, scores `.json`, everything else `.joblib`. Several outputs of a node together are a `.zip` of these
 
 ## Project Structure
 

@@ -394,7 +394,7 @@ export interface Saved {
   port_type: string | null;
   /** The outputs of a node that were saved together. */
   outputs: PortDef[] | null;
-  /** What it is downloaded as: "pth", "csv", "npz", "joblib", or "zip" for several outputs. */
+  /** What it is downloaded as: "pth", "csv", "npz", "json", "joblib", or "zip" for several outputs. */
   format: string;
   /** What its Saver called it. A full path is a file in a folder of the user's own. */
   path: string | null;

@@ -162,3 +162,40 @@ def test_strange_zip_files(tmp_path):
     assert formats.outputs_in(str(path)) == [{"key": "a", "name": "A", "type": "node"}]
     with pytest.raises(DataLoadError, match="A in x.zip cannot be read"):
         list(formats.read_outputs(str(path)))
+
+
+async def test_a_data_loader_reads_x_and_y_that_were_downloaded(flow):
+    async def download(key, *ports):
+        r = await flow.c.get(
+            f"{NODES}/{flow.ids[key]}/download", params={"port": ports}, headers=flow.h
+        )
+        assert r.status_code == 200, r.text
+        return r.content
+
+    async def load(content):
+        r = await flow.c.post(
+            "/api/v1/files/",
+            params={"project_id": flow.pid, "overwrite": "true"},
+            files={"file": ("my data - Copy.zip", content, "application/zip")},
+            headers=flow.h,
+        )
+        name = r.json()["name"]
+        assert name == "my_data___Copy.zip"  # what a node has to be given
+        await flow.add("again", "data_loader", params={"dataset_path": name})
+        return (await flow.run())[1]["again"]
+
+    status, why = (await load(await download("load", "X", "y")))[:2]
+    assert status == "completed", why
+    with zipfile.ZipFile(io.BytesIO(await download("again", "X", "y"))) as again:
+        with zipfile.ZipFile(io.BytesIO(await download("load", "X", "y"))) as first:
+            for file in ("X.csv", "y.csv"):
+                assert again.read(file) == first.read(file)
+
+    status, why = (await load(await download("split", *SPLIT)))[:2]
+    assert status == "failed" and "has no X, only x_train" in why
+
+    listed = [{"key": "X", "name": "X", "type": "data", "file": "X.joblib"}]
+    strange = io.BytesIO()
+    _zip(strange, json.dumps({"outputs": listed}), **{"X.joblib": b"code"})
+    status, why = (await load(strange.getvalue()))[:2]
+    assert status == "failed" and "is not only data" in why

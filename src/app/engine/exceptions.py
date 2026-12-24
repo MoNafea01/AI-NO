@@ -64,3 +64,7 @@ class PersistenceError(EngineError):
 
 class ConfigurationError(EngineError):
     """Raised when a node has invalid configuration (bad model_type, task, etc.)."""
+
+
+class TorchMissingError(ConfigurationError):
+    """Raised when this process cannot import PyTorch, though another one may."""
