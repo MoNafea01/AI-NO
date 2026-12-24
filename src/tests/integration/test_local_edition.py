@@ -198,6 +198,25 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     assert file.is_file()
 
 
+async def test_a_downloaded_zip_of_outputs_is_loaded_again(server, flow, tmp_path):
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await _until(flow, (await flow.start())["run_id"], "completed")
+    url = f"/api/v1/nodes/{flow.ids['load']}/download"
+    file = tmp_path / "Iris.zip"
+    file.write_bytes((await flow.c.get(url, params={"port": ["X", "y"]})).content)
+    r = await flow.c.get("/api/v1/folders/outputs", params={"path": str(file)})
+    assert [(p["key"], p["type"]) for p in r.json()] == [("X", "data"), ("y", "data")]
+    await flow.add("back", "node_loader", params={"node_path": str(file), "outputs": r.json()})
+    await _until(flow, (await flow.start())["run_id"], "completed")
+    shapes = [(o["port"], o["shape"]) for o in (await flow.result("back"))["outputs"]]
+    assert shapes[0] == ("X", [150, 4]) and shapes[1][0] == "y"
+
+    file.write_bytes(b"x")
+    for path, status in ((str(file), 400), ("Iris.zip", 404), (r"\\evil.example\x.zip", 404)):
+        r = await flow.c.get("/api/v1/folders/outputs", params={"path": path})
+        assert r.status_code == status, r.text
+
+
 async def test_an_installed_copy_closes_itself(tmp_path):
     copy = Server(tmp_path / "data", {"AINO_TORCH_DIR": str(tmp_path / "torch")})
     copy.start()

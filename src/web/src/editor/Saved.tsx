@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api, ApiError, type Level, type Place, type Saved } from "../api";
-import { carries, isFullPath } from "../graph";
+import { carries, isFullPath, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "../ui";
 import { dragged, type NewNode } from "./dnd";
 
@@ -64,7 +64,7 @@ export function NameField({ value, onChange }: { value: string; onChange?: (name
   );
 }
 
-/** Everything saved that this workflow can use, by level. Adding one makes a Node Loader that reads it. */
+/** Everything saved that this workflow can use, by level. Adding one makes a Loader that reads it. */
 export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; onAdd: (item: NewNode) => void }) {
   const { pid, wid, onAdd } = props;
   const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: !props.isSubflow });
@@ -74,7 +74,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
   const toast = useToast();
   const [dialog, setDialog] = useState<{ kind: "move" | "copy" | "delete"; item: Saved } | null>(null);
   const refresh = async () => {
-    void queryClient.invalidateQueries({ queryKey: ["nodes"] }); // moving one also sets it in its Node Saver
+    void queryClient.invalidateQueries({ queryKey: ["nodes"] }); // moving one also sets it in its Saver
     await queryClient.invalidateQueries({ queryKey: ["saved"] });
   };
   const here = { project_id: pid, workflow_id: wid };
@@ -120,7 +120,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
       )}
       {saved.data?.length === 0 && !published.length && (
         <p className="hint">
-          Nothing saved yet. Connect a Node Saver, or run a node, select it and choose “Save result”. You can then
+          Nothing saved yet. Connect a Saver, or run a node, select it and choose “Save result”. You can then
           use the result again without running the node.
         </p>
       )}
@@ -133,7 +133,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
               {LEVELS[level]} <small>{items.length}</small>
             </summary>
             {items.map((s) => {
-              const item: NewNode = { kind: "saved", id: s.id, name: s.name, carries: s.kind };
+              const item: NewNode = { kind: "saved", id: s.id, name: s.name, carries: s.kind, outputs: s.outputs };
               const outside = isFullPath(s.path ?? "");
               return (
                 <div className="palette-row" key={s.id}>
@@ -144,6 +144,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
                     {...dragged(item)}
                   >
                     <span dir="auto">{s.name}</span> <small>{timeAgo(s.saved_at)}</small>
+                    {s.outputs && <small className="updates">{s.outputs.map((p) => portLabel(p.name)).join(", ")}</small>}
                     {s.updates && <small className="updates">Updates on every run</small>}
                   </button>
                   <Menu
@@ -181,7 +182,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
   );
 }
 
-/** Move a saved node to another level, or copy it there: the way out when others use it. */
+/** Move a saved result to another level, or copy it there: the way out when others use it. */
 function PlaceDialog(props: {
   item: Saved;
   copying: boolean;
@@ -227,7 +228,7 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
   return (
     <FormDialog
       title={outside ? `Remove ${item.name} from the list?` : `Delete ${item.name}?`}
-      submit={outside ? "Remove from list" : "Delete saved node"}
+      submit={outside ? "Remove from list" : "Delete saved result"}
       danger
       onClose={props.onClose}
       onSubmit={async () => {
@@ -238,7 +239,7 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
       {outside && <p>The file stays at {item.path}.</p>}
       {item.used_in.length > 0 && (
         <p>
-          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. The Node Loaders there will fail the next
+          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. The Loaders there will fail the next
           time they run.
         </p>
       )}
@@ -260,7 +261,7 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
     <>
       <label className="field check">
         <input type="checkbox" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
-        Also delete {items.length === 1 ? "its saved node" : `its ${items.length} saved nodes`}
+        Also delete {items.length === 1 ? "its saved result" : `its ${items.length} saved results`}
       </label>
       <p className="hint" dir="auto">
         {items.map((s) => s.name).join(", ")}

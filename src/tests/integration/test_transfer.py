@@ -1,4 +1,4 @@
-"""Project export/import and saved nodes."""
+"""Project export/import and saved results."""
 
 import pytest
 
@@ -113,7 +113,7 @@ async def test_import_needs_a_source(client, user_a):
     assert r.status_code == 400
 
 
-# ── Saved nodes: levels are in test_saved_levels.py ──
+# ── Saved results: levels are in test_saved_levels.py ──
 
 
 async def test_node_saver_and_loader_nodes(make_flow):

@@ -85,7 +85,7 @@ npm test                      # Tests of the graph logic
   until the last edits are there (`ProjectSync.send_now`), then sends the data files the server lacks or has otherwise
   (compared by SHA-256), only after the user agreed (409 with `files`, then `send_files=true`). Runs and results stay on
   the server; the page asks for them through the same paths with `/server` in front (`RunPlace` in `web/src/api.ts`), and only
-  the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved nodes are not sent.
+  the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved results are not sent.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
@@ -175,7 +175,7 @@ src/app/
     other/             # DataLoader, Splitter, Joiner, etc.
     repositories/      # EnginePersistence (sync, worker)
       execution.py     # EnginePersistence: save_result, load_data, load_node_meta, load_node_data
-      saved.py         # Saved nodes: their files, levels, moving, copying, deleting
+      saved.py         # Saved results: their files, levels, moving, copying, deleting
       db.py            # get_sync_session, NodeModel, ComponentModel (sync SQLAlchemy)
     schemas.py         # NodePayload, NodeContext (Pydantic DTOs)
     workflow_executor.py  # Creates a run and hands it to what the application says
@@ -237,7 +237,7 @@ src/server/            # Not in what users install
 - Adding a project-scoped route? Add `_project=Depends(require_project)` (or
   `node=Depends(require_node)`) — don't hand-roll the check.
 
-- A project id that arrives in a request **body** (export, saved nodes) is checked with
+- A project id that arrives in a request **body** (export, saved results) is checked with
   `get_owned_project(request, project_id, user)`, not `require_project`.
 - The node catalog is `core/components.json`, served read only by `/components/` through
   `core/catalog.py`. It is not in the database: a new version brings its nodes, with
@@ -260,7 +260,7 @@ src/server/            # Not in what users install
 - A port's `type` in `components.json` is the kind of value: `data`, `model`, `fitted_model`, `preprocessor`,
   `fitted_preprocessor`, `layer`, `network`, or `node` (anything but data: savers and loaders). `core/catalog.py::accepts`
   is the one rule of what fits what; the API sends it as each input's `accepts`. The UI refuses other connections
-  (`graph.ts::whyNot`) and so does the runner (`connections.py::wrong_inputs`), for imports and the API. A Node Saver
+  (`graph.ts::whyNot`) and so does the runner (`connections.py::wrong_inputs`), for imports and the API. A Saver
   records the kind (`SavedNode.port_type`), which is what a `node_loader` then gives.
 - `engine/configs/ports.py` says what each output key returns. Add an entry there with every
   new output key; a port without one is an error, never the whole result. Load a single output with `EnginePersistence.load_port` / `load_output`.
@@ -272,14 +272,14 @@ src/server/            # Not in what users install
 - `gui_meta.marked_inputs` lists the inputs whose cable is drawn as a marker at each end (`Markers.tsx`). It is on the target,
   since an input has one cable. The connection stays an ordinary one in `in_ports`; a new cable to the input clears its entry.
 - A data loader may be created without a dataset; running it without one is the error.
-- A **Node Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
+- A **Saver** writes to `node_path` (a folder) as `file_name`. In the local edition that may be any folder of the
   computer, picked with `GET /folders/` (which only exists there); on a server the folder is only part of its name.
-- **Saved nodes** (`saved_nodes`, `engine/repositories/saved.py`) are results kept to be used again, by a Node Saver
+- **Saved results** (`saved_nodes`, `engine/repositories/saved.py`) are results kept to be used again, by a Saver
   or with "Save result". `project_id` / `workflow_id` give the **level**: both set (one workflow, the default), only
   the project, or neither (all of the user's projects). The level decides where one is *offered*; a `node_loader`
   names it by `saved_id` and may read any that its owner has, so copied workflows and restored versions keep working.
   - "Save result" keeps the result as it is. A name it already used at that level is a 409: `replace` it, or use
-    another name if a Node Saver keeps it up to date (`updates`). A Node Saver saves on every run, and replaces only
+    another name if a Saver keeps it up to date (`updates`). A Saver saves on every run, and replaces only
     what it saved itself. Loaders that ran keep their result until they run again. The saver's `level` parameter and
     the level in the Saved tab are kept the same.
   - **Formats** (`engine/repositories/formats.py::format_of`): a network is `.pth` (its layers and weights as plain values,
@@ -289,6 +289,12 @@ src/server/            # Not in what users install
     in a folder of the user's. A picked file's extension also tells its kind (`KINDS`, `graph.ts::FILE_KINDS`).
   - **Column names**: data goes between nodes as plain arrays. What loads a table keeps the names in `payload.columns`
     (by output key) and `engine/columns.py::columns_of` traces any other output back to it; numbered names otherwise.
+  - **All outputs** of a node can be saved together (`ports` of `POST /nodes/saved`): a `.zip` with a file for each and
+    `outputs.json`, which says what they are (`formats.py::write_outputs`), also what Download gives for several. `SavedNode.outputs`
+    lists them, and the editor copies that list to the loader's `params.outputs`. These are then its outputs everywhere: ask
+    `catalog.output_port(name, key, params)` and `graph.ts::componentOf`, never the catalog's own ports of a `node_loader`. If the
+    saved result has other outputs by the time it runs, the loader fails and says so. A zip in a project's folder is a dataset
+    anyone could have made, so only one picked on this computer (`GET /folders/outputs`) is opened.
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one in the project's artifact folder.
@@ -320,7 +326,7 @@ src/server/            # Not in what users install
   - A result does not depend on the subflow's ports on the way to it (`ports.without_subflow_ports`, used by `runner.py`), so
     nodes made into a subflow, or taken out of one, are not computed again.
   - `POST /subflows/from-nodes` (`services/subflows/fold.py`, "Save as subflow") makes a subflow of chosen nodes. What they take from
-    outside becomes Subflow Inputs, what others take from them Subflow Outputs. Node Savers stay outside. With `replace`, the
+    outside becomes Subflow Inputs, what others take from them Subflow Outputs. Savers stay outside. With `replace`, the
     chosen rows go into the frame with their results. `POST /subflows/from-nodes/ports` says beforehand which ports it
     would have and which nodes outside need each output; the dialog shows that.
   - A use stays on its version until the user moves it (`services/subflows/update.py`): `POST /nodes/{id}/subflow-update` for
@@ -362,7 +368,7 @@ src/server/            # Not in what users install
 - A completed node whose `.pkl` was deleted from outside runs again when a run needs it.
 - `.pkl` files are unpickled only from `ARTIFACT_DIR/{project_id}` — unpickling runs code,
   so never widen this to uploads or user-chosen paths.
-  Saved nodes (`ARTIFACT_DIR/_saved/<id>.<format>`) are opened only when the project's owner also owns
+  Saved results (`ARTIFACT_DIR/_saved/<id>.<format>`) are opened only when the project's owner also owns
   them. In the local edition, a file the user saved or picked on this computer is opened too.
 - `save_node` nodes are never cached. Files a node reads (`dataset_path`,
   `node_path`, `saved_id`) are part of its cache key.
@@ -433,7 +439,7 @@ src/server/            # Not in what users install
 
 ## Key Conventions
 
-- **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and saved nodes are UUIDv7
+- **Ids** of users, projects, workflows, nodes, runs, steps, snapshots and saved results are UUIDv7
   strings from `core.ids.new_id()`. They sort by creation time, so `order_by(id)` is
   chronological, and they never clash between computers. Type them `Id` in endpoints and
   schemas. Catalog entries keep their integer `component_id` from `components.json`.
@@ -467,7 +473,7 @@ src/server/            # Not in what users install
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
-| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved nodes |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved results |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |

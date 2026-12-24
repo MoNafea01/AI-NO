@@ -105,7 +105,7 @@ class NodeEdit(NodeUpdate):
 
 
 class SavedPlace(BaseSchema):
-    """Where a saved node can be seen; the ids say which project and workflow are meant."""
+    """Where a saved result can be seen; the ids say which project and workflow are meant."""
 
     level: Literal["workflow", "project", "user"]
     project_id: Id | None = None
@@ -117,7 +117,8 @@ class SavedCopy(SavedPlace):
 
 
 class SavedCreate(SavedCopy):
-    node: str
+    node: str  # "node_id", or "node_id:key of an output"
+    ports: list[str] = Field([], max_length=20)  # several outputs of the node, kept together
     description: str = ""
     # Put it in the place of what was saved by hand under this name, at this level.
     replace: bool = False

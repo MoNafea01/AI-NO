@@ -19,7 +19,7 @@ import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useAppearance } from "../appearance";
 import { api, type ApiNode, type Component } from "../api";
 import {
-  type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
+  componentOf, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   isFullPath, mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
   realConnection, roomAround, WHOLE_CANVAS, whyNot,
@@ -190,7 +190,7 @@ export function Canvas(props: {
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
     for (const c of links) used.get(c.source)!.add(c.sourcePort);
     const shownLayout = new Map(
-      nodes.map((n) => [n.id, outputLayout(n, components.get(n.node_name), used.get(n.id)!)]),
+      nodes.map((n) => [n.id, outputLayout(n, componentOf(components, n), used.get(n.id)!)]),
     );
     setCards((previous) => {
       const before = new Map(previous.map((c) => [c.id, c]));
@@ -233,7 +233,7 @@ export function Canvas(props: {
       };
       return nodes.filter((n) => !n.parent_id).map((node) => {
         if (isSubflow(node)) return ofSubflow(node);
-        const component = components.get(node.node_name);
+        const component = componentOf(components, node);
         const inLayout = inputLayout(node, component);
         const outLayout = shownLayout.get(node.id)!;
         const missing = missingInputs(node, component);
@@ -278,7 +278,7 @@ export function Canvas(props: {
         const id = idOf(c);
         const marker = isMarked(byId.get(c.target), c.input) && markers.get(`${c.source}:${c.sourcePort}`);
         const source = byId.get(c.source)!;
-        const component = components.get(source.node_name);
+        const component = componentOf(components, source);
         const kind = through.get(c.source);
         const carries = carriedBy(kind ?? findOutput(component, c.sourcePort)?.type ?? "data");
         const shown = source.parent_id

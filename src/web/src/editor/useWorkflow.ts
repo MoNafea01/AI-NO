@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  api, type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Run, type RunPlace, type Snapshot,
+  api, type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Params, type Run, type RunPlace, type Snapshot,
 } from "../api";
 import { Edits } from "../edits";
 import {
-  type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
+  type Connection, connections, hasOutput, inputLayout, isMarked, layouts, loadedOutputs, loaderOutput, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
 import { describeStep, patchesOf, possible, resultsChangedBy, reversed, type Shape, Steps } from "../steps";
 import { pace } from "../pace";
@@ -313,6 +313,34 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       }
     },
     [current, free, patch],
+  );
+
+  /**
+   * Give a Loader something else to load. Cables from outputs that this does not have are cut.
+   * In a used subflow they are not the user's to cut: there the run says which output is gone.
+   */
+  const load = useCallback(
+    (id: string, params: Params, kind?: "data" | "model") => {
+      const node = current().find((n) => n.id === id);
+      if (!node || !free([id])) return;
+      const [before, after] = [loadedOutputs(node), loadedOutputs({ ...node, params })];
+      // From one result to several outputs or back, all of them are others.
+      const used = connections(current()).filter((c) => c.source === id);
+      const cut = node.parent_id
+        ? []
+        : used.filter((c) => (after.length ? !after.some((p) => p.key === c.sourcePort) : before.length > 0));
+      const step = steps.note();
+      // While nothing uses it, it shows the output for this kind of result.
+      const unused = !after.length && kind && cut.length === used.length;
+      const loader = queryClient.getQueryData<Component[]>(["components"])?.find((c) => c.name === node.node_name);
+      patch(id, { params, ...(unused ? { output_group: loaderOutput(loader, kind) } : {}) });
+      if (!cut.length) return;
+      disconnect(cut);
+      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} that had no matching port`, {
+        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      });
+    },
+    [current, disconnect, free, patch, queryClient, steps, toast],
   );
 
   /** Show another set of ports. Cables move to the port with the same value, or are cut if there is none. */
@@ -654,7 +682,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
     locked, free,
     /** Resolves once every edit made so far has reached the server. */
     settled,
-    patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, remove, start, cancel,
+    patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, load, remove, start, cancel,
     undo, redo, restore,
     /** What undoing takes back and what redoing does again, or null. */
     undoable: nameOf(steps.done), redoable: nameOf(steps.undone),

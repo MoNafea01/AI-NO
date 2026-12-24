@@ -86,8 +86,8 @@ export function SaveResult(props: {
       onClose={props.onClose}
       onSubmit={async ({ description = "", port = "" }) => {
         try {
-          const node = `${props.nodeId}:${port || ports[0]!.key}`;
-          await api.saveResult({ ...props.here, level }, node, name.trim(), description, replace);
+          const chosen = port ? [port] : ports.map((p) => p.key);
+          await api.saveResult({ ...props.here, level }, props.nodeId, chosen, name.trim(), description, replace);
         } catch (e) {
           if (e instanceof ApiError && e.status === 409) {
             const { by_saver, suggestion } = e.detail as { by_saver: boolean; suggestion: string };
@@ -102,7 +102,7 @@ export function SaveResult(props: {
     >
       <p>Keeps this node's current result as it is now, so you can use it again without running the node.</p>
       <NameField value={name} onChange={setName} />
-      {ports.length > 1 && <OutputField ports={ports} />}
+      {ports.length > 1 && <OutputField ports={ports} all="All outputs" />}
       <LevelField value={level} onChange={setLevel} />
       <label className="field">
         Description <small>Optional</small>

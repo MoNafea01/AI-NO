@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type Folder, type Level } from "../api";
+import { api, type Folder, type Level, type PortDef, type Saved } from "../api";
 import { useAccount } from "../App";
 import { isFullPath, SAVED_FILES } from "../graph";
-import { errorText } from "../ui";
+import { errorText, useToast } from "../ui";
 import { LEVELS, savedQuery } from "./Saved";
 
-const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|joblib|csv|npz)$/i, "");
+const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|joblib|csv|npz|zip)$/i, "");
 const join = (folder: string, name: string) =>
   folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name;
 
-/** Where a Node Saver writes. On a server there is one place, so there is nothing to choose. */
+/** Where a Saver writes. On a server there is one place, so there is nothing to choose. */
 export function SavePlace({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { isLocal } = useAccount();
   const [browsing, setBrowsing] = useState(false);
@@ -43,26 +43,43 @@ export function SavePlace({ value, onChange }: { value: string; onChange: (value
   );
 }
 
-/** What a Node Loader reads: a saved node this workflow can use, or in the local edition any saved file. */
+/** What a Loader reads: a saved result this workflow can use, or in the local edition any saved file. */
 export function SavedPicker(props: {
   pid: string;
   wid: string;
-  /** The id of a saved node, or the path of a file. */
+  /** The id of a saved result, or the path of a file. */
   value: string;
-  onChange: (id: string, path: string) => void;
+  /** The outputs it shows, if it gives several. */
+  outputs: PortDef[];
+  onChange: (id: string, path: string, outputs: PortDef[] | null, kind?: Saved["kind"]) => void;
 }) {
   const { value, onChange } = props;
+  const toast = useToast();
   const { isLocal } = useAccount();
   const [browsing, setBrowsing] = useState(false);
   const saved = useQuery(savedQuery(props.pid, props.wid));
   const items = saved.data ?? [];
   const chosen = items.find((s) => s.id === value || (isFullPath(value) && s.path === value));
   const isPath = /[\\/]/.test(value);
+  const choose = (id: string) => {
+    const item = items.find((s) => s.id === id);
+    onChange(id, "", item?.outputs ?? null, item?.kind);
+  };
+  async function open(path: string) {
+    try {
+      onChange("", path, /\.zip$/i.test(path) ? await api.outputsIn(path) : null);
+    } catch (e) {
+      toast(errorText(e), { tone: "bad" });
+    }
+  }
+  const keys = (ports: PortDef[]) => ports.map((p) => `${p.key} ${p.type}`).join();
+  // It was saved again under the same name, with other outputs.
+  const changed = chosen && chosen.id === value && keys(chosen.outputs ?? []) !== keys(props.outputs);
   return (
     <div className="field">
-      Saved node
+      Saved result
       <div className="place">
-        <select aria-label="Saved node" value={chosen?.id ?? value} onChange={(e) => onChange(e.target.value, "")}>
+        <select aria-label="Saved result" value={chosen?.id ?? value} onChange={(e) => choose(e.target.value)}>
           <option value="">Choose…</option>
           {value && !chosen && <option value={value}>{isPath ? baseName(value) : "Saved in another workflow"}</option>}
           {(Object.keys(LEVELS) as Level[]).map((level) => {
@@ -85,12 +102,20 @@ export function SavedPicker(props: {
           </button>
         )}
       </div>
-      <small className="saved-to">{isPath ? value : value ? chosen?.description : "Saved nodes of this workflow, its project and all your projects"}</small>
+      <small className="saved-to">{isPath ? value : value ? chosen?.description : "Saved results of this workflow, its project and all your projects"}</small>
+      {changed && (
+        <small>
+          It was saved again with other outputs.{" "}
+          <button type="button" className="link" onClick={() => choose(chosen.id)}>
+            Show them
+          </button>
+        </small>
+      )}
       {browsing && (
         <FolderDialog
           file
           start={isFullPath(value) ? value.replace(/[\\/][^\\/]*$/, "") : ""}
-          onPick={(path) => onChange("", path)}
+          onPick={(path) => void open(path)}
           onClose={() => setBrowsing(false)}
         />
       )}

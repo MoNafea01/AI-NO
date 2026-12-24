@@ -72,7 +72,7 @@ class ProjectRepository(BaseRepository[Project]):
             return deleted
 
     async def delete_empty_projects(self, user_id: str) -> list[str]:
-        """Delete the user's projects without nodes or saved nodes; returns their ids."""
+        """Delete the user's projects without nodes or saved results; returns their ids."""
         async with self.session_factory() as session:
             from app.db.sql.models.saved_node import SavedNode
 

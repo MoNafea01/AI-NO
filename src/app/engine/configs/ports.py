@@ -61,8 +61,10 @@ _OUTPUTS: dict[str, dict[str, Stored | Input]] = {
 }
 
 
-def resolve_output(node_name: str, key: str) -> Stored | Input | None:
+def resolve_output(node_name: str, key: str, params: dict | None = None) -> Stored | Input | None:
     """Where the output with this key is; None if the node has no such output."""
+    if loaded := [p["key"] for p in catalog.loaded_outputs(node_name, params)]:
+        return Stored((f"0:{loaded.index(key)}",)) if key in loaded else None
     item = catalog.component(node_name)
     if item is None:  # one the catalog no longer has still gives its result
         return _FIRST
@@ -71,8 +73,11 @@ def resolve_output(node_name: str, key: str) -> Stored | Input | None:
     return _FIRST if key in catalog.output_keys(node_name) else None
 
 
-def key_of(node_name: str, place: str) -> str:
+def key_of(node_name: str, place: str, params: dict | None = None) -> str:
     """The key of the output that is kept at ``place`` in the artifact."""
+    for index, port in enumerate(catalog.loaded_outputs(node_name, params)):
+        if place == f"0:{index}":
+            return port["key"]
     item = catalog.component(node_name) or {}
     for key, source in _OUTPUTS.get(item.get("type", ""), {}).items():
         if source == Stored((place,)):

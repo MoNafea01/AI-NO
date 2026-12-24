@@ -5,7 +5,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router";
 import { AccountMenu } from "../Account";
 import { useAccount } from "../App";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
-import { cardOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
+import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, loaderOutput, lookOf, nodeTitle, placeTitle } from "../graph";
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
@@ -174,7 +174,7 @@ function Bench(props: {
         api.createNode(pid, wid, {
           node_name: "node_loader",
           displayed_name: item.name,
-          params: { saved_id: item.id },
+          params: { saved_id: item.id, ...(item.outputs ? { outputs: item.outputs } : {}) },
           output_group: loaderOutput(components.get("node_loader"), item.carries),
           ...location,
         }),
@@ -375,7 +375,7 @@ function Bench(props: {
           <Inspector
             key={node.id}
             node={node}
-            component={components.get(node.node_name)}
+            component={componentOf(components, node)}
             store={store}
             onDuplicate={() => void duplicate(node)}
           />

@@ -6,6 +6,7 @@ engine and the port table always describe the same nodes.
 
 import functools
 import json
+import re
 from pathlib import Path
 
 # The ports of a subflow, and its place in a workflow that uses it.  That one is not in the file:
@@ -13,6 +14,8 @@ from pathlib import Path
 SUBFLOW_INPUT, SUBFLOW_OUTPUT, SUBFLOW_FRAME = "subflow_input", "subflow_output", "subflow"
 
 DATA_LOADER, NETWORK = "data_loader", "sequential_model"
+# Gives what was saved: one result, or all the outputs of a node, named in its params.
+RESULT_LOADER = "node_loader"
 
 PATH = Path(__file__).with_name("components.json")
 
@@ -109,13 +112,39 @@ def input_port(node_name: str, key: str) -> dict | None:
     return next((p for g in groups for p in g["ports"] if p["key"] == key), None)
 
 
-def output_port(node_name: str, key: str) -> dict | None:
+def clean_outputs(found: object) -> list[dict]:
+    """``[{key, name, type}]`` without anything that is not an output: it can come from a file."""
+    kept: dict[str, dict] = {}
+    for item in found if isinstance(found, list) else []:
+        key = item.get("key") if isinstance(item, dict) else None
+        if not isinstance(key, str) or not re.fullmatch(r"[\w ]{1,100}", key) or key in kept:
+            continue
+        kind = item.get("type")
+        known = kind == "data" or kind in _ALSO_ACCEPTS["node"]
+        name = str(item.get("name") or key)[:100]
+        kept[key] = {"key": key, "name": name, "type": kind if known else "node"}
+    return list(kept.values())
+
+
+def loaded_outputs(node_name: str, params: dict | None) -> list[dict]:
+    """The outputs of a loader that gives all those of a node; empty for any other node."""
+    return clean_outputs((params or {}).get("outputs")) if node_name == RESULT_LOADER else []
+
+
+def output_groups(node_name: str, params: dict | None = None) -> list[dict]:
+    """The sets of outputs a node can show."""
+    if loaded := loaded_outputs(node_name, params):
+        return [{"name": "All outputs", "ports": loaded}]
+    return _by_name().get(node_name, {}).get("outputs") or []
+
+
+def output_port(node_name: str, key: str, params: dict | None = None) -> dict | None:
     """The output with this key.  One in several groups is the same value in each of them."""
-    groups = _by_name().get(node_name, {}).get("outputs") or []
+    groups = output_groups(node_name, params)
     return next((p for g in groups for p in g["ports"] if p["key"] == key), None)
 
 
-def output_keys(node_name: str) -> list[str]:
+def output_keys(node_name: str, params: dict | None = None) -> list[str]:
     """The keys of all a node's outputs, those of its first group first."""
-    groups = _by_name().get(node_name, {}).get("outputs") or []
+    groups = output_groups(node_name, params)
     return list(dict.fromkeys(p["key"] for g in groups for p in g["ports"]))

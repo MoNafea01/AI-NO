@@ -1,4 +1,4 @@
-"""Saved nodes: results kept to be used again, by Node Savers and by the user.
+"""Saved results: results kept to be used again, by Savers and by the user.
 
 The database says what they are and where they can be seen (``SavedNode``).  A result is in
 ``ARTIFACT_DIR/_saved/<id>.<format>``, unless the user of the local edition saved it in a
@@ -10,12 +10,13 @@ import os
 import shutil
 import threading
 import uuid
-import zipfile
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
 
+from app.core import catalog
 from app.core.config import settings
 from app.core.ids import new_id, parse_id
 from app.core.paths import safe_join
@@ -89,7 +90,7 @@ def _owner(session, project_id: str) -> str:
 
 
 def find(project_id: str, params: dict | None) -> SavedNode | None:
-    """The saved node that a loader of this project reads, if its owner has it.
+    """The saved result that a loader of this project reads, if its owner has it.
 
     Its level is not checked: that decides where it is offered, and a copied workflow or a
     restored version must keep working.
@@ -103,14 +104,14 @@ def find(project_id: str, params: dict | None) -> SavedNode | None:
         rows = session.query(SavedNode).filter_by(user_id=_owner(session, project_id))
         if saved_id:
             return rows.filter_by(id=saved_id).first()
-        # A file the user picked can be one that a Node Saver wrote.
+        # A file the user picked can be one that a Saver wrote.
         return rows.filter_by(path=path).order_by(SavedNode.saved_at.desc()).first()
 
 
-def port_type(project_id: str, params: dict | None) -> str | None:
-    """The kind of what a loader gives; None if nothing tells."""
+def port_type(project_id: str, params: dict | None, key: str) -> str | None:
+    """The kind of what a loader gives as this output; None if nothing tells."""
     if row := find(project_id, params):
-        return row.port_type
+        return next((p["type"] for p in row.outputs or [] if p["key"] == key), row.port_type)
     return formats.KINDS.get(formats.extension(str((params or {}).get("node_path") or "")))
 
 
@@ -124,7 +125,8 @@ def file_for(project_id: str, params: dict | None) -> str:
         return ""
     if is_outside(path):
         return path if settings.is_local else ""
-    return _project_file(project_id, path) or ""
+    # A zip file there is a dataset, which anyone could have made: opening results runs their code.
+    return "" if formats.is_zip(path) else _project_file(project_id, path) or ""
 
 
 # ── Saving ────────────────────────────────────────────────────────────
@@ -147,6 +149,25 @@ def load_source(port_ref: str, project_id: str) -> tuple[dict, Any]:
     if port:
         data = EnginePersistence.load_output(port_ref, project_id)
     return node, data
+
+
+def _parts(project_id: str, node_id: str, ports: list[str]) -> Iterator[dict]:
+    """Outputs of a node, as ``formats.write_outputs`` takes them, one at a time."""
+    from ..columns import columns_of
+    from ..connections import output_kind
+
+    for port in ports:
+        ref = f"{node_id}:{port}"
+        node, value = load_source(ref, project_id)
+        about = (node["node_name"], node["params"])
+        found = catalog.output_port(about[0], port, about[1]) or {}
+        yield {
+            "key": port,
+            "name": found.get("name") or port,
+            "type": output_kind(project_id, *about, port) or "node",
+            "value": value,
+            "columns": columns_of(ref, project_id),
+        }
 
 
 def _place(level: str, project_id: str | None, workflow_id: str | None) -> dict:
@@ -172,8 +193,11 @@ def save(
     saver_id: str | None = None,
     source: tuple[dict, Any] | None = None,
     replace: bool = False,
+    ports: list[str] | None = None,
 ) -> str:
-    """Keep a node's result; returns the saved node's id.
+    """Keep a node's result; returns the saved result's id.
+
+    With several ``ports``, those outputs are kept together, and a loader gives them all again.
 
     A saver that runs again replaces what it saved itself, and adds a new entry otherwise.
     By hand (without ``saver_id``) a name is used once at each level, see ``_taken``.
@@ -186,6 +210,9 @@ def save(
     if not name or len(name) > 255:
         raise ValidationError(["A name of 1 to 255 characters is required"])
     place = _place(level, project_id, workflow_id)
+    ports = list(dict.fromkeys(ports or []))
+    if ports:
+        port_ref = f"{str(port_ref).partition(':')[0]}:{ports[0]}"
     node, data = source or load_source(port_ref, project_id)
     port = str(port_ref).partition(":")[2]
     kind = output_kind(project_id, node["node_name"], node["params"], port) if port else None
@@ -208,14 +235,21 @@ def save(
         elif row.level != level:
             _put(row, place, _uses(session, row.user_id))
         before = [] if row.format is None or is_outside(row.path) else [_own_file(row)]
-        row.format, row.columns, row.path = formats.format_of(data), columns, path
+        several = len(ports) > 1
+        row.format = "zip" if several else formats.format_of(data)
+        row.columns, row.path, row.outputs = None if several else columns, path, None
         file = path if is_outside(path) else _own_file(row)
-        formats.write_file(data, file, columns, port or "column")
+        if several:
+            parts = _parts(project_id, node["node_id"], ports)
+            row.outputs = formats.write_outputs(parts, file, exact=True)
+            kind = "data" if all(p["type"] == "data" for p in row.outputs) else None
+        else:
+            formats.write_file(data, file, columns, port or "column")
         row.saver_id = saver_id
         row.description = str(description or "")
         row.node_name = node["node_name"]
         row.params = node["params"] or {}
-        row.port_type = kind
+        row.port_type = None if several else kind
         row.kind = "data" if kind == "data" else "model"
         row.saved_at = datetime.now(timezone.utc)
         session.commit()
@@ -233,7 +267,7 @@ class NameTakenError(Exception):
 def _taken(session, user_id: str, name: str, place: dict, replace: bool) -> SavedNode | None:
     """What a result saved by hand replaces: the entry of this name at this level, if any.
 
-    Only with ``replace``, and never one that a Node Saver would write over in the next run.
+    Only with ``replace``, and never one that a Saver would write over in the next run.
     """
     there = session.query(SavedNode).filter_by(user_id=user_id, **place)
     rows = there.order_by(SavedNode.saved_at.desc()).all()
@@ -251,7 +285,7 @@ def _taken(session, user_id: str, name: str, place: dict, replace: bool) -> Save
         n += 1
     if by_saver:
         message = (
-            f"A Node Saver already saves {name} here, and replaces it on every run. "
+            f"A Saver already saves {name} here, and replaces it on every run. "
             "To keep this result as it is now, use another name"
         )
     else:
@@ -262,7 +296,7 @@ def _taken(session, user_id: str, name: str, place: dict, replace: bool) -> Save
 
 
 def _updated(session, user_id: str) -> set[str]:
-    """The entries that a Node Saver replaces on every run: the last one each has saved.
+    """The entries that a Saver replaces on every run: the last one each has saved.
 
     An earlier one, from before its name was changed, stays as it is.
     """
@@ -279,7 +313,7 @@ def _updated(session, user_id: str) -> set[str]:
 
 
 def _uses(session, user_id: str) -> list[tuple[dict, dict]]:
-    """Every Node Loader of the user: ``(its params, where it is)``."""
+    """Every Loader of the user: ``(its params, where it is)``."""
     loaders = (
         session.query(Node.params, Project.id, Project.name, Workflow.id, Workflow.name)
         .join(Project, Node.project_id == Project.id)
@@ -302,7 +336,7 @@ def _used_in(row: SavedNode, uses: list[tuple[dict, dict]]) -> list[dict]:
 
 
 def _view(row: SavedNode, uses: list[tuple[dict, dict]], updated: set[str]) -> dict:
-    fields = "id level name description node_name kind port_type format path saved_at"
+    fields = "id level name description node_name kind port_type outputs format path saved_at"
     return {f: getattr(row, f) for f in fields.split()} | {
         "used_in": _used_in(row, uses),
         "updates": row.id in updated,
@@ -333,7 +367,7 @@ def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> li
 def _owned(session, user_id: str, saved_id: str) -> SavedNode:
     row = session.query(SavedNode).filter_by(id=saved_id, user_id=user_id).first()
     if row is None:
-        raise SavedNodeError("Saved node not found")
+        raise SavedNodeError("Saved result not found")
     return row
 
 
@@ -347,6 +381,9 @@ def download(user_id: str, saved_id: str) -> tuple[str, str, bool]:
         if formats.extension(file) == row.format:
             return file, name, False
         made = _made(row.format)
+        if row.outputs:
+            formats.write_outputs(formats.read_outputs(file), made)
+            return made, name, True
         formats.write_file(formats.read_file(file)[0], made, row.columns)
         return made, name, True
 
@@ -370,25 +407,16 @@ def download_result(project_id: str, node_id: str, ports: list[str], name: str) 
     """A node's result as a file, without keeping it: ``(the file, what to call it)``.
 
     One output, or the whole result without ``ports``, is a file of its kind. Several are a
-    zip file with one of those for each, called after the output. The caller removes the file.
+    zip file with one of those for each, called after the output, which a loader can open again.
+    The caller removes the file.
     """
+    ports = list(dict.fromkeys(ports))
     if len(ports) < 2:
         port = "".join(ports)
         made = _result_file(project_id, f"{node_id}:{port}" if port else node_id)
         return made, f"{name} {port}".strip() + f".{formats.extension(made)}"
     made = _made("zip")
-    try:
-        os.makedirs(os.path.dirname(made), exist_ok=True)
-        with zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as together:
-            for port in dict.fromkeys(ports):
-                file = _result_file(project_id, f"{node_id}:{port}")
-                try:
-                    together.write(file, f"{port}.{formats.extension(file)}")
-                finally:
-                    remove_files([file])
-    except BaseException:
-        remove_files([made])
-        raise
+    formats.write_outputs(_parts(project_id, node_id, ports), made)
     return made, f"{name}.zip"
 
 
@@ -413,7 +441,7 @@ def _put(row: SavedNode, place: dict, uses: list[tuple[dict, dict]]) -> None:
 def move(
     user_id: str, saved_id: str, level: str, project_id: str | None, workflow_id: str | None
 ) -> dict:
-    """Change the level, also in its Node Saver, which would otherwise change it back."""
+    """Change the level, also in its Saver, which would otherwise change it back."""
     place = _place(level, project_id, workflow_id)
     with get_sync_session() as session:
         row = _owned(session, user_id, saved_id)
@@ -433,7 +461,7 @@ def copy(
     project_id: str | None,
     workflow_id: str | None,
 ) -> dict:
-    """Another saved node with the same result, that no saver replaces."""
+    """Another saved result with the same result, that no saver replaces."""
     name = str(name or "").strip()
     if not name or len(name) > 255:
         raise ValidationError(["A name of 1 to 255 characters is required"])
@@ -450,6 +478,7 @@ def copy(
             "params",
             "kind",
             "port_type",
+            "outputs",
             "format",
             "columns",
         )
