@@ -298,7 +298,7 @@ export function DeleteProject(props: {
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
-        const keep = saved.keep(values);
+        const keep = await saved.keep(values);
         // Told first, or the deletion would be sent to the server.
         const onlyHere = values.where === "here";
         if (onlyHere) await api.switchSync(project.id, false);

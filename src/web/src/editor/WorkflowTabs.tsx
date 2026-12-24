@@ -121,7 +121,7 @@ function DeleteWorkflow(props: { target: Workflow; onClose: () => void; onDelete
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
-        await api.deleteWorkflow(target.project_id, target.id, saved.keep(values));
+        await api.deleteWorkflow(target.project_id, target.id, await saved.keep(values));
         await props.onDeleted();
       }}
     >
