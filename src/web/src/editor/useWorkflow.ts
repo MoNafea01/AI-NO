@@ -1,11 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type ApiNode, type Component, followRun, isActive, type NodePatch, type Run, type Snapshot } from "../api";
+import {
+  api, type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Run, type RunPlace, type Snapshot,
+} from "../api";
 import { Edits } from "../edits";
 import {
   type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
 } from "../graph";
 import { describeStep, patchesOf, possible, resultsChangedBy, reversed, type Shape, Steps } from "../steps";
+import { pace } from "../pace";
+import { useSyncOf } from "../Sync";
 import { errorText, useToast } from "../ui";
 
 export type SaveState = "saved" | "saving" | "failed";
@@ -41,7 +45,7 @@ const marking = (node: ApiNode, input: string, on: boolean): string[] => [
  * sent, so the order they were made in stays. The query cache holds the nodes, so there is a
  * single copy of them.
  */
-export function useWorkflow(pid: string, wid: string) {
+export function useWorkflow(pid: string, wid: string, place: RunPlace) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const key = useMemo(() => ["nodes", wid], [wid]);
@@ -67,7 +71,11 @@ export function useWorkflow(pid: string, wid: string) {
     },
     staleTime: Infinity,
   });
-  const resultsQuery = useQuery({ queryKey: ["results", wid], queryFn: () => api.results(pid, wid) });
+  const resultsQuery = useQuery({
+    queryKey: ["results", wid, place],
+    queryFn: () => api.results(pid, wid, place),
+    refetchInterval: () => (place === "there" ? pace(15_000) : false), // another computer can run it too
+  });
 
   const current = useCallback(() => queryClient.getQueryData<ApiNode[]>(key) ?? [], [queryClient, key]);
   const change = useCallback(
@@ -513,7 +521,7 @@ export function useWorkflow(pid: string, wid: string) {
             last = state;
             inUse.current = new Set(isActive(state.status) ? state.node_ids : []);
             setRun(state);
-            change((nodes) => withRun(nodes, state));
+            if (place === "here") change((nodes) => withRun(nodes, state));
             const done = state.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
             if (done !== finishedSteps) {
               finishedSteps = done;
@@ -521,6 +529,7 @@ export function useWorkflow(pid: string, wid: string) {
             }
           },
           controller.signal,
+          place,
         );
       } catch (e) {
         toast(errorText(e), { tone: "bad" });
@@ -539,15 +548,17 @@ export function useWorkflow(pid: string, wid: string) {
       void refreshResults();
       return last;
     },
-    [change, key, queryClient, refreshResults, settled, toast, wid],
+    [change, key, place, queryClient, refreshResults, settled, toast, wid],
   );
 
-  const start = useCallback(
-    async (nodeIds: string[] = []) => {
-      await settled(); // run what is on the screen
+  /** Data that the server needs for a run, until the user agrees to send it. */
+  const [asking, setAsking] = useState<{ files: DataFile[]; nodeIds: string[] } | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  const watch = useCallback(
+    async (run_id: string) => {
       inUse.current = "all";
       try {
-        const { run_id } = await api.run(pid, wid, nodeIds);
         setRun({ id: run_id, status: "pending", error: null, node_ids: [], steps: [] });
         const ended = await follow(run_id);
         if (ended?.status !== "completed" || ended.steps.length) return;
@@ -560,24 +571,50 @@ export function useWorkflow(pid: string, wid: string) {
         if (inUse.current === "all") inUse.current = new Set();
       }
     },
-    [follow, pid, run, settled, toast, wid],
+    [follow, run, toast],
   );
+
+  const start = useCallback(
+    async (nodeIds: string[] = []) => {
+      setStarting(true);
+      await settled(); // run what is on the screen
+      inUse.current = "all";
+      let id = "";
+      try {
+        id = (await api.run(pid, wid, nodeIds, place)).run_id;
+      } catch (e) {
+        inUse.current = new Set();
+        const files = filesNeeded(e);
+        if (files) setAsking({ files, nodeIds });
+        else toast(errorText(e), { tone: "bad" });
+      }
+      setStarting(false);
+      if (id) await watch(id);
+    },
+    [pid, place, settled, toast, watch, wid],
+  );
+  /** The same run again, now with the files. */
+  const sendAndStart = async () => {
+    if (!asking) return;
+    const { run_id } = await api.run(pid, wid, asking.nodeIds, place, true);
+    void watch(run_id);
+  };
 
   const cancel = useCallback(async () => {
     if (!run) return;
     try {
-      const { status } = await api.cancelRun(run.id);
+      const { status } = await api.cancelRun(run.id, place);
       setRun((r) => r && { ...r, status });
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
     }
-  }, [run, toast]);
+  }, [place, run, toast]);
 
   // Pick up a run that was started earlier or in another window.
   useEffect(() => {
     let left = false;
     void api
-      .runs(pid, wid)
+      .runs(pid, wid, place)
       .then(([latest]) => {
         if (!left && latest && isActive(latest.status)) void follow(latest.id);
       })
@@ -585,8 +622,9 @@ export function useWorkflow(pid: string, wid: string) {
     return () => {
       left = true;
       following.current?.abort();
+      setRun(null);
     };
-  }, [follow, pid, wid]);
+  }, [follow, pid, place, wid]);
 
   const locked = useMemo(() => new Set(run && isActive(run.status) ? run.node_ids : []), [run]);
   const results = useMemo(
@@ -594,9 +632,22 @@ export function useWorkflow(pid: string, wid: string) {
     [resultsQuery.data],
   );
 
+  // Once the server has an edit, it says which results are out of date.
+  const synced = useSyncOf(pid)?.status === "synced";
+  useEffect(() => {
+    if (place === "there" && synced) void refreshResults();
+  }, [place, refreshResults, synced]);
+
+  // The nodes are the same on both sides. How far each one is, is not.
+  const nodes = useMemo(() => {
+    if (place === "here" || !nodesQuery.data) return nodesQuery.data;
+    const there = nodesQuery.data.map((n) => ({ ...n, status: results.get(n.id)?.status ?? "pending" }));
+    return run && isActive(run.status) ? withRun(there, run) : there;
+  }, [nodesQuery.data, place, results, run]);
+
   return {
-    pid, wid, results, run, saveState,
-    nodes: nodesQuery.data,
+    pid, wid, place, results, run, saveState, nodes, starting, asking, sendAndStart,
+    stopAsking: () => setAsking(null),
     error: nodesQuery.error,
     running: run !== null && isActive(run.status),
     /** The nodes that cannot be changed while they are being run. `free` also says so on the screen. */

@@ -28,7 +28,7 @@ export function History(props: {
   onShowNode: (id: string) => void;
 }) {
   const { store, subflow, onClose } = props;
-  const { pid, wid } = store;
+  const { pid, wid, place } = store;
   const [opened, setOpened] = useState<string | null>(null);
   const [clearing, setClearing] = useState<"all" | "with_errors" | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
@@ -45,7 +45,7 @@ export function History(props: {
   } | null>(null);
   const [label, setLabel] = useState("");
   const snapshots = useQuery({ queryKey: ["snapshots", wid], queryFn: () => api.snapshots(pid, wid) });
-  const runs = useQuery({ queryKey: ["runs", wid], queryFn: () => api.runs(pid, wid) });
+  const runs = useQuery({ queryKey: ["runs", wid, place], queryFn: () => api.runs(pid, wid, place) });
   const finished = (runs.data ?? []).filter((r) => !isActive(r.status));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["snapshots", wid] });
   useEffect(() => ref.current?.showModal(), []);
@@ -241,6 +241,7 @@ export function History(props: {
                     {opened === r.id && (
                       <RunProblems
                         runId={r.id}
+                        place={place}
                         nodes={store.nodes ?? []}
                         onShow={(id) => {
                           onClose();
@@ -263,7 +264,7 @@ export function History(props: {
           danger
           onClose={() => setClearing(null)}
           onSubmit={async () => {
-            await api.clearRuns(pid, wid, clearing);
+            await api.clearRuns(pid, wid, clearing, place);
             setOpened(null);
             await queryClient.invalidateQueries({ queryKey: ["runs", wid] });
           }}

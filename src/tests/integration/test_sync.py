@@ -24,6 +24,7 @@ class Server:
     async def state(self):
         found = (await self.c.get(SYNC, headers=self.h)).json()
         del found["compute"]  # see test_images_and_networks.py
+        assert found.pop("can_run") is True
         return found
 
     async def get(self, pid):

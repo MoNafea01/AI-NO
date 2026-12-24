@@ -15,6 +15,7 @@ from app.api.schemas.response import ComputeResponse
 from app.api.v1.endpoints._helpers import require_no_run
 from app.api.v1.endpoints.projects import _owned_by, delete_project
 from app.core.auth import get_current_user
+from app.core.config import settings
 from app.core.ids import Id
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
@@ -42,6 +43,7 @@ class SyncState(BaseSchema):
     projects: list[SyncedProject]
     deleted: list[Id]
     compute: ComputeResponse  # what runs of the server can use
+    can_run: bool  # whether it runs workflows at all
 
 
 class SyncedDesign(BaseSchema):
@@ -145,6 +147,7 @@ async def list_synced(
         "projects": await _fingerprints(db, user["id"]),
         "deleted": await store.deleted_projects(db, user["id"]),
         "compute": compute,
+        "can_run": settings.can_run,
     }
 
 

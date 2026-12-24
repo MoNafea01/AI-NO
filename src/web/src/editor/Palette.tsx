@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useAccount } from "../App";
 import { api, ApiError, type Component, type DataFile } from "../api";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
-import { errorText, FormDialog, Menu, useToast } from "../ui";
+import { errorText, FormDialog, Menu, sizeText, useToast } from "../ui";
 import { dragged, type NewNode } from "./dnd";
 import { SavedTab } from "./Saved";
 
@@ -20,10 +20,6 @@ const SECTIONS = new Map([
 /** Long sections start closed. */
 const CLOSED = ["models", "networks", "preprocessors"];
 
-const sizeText = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 const TABS = { nodes: "Nodes", files: "Data", saved: "Saved" };
 

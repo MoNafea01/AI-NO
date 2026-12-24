@@ -302,6 +302,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .project-bar { min-height: 46px; border-bottom: 1px solid color-mix(in srgb, var(--on-bar) 14%, transparent); }
 .project-bar > .menu { margin-inline-start: auto; }
 .workflow-bar { min-height: 46px; }
+.file-list { margin: 0; padding-inline-start: 18px; overflow-wrap: anywhere; }
 .workflow-state { display: flex; gap: 12px; align-items: center; margin-inline-start: auto; }
 .subflow-mark { opacity: 0.75; font-size: 14px; }
 .subflow-actions { display: grid; gap: 8px; margin-bottom: 18px; }
@@ -624,6 +625,7 @@ tr + tr td { border-top: 1px solid var(--line); }
 @media (max-width: 640px) {
   .workflow-bar { flex-wrap: wrap; padding-bottom: 6px; }
   .workflow-tabs { flex-basis: 100%; min-height: 42px; }
+  .workflow-bar .button { padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -80,6 +80,12 @@ npm test                      # Tests of the graph logic
   A project has one id everywhere, so it belongs to the first account that synced it. With another one its status is
   `other_account`, and the user can sync a copy (`ProjectSync.copy`, `copy_together`): subflows of the other account are
   copied along, and the projects synced with this account use those copies.
+- **Running on the server** (`services/runs_there.py`, endpoints `/api/v1/server/…`, local edition only): offered in the
+  editor when the sync answer says `can_run`. The project must be synced, so both sides have the same ids: `start` first waits
+  until the last edits are there (`ProjectSync.send_now`), then sends the data files the server lacks or has otherwise
+  (compared by SHA-256), only after the user agreed (409 with `files`, then `send_files=true`). Runs and results stay on
+  the server; the page asks for them through the same paths with `/server` in front (`RunPlace` in `web/src/api.ts`), and only
+  the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved nodes are not sent.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with

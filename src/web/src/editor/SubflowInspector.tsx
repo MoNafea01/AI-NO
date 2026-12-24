@@ -153,7 +153,7 @@ export function SubflowInspector(props: {
         {canRun && (
           <button
             className="button"
-            disabled={store.running}
+            disabled={store.running || store.starting}
             title="Runs what this needs and has not run yet, then this, then what comes after it"
             onClick={() => void store.start([node.id])}
           >

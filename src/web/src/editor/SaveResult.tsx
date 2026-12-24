@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, ApiError, type Level, type Place } from "../api";
+import { api, ApiError, type Level, type Place, type RunPlace } from "../api";
 import { type Port, portLabel } from "../graph";
 import { errorText, FormDialog, saveBlob, useToast } from "../ui";
 import { LevelField, NameField } from "./Saved";
@@ -21,13 +21,13 @@ function OutputField({ ports }: { ports: Port[] }) {
 }
 
 /** Downloads a node's result to the computer of whoever looks at the page, also from a server. */
-export function DownloadResult({ nodeId, title, ports }: { nodeId: string; title: string; ports: Port[] }) {
+export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string; title: string; ports: Port[]; place: RunPlace }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   async function download(key: string) {
     const port = ports.find((p) => p.key === key) ?? ports[0]!;
-    const { blob, format } = await api.downloadResult(nodeId, port.key);
+    const { blob, format } = await api.downloadResult(nodeId, port.key, place);
     saveBlob(blob, `${title}${ports.length > 1 ? ` ${portLabel(port.name)}` : ""}.${format}`);
   }
   async function now() {

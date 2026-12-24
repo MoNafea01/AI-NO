@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type ApiNode, type Run } from "../api";
+import { api, type ApiNode, type Run, type RunPlace } from "../api";
 import { type Problem, runProblems } from "../graph";
 import { errorText } from "../ui";
 
@@ -72,8 +72,8 @@ export function ProblemsPopup(props: {
 }
 
 /** What went wrong in one of the recent runs, read when it is opened. */
-export function RunProblems(props: { runId: string; nodes: ApiNode[]; onShow: (id: string) => void }) {
-  const run = useQuery({ queryKey: ["run", props.runId], queryFn: () => api.runDetails(props.runId) });
+export function RunProblems(props: { runId: string; place: RunPlace; nodes: ApiNode[]; onShow: (id: string) => void }) {
+  const run = useQuery({ queryKey: ["run", props.runId], queryFn: () => api.runDetails(props.runId, props.place) });
   if (run.error) return <p className="error">{errorText(run.error)}</p>;
   if (!run.data) return <p className="hint">Opening…</p>;
   const { failed, skipped } = runProblems(run.data, props.nodes);

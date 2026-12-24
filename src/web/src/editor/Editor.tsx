@@ -20,6 +20,7 @@ import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
 import { SubflowUses } from "./SubflowUses";
 import { Publish } from "./Publish";
+import { RunPlaceMenu, SendFiles, useRunPlace } from "./RunPlace";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
@@ -90,7 +91,8 @@ function Bench(props: {
   const isSubflow = project.kind === "subflow";
   const pid = workflow.project_id;
   const wid = workflow.id;
-  const store = useWorkflow(pid, wid);
+  const runPlace = useRunPlace(pid);
+  const store = useWorkflow(pid, wid, runPlace.place);
   const { add, nodes, running, start } = store;
   const { canRun } = useAccount();
   const flow = useReactFlow();
@@ -223,13 +225,13 @@ function Bench(props: {
   }, [start]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || !canRun) return;
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || store.starting || !canRun) return;
       event.preventDefault();
       runNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canRun, running, runNow]);
+  }, [canRun, running, runNow, store.starting]);
 
   const { undo, redo } = store;
   useEffect(() => {
@@ -288,6 +290,7 @@ function Bench(props: {
             History
           </button>
           {isSubflow && <Publish id={pid} store={store} />}
+          {canRun && <RunPlaceMenu project={project} value={runPlace} />}
           {running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
               {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
@@ -299,11 +302,11 @@ function Bench(props: {
           ) : (
             <button
               className="button primary"
-              disabled={!nodes?.length}
+              disabled={!nodes?.length || store.starting}
               title="Runs everything that is new or has changed (Ctrl+Enter)"
               onClick={runNow}
             >
-              Run
+              {store.starting && store.place === "there" ? "Sending…" : "Run"}
             </button>
           )}
         </div>
@@ -378,6 +381,7 @@ function Bench(props: {
           />
         )}
       </div>
+      <SendFiles store={store} />
       {showHistory && <History store={store} subflow={isSubflow ? project : undefined} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
