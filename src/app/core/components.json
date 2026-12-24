@@ -54,6 +54,7 @@
           "choices": [
             "iris",
             "digits",
+            "fashion_mnist",
             "diabetes",
             "make_regression",
             "make_classification"

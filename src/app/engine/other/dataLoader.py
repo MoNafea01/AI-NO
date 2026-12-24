@@ -12,10 +12,16 @@ from ..repositories.execution import EnginePersistence
 from ..utils import NodeNameHandler, PayloadBuilder
 
 
+def _describe(count: int, classes: list[str]) -> str:
+    """What images there are, and which class each number is."""
+    return f"{count} images: " + ", ".join(f"{i} = {name}" for i, name in enumerate(classes))
+
+
 class BaseDataLoader:
     """Abstract base class for all data loaders."""
 
     columns: tuple[list[str] | None, list[str] | None] = (None, None)  # of X and of y
+    note = ""
 
     def load(self):
         raise NotImplementedError("Subclasses must implement the load method.")
@@ -39,7 +45,10 @@ class PredefinedDataLoader(BaseDataLoader):
             if generated:
                 return load(random_state=self.random_state)
             found = load()
-            self.columns = ([str(n) for n in found.feature_names], ["target"])
+            if "feature_names" in found:
+                self.columns = ([str(n) for n in found.feature_names], ["target"])
+            else:
+                self.note = _describe(len(found.data), found.target_names)
             return found.data, found.target
         except Exception as e:
             return f"Error loading data: {e}", None
@@ -54,7 +63,6 @@ class CustomDataLoader(BaseDataLoader):
         self.image_size = image_size
         self.images_per_class = images_per_class
         self.random_state = random_state
-        self.note = ""
 
     def load(self):
         try:
@@ -70,9 +78,7 @@ class CustomDataLoader(BaseDataLoader):
                     seed=self.random_state,
                 )
                 X, y = found.images, found.labels
-                self.note = f"{len(X)} images: " + ", ".join(
-                    f"{i} = {name}" for i, name in enumerate(found.classes)
-                )
+                self.note = _describe(len(X), found.classes)
                 if found.unreadable:
                     self.note += f" ({found.unreadable} could not be read)"
 
@@ -167,7 +173,7 @@ class DataLoader(BaseNode):
             port_data = {"0:0": X, "0:1": y}
 
             payload = PayloadBuilder.build_payload(
-                getattr(self.loader, "note", "") or f"data loaded: {dataset_name}",
+                self.loader.note or f"data loaded: {dataset_name}",
                 port_data,
                 "data_loader",
                 node_type="loader",

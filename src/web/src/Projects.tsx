@@ -4,7 +4,7 @@ import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { AccountMenu } from "./Account";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
-import { createExample } from "./example";
+import { createExample, EXAMPLES, type ExampleName } from "./examples";
 import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
@@ -38,27 +38,14 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
 }
 
 export function Projects() {
-  const { canRun } = useAccount();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const [choosing, setChoosing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
-
-  async function openExample() {
-    setBusy(true);
-    try {
-      const { pid, wid } = await createExample();
-      void refresh();
-      navigate(`/projects/${pid}/${wid}`);
-    } catch (e) {
-      toast(errorText(e), { tone: "bad" });
-      setBusy(false);
-    }
-  }
 
   async function importFile(file: File) {
     try {
@@ -102,6 +89,9 @@ export function Projects() {
     <Home
       actions={
         <>
+          <button className="button quiet" onClick={() => setChoosing(true)}>
+            Examples
+          </button>
           <button className="button quiet" onClick={() => fileInput.current?.click()}>
             Import
           </button>
@@ -133,12 +123,9 @@ export function Projects() {
         {projects.data && !list.length && (
           <section className="first-project">
             <h2>Start with something that works</h2>
-            <p>
-              The example loads the iris flower data, trains a classifier and measures its accuracy.
-              {canRun ? "Run it, then change anything you like." : "Change anything you like."}
-            </p>
-            <button className="button primary" disabled={busy} onClick={openExample}>
-              Open the example
+            <p>Open a finished example, then change anything you like.</p>
+            <button className="button primary" onClick={() => setChoosing(true)}>
+              Choose an example
             </button>
           </section>
         )}
@@ -178,11 +165,15 @@ export function Projects() {
           ))}
         </ul>
         <Elsewhere kind="project" />
-        {list.length > 0 && (
-          <button className="link" disabled={busy} onClick={openExample}>
-            Add the iris example
-          </button>
-        )}
+      {choosing && (
+        <ChooseExample
+          onClose={() => setChoosing(false)}
+          onMade={(id) => {
+            void refresh();
+            navigate(`/projects/${id}`);
+          }}
+        />
+      )}
 
       {creating && (
         <FormDialog
@@ -199,6 +190,48 @@ export function Projects() {
         </FormDialog>
       )}
     </Home>
+  );
+}
+
+function ChooseExample(props: { onClose: () => void; onMade: (id: string) => void }) {
+  const { canUpload } = useAccount();
+  const queryClient = useQueryClient();
+  const [chosen, setChosen] = useState<ExampleName>("iris");
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <FormDialog
+      title="Examples"
+      submit="Open example"
+      onClose={props.onClose}
+      onSubmit={async () => {
+        const components = await queryClient.fetchQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
+        props.onMade(await createExample(chosen, components, file));
+      }}
+    >
+      <fieldset className="choices">
+        <legend>Choose one to open as a new project</legend>
+        {EXAMPLES.map(({ name, title, about }) => {
+          const away = name === "garbage" && !canUpload;
+          return (
+            <label key={name}>
+              <input type="radio" name="example" checked={chosen === name} disabled={away} onChange={() => setChosen(name)} />
+              <span>
+                {title}
+                <small>{about}</small>
+                {away && <small>It needs your images, so open it in AI-NO on your computer.</small>}
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {chosen === "garbage" && (
+        <label className="field">
+          Your images
+          <input type="file" accept=".zip" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <small>A zip file with one folder of images for each class, such as paper, shoes and battery.</small>
+        </label>
+      )}
+    </FormDialog>
   );
 }
 
