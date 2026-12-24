@@ -70,7 +70,7 @@ async def upload_file(
     overwrite: bool = False,
     _project=Depends(require_project),
 ):
-    """Upload a dataset (csv, tsv, xlsx, or a zip of class folders with images)."""
+    """Upload a dataset (csv, tsv, xlsx, or a zip: class folders with images, or X and y)."""
     if not settings.can_upload:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Uploading is turned off on this server")
     name = _clean_name(file.filename)

@@ -73,7 +73,13 @@ export function FormDialog(props: {
   const titleId = useId();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 1000);
+    return () => clearTimeout(timer);
+  }, [busy]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,6 +102,11 @@ export function FormDialog(props: {
         {error && (
           <p className="error" role="alert">
             {error}
+          </p>
+        )}
+        {slow && (
+          <p className="hint" role="status">
+            Working on it…
           </p>
         )}
         <div className="dialog-actions">

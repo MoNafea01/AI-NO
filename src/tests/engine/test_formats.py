@@ -1,6 +1,7 @@
 """Each kind of result is kept in the format that suits it, and comes back as it was."""
 
 import pickle
+import sys
 
 import joblib
 import numpy as np
@@ -63,7 +64,7 @@ def test_other_data_comes_back(tmp_path):
     back = read_file(file)[0]
     assert isinstance(back, tuple) and [p.shape for p in back] == [(3, 3), (3,)]
 
-    assert format_of((np.array(["a"], dtype=object),)) == format_of({"accuracy": 1}) == "joblib"
+    assert format_of((np.array(["a"], dtype=object),)) == "joblib"
     assert format_of(Ridge()) == "joblib"
     write_file(Ridge(alpha=3), str(tmp_path / "m.joblib"))
     assert read_file(str(tmp_path / "m.joblib"))[0].alpha == 3
@@ -147,3 +148,38 @@ def test_a_single_column_is_a_table_for_what_needs_one():
     assert as_table(LabelEncoder(), column).shape == (4,)
     net = Network([Layer("Input", "i", shape=[1]), Layer("Dense", "d", units=1)])
     assert net.predict(column).shape == (4, 1)
+
+
+@pytest.mark.parametrize("value", [0.967, 3, "text", [1, 2.5], {"قطة": 0.5, "all": [1, None]}])
+def test_a_score_is_a_json_file(tmp_path, value):
+    file = str(tmp_path / "x.json")
+    assert format_of(value) == "json"
+    write_file(value, file)
+    assert read_file(file) == (value, None)
+
+
+@pytest.mark.parametrize("value", [(1, 2), {1: "a"}, [Ridge()], {"a": np.eye(2)}])
+def test_json_is_only_for_what_comes_back_as_it_was(value):
+    assert format_of(value) == "joblib"
+
+
+def test_a_process_without_pytorch_asks_another_one(tmp_path, monkeypatch):
+    from app.engine.exceptions import TorchMissingError
+    from app.engine.repositories.saved import NameTakenError
+    from app.services.torch_process import with_torch
+
+    network = Network([Layer("Input", "i", shape=[1]), Layer("Dense", "d", units=1)])
+    file = str(tmp_path / "n.pth")
+    monkeypatch.setitem(sys.modules, "torch", None)
+    monkeypatch.setenv("AINO_TORCH_DIR", str(tmp_path))
+    with pytest.raises(TorchMissingError, match="Install it in Settings"):
+        with_torch(write_file, network, file)
+
+    (tmp_path / "cpu-1").mkdir()
+    (tmp_path / "active.txt").write_text("cpu-1")
+    with_torch(write_file, network, file)
+    monkeypatch.undo()
+    assert len(read_file(file)[0].layers) == len(network.layers)
+
+    error = pickle.loads(pickle.dumps(NameTakenError("taken", True, "a 2")))
+    assert (str(error), error.by_saver, error.suggestion) == ("taken", True, "a 2")

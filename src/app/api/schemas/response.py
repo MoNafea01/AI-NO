@@ -183,7 +183,7 @@ class SavedResponse(BaseSchema):
     kind: str
     port_type: str | None = None  # the exact kind, such as "fitted_model"
     outputs: list[dict[str, str]] | None = None  # [{key, name, type}] of several kept together
-    format: str = "joblib"  # "pth", "csv", "npz", "joblib", or "zip" for several outputs
+    format: str = "joblib"  # "pth", "csv", "npz", "json", "joblib", or "zip" for several outputs
     path: str | None = None  # a full one is a file in a folder of the user's own
     saved_at: datetime | None = None
     updates: bool = False  # a Saver replaces it on every run

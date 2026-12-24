@@ -6,7 +6,7 @@ import { isFullPath, kindOfFile, kindOfSaved, SAVED_FILES } from "../graph";
 import { errorText, useToast } from "../ui";
 import { LEVELS, savedQuery } from "./Saved";
 
-const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|joblib|csv|npz|zip)$/i, "");
+const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|joblib|csv|npz|json|zip)$/i, "");
 const join = (folder: string, name: string) =>
   folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name;
 

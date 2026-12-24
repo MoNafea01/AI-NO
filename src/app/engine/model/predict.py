@@ -2,7 +2,7 @@ from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder, model_input
+from ..utils import PayloadBuilder, model_input, why_not
 
 
 class ModelPredictor:
@@ -17,7 +17,7 @@ class ModelPredictor:
         try:
             predictions = self.model.predict(model_input(self.model, self.X))
         except Exception as e:
-            return f"Error predicting data: {e}"
+            return why_not("predicting data", self.model, e)
         return predictions
 
 
@@ -59,7 +59,7 @@ class Predict(BaseNode, ActionMixin):
             predictor = ModelPredictor(model, self.X)
             predictions = predictor.predict_model()
             if isinstance(predictions, str):
-                return f"Error predicting model: {predictions}"
+                return predictions
 
             payload = PayloadBuilder.build_payload(
                 "Model Predictions",

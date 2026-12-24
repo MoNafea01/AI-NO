@@ -286,7 +286,7 @@ src/server/            # Not in what users install
     what it saved itself. Loaders that ran keep their result until they run again. The saver's `level` parameter and
     the level in the Saved tab are kept the same.
   - **Formats** (`engine/repositories/formats.py::format_of`): a network is `.pth` (its layers and weights as plain values,
-    opened with `weights_only=True`), a table `.csv`, images, sparse, joined or very wide data `.npz`, anything else
+    opened with `weights_only=True`), a table `.csv`, images, sparse, joined or very wide data `.npz`, scores `.json`, anything else
     `.joblib`. The kind of result decides, not the user. Between nodes everything stays an internal `.pkl`.
     A saved table is kept as `.joblib` so that its types stay exact, and becomes CSV when downloaded or when it is saved
     in a folder of the user's. A picked file's extension also tells its kind (`KINDS`, `graph.ts::FILE_KINDS`).
@@ -297,7 +297,8 @@ src/server/            # Not in what users install
     lists them, and the editor copies that list to the loader's `params.outputs`. These are then its outputs everywhere: ask
     `catalog.output_port(name, key, params)` and `graph.ts::componentOf`, never the catalog's own ports of a `node_loader`. If the
     saved result has other outputs by the time it runs, the loader fails and says so. A zip in a project's folder is a dataset
-    anyone could have made, so only one picked on this computer (`GET /folders/outputs`) is opened.
+    anyone could have made, so only one picked on this computer (`GET /folders/outputs`) is opened
+    by a Loader. A Data Loader reads the `X` and `y` of one (`formats.py::read_dataset`), but never a `.joblib` in it.
   - Moving one to where a loader that uses it could no longer see it is a 409 with `used_in`; the UI offers a copy.
   - Deleting a workflow or project deletes what is saved in it, or moves it up with `?keep_saved=project|user`.
   - A loader's `node_path` is a file instead: one picked on this computer, or one in the project's artifact folder.
@@ -414,7 +415,8 @@ src/server/            # Not in what users install
 - One setting of the user (`auto` / `cpu` / `gpu`, `/compute/device`) says what all networks train and predict on;
   the runner hands it to `engine/compute.py` when a run starts. It is no param, so it never makes a result old.
   Predictions use the CPU if there is no GPU. `GET /compute/` tells the UI what there is; it asks
-  a separate process, because the API never loads PyTorch. On a server it is the worker's GPU, which the worker
+  a separate process, because the API never loads PyTorch (`services/torch_process.py::with_torch` is how it saves or
+  downloads a network). On a server it is the worker's GPU, which the worker
   records when it starts (`server/compute.py`, table `worker_gpu`). The sync answer has it too, for the user's
   computer to show. It never changes what can be chosen there, as runs from there stay on that computer.
 - Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same

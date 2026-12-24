@@ -17,9 +17,10 @@ from app.core.ids import new_id, parse_id
 from app.core.lazy import lazy
 from app.core.paths import is_within, safe_join
 from app.engine.cancellation import raise_if_run_over
+from app.engine.compute import need_torch
 from app.engine.configs.const_ import SAVING_DIR
 from app.engine.configs.ports import Input, resolve_output
-from app.engine.exceptions import DataLoadError
+from app.engine.exceptions import DataLoadError, TorchMissingError
 from app.engine.preview import build_preview
 from app.engine.utils import NodeNameHandler
 
@@ -291,7 +292,9 @@ class EnginePersistence:
                 try:
                     if node_path and os.path.exists(node_path):
                         node_data = joblib.load(node_path)
-                except Exception:
+                except Exception as e:
+                    if isinstance(e, ModuleNotFoundError) and e.name == "torch":
+                        need_torch()
                     logger.warning("Unreadable result", exc_info=True)
                     name = catalog.title(entry.node_name, gui.get("displayed_name"))
                     return (
@@ -330,6 +333,8 @@ class EnginePersistence:
                 payload["node_data"] = node_data
                 return True, payload
 
+        except TorchMissingError:
+            raise
         except Exception as e:
             return False, f"Error loading node: {e}"
 

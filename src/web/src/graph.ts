@@ -44,7 +44,7 @@ export const loadedOutputs = (node: Pick<ApiNode, "node_name" | "params">): Port
 };
 
 /** The files a Loader reads. */
-export const SAVED_FILES = ["pth", "joblib", "csv", "npz", "zip"];
+export const SAVED_FILES = ["pth", "joblib", "csv", "npz", "json", "zip"];
 /** What is in a file, as far as its name tells. */
 const FILE_KINDS: Record<string, string> = { pth: "fitted_model", joblib: "node", csv: "data", npz: "data" };
 export const kindOfFile = (path: string): string | undefined => FILE_KINDS[path.split(".").pop()!.toLowerCase()];

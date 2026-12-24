@@ -12,7 +12,7 @@ import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
-from app.engine.exceptions import ConfigurationError
+from app.engine.exceptions import TorchMissingError
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ def need_torch() -> None:
     except ImportError as e:
         if e.name != "torch":
             raise
-        raise ConfigurationError(
+        raise TorchMissingError(
             "Neural networks need PyTorch, which is not installed. Install it in Settings"
         ) from None
 

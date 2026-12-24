@@ -1,7 +1,7 @@
 from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder, as_table
+from ..utils import PayloadBuilder, as_table, why_not
 
 
 class PreprocessorTransformer:
@@ -16,7 +16,7 @@ class PreprocessorTransformer:
         try:
             output = self.preprocessor.transform(self.data)
         except Exception as e:
-            return f"Error transforming data: {e}"
+            return why_not("transforming data", self.preprocessor, e)
         return output
 
 

@@ -5,7 +5,7 @@ from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..configs.defaults import METRICS as metrics
 from ..finite import data_problem
 from ..repositories.execution import EnginePersistence
-from ..utils import PayloadBuilder, model_input
+from ..utils import PayloadBuilder, model_input, why_not
 
 _CLASS_METRICS = {"accuracy", "f1", "precision", "recall"}
 
@@ -95,7 +95,7 @@ class Evaluator(BaseNode):
             else:
                 y_pred = model.predict(self.X)
         except Exception as e:
-            self.payload = f"Error running model.predict: {e}"
+            self.payload = why_not("predicting data", model, e)
             return self.payload
 
         self.payload = self.evaluate(self.y, y_pred, labels=labels)

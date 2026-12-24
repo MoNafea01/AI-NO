@@ -45,7 +45,7 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
   return (
     <>
       <button className="button quiet" disabled={busy} onClick={() => (ports.length > 1 ? setChoosing(true) : void now())}>
-        Download
+        {busy ? "Preparing…" : "Download"}
       </button>
       {choosing && (
         <FormDialog
@@ -55,7 +55,7 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
           onSubmit={({ port = "" }) => download(port)}
         >
           <OutputField ports={ports} all="All outputs (.zip)" />
-          <p className="hint">Tables are .csv files, networks .pth, images .npz, and other models .joblib.</p>
+          <p className="hint">Tables are .csv files, networks .pth, images .npz, scores .json, and other models .joblib.</p>
         </FormDialog>
       )}
     </>
@@ -100,7 +100,8 @@ export function SaveResult(props: {
         toast(`${replace ? "Replaced" : "Saved"} ${name.trim()}. Find it under Saved.`);
       }}
     >
-      <p>Keeps this node's current result as it is now, so you can use it again without running the node.</p>
+      <p>Keeps what this node gave in its last run, so you can use it again without running it. The node itself and the
+        nodes before it are not saved.</p>
       <NameField value={name} onChange={setName} />
       {ports.length > 1 && <OutputField ports={ports} all="All outputs" />}
       <LevelField value={level} onChange={setLevel} />
