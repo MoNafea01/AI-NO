@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type Folder, type Level, type PortDef, type Saved } from "../api";
+import { api, type Folder, type Level, type PortDef } from "../api";
 import { useAccount } from "../App";
-import { isFullPath, SAVED_FILES } from "../graph";
+import { isFullPath, kindOfFile, kindOfSaved, SAVED_FILES } from "../graph";
 import { errorText, useToast } from "../ui";
 import { LEVELS, savedQuery } from "./Saved";
 
@@ -51,7 +51,7 @@ export function SavedPicker(props: {
   value: string;
   /** The outputs it shows, if it gives several. */
   outputs: PortDef[];
-  onChange: (id: string, path: string, outputs: PortDef[] | null, kind?: Saved["kind"]) => void;
+  onChange: (id: string, path: string, outputs: PortDef[] | null, kind?: string) => void;
 }) {
   const { value, onChange } = props;
   const toast = useToast();
@@ -63,11 +63,11 @@ export function SavedPicker(props: {
   const isPath = /[\\/]/.test(value);
   const choose = (id: string) => {
     const item = items.find((s) => s.id === id);
-    onChange(id, "", item?.outputs ?? null, item?.kind);
+    onChange(id, "", item?.outputs ?? null, item && kindOfSaved(item));
   };
   async function open(path: string) {
     try {
-      onChange("", path, /\.zip$/i.test(path) ? await api.outputsIn(path) : null);
+      onChange("", path, /\.zip$/i.test(path) ? await api.outputsIn(path) : null, kindOfFile(path));
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
     }
@@ -190,7 +190,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
             <strong dir="auto">{name}</strong>
           </button>
         ))}
-        {props.file && here && !here.files.length && <p className="hint">No saved files ({SAVED_FILES.map((f) => `.${f}`).join(", ")}) in this folder.</p>}
+        {props.file && here && !here.files.length && <p className="hint">No saved files ({SAVED_FILES.map((f) => `.${f}`).join(", ")}) in this folder. A dataset, such as images in a folder for each class, goes in a Data Loader.</p>}
       </div>
       <div className="dialog-actions">
         <button type="button" className="button quiet" onClick={props.onClose}>

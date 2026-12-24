@@ -20,9 +20,9 @@ import { useAppearance } from "../appearance";
 import { api, type ApiNode, type Component } from "../api";
 import {
   componentOf, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  isFullPath, mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
+  mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
-  realConnection, roomAround, WHOLE_CANVAS, whyNot,
+  realConnection, roomAround, savedKindsOf, WHOLE_CANVAS, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
@@ -89,10 +89,7 @@ export function Canvas(props: {
   const [selecting, setSelecting] = useState(false);
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
-  const savedKinds = useMemo(
-    () => new Map((saved ?? []).flatMap((s) => (s.port_type ? [s.id, isFullPath(s.path ?? "") ? s.path! : s.id].map((name) => [name, s.port_type!] as const) : []))),
-    [saved],
-  );
+  const savedKinds = useMemo(() => savedKindsOf(saved ?? []), [saved]);
   const usesSubflows = nodes.some(isSubflow);
   const published = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: usesSubflows }).data;
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
@@ -164,7 +161,7 @@ export function Canvas(props: {
   function pick(event: MouseEvent | TouchEvent, id: string, handle: string) {
     const { target, input } = realConnection(nodes, { source: "", sourcePort: "", target: id, input: handle });
     if (nodes.find((n) => n.id === target)?.in_ports?.[input]) return;
-    const fitting = [...markersOf(nodes, components).values()].filter(
+    const fitting = [...markersOf(nodes, components, savedKinds).values()].filter(
       (m) => !whyNot(nodes, components, { ...m, target, input }, savedKinds),
     );
     if (!fitting.length) return;
@@ -179,7 +176,7 @@ export function Canvas(props: {
     const links = connections(nodes);
     const subflows = subflowParts(nodes);
     const old = outdated(nodes);
-    const through = subflowKinds(nodes, components);
+    const through = subflowKinds(nodes, components, savedKinds);
     /** An input or output of a subflow looks like what goes through it. */
     const like = <T extends { carries: Carries }>(id: string, ports: T[]): T[] => {
       const kind = through.get(id);
@@ -190,7 +187,7 @@ export function Canvas(props: {
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
     for (const c of links) used.get(c.source)!.add(c.sourcePort);
     const shownLayout = new Map(
-      nodes.map((n) => [n.id, outputLayout(n, componentOf(components, n), used.get(n.id)!)]),
+      nodes.map((n) => [n.id, outputLayout(n, componentOf(components, n, savedKinds), used.get(n.id)!)]),
     );
     setCards((previous) => {
       const before = new Map(previous.map((c) => [c.id, c]));
@@ -233,7 +230,7 @@ export function Canvas(props: {
       };
       return nodes.filter((n) => !n.parent_id).map((node) => {
         if (isSubflow(node)) return ofSubflow(node);
-        const component = componentOf(components, node);
+        const component = componentOf(components, node, savedKinds);
         const inLayout = inputLayout(node, component);
         const outLayout = shownLayout.get(node.id)!;
         const missing = missingInputs(node, component);
@@ -271,14 +268,14 @@ export function Canvas(props: {
       const before = new Map(previous.map((w) => [w.id, w]));
       const byId = new Map(nodes.map((n) => [n.id, n]));
       const all = cables(nodes);
-      const markers = markersOf(nodes, components);
+      const markers = markersOf(nodes, components, savedKinds);
       const idOf = (c: Connection) => `${c.target}:${c.input}`;
       const marked = all.map(({ real }) => real).filter((c) => isMarked(byId.get(c.target), c.input));
       return all.map(({ real: c, ...drawn }) => {
         const id = idOf(c);
         const marker = isMarked(byId.get(c.target), c.input) && markers.get(`${c.source}:${c.sourcePort}`);
         const source = byId.get(c.source)!;
-        const component = componentOf(components, source);
+        const component = componentOf(components, source, savedKinds);
         const kind = through.get(c.source);
         const carries = carriedBy(kind ?? findOutput(component, c.sourcePort)?.type ?? "data");
         const shown = source.parent_id
@@ -312,7 +309,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, published, results, setCards, setWires, store.run, props.alerting, turn]);
+  }, [components, nodes, published, results, savedKinds, setCards, setWires, store.run, props.alerting, turn]);
 
   return (
     <MarkerActions value={markerActions}>

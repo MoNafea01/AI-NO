@@ -99,22 +99,12 @@
       "inputs": null,
       "outputs": [
         {
-          "name": "Node",
+          "name": "Result",
           "ports": [
             {
-              "key": "node",
-              "name": "Node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "key": "data",
-              "name": "Data",
-              "type": "data"
+              "key": "result",
+              "name": "Result",
+              "type": "any"
             }
           ]
         }
@@ -146,22 +136,12 @@
       "task": "save",
       "inputs": [
         {
-          "name": "Node",
+          "name": "Result",
           "ports": [
             {
-              "key": "Node",
-              "name": "Node",
-              "type": "node"
-            }
-          ]
-        },
-        {
-          "name": "Data",
-          "ports": [
-            {
-              "key": "Data",
-              "name": "Data",
-              "type": "data"
+              "key": "Result",
+              "name": "Result",
+              "type": "any"
             }
           ]
         }

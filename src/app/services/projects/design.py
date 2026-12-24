@@ -21,6 +21,8 @@ from app.db.sql.models.subflow_version import SubflowVersion
 from app.db.sql.models.workflow import Workflow
 from app.engine.configs.registry import resolve_node
 
+from .one_port import one_port
+
 
 class DesignError(ValueError):
     """The design is unusable; the message is safe to show to the user."""
@@ -84,6 +86,19 @@ class Design(_Part):
             ):
                 raise ValueError("A node is in a subflow that is not in its workflow")
         _check_storable(self.model_dump())
+        return self
+
+    @model_validator(mode="after")
+    def _as_now(self) -> "Design":
+        for workflow in self.workflows:
+            nodes = [n for n in self.nodes if n.workflow_id == workflow.id]
+            new = one_port([n.model_dump() for n in nodes])
+            for node in nodes:
+                for key, value in new.get(node.id, {}).items():
+                    setattr(node, key, value)
+        for version in self.versions:
+            new = one_port(version.nodes)
+            version.nodes = [{**n, **new.get(n.get("id"), {})} for n in version.nodes]
         return self
 
 

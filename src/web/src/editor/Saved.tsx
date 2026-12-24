@@ -133,7 +133,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
               {LEVELS[level]} <small>{items.length}</small>
             </summary>
             {items.map((s) => {
-              const item: NewNode = { kind: "saved", id: s.id, name: s.name, carries: s.kind, outputs: s.outputs };
+              const item: NewNode = { kind: "saved", id: s.id, name: s.name, outputs: s.outputs };
               const outside = isFullPath(s.path ?? "");
               return (
                 <div className="palette-row" key={s.id}>

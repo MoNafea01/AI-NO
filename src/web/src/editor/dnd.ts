@@ -6,7 +6,7 @@ export type NewNode =
   | { kind: "component"; name: string }
   | { kind: "file"; name: string }
   | { kind: "subflow"; id: string; name: string }
-  | { kind: "saved"; id: string; name: string; carries: Saved["kind"]; outputs: Saved["outputs"] };
+  | { kind: "saved"; id: string; name: string; outputs: Saved["outputs"] };
 
 /** Marks what is dragged from the palette onto the canvas. */
 export const DRAG_TYPE = "application/x-aino-node";

@@ -2,10 +2,11 @@
 
 import {
   type ApiNode, type Component, type Direction, isActive, type NodeStatus, type Output, type Params, type PortDef,
-  type PortGroup, type Ports, type Run,
+  type PortGroup, type Ports, type Run, type Saved,
 } from "./api";
 
-export type Carries = "data" | "model" | "done";
+/** "any": it can be data as well as a model, and nothing says yet. */
+export type Carries = "data" | "model" | "any" | "done";
 
 /** An input or an output. Connections name it by its key. */
 export interface Port {
@@ -15,7 +16,7 @@ export interface Port {
 }
 
 export const carries = (type: string): Carries =>
-  type === "data" ? "data" : type === "trigger" ? "done" : "model";
+  type === "data" || type === "any" ? type : type === "trigger" ? "done" : "model";
 
 export const portLabel = (name: string) => {
   const text = name.replaceAll("_", " ").trim();
@@ -42,11 +43,45 @@ export const loadedOutputs = (node: Pick<ApiNode, "node_name" | "params">): Port
   return Array.isArray(found) ? (found as PortDef[]) : [];
 };
 
-/** What the catalog says about a node, with the outputs it really has. */
-export function componentOf(components: Map<string, Component>, node: ApiNode | undefined): Component | undefined {
+/** The files a Loader reads. */
+export const SAVED_FILES = ["pth", "joblib", "csv", "npz", "zip"];
+/** What is in a file, as far as its name tells. */
+const FILE_KINDS: Record<string, string> = { pth: "fitted_model", joblib: "node", csv: "data", npz: "data" };
+export const kindOfFile = (path: string): string | undefined => FILE_KINDS[path.split(".").pop()!.toLowerCase()];
+
+/** What a Loader reads: a saved result's id, or a file's path. */
+export const savedName = (params: ApiNode["params"]) =>
+  String(params?.saved_id || params?.node_path || "");
+
+/** The kind of a saved result, like a port's type. */
+export const kindOfSaved = (s: Pick<Saved, "kind" | "port_type">) => s.port_type ?? (s.kind === "data" ? "data" : "node");
+
+/** The kind of each saved result that is one output, by what a Loader names it. */
+export type SavedKinds = Map<string, string>;
+export const savedKindsOf = (saved: Saved[]): SavedKinds =>
+  new Map(
+    saved.filter((s) => !s.outputs).flatMap((s) => [s.id, ...(isFullPath(s.path ?? "") ? [s.path!] : [])].map((name) => [name, kindOfSaved(s)])),
+  );
+
+/**
+ * What the catalog says about a node, with the outputs it really has: a Loader gives what it loads,
+ * and anything until something is chosen.
+ */
+export function componentOf(
+  components: Map<string, Component>,
+  node: ApiNode | undefined,
+  savedKinds: SavedKinds = new Map(),
+): Component | undefined {
   const component = components.get(node?.node_name ?? "");
-  const ports = component && node ? loadedOutputs(node) : [];
-  return component && ports.length ? { ...component, outputs: [{ name: "All outputs", ports }] } : component;
+  if (!component || node?.node_name !== "node_loader") return component;
+  const ports = loadedOutputs(node);
+  if (ports.length) return { ...component, outputs: [{ name: "All outputs", ports }] };
+  const file = savedName(node.params);
+  const type = savedKinds.get(file) ?? kindOfFile(file);
+  if (!type) return component;
+  const name = type === "data" ? "Data" : "Node";
+  const outputs = layouts(component, "outputs").map((g) => ({ ...g, ports: g.ports.map((p) => ({ ...p, name, type })) }));
+  return { ...component, outputs };
 }
 
 const asPort = ({ key, name, type }: PortDef): Port => ({ key, name, carries: carries(type) });
@@ -195,7 +230,7 @@ function usersOf(nodes: ApiNode[], components: Map<string, Component>, id: strin
 }
 
 /** What goes through each input and output of a subflow, as far as its connections tell. */
-export function subflowKinds(nodes: ApiNode[], components: Map<string, Component>): Map<string, string> {
+export function subflowKinds(nodes: ApiNode[], components: Map<string, Component>, savedKinds?: SavedKinds): Map<string, string> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const found = new Map<string, string>();
   const kindOf = (node: ApiNode, before: ApiNode[] = []): string | undefined => {
@@ -206,7 +241,7 @@ export function subflowKinds(nodes: ApiNode[], components: Map<string, Component
     const source = byId.get(id);
     if (!source) return;
     if (isSubflowPort(source)) return kindOf(source, [...before, node]);
-    return findOutput(componentOf(components, source), key)?.type;
+    return findOutput(componentOf(components, source, savedKinds), key)?.type;
   };
   for (const node of nodes) if (isSubflowPort(node)) found.set(node.id, kindOf(node) ?? "any");
   return found;
@@ -304,13 +339,13 @@ export interface Marker {
 }
 
 /** The markers of a workflow by "<node>:<output>". Two outputs with one name also get their card's. */
-export function markersOf(nodes: ApiNode[], components: Map<string, Component>): Map<string, Marker> {
+export function markersOf(nodes: ApiNode[], components: Map<string, Component>, savedKinds?: SavedKinds): Map<string, Marker> {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const found = new Map<string, Marker>();
   for (const { real } of cables(nodes)) {
     const source = byId.get(real.source)!;
     if (!isMarked(byId.get(real.target), real.input)) continue;
-    const port = findOutput(componentOf(components, source), real.sourcePort)?.name ?? real.sourcePort;
+    const port = findOutput(componentOf(components, source, savedKinds), real.sourcePort)?.name ?? real.sourcePort;
     found.set(`${real.source}:${real.sourcePort}`, {
       source: real.source,
       sourcePort: real.sourcePort,
@@ -324,24 +359,15 @@ export function markersOf(nodes: ApiNode[], components: Map<string, Component>):
   return found;
 }
 
-/** The files a Loader reads. */
-export const SAVED_FILES = ["pth", "joblib", "csv", "npz", "zip"];
-/** What is in a file, as far as its name tells. A joblib file can hold anything. */
-const FILE_KINDS: Record<string, string> = { pth: "fitted_model", csv: "data", npz: "data" };
-
-/** What a Loader reads: a saved result's id, or a file's path. */
-export const savedName = (params: ApiNode["params"]) =>
-  String(params?.saved_id || params?.node_path || "");
-
 /**
- * Why two ports cannot be connected, or null if they can. `savedKinds` holds the kind of each
- * saved result by what a loader names it, since a loader gives whatever was saved.
+ * Why two ports cannot be connected, or null if they can. `savedKinds` is
+ * there because a Loader gives whatever was saved.
  */
 export function whyNot(
   nodes: ApiNode[],
   components: Map<string, Component>,
   edge: Connection,
-  savedKinds: Map<string, string> = new Map(),
+  savedKinds?: SavedKinds,
 ): string | null {
   const source = nodes.find((n) => n.id === edge.source);
   const target = nodes.find((n) => n.id === edge.target);
@@ -349,13 +375,11 @@ export function whyNot(
   if (source === target) return "A node cannot be connected to itself";
   const from =
     source.node_name === "subflow_output"
-      ? { type: subflowKinds(nodes, components).get(source.id)! }
-      : findOutput(componentOf(components, source), edge.sourcePort);
+      ? { type: subflowKinds(nodes, components, savedKinds).get(source.id)! }
+      : findOutput(componentOf(components, source, savedKinds), edge.sourcePort);
   const to = inputPort(components, target, edge.input);
   if (!from || !to) return "This port no longer exists";
-  const file = source.node_name === "node_loader" && !loadedOutputs(source).length ? savedName(source.params) : "";
-  const saved = file ? (savedKinds.get(file) ?? FILE_KINDS[file.split(".").pop()!.toLowerCase()]) : undefined;
-  const kind = saved ?? from.type;
+  const kind = from.type;
   const takes = (port: PortDef, type: string) => (port.accepts ?? [port.type]).includes(type);
   const others = nodes.map((n) => {
     if (n !== target) return n;
@@ -392,9 +416,8 @@ export function withoutRefs(ports: Ports | null, ids: Set<string>): Ports {
 /** Inputs that still need a cable. */
 export function missingInputs(node: ApiNode, component: Component | undefined): string[] {
   const connected = node.in_ports ?? {};
-  // Without a chosen layout, one cable is enough for nodes that can work with part of their inputs.
-  const anyOne = ["node_saver", "train_test_splitter"];
-  if (node.gui_meta?.input_group == null && anyOne.includes(node.node_name) && Object.keys(connected).length) {
+  // Without a chosen layout, one cable is enough for a node that can work with part of its inputs.
+  if (node.gui_meta?.input_group == null && node.node_name === "train_test_splitter" && Object.keys(connected).length) {
     return [];
   }
   return inputPorts(component, inputLayout(node, component))
@@ -408,10 +431,6 @@ export const needsData = (node: ApiNode) =>
 
 /** A place on this computer, rather than inside the project. */
 export const isFullPath = (path: string) => /^([a-z]:[\\/]|\/)/i.test(path);
-
-/** The layout in which a Loader gives data, or a model. */
-export const loaderOutput = (loader: Component | undefined, kind: Carries) =>
-  Math.max(0, layouts(loader, "outputs").findIndex((g) => g.ports[0] && carries(g.ports[0].type) === kind));
 
 /** Nodes whose own result is complete but based on something that has changed since. */
 export function outdated(nodes: ApiNode[]): Set<string> {

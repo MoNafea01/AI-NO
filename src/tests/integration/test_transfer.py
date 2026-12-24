@@ -120,7 +120,7 @@ async def test_node_saver_and_loader_nodes(make_flow):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("save", "node_saver", params={"node_path": "exports"})
-    await flow.wire(("load", "y", "save", "Data"))
+    await flow.wire(("load", "y", "save", "Result"))
     status, steps = await flow.run()
     assert status == "completed", steps
     assert flow.data("save").startswith("exports/")

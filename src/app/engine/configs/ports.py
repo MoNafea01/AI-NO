@@ -31,7 +31,7 @@ _FIRST = Stored(("0:0",))
 # By the node's ``type``.  A node that is not listed has one output: its result.
 _OUTPUTS: dict[str, dict[str, Stored | Input]] = {
     "data_loader": {"X": _FIRST, "y": Stored(("0:1",))},
-    "load_template": {"node": _FIRST, "data": _FIRST},
+    "load_template": {"result": _FIRST},
     "train_test_split": {
         "x_train": _FIRST,
         "x_test": Stored(("0:1",)),

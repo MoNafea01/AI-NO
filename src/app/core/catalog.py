@@ -20,7 +20,7 @@ RESULT_LOADER = "node_loader"
 PATH = Path(__file__).with_name("components.json")
 
 # What may be connected to an input of each kind, besides an output of the same kind.
-# "node" is anything but data: what a saver takes, and what a loader gives.
+# "node" is anything but data, "any" is data as well.
 _ALSO_ACCEPTS = {
     "model": ("fitted_model",),  # trained again
     "network": ("fitted_model",),  # trained further
@@ -33,7 +33,7 @@ _ALSO_ACCEPTS = {
 
 def accepts(kind: str) -> list[str]:
     """The kinds of output an input of this kind takes."""
-    if kind == "any":  # what goes into and out of a subflow
+    if kind == "any":  # what goes into a subflow or a saver, and out of a subflow or a loader
         return ["any", "data", "node", *_ALSO_ACCEPTS["node"]]
     also = _ALSO_ACCEPTS.get(kind, ())
     return [kind, *also, "any"] if kind in ("data", "node") else [kind, *also, "node", "any"]

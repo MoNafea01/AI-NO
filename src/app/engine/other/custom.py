@@ -198,7 +198,7 @@ class NodeSaver(_SourceNode):
     with ours, and the folder is only a part of its name.  The output is that path.
     """
 
-    source_ports = ("Node", "Data")
+    source_ports = ("Result",)
     reported_task = "node_saver"
 
     def execute(self):
@@ -257,7 +257,7 @@ class NodeLoader(_SourceNode):
             return self._finish(f"Loaded {name}", *self._outputs(name, file))
         data, columns = formats.read_file(file)
         columns = (row and row.columns) or columns
-        return self._finish(f"Loaded {name}", data, {"node": columns, "data": columns})
+        return self._finish(f"Loaded {name}", data, {"result": columns})
 
     def _outputs(self, name: str, file: str) -> tuple[dict, dict]:
         """The outputs of a node that were saved together, and the names of their columns."""

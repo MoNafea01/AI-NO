@@ -36,6 +36,11 @@ def _class_of(name: str) -> str | None:
     return folders[-1] if os.path.splitext(file)[1].lower() in EXTENSIONS else None
 
 
+def has_classes(names: list[str]) -> bool:
+    """Whether these files are images in a folder for each class."""
+    return any(map(_class_of, names))
+
+
 def _list_folder(root: str) -> list[str]:
     return [
         os.path.relpath(os.path.join(folder, file), root)

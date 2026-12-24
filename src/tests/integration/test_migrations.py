@@ -1,5 +1,6 @@
 """The migrations make what the models describe, and opening a database again keeps its rows."""
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -13,6 +14,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import text
 
+from app.core.ids import new_id, parse_id
 from app.db.sql import setup
 from app.db.sql.models import SQLAlchemyBase
 from server.migrate import migrate
@@ -69,6 +71,79 @@ def test_a_database_from_before_loses_the_account_but_no_project(tmp_path):
             ]
             columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
     assert columns == {"id", "preferences", "created_at", "updated_at"}
+
+
+def test_savers_and_loaders_keep_their_cables(tmp_path):
+    """They had two ports each, "Node" and "Data", and have one now."""
+    a, b, c, d, e, f, wid = ids = [new_id() for _ in range(7)]
+    url = f"sqlite:///{(tmp_path / 'aino.db').as_posix()}"
+    engine = setup.make_engine(url)
+    config = Config()
+    config.set_main_option("script_location", str(Path(setup.__file__).parent / "alembic"))
+    outputs = [{"key": "data", "name": "Data", "type": "data"}]
+    nodes = [
+        (a, "node_loader", {"node_path": "x.csv"}, {}, {"output_group": 1}),
+        (b, "node_saver", {}, {"Data": f"{a}:data"}, {"input_group": 1, "marked_inputs": ["Data"]}),
+        (c, "model_fitter", {}, {"Model": f"{a}:node", "X": f"{d}:data"}, {"input_group": 0}),
+        (d, "node_loader", {"outputs": outputs}, {}, {}),
+        (e, "node_saver", {}, {"Node": f"{c}:fitted_model"}, {"displayed_name": "Mine"}),
+        (f, "node_saver", {}, {}, {}),
+    ]
+    drawn = [
+        {"id": i, "node_name": name, "params": p, "in_ports": ports, "gui_meta": gui}
+        for i, name, p, ports, gui in nodes
+    ]
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "d8e9f0a1b2c3")
+
+        def run(query, values=()):  # SQLite keeps ids without the dashes
+            values = tuple(v.replace("-", "") if v in ids else v for v in values)
+            return connection.exec_driver_sql(query, values)
+
+        run("INSERT INTO users (id) VALUES ('u')")
+        run(PROJECT)
+        run("INSERT INTO workflows (id, project_id, name) VALUES (?, 'p', 'w')", (wid,))
+        for i, name, *parts in nodes:
+            run(
+                "INSERT INTO nodes (id, project_id, workflow_id, node_name, params, in_ports,"
+                " gui_meta, payload, status) VALUES (?, 'p', ?, ?, ?, ?, ?, ?, 'pending')",
+                (
+                    i,
+                    wid,
+                    name,
+                    *map(json.dumps, parts),
+                    '{"columns": {"node": ["n"], "data": ["n"]}}',
+                ),
+            )
+        run(
+            "INSERT INTO workflow_snapshots (id, workflow_id, version, snapshot) VALUES (?, ?, 1, ?)",
+            (a, wid, json.dumps(drawn)),
+        )
+        run(
+            "INSERT INTO subflow_versions (id, project_id, number, note, nodes, inputs, outputs)"
+            " VALUES (?, 'p', 1, '', ?, '[]', '[]')",
+            (a, json.dumps(drawn)),
+        )
+        command.upgrade(config, "head")
+        found = run("SELECT id, in_ports, gui_meta, payload FROM nodes").fetchall()
+        history = run("SELECT snapshot FROM workflow_snapshots").scalar()
+        version = run("SELECT nodes FROM subflow_versions").scalar()
+    engine.dispose()
+    expected = {
+        a: ({}, {"output_group": 1}),
+        b: ({"Result": f"{a}:result"}, {"input_group": 1, "marked_inputs": ["Result"]}),
+        c: ({"Model": f"{a}:result", "X": f"{d}:data"}, {"input_group": 0}),
+        d: ({}, {}),
+        e: ({"Result": f"{c}:fitted_model"}, {"displayed_name": "Mine"}),
+        f: ({}, {}),
+    }
+    found = [(parse_id(i), *row) for i, *row in found]
+    assert {i: (json.loads(ports), json.loads(gui)) for i, ports, gui, _ in found} == expected
+    for kept in (history, version):
+        assert {n["id"]: (n["in_ports"], n["gui_meta"]) for n in json.loads(kept)} == expected
+    columns = {i: json.loads(payload)["columns"] for i, _, _, payload in found}
+    assert columns[a] == {"result": ["n"]} and "data" in columns[d]
 
 
 def _servers_database(tmp_path):

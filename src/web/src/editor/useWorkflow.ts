@@ -5,7 +5,7 @@ import {
 } from "../api";
 import { Edits } from "../edits";
 import {
-  type Connection, connections, hasOutput, inputLayout, isMarked, layouts, loadedOutputs, loaderOutput, lookOf, nodeTitle, outputLayout, withoutRefs, withRun,
+  type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, savedName, whyNot, withoutRefs, withRun,
 } from "../graph";
 import { describeStep, patchesOf, possible, resultsChangedBy, reversed, type Shape, Steps } from "../steps";
 import { pace } from "../pace";
@@ -316,27 +316,24 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
   );
 
   /**
-   * Give a Loader something else to load. Cables from outputs that this does not have are cut.
+   * Give a Loader something else to load, of this kind. Cables that it does not fit are cut.
    * In a used subflow they are not the user's to cut: there the run says which output is gone.
    */
   const load = useCallback(
-    (id: string, params: Params, kind?: "data" | "model") => {
+    (id: string, params: Params, kind?: string) => {
       const node = current().find((n) => n.id === id);
       if (!node || !free([id])) return;
-      const [before, after] = [loadedOutputs(node), loadedOutputs({ ...node, params })];
-      // From one result to several outputs or back, all of them are others.
-      const used = connections(current()).filter((c) => c.source === id);
+      const after = current().map((n) => (n.id === id ? { ...n, params } : n));
+      const components = new Map(queryClient.getQueryData<Component[]>(["components"])?.map((c) => [c.name, c]));
+      const kinds = new Map(kind ? [[savedName(params), kind]] : []);
       const cut = node.parent_id
         ? []
-        : used.filter((c) => (after.length ? !after.some((p) => p.key === c.sourcePort) : before.length > 0));
+        : connections(after).filter((c) => c.source === id && whyNot(after, components, c, kinds));
       const step = steps.note();
-      // While nothing uses it, it shows the output for this kind of result.
-      const unused = !after.length && kind && cut.length === used.length;
-      const loader = queryClient.getQueryData<Component[]>(["components"])?.find((c) => c.name === node.node_name);
-      patch(id, { params, ...(unused ? { output_group: loaderOutput(loader, kind) } : {}) });
+      patch(id, { params });
       if (!cut.length) return;
       disconnect(cut);
-      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} that had no matching port`, {
+      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} ${cut.length === 1 ? "that does" : "that do"} not fit what it loads now`, {
         action: { label: "Undo", run: () => void travel.current("undo", step) },
       });
     },
