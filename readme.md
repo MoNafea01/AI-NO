@@ -312,6 +312,7 @@ The most used ones; `/docs` lists them all.
 | PUT | `/api/v1/nodes/?project_id={id}` | Save edits of several nodes at once |
 | DELETE | `/api/v1/nodes/{id}` | Delete node + .pkl files |
 | GET | `/api/v1/nodes/{id}/result` | Preview of what the node last produced |
+| GET | `/api/v1/nodes/{id}/download?port=` | Download what the node last produced, whole |
 | DELETE | `/api/v1/nodes/clear-workflow/` | Delete all nodes of a workflow |
 | GET / POST | `/api/v1/nodes/saved` | List saved nodes, or save the result of one |
 | GET | `/api/v1/nodes/saved/{id}/download` | Download a saved node |

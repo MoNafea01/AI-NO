@@ -679,6 +679,12 @@ export const api = {
   copySaved: (id: string, place: Place, name: string) =>
     json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
   downloadSaved: async (id: string) => (await send(`/nodes/saved/${id}/download`)).blob(),
+  /** A node's result as a file, and the format that suits it. */
+  downloadResult: async (node: string, port: string) => {
+    const response = await send(`/nodes/${node}/download${query({ port })}`);
+    const format = /\.(\w+)"?$/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "bin";
+    return { blob: await response.blob(), format };
+  },
   deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
   folder: (path: string, extensions = "") =>
     json<Folder>("GET", `/folders/${query({ path, extensions })}`),

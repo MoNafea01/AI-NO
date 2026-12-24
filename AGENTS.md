@@ -459,7 +459,7 @@ src/server/            # Not in what users install
 | `app/core/paths.py` | `safe_join()` path containment |
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
-| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, saved nodes |
+| `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved nodes |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |

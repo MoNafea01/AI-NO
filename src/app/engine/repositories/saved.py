@@ -350,6 +350,21 @@ def download(user_id: str, saved_id: str) -> tuple[str, str, bool]:
         return made, name, True
 
 
+def download_result(project_id: str, port_ref: str, name: str) -> tuple[str, str]:
+    """A node's result as a file, without keeping it: ``(the file, what to call it)``.
+
+    The caller removes the file.
+    """
+    from ..columns import columns_of
+
+    _, data = load_source(port_ref, project_id)
+    ending = formats.format_of(data)
+    made = os.path.join(SAVING_DIR, "_saved", f".{uuid.uuid4().hex[:12]}.{ending}")
+    key = str(port_ref).partition(":")[2] or "column"
+    formats.write_file(data, made, columns_of(port_ref, project_id), key)
+    return made, f"{name}.{ending}"
+
+
 class UsedElsewhereError(Exception):
     def __init__(self, used_in: list[dict]):
         self.used_in = used_in

@@ -2,8 +2,62 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError, type Level, type Place } from "../api";
 import { type Port, portLabel } from "../graph";
-import { FormDialog, useToast } from "../ui";
+import { errorText, FormDialog, saveBlob, useToast } from "../ui";
 import { LevelField, NameField } from "./Saved";
+
+function OutputField({ ports }: { ports: Port[] }) {
+  return (
+    <label className="field">
+      Output
+      <select name="port">
+        {ports.map((p) => (
+          <option key={p.key} value={p.key}>
+            {portLabel(p.name)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Downloads a node's result to the computer of whoever looks at the page, also from a server. */
+export function DownloadResult({ nodeId, title, ports }: { nodeId: string; title: string; ports: Port[] }) {
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  async function download(key: string) {
+    const port = ports.find((p) => p.key === key) ?? ports[0]!;
+    const { blob, format } = await api.downloadResult(nodeId, port.key);
+    saveBlob(blob, `${title}${ports.length > 1 ? ` ${portLabel(port.name)}` : ""}.${format}`);
+  }
+  async function now() {
+    setBusy(true);
+    try {
+      await download("");
+    } catch (e) {
+      toast(errorText(e), { tone: "bad" });
+    }
+    setBusy(false);
+  }
+  return (
+    <>
+      <button className="button quiet" disabled={busy} onClick={() => (ports.length > 1 ? setChoosing(true) : void now())}>
+        Download
+      </button>
+      {choosing && (
+        <FormDialog
+          title="Download result"
+          submit="Download"
+          onClose={() => setChoosing(false)}
+          onSubmit={({ port = "" }) => download(port)}
+        >
+          <OutputField ports={ports} />
+          <p className="hint">Tables are .csv files, networks .pth, images .npz, and other models .joblib.</p>
+        </FormDialog>
+      )}
+    </>
+  );
+}
 
 /** Keeps a node's result. A name that is taken is not used twice: it is replaced, or changed. */
 export function SaveResult(props: {
@@ -45,18 +99,7 @@ export function SaveResult(props: {
     >
       <p>Keeps this node's current result as it is now, so you can use it again without running the node.</p>
       <NameField value={name} onChange={setName} />
-      {ports.length > 1 && (
-        <label className="field">
-          Output
-          <select name="port">
-            {ports.map((p) => (
-              <option key={p.key} value={p.key}>
-                {portLabel(p.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {ports.length > 1 && <OutputField ports={ports} />}
       <LevelField value={level} onChange={setLevel} />
       <label className="field">
         Description <small>Optional</small>
