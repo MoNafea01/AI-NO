@@ -142,6 +142,7 @@ npm test                      # Tests of the graph logic
   `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
   (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
   `colours.ts` turns the user's own colours into tokens, set on `<html>` over the theme's. Themes differ only by the tokens in `themes.css`:
+  A part with its own colour ("Parts" there) also has its own `color-scheme`, so `light-dark()` tokens suit its background.
   `styles.css` must not name a theme or hold a colour. Only drawn shapes (cables, grid, logo) ask for the theme.
 - `core/web.py` serves the build; unknown addresses outside `/api` open the UI. `src/app/web` is git-ignored; the
   Dockerfile builds it.
