@@ -98,6 +98,9 @@ async def test_a_run_there_and_its_results(laptop):
     into = io.BytesIO()
     status, named = await laptop.there.download(f"/nodes/{data}/download?port=X", into)
     assert status == 200 and "attachment" in named and into.getvalue()
+    path = f"/nodes/{split}/download?port=x_train&port=y_test"
+    status, named = await laptop.there.download(path, io.BytesIO())
+    assert status == 200 and ".zip" in named
     status, why = await laptop.there.download(f"/nodes/{new_id()}/download?port=X", io.BytesIO())
     assert status == 404 and why == "Node not found"
 
