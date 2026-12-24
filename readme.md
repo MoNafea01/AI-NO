@@ -456,6 +456,9 @@ and keeps no data files.
 `https://<your project>.vercel.app/api/v1/health` then answers `"status":"ok"`. From then on, every merge to `main`
 updates the tables and publishes the new version.
 
+To count visits, turn on **Analytics** in the project on Vercel. The page reports only what kind of page was opened,
+without ids of projects. Only a build on Vercel contains this: installed copies and other servers report nothing.
+
 **Services:**
 | Service | Port | Purpose |
 |---------|------|---------|

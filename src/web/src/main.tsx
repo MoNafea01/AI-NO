@@ -8,6 +8,7 @@ import "./themes.css";
 import "./styles.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Analytics } from "@vercel/analytics/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -15,6 +16,7 @@ import { ApiError } from "./api";
 import { App } from "./App";
 import { startAppearance } from "./appearance";
 import { Toasts } from "./ui";
+import { withoutIds } from "./visits";
 
 startAppearance();
 
@@ -37,5 +39,6 @@ createRoot(document.getElementById("root")!).render(
         </Toasts>
       </BrowserRouter>
     </QueryClientProvider>
+    {import.meta.env.ON_VERCEL && <Analytics beforeSend={(event) => ({ ...event, url: withoutIds(event.url) })} />}
   </StrictMode>,
 );

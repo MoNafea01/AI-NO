@@ -391,6 +391,7 @@ src/server/            # Not in what users install
   (settings and start) and `src/vercel_build.py` (web UI and migrations). It installs only the packages listed in
   that `pyproject.toml`, so nothing that a request imports may need scikit-learn, pandas or PyTorch; only runs do.
   There is no disk that lasts and no worker. A request or an answer holds at most 4.5 MB. Merging to `main` publishes it.
+  Visits are counted by Vercel Web Analytics, which is only in a build made there (`import.meta.env.ON_VERCEL`).
 - A run fails itself shortly before `RUN_TIME_LIMIT`, because the process is then
   killed without warning. If the worker died, `expire_stale` fails the run once it is past
   the limit; it is called when a run is read or a new one is requested.
