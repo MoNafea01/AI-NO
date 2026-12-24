@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.6.1
+
+Saving networks works in the installed app, and you can update while you work offline.
+
+- Fixed saving or downloading a neural network, which said that its result cannot be read. It takes some seconds, and you can see that it is still working
+- Fixed a file you upload in a Data Loader showing as missing when its name has spaces or dashes
+- A Data Loader opens the zip file with X and y that you downloaded from another Data Loader
+- The result of a Model Evaluator is downloaded as a .json file, which any text editor opens
+- A model, network or preprocessor that is not trained yet says which node to use first. A network loaded from a file gave random predictions before
+- Check for updates in Settings, About works while you work offline. It only downloads the update: nothing is synced
+- Save result says what is saved: what the node gave in its last run, not the node itself
+
 ## 0.6.0
 
 Finished examples to start from, and simpler Saver and Loader nodes.
