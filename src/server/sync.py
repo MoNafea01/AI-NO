@@ -21,7 +21,7 @@ from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.workflow import WorkflowRunRepository
 from app.services.projects import store
 from app.services.projects.design import Design, DesignError, fingerprint
-from app.services.projects.store import ChangedError, DeletedError, Sent
+from app.services.projects.store import ChangedError, DeletedError, OtherAccountError, Sent
 
 from .compute import gpu_of_the_worker
 from .models import ProjectFingerprint
@@ -183,6 +183,8 @@ async def put_many_synced(
             }
         elif isinstance(result, DeletedError):
             answers[item.project_id] = {"status": 410, "detail": "The project was deleted"}
+        elif isinstance(result, OtherAccountError):
+            answers[item.project_id] = {"status": 403, "detail": str(result)}
         else:
             answers[item.project_id] = {"status": 400, "detail": str(result)}
     return [{"id": pid, **answers[pid]} for pid in ids]
@@ -200,13 +202,15 @@ async def put_synced(
     """Store a project as it is on a computer.
 
     ``base`` is the fingerprint that computer got last. 412: the project was changed since.
-    410: it was deleted since; without ``base`` it is made again.
+    410: it was deleted since; without ``base`` it is made again. 403: another account has it.
     """
     await require_no_run(request, Workflow.project_id == project_id, _owned_by(user["id"]))
     try:
         found = await store.put_design(
             request.app.state.db_client, user["id"], project_id, body.design, body.base
         )
+    except OtherAccountError as e:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(e)) from None
     except DesignError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
     except ChangedError as e:

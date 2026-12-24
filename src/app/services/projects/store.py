@@ -49,6 +49,13 @@ class ChangedError(Exception):
         self.fingerprint = fingerprint
 
 
+class OtherAccountError(DesignError):
+    """The project is somebody else's."""
+
+    def __init__(self):
+        super().__init__("This project is synced with another account")
+
+
 class DeletedError(Exception):
     """The project was deleted here since."""
 
@@ -231,7 +238,7 @@ async def put_designs(session_factory, user_id: str, sent: list[Sent]) -> list[s
             project = here.get(item.project_id)
             foreign = DesignError("The project has parts that belong to another project")
             if project is not None and project.user_id != user_id:
-                return foreign
+                return OtherAccountError()
             if project is None and item.base is not None:
                 return DeletedError()
             if project is not None:

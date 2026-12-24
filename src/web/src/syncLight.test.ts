@@ -22,5 +22,5 @@ test("the light shows what matters most", () => {
   expect(lightOf(true, sync("The server can't be reached", "waiting"))).toEqual({ kind: "away", text: "Offline" });
   expect(lightOf(false, sync(null, "synced"))).toEqual({ kind: "away", text: "Offline" });
   expect(lightOf(false, sync(null, "waiting", "changed"))).toEqual({ kind: "bad", text: "1 project needs you" });
-  expect(lightOf(true, sync(null, "problem", "deleted"))).toEqual({ kind: "bad", text: "2 projects need you" });
+  expect(lightOf(true, sync(null, "other_account", "deleted"))).toEqual({ kind: "bad", text: "2 projects need you" });
 });

@@ -262,8 +262,8 @@ async def test_stopping_and_starting_again(computers, shared):
     assert await a.names() == await b.names() == ["Only here"]
 
 
-async def test_a_project_brings_its_subflows(computers, client, user_a):
-    a, b = computers
+async def _with_subflow(a):
+    """A project that uses a subflow with two versions."""
     sub, pid = new_id(), new_id()
     w, n = new_id(), new_id()
     node = {"id": n, "node_name": "splitter", "params": {}, "in_ports": {}, "gui_meta": {}}
@@ -297,6 +297,12 @@ async def test_a_project_brings_its_subflows(computers, client, user_a):
         | place,
     ]
     await a.put(pid, design)
+    return sub, pid, n
+
+
+async def test_a_project_brings_its_subflows(computers, client, user_a):
+    a, b = computers
+    sub, pid, _ = await _with_subflow(a)
     await a.sync.switch(pid, True)
     await a.round()
     await b.round()
@@ -637,3 +643,85 @@ async def test_nobody_looking_means_no_questions(computers, shared, monkeypatch)
         assert a.link.asked == []
     finally:
         await a.sync.stop()
+
+
+async def test_a_guest_who_signs_in_can_sync_what_is_here(computers):
+    a, _ = computers
+    a.link.email = None
+    pid = new_id()
+    await a.put(pid, _project())
+    await a.round()
+    a.link.email = "a@b.c"
+    await a.sync.switch(pid, True)
+    await a.round()
+    assert await a.status(pid) == "synced"
+
+
+async def test_a_project_of_another_account_is_copied_for_this_one(computers, user_b):
+    a, _ = computers
+    first = dict(a.link.headers)
+
+    def sign_in(email, headers):
+        a.link.email, a.link.headers = email, headers
+
+    def uses(design):
+        return next(n["params"] for n in design["nodes"] if n["node_name"] == "subflow")
+
+    sub, pid, inner = await _with_subflow(a)
+    await a.sync.switch(pid, True)
+    await a.round()
+    before = await a.all()
+    # One that only the second account syncs, but with the subflow of the first.
+    other = await copy_project(a.db, pid, "Mine")
+
+    sign_in("second@b.c", user_b["headers"])
+    for project in (pid, other):
+        await a.sync.switch(project, True)
+    await a.round()
+    assert await a.status(pid) == await a.status(sub) == "other_account"
+    assert await a.status(other) == "synced"
+    for wrong in (other, sub):  # not another account's; and it goes along with the project
+        with pytest.raises(SyncError):
+            await a.sync.copy(wrong)
+    a.link.email = None
+    assert await a.status(pid) == await a.status(sub) == "synced"  # for a guest: of the first
+    sign_in("second@b.c", user_b["headers"])
+
+    await a.sync.copy(pid)
+    await a.round()
+    state = await a.sync.state()
+    assert {p["status"] for p in state["projects"]} == {"synced"} and len(state["projects"]) == 3
+    assert {p["id"] for p in state["only_here"]} == {sub, pid}
+    now = await a.all()
+    assert {k: now[k] for k in before} == before  # those of the first account are as they were
+    made = {d["name"]: (k, d) for k, d in now.items()}
+    new_sub, new_net = made["Steps (copy)"]
+    origins = {n["id"] for v in new_net["versions"] for n in v["nodes"]}
+    for name in ("From my computer (copy)", "Mine"):
+        design = made[name][1]
+        assert uses(design)["subflow_id"] == new_sub
+        assert {n["origin_id"] for n in design["nodes"] if n["parent_id"]} == origins != {inner}
+    with pytest.raises(SyncError):
+        await a.sync.copy(pid)
+
+    # The first account goes on with its own.
+    sign_in("a@b.c", first)
+    await a.rename(pid, "Still the first's")
+    await a.round()
+    assert await a.status(pid) == await a.status(sub) == "synced"
+
+
+async def test_a_subflow_of_another_account_can_be_copied_alone(computers, user_b):
+    a, _ = computers
+    sub, pid, _ = await _with_subflow(a)
+    await a.sync.switch(pid, True)
+    await a.round()
+    mine = await copy_project(a.db, pid, "Mine")
+    a.link.email, a.link.headers = "second@b.c", user_b["headers"]
+    await a.sync.switch(mine, True)
+    await a.round()
+    assert await a.status(sub) == "other_account" and await a.status(mine) == "synced"
+    await a.sync.copy(sub)
+    await a.round()
+    state = await a.sync.state()
+    assert {p["status"] for p in state["projects"]} == {"synced"} and len(state["projects"]) == 2

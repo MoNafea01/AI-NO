@@ -65,7 +65,7 @@ npm test                      # Tests of the graph logic
   *design* of a whole project, without results, history or files. It is compared by a fingerprint of its content, so an
   endpoint that edits projects needs to do nothing for it, but a **new column that is part of the design must be added**
   to `Design` and `design_of` in `design.py`. Paths are sent as file names only. `POST /sync/projects` stores up to 50 projects with the
-  queries of one (`put_designs`), and answers for each apart: 412 if it changed since `base`, 410 if it was deleted. The
+  queries of one (`put_designs`), and answers for each apart: 412 if it changed since `base`, 410 if it was deleted, 403 if another account has it. The
   app also keeps a request below the 4.5 MB of Vercel. `PUT` for a single one is what AI-NO 0.2.0 sends. The server
   remembers fingerprints in `project_fingerprints`, valid as long as the project's stamp is the same. `ProjectRepository` leaves a `DeletedProject` row at every deletion.
   The local side is `services/sync.py`: a task that compares both sides with `SyncedProject.base` (what they were when
@@ -77,6 +77,9 @@ npm test                      # Tests of the graph logic
   hidden page asks nothing, and one that nobody touches asks every 15 seconds after a minute and no more after five
   (`web/src/pace.ts`): each question keeps the database of the server awake, and that is what its free plan limits. Its subflows go along. `store.delete_projects` is the one way to delete a
   project with all that belongs to it. In the UI: `web/src/Sync.tsx`.
+  A project has one id everywhere, so it belongs to the first account that synced it. With another one its status is
+  `other_account`, and the user can sync a copy (`ProjectSync.copy`, `copy_together`): subflows of the other account are
+  copied along, and the projects synced with this account use those copies.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
