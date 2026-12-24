@@ -254,7 +254,8 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
  */
 export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
   const list = useQuery({ ...savedQuery(pid, wid), staleTime: 0 });
-  const items = (list.data ?? []).filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
+  const ofHere = (all: Saved[]) => all.filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
+  const items = ofHere(list.data ?? []);
   const [deleting, setDeleting] = useState(true);
   const lost = items.flatMap((s) => s.used_in).filter((u) => (wid ? u.workflow_id !== wid : u.project_id !== pid));
   const fields: ReactNode = items.length > 0 && (
@@ -280,10 +281,14 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
   return {
     fields,
     /** The level to keep them at, or undefined to delete them. */
-    keep(values: Record<string, string>): Level | undefined {
+    async keep(values: Record<string, string>): Promise<Level | undefined> {
+      // The list can be on its way, as syncing asks for it again: wait for it, whatever it takes.
+      const now = await list.refetch({ cancelRefetch: false, throwOnError: true });
       // Never delete what the user has not been told about.
-      if (list.isError) throw list.error;
-      if (list.isPending || list.isFetching) throw new Error("Still looking for what is saved here. Try again.");
+      const told = new Set(items.map((s) => s.id));
+      if (ofHere(now.data ?? []).some((s) => !told.has(s.id))) {
+        throw new Error("There are saved results here too. Choose what happens to them, then delete.");
+      }
       return deleting ? undefined : (values.keep as Level);
     },
   };
