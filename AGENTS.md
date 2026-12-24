@@ -258,10 +258,13 @@ src/server/            # Not in what users install
   give the same value, whatever group they are in. The `"0:0"`, `"0:1"` places inside an artifact
   are private to `engine/configs/ports.py` and the nodes that write them.
 - A port's `type` in `components.json` is the kind of value: `data`, `model`, `fitted_model`, `preprocessor`,
-  `fitted_preprocessor`, `layer`, `network`, or `node` (anything but data: savers and loaders). `core/catalog.py::accepts`
+  `fitted_preprocessor`, `layer`, `network`, `node` (anything but data), or `any`. `core/catalog.py::accepts`
   is the one rule of what fits what; the API sends it as each input's `accepts`. The UI refuses other connections
   (`graph.ts::whyNot`) and so does the runner (`connections.py::wrong_inputs`), for imports and the API. A Saver
   records the kind (`SavedNode.port_type`), which is what a `node_loader` then gives.
+  A Saver has one input, `Result`, and a Loader one output, `result`, both `any`. The editor gives the Loader's output the kind of
+  what it loads (`graph.ts::componentOf`), and cuts the cables that do not fit when another thing is chosen. Until 0.5.0 they had
+  two ports each; `services/projects/one_port.py` converts designs that still do, for the database, sync and imported files.
 - `engine/configs/ports.py` says what each output key returns. Add an entry there with every
   new output key; a port without one is an error, never the whole result. Load a single output with `EnginePersistence.load_port` / `load_output`.
 - `gui_meta.input_group` / `output_group` only choose which of the catalog's port groups the

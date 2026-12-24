@@ -3,7 +3,7 @@ import { type ApiNode, type Component, type PortDef, readEvents, type Run, type 
 import {
   componentOf,
   cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newOrder, needsData, outdated, outputLayout,
-  familyGroups, subflowKinds, isFullPath, loaderOutput, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, slanted, turned, whyNot, withoutRefs,
+  familyGroups, subflowKinds, isFullPath, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, savedKindsOf, slanted, turned, whyNot, withoutRefs,
   roomAround, withRun,
 } from "./graph";
 
@@ -77,9 +77,6 @@ test("an output has one marker, named after it", () => {
 });
 
 test("a node has the colour of what it gives", () => {
-  const loader = component("node_loader", [], [["Node/node"], ["Data/data"]]);
-  expect([mainOutput(loader, 0), mainOutput(loader, 1)]).toEqual(["model", "data"]);
-  expect(loaderOutput(loader, "data")).toBe(1);
   const predictor = component("predictor", [], [["Predictions/data"], ["Fitted Model/node", "Predictions/data"]]);
   expect(mainOutput(predictor, 1)).toBe("data");
   expect(mainOutput(component("node_saver", [], []))).toBe("done");
@@ -88,16 +85,16 @@ test("a node has the colour of what it gives", () => {
 });
 
 test("a loader of all outputs of a node has those outputs", () => {
-  const all = new Map([...catalog, ["node_loader", component("node_loader", [], [["node=Node/node"], ["data=Data/data"]])]]);
+  const all = new Map([...catalog, ["node_loader", component("node_loader", [], [["result=Result/any"]])]]);
   const outputs = [{ key: "X", name: "X", type: "data" }, { key: "fitted", name: "Fitted", type: "fitted_model" }];
-  const whole = { ...node("w", "node_loader"), params: { saved_id: "1", outputs }, gui_meta: { output_group: 1 } } as unknown as ApiNode;
+  const whole = { ...node("w", "node_loader"), params: { saved_id: "1", outputs }, gui_meta: {} } as unknown as ApiNode;
   const own = componentOf(all, whole);
   expect(outputPorts(own, outputLayout(whole, own, [])).map((p) => `${p.key} ${p.carries}`)).toEqual(["X data", "fitted model"]);
   const f = node("f", "model_fitter");
   const why = (sourcePort: string, input: string) => whyNot([whole, f], all, { source: "w", sourcePort, target: "f", input });
   expect(why("X", "X")).toBeNull();
   expect(why("fitted", "X")).toContain("gives a trained model");
-  expect(why("data", "X")).toBe("This port no longer exists");
+  expect(why("result", "X")).toBe("This port no longer exists");
   expect(componentOf(all, node("l", "node_loader"))).toBe(all.get("node_loader"));
 });
 
@@ -269,15 +266,15 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
     [
       component("ridge", [], [["model/model"]]),
       component("simple_imputer", [], [["preprocessor/preprocessor"]]),
-      component("node_loader", [], [["node=Node/node"]]),
-      taking("model_fitter", "Model", "model", ["model", "fitted_model", "node"]),
-      taking("predictor", "Fitted Model", "fitted_model", ["fitted_model", "node"]),
+      component("node_loader", [], [["result=Result/any"]]),
+      taking("model_fitter", "Model", "model", ["model", "fitted_model", "node", "any"]),
+      taking("predictor", "Fitted Model", "fitted_model", ["fitted_model", "node", "any"]),
     ].map((c) => [c.name, c]),
   );
   const loaded = { ...node("s", "node_loader"), params: { node_path: "saved/x.joblib" } };
   const placed = [node("r", "ridge"), node("i", "simple_imputer"), loaded, node("f", "model_fitter"), node("p", "predictor")];
   const why = (source: string, target: string, input: string, kinds?: Map<string, string>) =>
-    whyNot(placed, all, { source, sourcePort: { r: "model", i: "preprocessor" }[source] ?? "node", target, input }, kinds);
+    whyNot(placed, all, { source, sourcePort: { r: "model", i: "preprocessor" }[source] ?? "result", target, input }, kinds);
   expect(why("r", "f", "Model")).toBeNull();
   expect(why("i", "f", "Model")).toBe("'Model fitter' needs a model, but 'Simple imputer' gives a preprocessor");
   expect(why("r", "p", "Fitted Model")).toBe("'Predictor' needs a trained model, but 'Ridge' gives an untrained model");
@@ -288,6 +285,8 @@ test("an input takes only the kinds the catalog lists, and says why it refuses a
   expect(why("s", "p", "Fitted Model")).toContain("gives data");
   loaded.params = { node_path: "C:\\x\\net.pth" };
   expect(why("s", "p", "Fitted Model")).toBeNull();
+  loaded.params = { node_path: "" };
+  expect(why("s", "p", "Fitted Model")).toBeNull(); // nothing is chosen yet, so it can still be anything
   loaded.params = { node_path: "", saved_id: "7" } as never;
   expect(why("s", "p", "Fitted Model", new Map([["7", "preprocessor"]]))).toContain("gives a preprocessor");
 });
@@ -368,4 +367,25 @@ test("the canvas ends a little past the outermost nodes", () => {
   // The nodes in a subflow are not on the canvas themselves.
   expect(roomAround([at(0, 100), at(800, -50), at(9000, 9000, "frame")], 1000, 600)).toEqual([[-850, -560], [1850, 810]]);
   expect(roomAround([at(1e9, 0)], 1000, 600)[1][0]).toBe(11050);
+});
+
+test("a Loader's output is what it loads", () => {
+  const all = new Map([["node_loader", component("node_loader", [], [["result=Result/any"]])]]);
+  const about = { node_name: "", description: "", outputs: null, format: "", saved_at: null, updates: false, used_in: [], level: "workflow" as const };
+  const kinds = savedKindsOf([
+    { ...about, id: "1", name: "rows", kind: "data", port_type: "data", path: null },
+    { ...about, id: "2", name: "trained", kind: "model", port_type: "fitted_model", path: "D:\\mine\\x.joblib" },
+    { ...about, id: "3", name: "old", kind: "model", port_type: null, path: "saved/old.joblib" },
+  ]);
+  const shown = (params: ApiNode["params"]) => {
+    const loader = { ...node("l", "node_loader"), params };
+    return outputPorts(componentOf(all, loader, kinds)).map((p) => `${p.key}: ${p.name}, ${p.carries}`).join();
+  };
+  expect(shown({})).toBe("result: Result, any");
+  expect(shown({ saved_id: "1" })).toBe("result: Data, data");
+  expect(shown({ saved_id: "2" })).toBe("result: Node, model");
+  expect(shown({ saved_id: "3" })).toBe("result: Node, model");
+  expect(shown({ node_path: "D:\\mine\\x.joblib" })).toBe("result: Node, model");
+  for (const file of ["a.csv", "A.CSV", "b.npz"]) expect(shown({ node_path: `C:\\x\\${file}` })).toBe("result: Data, data");
+  for (const file of ["a.pth", "b.joblib"]) expect(shown({ node_path: `/x/${file}` })).toBe("result: Node, model");
 });

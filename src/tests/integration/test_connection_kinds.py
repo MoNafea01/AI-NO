@@ -78,8 +78,8 @@ async def test_a_loaded_node_is_what_was_saved(make_flow):
         ("ridge", "model", "fit", "Model"),
         ("load", "X", "fit", "X"),
         ("load", "y", "fit", "y"),
-        ("fit", "fitted_model", "save", "Node"),
-        ("imputer", "preprocessor", "save2", "Node"),
+        ("fit", "fitted_model", "save", "Result"),
+        ("imputer", "preprocessor", "save2", "Result"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -92,7 +92,7 @@ async def test_a_loaded_node_is_what_was_saved(make_flow):
         await flow.add(name, "node_loader", params={"saved_id": saved[name]["id"]})
         await flow.add(f"predict_{name}", "predictor")
         await flow.wire(
-            (name, "node", f"predict_{name}", "Fitted Model"),
+            (name, "result", f"predict_{name}", "Fitted Model"),
             ("load", "X", f"predict_{name}", "X"),
         )
     _, steps = await flow.run()

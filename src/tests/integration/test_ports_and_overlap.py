@@ -49,7 +49,7 @@ def test_output_keys_are_the_ones_connections_are_saved_under():
 
     saved = {
         "data_loader": "X y",
-        "node_loader": "node data",
+        "node_loader": "result",
         "ridge": "model",
         "standard_scaler": "preprocessor",
         "dense_layer": "layer",
@@ -75,7 +75,7 @@ def test_output_keys_are_the_ones_connections_are_saved_under():
 def test_input_keys_are_the_ones_connections_are_saved_under():
     """``in_ports`` of saved projects, and the engine, use these: only names may change."""
     saved = {
-        "save_node": "Node Data",
+        "save_node": "Result",
         "fit_model": "Model X y",
         "fit_net": "model X y",
         "predict": "Fitted Model,X",

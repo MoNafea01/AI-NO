@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -166,7 +167,7 @@ async def test_saving_to_a_folder_of_this_computer(server, flow, tmp_path):
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     params = {"node_path": str(folder), "file_name": "iris x"}
     await flow.add("save", "node_saver", params=params)
-    await flow.wire(("load", "X", "save", "Data"))
+    await flow.wire(("load", "X", "save", "Result"))
     await _until(flow, (await flow.start())["run_id"], "completed")
     file = folder / "iris_x.csv"
     assert file.is_file()
@@ -215,6 +216,10 @@ async def test_a_downloaded_zip_of_outputs_is_loaded_again(server, flow, tmp_pat
     for path, status in ((str(file), 400), ("Iris.zip", 404), (r"\\evil.example\x.zip", 404)):
         r = await flow.c.get("/api/v1/folders/outputs", params={"path": path})
         assert r.status_code == status, r.text
+    with zipfile.ZipFile(file, "w") as images:
+        images.writestr("cats/1.png", b"x")
+    r = await flow.c.get("/api/v1/folders/outputs", params={"path": str(file)})
+    assert r.status_code == 400 and "with a Data Loader" in r.json()["detail"]
 
 
 async def test_an_installed_copy_closes_itself(tmp_path):

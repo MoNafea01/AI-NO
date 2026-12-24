@@ -21,7 +21,7 @@ async def test_saved_results_are_listed_used_downloaded_and_deleted(user_b, make
             key, "node_saver", params={"file_name": "الموديل.joblib"} if key == "m" else {}
         )
     await flow.wire(
-        ("load", "X", "X", "Data"), ("load", "y", "y", "Data"), ("model", "model", "m", "Node")
+        ("load", "X", "X", "Result"), ("load", "y", "y", "Result"), ("model", "model", "m", "Result")
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -57,7 +57,7 @@ async def test_a_server_never_saves_outside_the_project(make_flow, tmp_path):
     flow = await make_flow()
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("save", "node_saver", params={"node_path": str(tmp_path / "out")})
-    await flow.wire(("load", "X", "save", "Data"))
+    await flow.wire(("load", "X", "save", "Result"))
     _, steps = await flow.run()
     assert steps["save"][0] == "failed"
     assert not (tmp_path / "out").exists() and not await _saved(flow)

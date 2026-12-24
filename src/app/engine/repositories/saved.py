@@ -245,6 +245,8 @@ def save(
             kind = "data" if all(p["type"] == "data" for p in row.outputs) else None
         else:
             formats.write_file(data, file, columns, port or "column")
+            if kind == "any":  # from a loader of a file that does not say what is in it
+                kind = formats.KINDS.get(row.format, "node")
         row.saver_id = saver_id
         row.description = str(description or "")
         row.node_name = node["node_name"]

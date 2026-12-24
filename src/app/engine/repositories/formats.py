@@ -220,6 +220,12 @@ def _listed(together: zipfile.ZipFile, name: str) -> list[dict]:
         about = {p["key"]: p for p in reversed(found)}
         return [{**about[p["key"]], **p} for p in catalog.clean_outputs(found)]
     except (KeyError, TypeError, ValueError) as e:
+        from ..images import has_classes  # it takes a while to import
+
+        if has_classes(together.namelist()):
+            raise DataLoadError(
+                f"{name} is a dataset of images, not a saved result. Load it with a Data Loader"
+            ) from e
         raise DataLoadError(
             f"{name} does not say which outputs are in it. Extract it, and choose one of its files"
         ) from e

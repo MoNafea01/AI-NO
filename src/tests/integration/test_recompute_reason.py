@@ -91,7 +91,7 @@ async def test_after_a_failure_the_last_good_run_is_compared(flow):
 
 async def test_a_saver_runs_every_time_and_the_inputs_stay_private(flow):
     await flow.add("save", "node_saver")
-    await flow.wire(("fit", "fitted_model", "save", "Node"))
+    await flow.wire(("fit", "fitted_model", "save", "Result"))
     assert await _reasons(flow) == {"save": None}
     assert await _reasons(flow, "save") == {"save": "It saves a file every time it runs"}
     assert "exec_inputs" not in (await flow.get("split"))["payload"]

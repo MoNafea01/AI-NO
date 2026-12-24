@@ -271,7 +271,7 @@ async def test_what_a_use_loads_outlives_the_subflow(drawn, make_flow):  # noqa:
     assert r.status_code in (200, 201), r.text
     saved_id = r.json()["id"]
     await drawn.add("load", "node_loader", params={"saved_id": saved_id})
-    await drawn.wire(("load", "node", "out", "Value"))
+    await drawn.wire(("load", "result", "out", "Value"))
     assert (await _publish(drawn, untested=True)).status_code == 201
     f = await make_flow()
     await _use(f, drawn.pid)

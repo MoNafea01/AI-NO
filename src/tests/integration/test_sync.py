@@ -107,6 +107,29 @@ async def test_a_project_keeps_its_ids_and_goes_on_from_computer_to_computer(ser
     assert await server.get(pid) == (second["fingerprint"], other)
 
 
+async def test_savers_and_loaders_of_an_older_version_keep_their_cables(server):
+    """AI-NO 0.5.0 had two ports on each, and may still be on another computer."""
+    pid, sent = new_id(), _project()
+    loader, saver = sent["nodes"]
+    loader |= {"node_name": "node_loader", "params": {"node_path": "x.csv"}}
+    saver |= {"node_name": "node_saver", "params": {}, "in_ports": {"Data": f"{loader['id']}:data"}}
+    inside = [
+        {k: n[k] for k in ("id", "node_name", "params", "in_ports", "gui_meta")}
+        for n in sent["nodes"]
+    ]
+    sent["versions"] = [
+        {"id": new_id(), "number": 1, "note": "", "nodes": inside, "inputs": [], "outputs": []}
+    ]
+    status, first = await server.put(pid, copy.deepcopy(sent))
+    assert status == 200, first
+    fingerprint, kept = await server.get(pid)
+    assert fingerprint == first["fingerprint"]
+    new = {"Result": f"{loader['id']}:result"}
+    assert kept["nodes"][1]["in_ports"] == kept["versions"][0]["nodes"][1]["in_ports"] == new
+    # What is new already stays as it is.
+    assert (await server.put(pid, kept, fingerprint))[1]["fingerprint"] == fingerprint
+
+
 async def test_every_edit_on_the_website_is_noticed(server):
     pid, sent = new_id(), _project()
     base = (await server.put(pid, sent))[1]["fingerprint"]

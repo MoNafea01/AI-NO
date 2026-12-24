@@ -40,11 +40,11 @@ async def test_tables_keep_their_column_names(make_flow, tmp_path):
         ("load", "y", "split", "y"),
         ("scaler", "preprocessor", "scale", "Fitted Preprocessor"),
         ("split", "x_train", "scale", "Data"),
-        ("scale", "transformed_data", "scaled", "Data"),
-        ("split", "y_test", "labels", "Data"),
+        ("scale", "transformed_data", "scaled", "Result"),
+        ("split", "y_test", "labels", "Result"),
         ("onehot", "preprocessor", "encode", "Fitted Preprocessor"),
         ("split", "x_test", "encode", "Data"),
-        ("encode", "transformed_data", "encoded", "Data"),
+        ("encode", "transformed_data", "encoded", "Result"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -62,7 +62,7 @@ async def test_tables_keep_their_column_names(make_flow, tmp_path):
     # Loaded again it is exactly what was saved, and still knows its names.
     await flow.add("back", "node_loader", params={"saved_id": saved["scaled"]["id"]})
     await flow.add("again", "node_saver", params={"file_name": "again"})
-    await flow.wire(("back", "data", "again", "Data"))
+    await flow.wire(("back", "result", "again", "Result"))
     status, steps = await flow.run()
     assert status == "completed", steps
     again = pd.read_csv(await _download(flow, (await _saved(flow))["again"]))
@@ -85,7 +85,7 @@ async def test_a_network_is_saved_as_pth_and_replaces_what_the_saver_had(make_fl
     await flow.wire(
         ("input", "layer", "out", "layer"),
         ("out", "layer", "net", "layer"),
-        ("net", "model", "save", "Node"),
+        ("net", "model", "save", "Result"),
     )
     status, steps = await flow.run()
     assert status == "completed", steps
@@ -105,7 +105,7 @@ async def test_a_network_is_saved_as_pth_and_replaces_what_the_saver_had(make_fl
     np.testing.assert_array_equal(flow.data("back").predict(x), flow.data("net").predict(x))
 
     # The saver is connected to a table now: one entry, one file, another format.
-    await flow.put("save", in_ports={"Data": f"{flow.ids['load']}:X"})
+    await flow.put("save", in_ports={"Result": f"{flow.ids['load']}:X"})
     status, steps = await flow.run()
     assert status == "completed", steps
     second = (await _saved(flow))["mine"]
@@ -119,7 +119,7 @@ async def test_a_loader_is_not_connected_where_its_file_does_not_fit(make_flow):
     await flow.add("table", "node_loader", params={"node_path": "C:\\x\\table.csv"})
     await flow.add("load", "data_loader", params={"dataset_name": "iris"})
     await flow.add("predict", "predictor")
-    await flow.wire(("table", "node", "predict", "Fitted Model"), ("load", "X", "predict", "X"))
+    await flow.wire(("table", "result", "predict", "Fitted Model"), ("load", "X", "predict", "X"))
     from app.db.sql.repositories.node import NodeRepository
     from app.engine.connections import wrong_inputs
 

@@ -451,6 +451,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .palette-item .updates { display: block; }
 .palette-item:hover { background: var(--sunken); }
 .palette-item.model { --c: var(--model); }
+.palette-item.any { --c: var(--muted); }
 .palette-item.done { --c: var(--done); }
 .palette-row { display: flex; align-items: center; gap: 2px; }
 .palette-family { margin-inline-start: 10px; }
@@ -487,11 +488,13 @@ button.sync-mark .cloud { color: var(--bad); }
 .card.selected { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 .card-head { grid-area: head; --c: var(--data); --on-c: var(--on-data); padding: 7px 12px; background: color-mix(in srgb, var(--c) var(--head-fill), var(--surface)); color: var(--on-c, var(--head-ink)); border-radius: calc(var(--radius-m) - 2px) calc(var(--radius-m) - 2px) 0 0; }
 .card-head.model { --c: var(--model); --on-c: var(--on-model); }
+.card-head.any { --c: var(--muted); --on-c: initial; }
 .card-head.done { --c: var(--done); --on-c: var(--on-done); }
 .card-head strong { display: block; text-align: left; font-size: 1.08em; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .card-head span { font-size: 0.92em; color: var(--on-c, var(--head-note)); }
 .ports li { --c: var(--data); position: relative; padding: 3px 13px; color: var(--c); font-weight: 550; overflow-wrap: anywhere; }
 .ports li.model { --c: var(--model); }
+.ports li.any { --c: var(--muted); }
 .ports li.done { --c: var(--done); }
 
 /* Ports on the left and right: the name on top, as `to-right` or mirrored as `to-left`. */
@@ -530,6 +533,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .card.subflow-port { display: block; width: 188px; min-width: 0; border-radius: 999px; }
 .capsule { --c: var(--data); position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 16px 6px 14px; border-radius: inherit; background: color-mix(in srgb, var(--c) 20%, var(--surface)); }
 .capsule.model { --c: var(--model); }
+.capsule.any { --c: var(--muted); }
 .capsule.done { --c: var(--done); }
 .capsule > div:not(.react-flow__handle) { min-width: 0; line-height: 1.25; }
 .capsule svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -548,6 +552,7 @@ button.sync-mark .cloud { color: var(--bad); }
 /* ── Cables ── */
 .wire { --c: var(--data); stroke: var(--c); stroke-width: var(--cable); fill: none; }
 .wire.model { --c: var(--model); }
+.wire.any { --c: var(--muted); }
 .wire.done { --c: var(--done); }
 .wire.old { stroke-opacity: 0.45; }
 .wire.selected, .react-flow__edge:hover .wire { stroke-width: calc(var(--cable) + 2px); }
@@ -565,6 +570,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .marker .wire-action { top: calc(100% + 4px); inset-inline-end: 0; }
 .marker-chip { --c: var(--data); display: flex; align-items: center; gap: 5px; max-width: 170px; padding: 1px 7px; border: 1.5px solid var(--c); border-radius: 99px; background: color-mix(in srgb, var(--c) 16%, var(--canvas)); color: var(--c); font: 600 10.5px/1.35 var(--mono); white-space: nowrap; }
 .marker-chip.model { --c: var(--model); }
+.marker-chip.any { --c: var(--muted); }
 .marker-chip.done { --c: var(--done); }
 .marker-chip.old { border-style: dashed; }
 .marker-chip bdi { overflow: hidden; text-overflow: ellipsis; }

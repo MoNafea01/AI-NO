@@ -41,7 +41,7 @@ async def flow(make_flow):
     flow = await make_flow()
     await flow.add("m", "ridge", params={"alpha": 1.0})
     await flow.add("save", "node_saver", params={"file_name": "model"})
-    await flow.wire(("m", "model", "save", "Node"))
+    await flow.wire(("m", "model", "save", "Result"))
     status, steps = await flow.run()
     assert status == "completed", steps
     return flow
@@ -97,7 +97,7 @@ async def test_a_saver_replaces_only_its_own_and_loaders_keep_their_result(flow)
     # Another saver with the same name does not touch it.
     await flow.add("m2", "ridge", params={"alpha": 7.0})
     await flow.add("save2", "node_saver", params={"file_name": "model", "level": "user"})
-    await flow.wire(("m2", "model", "save2", "Node"))
+    await flow.wire(("m2", "model", "save2", "Result"))
     await flow.run()
     await other.run("use")
     assert other.data("use").alpha == 2.0
