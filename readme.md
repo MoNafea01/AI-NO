@@ -92,11 +92,11 @@ datasets and results are stored in `~/.aino-dev` (change it with `--data-dir`); 
 Workflows run in a background process on your computer.
 
 **Training on an NVIDIA GPU.** On Windows the command above installs a PyTorch that only
-uses the CPU. Replace it once with the GPU build (a download of about 550 MB). The GPU is then used
-automatically; Settings can choose the CPU or the GPU for all networks:
+uses the CPU. Replace it once with the GPU build, which also downloads the libraries of NVIDIA, and start AI-NO
+again. The GPU is then used automatically; Settings can choose the CPU or the GPU for all networks:
 
 ```bash
-pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132 --force-reinstall --no-deps
+pip install torch==2.16.0+cu132 --extra-index-url https://download.pytorch.org/whl/cu132
 ```
 
 **Example.** `python examples/garbage_classification.py <folder of class folders>` recognises
