@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.6.0
+
+Finished examples to start from, and simpler Saver and Loader nodes.
+
+- Examples on the projects page opens a finished project: Iris flowers, Fashion-MNIST or Garbage classification with your own images
+- Fashion-MNIST is also a built-in dataset in Data Loader: 2000 small photos of ten kinds of clothes
+- A Saver has one input that takes anything, data or a model
+- A Loader shows by itself whether it gives data or a node, also for a file you pick with Browse. If you choose something else, only the cables that no longer fit are removed, and you can undo it
+- Your workflows, subflows and History are converted by themselves. If you sync, update AI-NO on all your computers, as earlier versions can't use the new Saver and Loader
+- A Loader says so when a zip file is a dataset of images, which belongs in a Data Loader
+- Fixed deleting a project or workflow right after opening the page, which said that it was still looking for what is saved
+
 ## 0.5.0
 
 Keep, download and load all the outputs of a node.
