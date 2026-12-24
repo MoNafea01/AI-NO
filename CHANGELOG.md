@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.5.0
+
+Keep, download and load all the outputs of a node.
+
+- Download the result of any node that has run: one output, or all of them in a zip file
+- Save result can keep all outputs of a node together. Load them again and you get the same outputs as the node had, without running it
+- Browse in a Loader also opens a zip file of outputs that you downloaded with this version or later
+- Node Saver and Node Loader are now called Saver and Loader. Nodes already in your workflows keep their name
+- The header has two rows: the project, syncing and your account on top, and the workflows with undo, History and Run under them
+- Choose colours for more parts of the page in Personalization: the workflow bar, side panels, canvas, nodes and the done signal
+- Run a workflow on the server instead of this computer, from the menu next to Run, if your server runs workflows
+
 ## 0.4.1
 
 Clearer syncing when you use more than one account.
