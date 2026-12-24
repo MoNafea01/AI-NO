@@ -10,6 +10,7 @@ import os
 import shutil
 import threading
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from typing import Any
 
@@ -345,24 +346,50 @@ def download(user_id: str, saved_id: str) -> tuple[str, str, bool]:
         file, name = file_of(row), f"{row.name}.{row.format}"
         if formats.extension(file) == row.format:
             return file, name, False
-        made = os.path.join(SAVING_DIR, "_saved", f".{uuid.uuid4().hex[:12]}.{row.format}")
+        made = _made(row.format)
         formats.write_file(formats.read_file(file)[0], made, row.columns)
         return made, name, True
 
 
-def download_result(project_id: str, port_ref: str, name: str) -> tuple[str, str]:
-    """A node's result as a file, without keeping it: ``(the file, what to call it)``.
+def _made(ending: str) -> str:
+    """Where to write a file that is only there to be downloaded."""
+    return os.path.join(SAVING_DIR, "_saved", f".{uuid.uuid4().hex[:12]}.{ending}")
 
-    The caller removes the file.
-    """
+
+def _result_file(project_id: str, port_ref: str) -> str:
     from ..columns import columns_of
 
     _, data = load_source(port_ref, project_id)
-    ending = formats.format_of(data)
-    made = os.path.join(SAVING_DIR, "_saved", f".{uuid.uuid4().hex[:12]}.{ending}")
+    made = _made(formats.format_of(data))
     key = str(port_ref).partition(":")[2] or "column"
     formats.write_file(data, made, columns_of(port_ref, project_id), key)
-    return made, f"{name}.{ending}"
+    return made
+
+
+def download_result(project_id: str, node_id: str, ports: list[str], name: str) -> tuple[str, str]:
+    """A node's result as a file, without keeping it: ``(the file, what to call it)``.
+
+    One output, or the whole result without ``ports``, is a file of its kind. Several are a
+    zip file with one of those for each, called after the output. The caller removes the file.
+    """
+    if len(ports) < 2:
+        port = "".join(ports)
+        made = _result_file(project_id, f"{node_id}:{port}" if port else node_id)
+        return made, f"{name} {port}".strip() + f".{formats.extension(made)}"
+    made = _made("zip")
+    try:
+        os.makedirs(os.path.dirname(made), exist_ok=True)
+        with zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as together:
+            for port in dict.fromkeys(ports):
+                file = _result_file(project_id, f"{node_id}:{port}")
+                try:
+                    together.write(file, f"{port}.{formats.extension(file)}")
+                finally:
+                    remove_files([file])
+    except BaseException:
+        remove_files([made])
+        raise
+    return made, f"{name}.zip"
 
 
 class UsedElsewhereError(Exception):

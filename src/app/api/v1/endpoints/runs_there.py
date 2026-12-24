@@ -5,9 +5,10 @@ What follows the prefix is the same as here, so the page only puts it in front.
 
 import re
 import tempfile
-from urllib.parse import quote
+from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
@@ -57,11 +58,11 @@ async def run_there(
 
 
 @runs_there_router.get("/nodes/{node_id}/download", response_class=FileResponse)
-async def download_from_there(node_id: Id, port: str = ""):
+async def download_from_there(node_id: Id, port: Annotated[list[str], Query()] = []):
     with tempfile.NamedTemporaryFile(prefix="aino-", delete=False) as file:
         after = BackgroundTask(remove_files, [file.name])
         try:
-            path = f"/nodes/{node_id}/download?port={quote(port)}"
+            path = f"/nodes/{node_id}/download?{urlencode({'port': port}, doseq=True)}"
             status, text = await runs_there.download(path, file)
         except AccountError as e:
             file.close()

@@ -1,6 +1,7 @@
 """What the user saves gets the format of its kind, with the names of a table's columns."""
 
 import io
+import zipfile
 
 import joblib
 import numpy as np
@@ -154,6 +155,13 @@ async def test_a_result_is_downloaded_without_saving_it(make_flow, user_b):
     assert r.headers["content-disposition"].endswith(".joblib")
     assert (await get("model", "nothing")).status_code == 400
     assert (await get("model", "model", user_b["headers"])).status_code == 404
+
+    r = await get("split", ["x_test", "y_test", "x_test"])
+    assert r.status_code == 200 and r.headers["content-disposition"].rstrip('"').endswith(".zip")
+    with zipfile.ZipFile(io.BytesIO(r.content)) as together:
+        assert together.namelist() == ["x_test.csv", "y_test.csv"]
+        assert together.read("x_test.csv") == (await get("split", "x_test")).content
+    assert (await get("split", ["x_test", "nothing"])).status_code == 400
     folder = f"{SAVING_DIR}/_saved"
     assert not [f for f in os.listdir(folder) if f.startswith(".")]
     assert not await _saved(flow)

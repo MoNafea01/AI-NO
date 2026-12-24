@@ -1,8 +1,9 @@
 """Node CRUD + I/O endpoints."""
 
 import asyncio
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
@@ -260,15 +261,19 @@ async def get_node_result(request: Request, node_pk: Id, node=Depends(require_no
 
 
 @nodes_router.get("/{node_pk}/download", response_class=FileResponse)
-async def download_result(node_pk: Id, port: str = "", node=Depends(require_node)):
-    """What the node last produced, whole, in the format that suits it. ``port`` is an output."""
+async def download_result(
+    node_pk: Id,
+    port: Annotated[list[str], Query(max_length=20)] = [],
+    node=Depends(require_node),
+):
+    """What the node last produced, whole, in the format that suits it.
+
+    ``port`` is an output. Several of them come together in a zip file.
+    """
     from app.engine.repositories import saved
 
     name = (node.gui_meta or {}).get("displayed_name") or node.node_name
-    ref = f"{node.id}:{port}" if port else node.id
-    file, name = await _saved(
-        saved.download_result, node.project_id, ref, f"{name} {port}" if port else name
-    )
+    file, name = await _saved(saved.download_result, node.project_id, node.id, port, name)
     return FileResponse(file, filename=name, background=BackgroundTask(saved.remove_files, [file]))
 
 

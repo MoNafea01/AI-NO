@@ -5,11 +5,13 @@ import { type Port, portLabel } from "../graph";
 import { errorText, FormDialog, saveBlob, useToast } from "../ui";
 import { LevelField, NameField } from "./Saved";
 
-function OutputField({ ports }: { ports: Port[] }) {
+/** `all` adds a first choice, with an empty value, for all of them together. */
+function OutputField({ ports, all }: { ports: Port[]; all?: string }) {
   return (
     <label className="field">
       Output
       <select name="port">
+        {all && <option value="">{all}</option>}
         {ports.map((p) => (
           <option key={p.key} value={p.key}>
             {portLabel(p.name)}
@@ -25,10 +27,11 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  /** One output, or all that the node shows. */
   async function download(key: string) {
-    const port = ports.find((p) => p.key === key) ?? ports[0]!;
-    const { blob, format } = await api.downloadResult(nodeId, port.key, place);
-    saveBlob(blob, `${title}${ports.length > 1 ? ` ${portLabel(port.name)}` : ""}.${format}`);
+    const port = ports.find((p) => p.key === key);
+    const { blob, format } = await api.downloadResult(nodeId, port ? [port.key] : ports.map((p) => p.key), place);
+    saveBlob(blob, `${title}${port ? ` ${portLabel(port.name)}` : ""}.${format}`);
   }
   async function now() {
     setBusy(true);
@@ -51,7 +54,7 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
           onClose={() => setChoosing(false)}
           onSubmit={({ port = "" }) => download(port)}
         >
-          <OutputField ports={ports} />
+          <OutputField ports={ports} all="All outputs (.zip)" />
           <p className="hint">Tables are .csv files, networks .pth, images .npz, and other models .joblib.</p>
         </FormDialog>
       )}
