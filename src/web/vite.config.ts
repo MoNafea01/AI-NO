@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
+  // Vercel sets it while it builds. Visits are counted only there: what users install or host has no trace of it.
+  define: { "import.meta.env.ON_VERCEL": JSON.stringify(process.env.VERCEL === "1") },
   // The API serves the result; see app/core/web.py.
   build: {
     outDir: process.env.WEB_OUT_DIR ?? "../app/web",
