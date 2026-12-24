@@ -54,7 +54,7 @@ AI-NO works without an account. **Guest** in the header signs in to a server or 
 your first name. The light next to it is green when everything is synced, an empty ring while something is being sent or
 the server can't be reached, and red when a project needs you. **Settings** has your name, password and recovery
 question, and **About** has the version of AI-NO on this computer and on the server. **Work offline** in the same menu stops syncing and
-looking for updates until you choose **Go online**; your projects work as always, and what changed is synced then. While AI-NO is open, changes of
+looking for updates by itself until you choose **Go online**; your projects work as always, and what changed is synced then. While AI-NO is open, changes of
 synced projects show within a few seconds. A project stays on
 this computer until you choose **Sync…** in its menu. **Settings**, **Sync** can also do that for every new project, and for
 all that are on this computer, and shows how many are done. Then its workflows, nodes and settings are the same on the server and

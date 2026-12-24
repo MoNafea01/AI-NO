@@ -1,6 +1,6 @@
 """Working offline, which the user can choose: nothing contacts the server or looks for updates.
 
-What the user downloads by hand, such as PyTorch, is not part of it. A file says that it is on, so
+What the user asks for by hand, such as an update or PyTorch, is not part of it. A file says that it is on, so
 that it is known at every start before anything else is read.
 """
 

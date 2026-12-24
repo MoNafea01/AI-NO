@@ -112,7 +112,7 @@ class Updates:
             self._checking = False
 
     def check(self) -> None:
-        self._require_online()
+        """When the user asks, also while working offline."""
         try:
             found = _newer_release()
         except urllib.error.HTTPError as e:
@@ -122,14 +122,15 @@ class Updates:
             found = None
         except (OSError, ValueError, KeyError, TypeError) as e:
             logger.warning("Could not look for a new version: %s", e)
-            raise UpdateError("Could not look for a new version. Are you online?") from e
+            raise UpdateError(
+                "Could not look for a new version. Is there an internet connection?"
+            ) from e
         with self._lock:
             if self._percent is None and not self._ready:
                 self._found = found
 
     def download(self) -> None:
         """In the background; :meth:`state` follows it."""
-        self._require_online()
         with self._lock:
             if not self._found:
                 raise UpdateError("AI-NO is up to date")
@@ -154,11 +155,6 @@ class Updates:
             logger.exception("Could not start the installer")
             self._ready = None
             raise UpdateError("The installer could not be started. Try again") from e
-
-    @staticmethod
-    def _require_online() -> None:
-        if offline.is_on():
-            raise UpdateError(str(offline.WorkingOfflineError()))
 
     def _download(self, found: dict) -> None:
         path = os.path.join(self._folder, f"AI-NO-Setup-{found['version']}.exe")
