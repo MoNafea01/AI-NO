@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { api, type Project, type RunPlace } from "../api";
 import { useSync, useSyncOf } from "../Sync";
 import { FormDialog, Menu, sizeText } from "../ui";
@@ -7,16 +7,26 @@ import type { WorkflowStore } from "./useWorkflow";
 
 const WORDS: Record<RunPlace, string> = { here: "This computer", there: "Server" };
 
+const keyOf = (pid: string) => `aino-run-place-${pid}`;
+const MOVED = "aino-run-place";
+export const placeOf = (pid: string): RunPlace => (localStorage.getItem(keyOf(pid)) === "there" ? "there" : "here");
+export function choosePlace(pid: string, place: RunPlace) {
+  localStorage.setItem(keyOf(pid), place);
+  window.dispatchEvent(new Event(MOVED));
+}
+
 /** Where the workflows of a project run. It is remembered for each project; without a choice they run here. */
 export function useRunPlace(pid: string) {
-  const key = `aino-run-place-${pid}`;
-  const [chosen, setChosen] = useState<RunPlace>(() => (localStorage.getItem(key) === "there" ? "there" : "here"));
+  const chosen = useSyncExternalStore(
+    useCallback((changed: () => void) => {
+      window.addEventListener(MOVED, changed);
+      return () => window.removeEventListener(MOVED, changed);
+    }, []),
+    () => placeOf(pid),
+  );
   const canChoose = useSync()?.server_runs ?? false;
   const synced = useSyncOf(pid) !== undefined;
-  const choose = (place: RunPlace) => {
-    localStorage.setItem(key, place);
-    setChosen(place);
-  };
+  const choose = (place: RunPlace) => choosePlace(pid, place);
   const place: RunPlace = canChoose && synced ? chosen : "here";
   return { place, canChoose, synced, choose };
 }

@@ -95,6 +95,10 @@ async def test_a_run_there_and_its_results(laptop):
     assert {r["node_id"]: r["status"] for r in results} == {data: "completed", split: "completed"}
     assert {n["id"] for n in (await laptop.all())[pid]["nodes"]} == {data, split}
 
+    status, recent = await laptop.there.ask("GET", "/workflows/runs/recent")
+    assert status == 200 and [r["project_id"] for r in recent["runs"]] == [pid]
+    assert endpoint._ALLOWED.fullmatch("GET workflows/runs/recent")
+
     into = io.BytesIO()
     status, named = await laptop.there.download(f"/nodes/{data}/download?port=X", into)
     assert status == 200 and "attachment" in named and into.getvalue()

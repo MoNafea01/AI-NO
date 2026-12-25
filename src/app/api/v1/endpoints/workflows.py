@@ -8,9 +8,9 @@ every workflow, node, run and snapshot beneath it — belongs to the caller.
 import asyncio
 import json
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.core.auth import get_current_user, may_start_run
@@ -25,6 +25,7 @@ from app.db.sql.repositories.snapshot import (
     WorkflowSnapshotRepository,
 )
 from app.db.sql.repositories.workflow import (
+    ACTIVE_RUN,
     RunInProgressError,
     WorkflowRepository,
     WorkflowRunRepository,
@@ -37,6 +38,7 @@ from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import (
     MessageResponse,
     NodeResultResponse,
+    RecentRunsResponse,
     WorkflowDetailResponse,
     WorkflowResponse,
 )
@@ -126,6 +128,56 @@ async def _current_run(repo: WorkflowRunRepository, run):
         await repo.expire_stale(run.workflow_id)
         return await repo.get_with_steps(run.id)
     return run
+
+
+@workflow_router.get("/runs/recent", response_model=RecentRunsResponse)
+async def recent_runs(
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    user: dict = Depends(get_current_user),
+):
+    """The latest runs in all projects: how far they are, or how they ended."""
+    repo = WorkflowRunRepository(request.app.state.db_client)
+    found = await repo.recent(user["id"], limit)
+    if active := {run.workflow_id for run, _, _ in found if run.status in ACTIVE_RUN}:
+        for workflow_id in active:
+            await repo.expire_stale(workflow_id)
+        found = await repo.recent(user["id"], limit)
+
+    # One node of each run is named: that which runs, or the first that failed.
+    shown = {}
+    for run, _, _ in found:
+        wanted = ("pending", "running") if run.status in ACTIVE_RUN else ("failed",)
+        steps = sorted((s for s in run.steps if s.status in wanted), key=lambda s: s.id)
+        # What says how far it is comes first.
+        shown[run.id] = next((s for s in steps if s.progress), steps[0] if steps else None)
+    names = await NodeRepository(request.app.state.db_client).titles(
+        [s.node_id for s in shown.values() if s]
+    )
+
+    def view(run, workflow: str, project) -> dict:
+        step = shown[run.id]
+        return {
+            "id": run.id,
+            "status": run.status,
+            "project_id": project.id,
+            "project": project.name,
+            "kind": project.kind,
+            "workflow_id": run.workflow_id,
+            "workflow": workflow,
+            "created_at": run.created_at,
+            "finished_at": run.finished_at,
+            "to_run": run.to_run,
+            "over": sum(s.status not in ("pending", "running") for s in run.steps),
+            "failed": sum(s.status == "failed" for s in run.steps),
+            "node": names.get(step.node_id) if step else None,
+            "progress": step.progress if step else None,
+            "error": run.error or (step.error if step else None),
+            "scores": (run.result or {}).get("scores") or [],
+            **_times(run),
+        }
+
+    return {"runs": [view(*row) for row in found], **_now()}
 
 
 @workflow_router.get("/runs/{run_id}")

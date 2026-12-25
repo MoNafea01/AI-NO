@@ -4,7 +4,7 @@ sync helpers for Celery engine layer."""
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import selectinload
 
 from app.core.catalog import SUBFLOW_FRAME
@@ -139,6 +139,31 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
                 .limit(limit)
             )
             return list(result.scalars().all())
+
+    async def recent(self, user_id: str, limit: int) -> list[tuple[WorkflowRun, str, Project]]:
+        """The latest runs of a user, with the name of the workflow and its project.
+
+        Not those that had nothing to do, nor what an inference flow was tried with.
+        """
+        # What the steps gave can be large, and is not needed.
+        steps = selectinload(WorkflowRun.steps).load_only(
+            WorkflowStep.node_id, WorkflowStep.status, WorkflowStep.error, WorkflowStep.progress
+        )
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(WorkflowRun, Workflow.name, Project)
+                .join(Workflow, Workflow.id == WorkflowRun.workflow_id)
+                .join(Project, Project.id == Workflow.project_id)
+                .where(
+                    Project.user_id == user_id,
+                    Project.kind != "inference",
+                    or_(WorkflowRun.to_run.is_(None), WorkflowRun.to_run > 0),
+                )
+                .order_by(WorkflowRun.id.desc())
+                .limit(limit)
+                .options(steps)
+            )
+            return [tuple(row) for row in rows]
 
     async def clear_finished(
         self, workflow_id: str, statuses: tuple[str, ...] | None = None
@@ -372,11 +397,13 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             return bool(changed)
 
     @staticmethod
-    def sync_finish(run_id: str, status: str, error: str | None = None) -> str:
+    def sync_finish(
+        run_id: str, status: str, error: str | None = None, result: dict | None = None
+    ) -> str:
         """Record the outcome, unless the run was cancelled; returns the final status."""
         over = {"finished_at": _now()}
         if WorkflowRunRepository._sync_transition(
-            run_id, ("running",), status, error=error, **over
+            run_id, ("running",), status, error=error, result=result, **over
         ):
             return status
         WorkflowRunRepository._sync_transition(run_id, ("cancelling",), "cancelled", **over)

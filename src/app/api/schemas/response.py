@@ -173,6 +173,32 @@ class NodeResultResponse(BaseSchema):
     outputs: list[dict[str, Any]] = []
 
 
+class RecentRun(BaseSchema):
+    id: Id
+    status: str
+    project_id: Id
+    project: str
+    kind: str
+    workflow_id: Id
+    workflow: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    seconds: float | None
+    to_run: int | None
+    over: int  # how many of them are done, or will not run
+    failed: int
+    node: str | None  # that which runs now, or the first that failed
+    progress: dict[str, Any] | None
+    error: str | None
+    scores: list[dict[str, Any]]  # see ``engine/outcome.py``
+
+
+class RecentRunsResponse(BaseSchema):
+    runs: list[RecentRun]
+    now: datetime
+
+
 class LeftOutNode(BaseSchema):
     name: str
     reason: str

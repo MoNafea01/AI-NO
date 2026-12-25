@@ -389,6 +389,7 @@ The most used ones; `/docs` lists them all.
 |--------|----------|-------------|
 | POST | `/api/v1/workflows/{project_id}/{id}/run` | Start a run |
 | GET | `/api/v1/workflows/runs/{run_id}/stream` | Follow a run live (server-sent events) |
+| GET | `/api/v1/workflows/runs/recent` | The latest runs of all projects: progress, scores or failure |
 | GET | `/api/v1/workflows/runs/{run_id}` | Run status |
 | POST | `/api/v1/workflows/runs/{run_id}/cancel` | Cancel; a second call stops it at once |
 | GET | `/api/v1/workflows/{project_id}/{id}/results` | Latest result of every node |

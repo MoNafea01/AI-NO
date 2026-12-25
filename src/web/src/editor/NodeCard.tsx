@@ -130,7 +130,7 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
         {data.working && (
           <>
             {" "}
-            <Elapsed since={data.working.step.started_at} run={data.working.run} />
+            <Elapsed since={data.working.step.started_at} ahead={data.working.run.ahead} />
             <Bar progress={data.working.step.progress} />
           </>
         )}

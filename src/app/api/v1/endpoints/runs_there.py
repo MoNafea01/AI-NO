@@ -25,7 +25,7 @@ _ID = "[0-9a-f-]{36}"
 # What the page needs for runs. Everything else of the server stays out of its reach.
 _ALLOWED = re.compile(
     rf"GET workflows/{_ID}/{_ID}/(results|runs)|DELETE workflows/{_ID}/{_ID}/runs"
-    rf"|GET workflows/runs/{_ID}|POST workflows/runs/{_ID}/cancel"
+    rf"|GET workflows/runs/({_ID}|recent)|POST workflows/runs/{_ID}/cancel"
 )
 
 

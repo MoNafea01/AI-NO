@@ -5,6 +5,7 @@ import os
 
 from sqlalchemy import delete, select
 
+from app.core.catalog import title
 from app.core.paths import is_within
 from app.db.sql.models.node import Node
 from app.db.sql.models.workflow import Workflow
@@ -66,6 +67,14 @@ class NodeRepository(BaseRepository[Node]):
                 query = query.where(Node.project_id == project_id)
             result = await session.execute(query)
             return result.scalar_one_or_none()
+
+    async def titles(self, node_ids: list[str]) -> dict[str, str]:
+        """What to call these nodes, by id."""
+        async with self.session_factory() as session:
+            rows = await session.execute(
+                select(Node.id, Node.node_name, Node.gui_meta).where(Node.id.in_(node_ids))
+            )
+            return {i: title(name, (look or {}).get("displayed_name")) for i, name, look in rows}
 
     async def get_inside(self, frame_id: str) -> list[Node]:
         """The nodes of a subflow used in a workflow."""

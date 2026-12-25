@@ -136,6 +136,24 @@ async def test_web_ui_is_served_next_to_the_api(tmp_path, monkeypatch):
         assert (await c.get("/")).status_code == 404
 
 
+async def make_network(flow):
+    """A small network that trains on Iris."""
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("d", "dense_layer", params={"units": 3, "activation": "softmax"})
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 3, "batch_size": 40})
+    await flow.wire(
+        ("input", "layer", "d", "layer"),
+        ("d", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+    )
+
+
 async def test_times_and_progress(make_flow, monkeypatch):
     from app.db.sql.repositories.workflow import WorkflowStepRepository
     from app.engine.nets import fit
@@ -151,20 +169,7 @@ async def test_times_and_progress(make_flow, monkeypatch):
     monkeypatch.setattr(fit, "progress_report", lambda: progress_report(0))
 
     flow = await make_flow()
-    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
-    await flow.add("input", "input_layer", params={"shape": [4]})
-    await flow.add("d", "dense_layer", params={"units": 3, "activation": "softmax"})
-    await flow.add("net", "sequential_model")
-    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
-    await flow.add("fit", "nn_fitter", params={"epochs": 3, "batch_size": 40})
-    await flow.wire(
-        ("input", "layer", "d", "layer"),
-        ("d", "layer", "net", "layer"),
-        ("net", "model", "compile", "model"),
-        ("compile", "compiled_model", "fit", "model"),
-        ("load", "X", "fit", "X"),
-        ("load", "y", "fit", "y"),
-    )
+    await make_network(flow)
 
     async def run(*changed):
         args = await flow.start(*changed)

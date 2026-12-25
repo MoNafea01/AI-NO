@@ -537,6 +537,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       following.current?.abort();
       const controller = new AbortController();
       following.current = controller;
+      void queryClient.invalidateQueries({ queryKey: ["recent-runs"] });
       let finishedSteps = -1;
       let last: Run | null = null;
       try {
@@ -569,6 +570,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       await settled();
       void queryClient.invalidateQueries({ queryKey: key });
       void queryClient.invalidateQueries({ queryKey: ["runs", wid] });
+      void queryClient.invalidateQueries({ queryKey: ["recent-runs"] });
       void queryClient.invalidateQueries({ queryKey: ["saved"] });
       void refreshResults();
       return last;
