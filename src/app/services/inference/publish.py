@@ -22,6 +22,7 @@ from app.db.sql.models.saved_node import SavedNode
 from app.engine.connections import missing_inputs, wrong_inputs
 from app.engine.exceptions import ConfigurationError, EngineError, ValidationError
 from app.engine.lineage import fingerprint, title
+from app.engine.other.inference import takes_image
 from app.engine.repositories import formats, saved
 from app.engine.repositories.db import get_sync_session
 
@@ -169,7 +170,12 @@ def check(flow_id: str) -> Check:
         made.problems = [f"{name} is not used. Connect it, or delete it" for name in unused]
         sample = answerer.request.params.get("sample")
         if not isinstance(sample, list) or all(v is None for v in sample):
-            made.problems.append("Fill in the sample row of the Request, to try the flow with it")
+            what = (
+                "Choose a sample image"
+                if takes_image(answerer.columns)
+                else "Fill in the sample row"
+            )
+            made.problems.append(f"{what} in the Request, to try the flow with it")
         else:
             answerer.answer([sample])
     except ConfigurationError:  # no PyTorch

@@ -8,7 +8,7 @@ import {
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
-import { ClassNames, RequestColumns, TrainedPicker } from "./InferenceNodes";
+import { ClassNames, RequestTakes, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { LevelField } from "./Saved";
@@ -84,7 +84,7 @@ export function Inspector(props: {
       {needsData(node) && <p className="todo-text">Choose a built-in dataset or one of your files.</p>}
 
       <Params node={node} component={component} store={store} />
-      {node.node_name === "inference_request" && <RequestColumns node={node} store={store} />}
+      {node.node_name === "inference_request" && <RequestTakes node={node} store={store} />}
       {node.node_name === "inference_trained" && <TrainedPicker node={node} store={store} />}
       {node.node_name === "inference_response" && <ClassNames node={node} store={store} />}
       <Layouts node={node} component={component} store={store} />

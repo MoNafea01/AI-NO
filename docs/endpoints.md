@@ -1,6 +1,6 @@
 # Endpoints, phase 1: design
 
-Status: approved. Parts 1 to 5 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
+Status: approved. All the parts of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
 
 Training and inference are **two separate parts** of AI-NO. A training workflow can
 make the first draft of an inference flow, but only an inference flow is ever published.
@@ -98,11 +98,25 @@ Authorization: Bearer <key>
 - `value` is what the model gave, so a class is its number. The Response node can have a name for each class. If it has, an answer
   also has `name`, such as `{"value": 0, "name": "setosa"}`, so giving names does not break programs that read `value`.
 
+**Images.** The Request takes either rows of a table or an image. An image is resized, and its values are from 0 to 1, by the
+same code as in the Data Loader, so a model gets what it was trained with. A program sends one image as the whole body:
+
+```
+POST http://127.0.0.1:8900/api/v1/predict/garbage
+Authorization: Bearer <key>
+Content-Type: image/jpeg
+
+<the file>
+```
+
+Several go in JSON, each file in base64: `{"rows": [{"image": "..."}, {"image": "..."}]}`. As in the training, the rotation that a phone
+writes in a photo is not applied. The sample of the Request is a small copy (256 pixels at most), kept in the node.
+
 | Answer | When |
 |---|---|
 | 401 | The key is missing or wrong, or there is no endpoint of that name |
 | 409 | The endpoint is stopped |
-| 413 | More than 1,000 rows |
+| 413 | More than 1,000 rows or 200 MB |
 | 422 | A column is missing or unknown, or a value is not usable. It names the row and the column |
 | 503 | The model is loading or could not answer in 30 seconds |
 

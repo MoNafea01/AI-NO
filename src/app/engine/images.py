@@ -1,5 +1,6 @@
 """Image datasets: a folder, or a zip file, with one subfolder of images per class."""
 
+import base64
 import io
 import os
 import random
@@ -15,6 +16,9 @@ EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"}
 _MAX_FILE_BYTES = 50 * 1024 * 1024
 _MAX_ARRAY_BYTES = 4 * 1024**3
 _SEED = 42
+
+
+_SAMPLE_SIDE = 256
 
 
 class ImageSet(NamedTuple):
@@ -49,6 +53,16 @@ def _list_folder(root: str) -> list[str]:
     ]
 
 
+def _pixels(content: bytes, width: int, height: int, mode: str = "RGB", formats=None) -> np.ndarray:
+    """An image as the models are given it. Training and requests must resize in one way."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(content), formats=formats) as image:
+        image.draft(mode, (width, height))  # decodes large JPEGs much faster
+        image = image.convert(mode).resize((width, height), Image.Resampling.BILINEAR)
+        return np.asarray(image, dtype=np.uint8)
+
+
 def _choose(names: list[str], per_class: int, seed: int | None = _SEED) -> list[tuple[str, str]]:
     """``(class, name)`` pairs, with at most ``per_class`` random images of each class."""
     groups: dict[str, list[str]] = {}
@@ -76,8 +90,6 @@ def load_images(
 
     ``seed`` picks which images are kept when there are more than ``per_class``.
     """
-    from PIL import Image
-
     size, per_class = int(size), int(per_class or 0)
     if not 8 <= size <= 1024:
         raise ValueError("image_size must be from 8 to 1024")
@@ -108,10 +120,7 @@ def load_images(
 
         def decode(item: tuple[str, str]) -> np.ndarray | None:
             try:
-                with Image.open(io.BytesIO(content(item[1]))) as image:
-                    image.draft("RGB", (size, size))  # decodes large JPEGs much faster
-                    image = image.convert("RGB").resize((size, size), Image.Resampling.BILINEAR)
-                    return np.asarray(image, dtype=np.uint8)
+                return _pixels(content(item[1]), size, size)
             except Exception:  # a broken image must not spoil the rest
                 return None
 
@@ -136,3 +145,52 @@ def load_images(
     number = {label: i for i, label in enumerate(classes)}
     labels = np.array([number[label] for label in kept], dtype=np.int64)
     return ImageSet(images[: len(kept)], labels, classes, len(chosen) - len(kept))
+
+
+# ── The images of requests ────────────────────────────────────────────
+
+_FORMATS = ("JPEG", "PNG", "BMP", "GIF", "WEBP")
+UNREADABLE = "it is not an image that can be read (JPEG, PNG, BMP, GIF or WebP)"
+
+
+def read_image(image: bytes | str, shape: list[int]) -> np.ndarray:
+    """The content of a file, or that in base64, as ``height × width × channels`` from 0 to 1.
+
+    A ``ValueError`` if it is something else.
+    """
+    height, width, channels = shape
+    try:
+        if isinstance(image, str):  # a page has it as "data:image/png;base64,..."
+            image = base64.b64decode(image.rpartition(",")[2], validate=True)
+        pixels = _pixels(image, width, height, "L" if channels == 1 else "RGB", _FORMATS)
+    except Exception as e:  # the libraries of the formats have errors of their own
+        raise ValueError(UNREADABLE) from e
+    return (pixels / np.float32(255)).reshape(shape)
+
+
+def _as_sample(image) -> str:
+    from PIL import Image
+
+    image.thumbnail((_SAMPLE_SIDE, _SAMPLE_SIDE), Image.Resampling.BILINEAR)
+    file = io.BytesIO()
+    image.save(file, "JPEG", quality=95)
+    return base64.b64encode(file.getvalue()).decode()
+
+
+def sample_of_file(content: bytes) -> str:
+    """An image file made small enough to be kept in a node, in base64."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(content), formats=_FORMATS) as image:
+            return _as_sample(image.convert("RGB"))
+    except Exception as e:
+        raise ValueError(UNREADABLE) from e
+
+
+def sample_of_pixels(pixels: np.ndarray) -> str:
+    """The same, from ``height × width × channels``."""
+    from PIL import Image
+
+    whole = np.rint(pixels * 255).astype(np.uint8)
+    return _as_sample(Image.fromarray(whole[..., 0] if whole.shape[-1] == 1 else whole))

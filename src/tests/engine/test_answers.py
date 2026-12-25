@@ -1,15 +1,19 @@
 """What an endpoint sends back for its rows."""
 
+import base64
+import io
 import json
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PIL import Image
 from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.svm import SVC
 
+from app.engine import images
 from app.engine.exceptions import ValidationError
 from app.services.inference.answer import Answerer
 
@@ -131,3 +135,78 @@ def test_a_flow_that_only_prepares_data():
 def test_rows_that_cannot_be_used(row, problem):
     with pytest.raises(ValidationError, match=problem):
         _respond(SVC().fit(X, Y), rows=[{"b": 0, "a": 0}, row])
+
+
+# ── Images ──
+
+
+def _file(color=(200, 30, 60), size=(90, 50), kind="JPEG", mode="RGB") -> bytes:
+    noise = np.random.default_rng(0).integers(0, 40, (size[1], size[0], 3), dtype=np.uint8)
+    file = io.BytesIO()
+    image = Image.fromarray(noise + np.array(color, dtype=np.uint8) // 2)
+    image.convert(mode).save(file, kind)
+    return file.getvalue()
+
+
+def _image(shape=(16, 16, 3)):
+    return [{"name": "photo", "type": "image", "shape": list(shape)}]
+
+
+class _Sees(_Network):
+    """Keeps what it was given."""
+
+    def predict(self, x):
+        self.saw = x
+        return np.ones((len(x), 1), dtype=np.float32)
+
+
+def test_an_image_is_prepared_as_the_data_loader_does(tmp_path):
+    (tmp_path / "red").mkdir()
+    (tmp_path / "red" / "a.jpg").write_bytes(_file())
+    trained_with = images.load_images(str(tmp_path), 16).images
+    network = _Sees(loss="mean_squared_error", layers=[], training=object())
+    text = base64.b64encode(_file()).decode()
+    flow = _flow(network, _image())
+    for row in ([_file()], [text], {"photo": f"data:image/jpeg;base64,{text}"}):
+        assert flow.respond([row]) == [{"value": 1.0}]
+        np.testing.assert_array_equal(network.saw, trained_with)
+        assert network.saw.dtype == trained_with.dtype
+
+
+def test_other_shapes_and_models_that_read_tables():
+    network = _Sees(loss="mean_squared_error", layers=[], training=object())
+    _flow(network, _image((28, 20, 1))).respond([[_file(kind="PNG", mode="RGBA")]] * 2)
+    assert network.saw.shape == (2, 28, 20, 1)
+    flat = np.random.default_rng(0).random((20, 16 * 16 * 3))
+    assert _respond(SVC().fit(flat, Y), _image(), rows=[[base64.b64encode(_file()).decode()]])
+
+
+def test_a_sample_is_small_and_looks_the_same():
+    small = images.sample_of_file(_file(size=(900, 500)))
+    with Image.open(io.BytesIO(base64.b64decode(small))) as image:
+        assert image.size == (256, 142)
+    pixels = images.read_image(_file(), [16, 16, 3])
+    again = images.read_image(images.sample_of_pixels(pixels), [16, 16, 3])
+    np.testing.assert_allclose(again, pixels, atol=0.15)
+    assert images.read_image(images.sample_of_pixels(pixels[..., :1]), [16, 16, 1]).shape[2] == 1
+
+
+@pytest.mark.parametrize(
+    "columns, row, problem",
+    [
+        (_image(), ["hello"], "Row 1: photo: it is not an image"),
+        (_image(), [b"hello"], "Row 1: photo: it is not an image"),
+        (_image(), [_file(kind="TIFF")], "Row 1: photo: it is not an image"),
+        (_image(), [_file()[:400]], "Row 1: photo: it is not an image"),
+        (_image(), [None], "Row 1: photo is missing"),
+        (_image(), [5], "Row 1: photo: it must be the file in base64"),
+        (_image(), [], "Row 1 needs one image"),
+        (COLUMNS, [_file()], "rows of a table, not an image"),
+        (_image((4, 4, 3)), [_file()], "from 8 to 1024"),
+        (_image((16, 16, 4)), [_file()], "from 8 to 1024"),
+        (_image() + COLUMNS, [_file()], "not both"),
+    ],
+)
+def test_images_that_cannot_be_used(columns, row, problem):
+    with pytest.raises(ValidationError, match=problem):
+        _flow(_Sees(loss="mean_squared_error"), columns).respond([row])

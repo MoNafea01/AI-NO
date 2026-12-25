@@ -39,6 +39,7 @@ export interface InferenceVersion {
   note: string;
   created_at: string;
   columns: string[];
+  takes_image: boolean;
   trained: string[];
 }
 /** Where other programs send their requests to an inference flow. */
@@ -75,6 +76,7 @@ export interface InferenceCheck {
 export interface InferenceDraft {
   /** Names; empty if the data could not be followed back to where it was loaded. */
   columns: string[];
+  takes_image: boolean;
   steps: string[];
   trained: string[];
   /** With `open`, the draft has a cable to connect in its place. */
@@ -594,6 +596,9 @@ async function json<T>(method: string, path: string, body?: unknown): Promise<T>
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+// Its type only says that it is an image; what kind is read from the file.
+const sentImage = (image: File) => ({ method: "POST", body: image, headers: { "Content-Type": "image/*" } });
+
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
 
 export const api = {
@@ -692,7 +697,6 @@ export const api = {
     json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
-  /** What was trained in any project, and saved. */
   /** What the model of a flow can answer, if it classifies. */
   inferenceClasses: (id: string) => json<string[]>("GET", `/inference/${id}/classes`),
   endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
@@ -700,6 +704,13 @@ export const api = {
     json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
   newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
   tryEndpoint: (id: string, rows: Cell[][]) => json("POST", `/inference/${id}/endpoint/try`, { rows }),
+  /** Sends an image as it is, as a program would. */
+  tryEndpointImage: async (id: string, image: File): Promise<unknown> =>
+    (await send(`/inference/${id}/endpoint/try`, sentImage(image))).json(),
+  /** The image, made small enough to be kept in the Request. */
+  sampleImage: async (id: string, image: File): Promise<string> =>
+    (await (await send(`/inference/${id}/sample-image`, sentImage(image))).json()).sample,
+  /** What was trained in any project, and saved. */
   trained: () => json<Trained[]>("GET", "/inference/trained"),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),
   subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),

@@ -227,8 +227,12 @@ async def test_a_table_with_text_and_gaps(client, make_flow):
         m.setattr(draft, "columns_of", lambda ref, pid: ["a", "a", "b"])
         assert draft._request(flow.pid, "x:X")["columns"][2]["name"] == "column 3"
         m.setattr(draft.EnginePersistence, "load_output", lambda ref, pid: np.zeros((2, 8, 8, 3)))
-        with pytest.raises(Exception, match="images"):
-            draft._request(flow.pid, "x:X")
+        params = draft._request(flow.pid, "x:X")
+        assert params["columns"] == [{"name": "image", "type": "image", "shape": [8, 8, 3]}]
+        for wrong in (np.zeros((2, 8, 8)), np.full((2, 8, 8, 3), 2.0), np.zeros((2, 8, 8, 5))):
+            m.setattr(draft.EnginePersistence, "load_output", lambda ref, pid: wrong)
+            with pytest.raises(Exception, match="shape|from 0 to 1|only take"):
+                draft._request(flow.pid, "x:X")
 
 
 async def test_a_new_training_updates_the_flow_made_before(client, make_flow):

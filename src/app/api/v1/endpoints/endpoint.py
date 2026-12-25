@@ -3,7 +3,9 @@
 import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
 
 from app.core.catalog import REQUEST
 from app.db.sql.models.endpoint import Endpoint
@@ -18,12 +20,24 @@ from app.services.local_edition import PREDICT
 
 from ...schemas.request import EndpointUpdate, PredictRequest
 from ...schemas.response import EndpointKeyResponse, EndpointResponse, PredictResponse
+from ._helpers import read_body
 from .inference import require_flow
 
 endpoint_router = APIRouter(prefix="/inference/{flow_id}/endpoint", tags=["inference"])
 predict_router = APIRouter(prefix="/predict", tags=["predict"])
 
 MAX_ROWS = 1000
+_MAX_BYTES = 200 * 1024 * 1024
+# What `_answer` reads, for the page with the documentation of the API.
+_TAKES = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {"schema": PredictRequest.model_json_schema()},
+            "image/*": {"schema": {"type": "string", "format": "binary"}},
+        },
+    }
+}
 
 
 def _repo(request: Request) -> EndpointRepository:
@@ -92,13 +106,13 @@ async def make_key(request: Request, flow=Depends(require_flow)):
         raise HTTPException(status_code=409, detail=str(e)) from None
 
 
-@endpoint_router.post("/try", response_model=PredictResponse)
-async def try_endpoint(request: Request, body: PredictRequest, flow=Depends(require_flow)):
+@endpoint_router.post("/try", response_model=PredictResponse, openapi_extra=_TAKES)
+async def try_endpoint(request: Request, flow=Depends(require_flow)):
     """The same answer as ``/predict``, for the user on the page of the endpoint, who has no key there."""
     found = await _repo(request).of_flow(flow.id)
     if found is None:
         raise HTTPException(status_code=409, detail="Publish a version first")
-    return await _answer(found[0], body.rows)
+    return await _answer(request, found[0])
 
 
 # ── What programs call ──
@@ -119,15 +133,26 @@ async def _require_key(
     return endpoint
 
 
-@predict_router.post("/{name}", response_model=PredictResponse)
-async def predict(body: PredictRequest, endpoint: Endpoint = Depends(_require_key)):
-    """One prediction for each row."""
-    return await _answer(endpoint, body.rows)
+@predict_router.post("/{name}", response_model=PredictResponse, openapi_extra=_TAKES)
+async def predict(request: Request, endpoint: Endpoint = Depends(_require_key)):
+    """One prediction for each row. An image can also be sent as it is, as the whole body."""
+    return await _answer(request, endpoint)
 
 
-async def _answer(endpoint: Endpoint, rows: list) -> dict:
+async def _rows(request: Request) -> list:
+    body = await read_body(request, _MAX_BYTES)
+    if request.headers.get("content-type", "").lower().startswith("image/"):
+        return [[body]]
+    try:
+        return PredictRequest.model_validate_json(body).rows
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False, include_context=False)) from None
+
+
+async def _answer(request: Request, endpoint: Endpoint) -> dict:
     if not endpoint.running:
         raise HTTPException(status_code=409, detail="The endpoint is stopped")
+    rows = await _rows(request)
     if len(rows) > MAX_ROWS:
         raise HTTPException(status_code=413, detail=f"Send at most {MAX_ROWS} rows at once")
     if not rows:

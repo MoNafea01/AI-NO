@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { api, type Endpoint } from "../api";
-import { type Cell, parseCell } from "../graph";
+import { imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
+import { IMAGE_FILES, ImagePreview } from "./InferenceNodes";
 
 const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
   ready: { word: "Ready", look: "completed" },
@@ -145,15 +146,18 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   const [answer, setAnswer] = useState<{ text: string; ms: number }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const image = imageOf(endpoint.columns);
+  const [file, setFile] = useState<{ file: File; src: string }>();
+  useEffect(() => () => URL.revokeObjectURL(file?.src ?? ""), [file]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     setError("");
     setAnswer(undefined);
-    let row: Cell[];
+    let row = endpoint.sample;
     try {
-      row = endpoint.columns.map((c, i) => {
+      if (!image) row = endpoint.columns.map((c, i) => {
         try {
           return parseCell(String(values.get(String(i)) ?? ""), c.type);
         } catch {
@@ -166,7 +170,7 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
     setBusy(true);
     const started = performance.now();
     try {
-      const made = await api.tryEndpoint(id, [row]);
+      const made = await (file ? api.tryEndpointImage(id, file.file) : api.tryEndpoint(id, [row]));
       setAnswer({ text: JSON.stringify(made, null, 2), ms: Math.round(performance.now() - started) });
     } catch (e) {
       setError(errorText(e));
@@ -178,7 +182,23 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
     <section>
       <h2>Try it</h2>
       <form onSubmit={send}>
-        <div className="try-columns">
+        {image && (
+          <label className="field">
+            Image
+            <ImagePreview src={file?.src ?? (endpoint.sample[0] ? `data:image/jpeg;base64,${endpoint.sample[0]}` : "")} />
+            <input
+              type="file"
+              accept={IMAGE_FILES}
+              onChange={(e) => {
+                const chosen = e.target.files?.[0];
+                setFile(chosen && { file: chosen, src: URL.createObjectURL(chosen) });
+                setAnswer(undefined);
+              }}
+            />
+            {!file && <small>This is the sample of the flow. Choose another image to try.</small>}
+          </label>
+        )}
+        {!image && <div className="try-columns">
           {endpoint.columns.map((c, i) => (
             <label key={c.name} className="field">
               <span dir="auto">{c.name}</span>
@@ -186,7 +206,7 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
                 inputMode={c.type === "number" ? "decimal" : undefined} />
             </label>
           ))}
-        </div>
+        </div>}
         <button className="button primary" disabled={busy || !endpoint.running}>
           {busy ? "Waiting for the answer…" : "Send"}
         </button>
@@ -227,7 +247,9 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
         ))}
       </div>
       <pre dir="ltr" tabIndex={0}>{text}</pre>
-      <p className="hint">Put your key in place of YOUR_KEY. Up to 1,000 rows can be sent at once.</p>
+      <p className="hint">Put your key in place of YOUR_KEY. {imageOf(endpoint.columns)
+        ? <>To send several images at once, send JSON with each file in base64: <code>{`{"rows": [["…"], ["…"]]}`}</code></>
+        : "Up to 1,000 rows can be sent at once."}</p>
     </section>
   );
 }

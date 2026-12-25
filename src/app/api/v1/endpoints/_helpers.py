@@ -177,6 +177,17 @@ async def require_not_running(request: Request, project_id: str, node_ids: set[s
         raise running_error()
 
 
+async def read_body(request: Request, limit: int) -> bytes:
+    body = bytearray()
+    async for part in request.stream():
+        body += part
+        if len(body) > limit:
+            raise HTTPException(
+                status_code=413, detail=f"Send at most {limit // 1024**2} MB at once"
+            )
+    return bytes(body)
+
+
 async def engine_call(call, *args, **kwargs):
     """Run a function that opens results; what is wrong becomes a response."""
     from app.engine.exceptions import EngineError, SavedNodeError
