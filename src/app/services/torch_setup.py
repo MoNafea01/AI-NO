@@ -281,10 +281,12 @@ class TorchSetup:
     def _use(self, name: str) -> None:
         from app.services.inference.serving import serving
         from app.services.local_runner import local_runner
+        from app.services.torch_process import torch_processes
 
         _write("active.txt", name)
         compute.gpu_of_this_computer.cache_clear()
         local_runner.renew_workers()  # they hold the version from before
+        torch_processes.close()
         serving.restart()
         self._remove_unused()
 

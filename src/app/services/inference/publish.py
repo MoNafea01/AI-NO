@@ -191,7 +191,7 @@ def check(flow_id: str) -> Check:
         made.problems.append(str(e))
     if not made.problems:
         made.warnings = _probably_wrong(answerer, held)
-        made.tried = _tried(flow_id, answerer)
+        made.tried = _tried(flow_id, answerer, made.nodes)
         if worse := _worse(made.tried):
             made.warnings.append(worse)
     return made
@@ -209,11 +209,29 @@ def _in_use(flow_id: str) -> InferenceVersion | None:
         return _latest(session, flow_id)
 
 
-def _tried(flow_id: str, answerer: Answerer) -> dict | None:
-    """Both are tried now, with the same examples, as those can have changed since."""
+_last_tried: dict[str, tuple] = {}  # flow -> (what was tried, how that went)
+
+
+def _tried(flow_id: str, answerer: Answerer, nodes: list[dict]) -> dict | None:
+    """How the canvas and the version in use do, with the same examples.
+
+    Publishing asks again right after the user was shown it, so the last one is remembered.
+    """
     mine = examples.of_flow(flow_id)
     if not mine:
         return None
+    version = _in_use(flow_id)
+    what = (_essence(nodes), version and version.id, [e.id for e in mine])
+    known, tried = _last_tried.get(flow_id, (None, None))
+    if known != what:
+        tried = _try(answerer, version, mine)
+        if "now" in tried:
+            _last_tried.clear()
+            _last_tried[flow_id] = (what, tried)
+    return tried
+
+
+def _try(answerer: Answerer, version: InferenceVersion | None, mine: list) -> dict:
     try:
         judged = examples.judge(answerer, mine)
     except ConfigurationError:  # no PyTorch
@@ -224,7 +242,7 @@ def _tried(flow_id: str, answerer: Answerer) -> dict | None:
         "now": examples.score(judged),
         "answers": {e.id: j for e, j in zip(mine, judged, strict=True)},
     }
-    if version := _in_use(flow_id):
+    if version:
         tried["before"] = {"number": version.number}
         try:
             earlier = examples.judge(opened(version), mine)
@@ -252,7 +270,10 @@ def _worse(tried: dict | None) -> str | None:
 
 
 def _open_canvas(flow_id: str) -> Answerer:
-    nodes, held = _read(flow_id)
+    return _open_nodes(flow_id, *_read(flow_id))
+
+
+def _open_nodes(flow_id: str, nodes: list, held: dict[str, SavedNode]) -> Answerer:
     if problems := _drawn_wrong(nodes, flow_id):
         raise ValidationError(problems)
     return Answerer(nodes, _loader(held, {}))
@@ -263,7 +284,9 @@ def try_examples(flow_id: str) -> dict:
     if not examples.of_flow(flow_id):
         return {}
     try:
-        return _tried(flow_id, _open_canvas(flow_id)) or {}
+        nodes, held = _read(flow_id)
+        answerer = _open_nodes(flow_id, nodes, held)
+        return _tried(flow_id, answerer, _as_published(nodes, held)) or {}
     except ConfigurationError:
         raise
     except EngineError as e:

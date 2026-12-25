@@ -211,6 +211,35 @@ async def test_versions_go_on_from_the_last(client, make_flow):
     assert [v["number"] for v in await _versions(flow)] == [1]
 
 
+async def test_examples_are_not_tried_again_right_after(make_flow, monkeypatch, tmp_path):
+    from app.services.inference import examples, publish
+
+    training = await make_flow()
+    await _iris(training)
+    flow = await _create(training, "predict")
+    names = [c["name"] for c in (await flow.get("Request"))["params"]["columns"]]
+    rows = [",".join(map(str, row)) for row in _raw_test_rows(training)[:12]]
+
+    def add(some):
+        content = "\n".join([",".join([*names, "kind"]), *(f"{row},0" for row in some)])
+        (tmp_path / "a.csv").write_text(content)
+        publish.add_examples(flow.pid, str(tmp_path / "a.csv"), ".csv", "")
+
+    add(rows[:10])
+    judge, tries = examples.judge, []
+    monkeypatch.setattr(examples, "judge", lambda *a: tries.append(1) or judge(*a))
+    shown = (await _check(flow))["tried"]["now"]
+    r = await _publish(flow, anyway=True)
+    assert r.status_code == 201 and r.json()["score"] == shown and len(tries) == 1
+
+    publish.try_examples(flow.pid)  # there is a version to compare with now
+    assert len(tries) == 3
+    add(rows[10:])
+    tries.clear()  # adding them tries them too
+    assert publish.try_examples(flow.pid)["now"]["total"] == shown["total"] + 2
+    assert len(tries) == 2
+
+
 async def test_only_the_owner_and_only_an_inference_flow(client, user_b, make_flow, make_inference):  # noqa: F811
     flow, training = await make_inference(), await make_flow()
     for method, tail in (("get", "check"), ("get", "versions"), ("post", "publish"), ("delete", "versions/1")):  # fmt: skip

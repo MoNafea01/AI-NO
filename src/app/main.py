@@ -19,6 +19,7 @@ from app.services.inference.serving import serving
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
 from app.services.sync import sync
+from app.services.torch_process import torch_processes
 from app.services.torch_setup import may_quit, torch_setup
 from app.services.updates import updates
 
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await sync.stop()
         torch_setup.pause()
         updates.cancel()
+        await asyncio.to_thread(torch_processes.close, now=True)
         await asyncio.to_thread(serving.stop)
         await asyncio.to_thread(monitor.stop)
         await asyncio.to_thread(local_runner.stop)
