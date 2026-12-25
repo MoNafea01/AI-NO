@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Example, InferenceVersion, Trained, Tried } from "./api";
-import { addedText, gotWorse, scoreText, seenText, whichText, worstFirst } from "./golden";
+import { addedText, byAnswer, filtered, gotWorse, insteadText, namesIn, offText, scoreText, seenText, whichText, worstFirst } from "./golden";
 
 const example = (id: string): Example => ({ id, row: null, name: id, answer: "red" });
 const all = ["a", "b", "c", "d"].map(example);
@@ -46,4 +46,26 @@ test("what got worse comes first, then what is wrong", () => {
   expect(worstFirst(all, undefined)).toBe(all);
   const numbers = tried({ a: { said: 1, off: 1 }, b: { said: 1, off: 5 }, c: { said: 1, off: 0 }, d: { said: 1, off: 2 } });
   expect(worstFirst(all, numbers).map((e) => e.id)).toEqual(["b", "d", "a", "c"]);
+});
+
+test("how it does with each right answer", () => {
+  const judged = (wanted: string, said: string) => ({ wanted, said, right: wanted === said });
+  const t = tried({ a: judged("paper", "glass"), b: judged("paper", "paper"), c: judged("glass", "glass"), d: judged("10", "2") });
+  const groups = byAnswer(t);
+  expect(groups.map((g) => [g.answer, g.right, g.total])).toEqual([["10", 0, 1], ["paper", 1, 2], ["glass", 1, 1]]);
+  expect(groups.map(insteadText)).toEqual(["Answered instead: 2 (1)", "Answered instead: glass (1)", ""]);
+  expect(namesIn(groups)).toEqual(["2", "10", "glass", "paper"]);
+
+  const shown = (filter: Parameters<typeof filtered>[2]) => filtered(all, t, filter).map((e) => e.id);
+  expect(shown({ wrong: true })).toEqual(["a", "d"]);
+  expect(shown({ wanted: "paper" })).toEqual(["a", "b"]);
+  expect(shown({ wanted: "paper", said: "glass" })).toEqual(["a"]);
+  expect(filtered(all, undefined, { wrong: true })).toBe(all);
+});
+
+test("numbers are not right or wrong", () => {
+  const t = tried({ a: { said: 1, off: 1 }, b: { said: 1, off: 5 }, c: { said: 1, off: 0 }, d: { said: 1, off: 2 } });
+  expect(byAnswer(t)).toEqual([]);
+  expect(offText(t)).toBe("Half are off by 1 or less. The worst is off by 5.");
+  expect(offText(tried({ a: { said: "x", right: true } }))).toBe("");
 });

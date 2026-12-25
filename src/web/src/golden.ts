@@ -54,3 +54,74 @@ export function worstFirst(examples: Example[], tried: Tried | undefined): Examp
   };
   return examples.map((e) => [rank(e), e] as const).sort((a, b) => b[0] - a[0]).map(([, e]) => e);
 }
+
+/** The examples with one right answer, and what was said instead. */
+export interface ByAnswer {
+  answer: string;
+  total: number;
+  right: number;
+  /** What it was mistaken for, the most often first. */
+  instead: [said: string, count: number][];
+}
+
+/** By right answer, the worst first. Empty if the answers are numbers, which are not right or wrong. */
+export function byAnswer(tried: Tried): ByAnswer[] {
+  const found = new Map<string, { total: number; right: number; instead: Map<string, number> }>();
+  for (const { wanted, said, right } of Object.values(tried.answers)) {
+    if (wanted === undefined || right === undefined) continue;
+    const one = found.get(wanted) ?? { total: 0, right: 0, instead: new Map<string, number>() };
+    found.set(wanted, one);
+    one.total++;
+    if (right) one.right++;
+    else one.instead.set(String(said), (one.instead.get(String(said)) ?? 0) + 1);
+  }
+  return [...found]
+    .map(([answer, { total, right, instead }]) => ({
+      answer,
+      total,
+      right,
+      instead: [...instead].sort((a, b) => b[1] - a[1] || inOrder(a[0], b[0])),
+    }))
+    .sort((a, b) => a.right / a.total - b.right / b.total || inOrder(a.answer, b.answer));
+}
+
+const inOrder = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
+/** Every answer that is right for an example or that was given, in order. */
+export const namesIn = (groups: ByAnswer[]): string[] =>
+  [...new Set(groups.flatMap((g) => [g.answer, ...g.instead.map(([said]) => said)]))].sort(inOrder);
+
+/** What it was mistaken for, in words. */
+export function insteadText({ instead }: ByAnswer): string {
+  const shown = instead.slice(0, 3).map(([said, count]) => `${said} (${count})`);
+  if (instead.length > 3) shown.push(`${instead.length - 3} more`);
+  return shown.length ? `Answered instead: ${shown.join(", ")}` : "";
+}
+
+/** Which examples the list shows. */
+export interface Filter {
+  wrong?: boolean;
+  wanted?: string;
+  said?: string;
+}
+
+export function filtered(examples: Example[], tried: Tried | undefined, { wrong, wanted, said }: Filter): Example[] {
+  if (!tried || (!wrong && wanted === undefined)) return examples;
+  return examples.filter((e) => {
+    const judged = tried.answers[e.id];
+    return (
+      !!judged &&
+      (!wrong || isWrong(judged)) &&
+      (wanted === undefined || judged.wanted === wanted) &&
+      (said === undefined || String(judged.said) === said)
+    );
+  });
+}
+
+/** For answers that are numbers: how far off half of them are at most, and the worst. */
+export function offText(tried: Tried): string {
+  const offs = Object.values(tried.answers).flatMap((j) => j.off ?? []).sort((a, b) => a - b);
+  if (offs.length < 2) return "";
+  const half = offs[Math.ceil(offs.length / 2) - 1]!;
+  return `Half are off by ${formatValue(half)} or less. The worst is off by ${formatValue(offs[offs.length - 1]!)}.`;
+}

@@ -86,8 +86,10 @@ async def test_versions_are_compared_with_the_same_examples(make_flow):  # noqa:
     assert tried["now"]["total"] == 49 and good > 44
     learned = tried["seen"]
     assert tried["before"] == {"number": 1, **tried["now"], "seen": learned} and learned > 30
-    setosa = {"said": "setosa", "right": True}
+    # However the user wrote the right answer, it is one class.
+    setosa = {"said": "setosa", "wanted": "setosa", "right": True}
     answers = tried["answers"]
+    assert answers[shown[0]["id"]]["wanted"] == "setosa"
     assert {k: v for k, v in answers[shown[1]["id"]].items() if k != "before"} == setosa
     # Only what neither was trained on is compared.
     assert sum("before" in a for a in answers.values()) == 49 - learned
