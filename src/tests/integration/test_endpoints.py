@@ -186,6 +186,9 @@ async def test_a_program_sends_images(make_flow):
     wrong = "multipart/form-data"
     r = await flow.c.post(ask, content=photos[1], headers={**headers, "Content-Type": wrong})
     assert r.status_code == 422, r.text
+    other = {**headers, "Content-Type": "multipart/form-data; boundary=another"}
+    r = await flow.c.post(ask, content=b"--one\r\n\r\n--one--", headers=other)
+    assert r.status_code == 422 and "cannot be read" in r.json()["detail"]
     r = await flow.c.post(ask, files={"text": (None, "hello")}, headers=headers)
     assert r.status_code == 422 and "no file" in r.json()["detail"]
 
