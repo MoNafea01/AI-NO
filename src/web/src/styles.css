@@ -785,6 +785,14 @@ tr + tr td { border-top: 1px solid var(--line); }
 .parts { display: flex; gap: 2px; height: 12px; }
 .parts i { min-width: 3px; background: var(--accent); border-radius: 3px; }
 .parts i.failed { background: var(--bad); }
+.view-images { margin: 0 0 14px; }
+.images-dialog { width: min(760px, calc(100vw - 24px)); }
+.images-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.images-dialog .example-picture { display: block; }
+.images-dialog .example-picture em { display: grid; height: 100%; place-items: center; padding: 4px; color: var(--muted); font-size: 12px; text-align: center; }
+.image-classes .strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.image-classes .example-picture { height: 90px; }
+.image-classes .parts i { display: block; }
 .legend { display: flex; gap: 14px; margin: 0; font-size: 13px; }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-inline-end: 4px; border-radius: 3px; background: var(--accent); }
 .legend i.failed { background: var(--bad); }

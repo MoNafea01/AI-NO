@@ -80,6 +80,22 @@ export interface Example {
   name: string | null;
   answer: Cell;
 }
+/** Its image is a small JPEG in base64, or null if it cannot be read. */
+export interface SmallImage {
+  name: string;
+  image: string | null;
+}
+/** A folder of images, with a few of them. */
+export interface ImageClass {
+  name: string;
+  count: number;
+  images: SmallImage[];
+}
+export interface ImageClasses {
+  classes: ImageClass[];
+  /** Images that are in no folder. */
+  outside: number;
+}
 /** What became of the examples that were given. */
 export interface Added {
   added: number;
@@ -852,6 +868,10 @@ export const api = {
   /** What the model of a flow can answer, if it classifies, and the names in its training data. */
   examples: (id: string) => json<Example[]>("GET", `/inference/${id}/examples`),
   tryExamples: (id: string) => json<Tried>("GET", `/inference/${id}/examples/tried`),
+  /** From the file that a Data Loader is set to read. */
+  imageClasses: (node: string) => json<ImageClasses>("GET", `/nodes/${node}/images`),
+  imagesOf: (node: string, of: string, start: number) =>
+    json<{ count: number; images: SmallImage[] }>("GET", `/nodes/${node}/images?${new URLSearchParams({ of, start: String(start) })}`),
   exampleImage: async (id: string, example: string): Promise<Blob> =>
     (await send(`/inference/${id}/examples/${example}/image`)).blob(),
   addExamples: async (id: string, file: File, answer: string): Promise<Added> => {
