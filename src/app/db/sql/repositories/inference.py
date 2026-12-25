@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 
 from app.core.catalog import REQUEST, RESPONSE, title
 from app.core.ids import new_id
+from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
@@ -15,16 +16,18 @@ from .base import BaseRepository
 class InferenceRepository(BaseRepository[Project]):
     model = Project
 
-    async def flows(self, user_id: str) -> list[tuple[Project, int | None]]:
-        """Newest first, each with the number of its latest version."""
+    async def flows(self, user_id: str) -> list[tuple[Project, int | None, bool | None]]:
+        """Newest first, each with the number of its latest version and whether its endpoint is on."""
         async with self.session_factory() as session:
             latest = (
                 select(func.max(InferenceVersion.number))
                 .where(InferenceVersion.project_id == Project.id)
                 .scalar_subquery()
             )
-            mine = select(Project, latest).where(
-                Project.user_id == user_id, Project.kind == "inference"
+            mine = (
+                select(Project, latest, Endpoint.running)
+                .outerjoin(Endpoint, Endpoint.project_id == Project.id)
+                .where(Project.user_id == user_id, Project.kind == "inference")
             )
             return [tuple(row) for row in await session.execute(mine.order_by(Project.id.desc()))]
 

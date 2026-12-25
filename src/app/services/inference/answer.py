@@ -37,6 +37,9 @@ _DOES = {TRANSFORMER: _transform, PREDICTOR: _predict, "feature_extractor": _fea
 assert _DOES.keys() == STEPS.keys()
 
 
+_ONE_OF_MANY = ("categorical_crossentropy", "sparse_categorical_crossentropy")
+
+
 def _dense(data: Any) -> np.ndarray:
     return data.toarray() if hasattr(data, "toarray") else np.asarray(data)
 
@@ -55,10 +58,23 @@ def _plain(value: Any, is_class: bool = False) -> Any:
     return value
 
 
+def classes_of(model: Any) -> list | None:
+    """What a model that classifies can answer; None if it gives numbers."""
+    loss = getattr(model, "loss", None)
+    if loss in _ONE_OF_MANY:
+        return list(range(model.output_shape[-1]))
+    if loss == "binary_crossentropy":
+        return [0, 1] if model.output_shape[1:] == (1,) else None
+    classes = getattr(model, "classes_", None)
+    if isinstance(classes, np.ndarray):
+        return [_plain(c, is_class=True) for c in classes]
+    return None
+
+
 def _chances(model: Any, given: Any, answers: np.ndarray) -> tuple[Any, np.ndarray] | None:
     """The classes and how likely each is, for a model that can say so."""
     loss = getattr(model, "loss", None)
-    if loss in ("categorical_crossentropy", "sparse_categorical_crossentropy"):
+    if loss in _ONE_OF_MANY:
         weights = answers.clip(1e-7)  # as its training read them
         return range(answers.shape[1]), weights / weights.sum(axis=1, keepdims=True)
     if loss == "binary_crossentropy" and answers.ndim == 2 and answers.shape[1] == 1:
@@ -107,6 +123,10 @@ class Answerer:
             raise ValidationError(["The Request does not lead to the Response. Connect them"])
         self.request = start.node
         self.columns = columns_in(self.request.params or {})
+        # What the user calls the classes. One that is not filled in yet has no name.
+        given = (response.params or {}).get("names")
+        given = given if isinstance(given, dict) else {}
+        self.names = {k: v.strip() for k, v in given.items() if isinstance(v, str) and v.strip()}
         held: dict[str, Any] = {}
         self.steps = []  # (the node, the Trained node it uses, what that holds), in order
         for passed in reversed(steps):
@@ -127,8 +147,21 @@ class Answerer:
         if self.steps:
             node, _, trained = self.steps[-1]
             if node.node_name == PREDICTOR:
-                return _predictions(trained, given, answers)
+                made = _predictions(trained, given, answers)
+                if self.names:
+                    # Next to the class: naming one must not break the programs that read it.
+                    made = [
+                        {"value": a["value"], "name": self.names.get(str(a["value"])), **a}
+                        for a in made
+                    ]
+                return made
         return [{"value": _plain(answer)} for answer in _dense(answers)]
+
+    @property
+    def classes(self) -> list | None:
+        """What the answers can be, if a model that classifies gives them."""
+        node, _, trained = self.steps[-1] if self.steps else (None, None, None)
+        return classes_of(trained) if node and node.node_name == PREDICTOR else None
 
     def _row(self, number: int, row: Any) -> Any:
         if not isinstance(row, dict):

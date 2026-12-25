@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.catalog import REQUEST
 from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.repositories.endpoint import EndpointError, EndpointRepository
 from app.services.inference.serving import (
@@ -33,15 +34,19 @@ async def _shown(request: Request, flow_id: str) -> EndpointResponse | None:
     found = await _repo(request).of_flow(flow_id)
     if found is None:
         return None
-    endpoint, number = found
+    endpoint, version = found
+    nodes = version.nodes if version else []
+    takes = next((n["params"] for n in nodes if n["node_name"] == REQUEST), {})
     state, problem = serving.state(flow_id) if endpoint.running else ("stopped", None)
     return EndpointResponse(
         name=endpoint.name,
         path=PREDICT + endpoint.name,
         running=endpoint.running,
-        version=number,
+        version=version.number if version else None,
         state=state,
         problem=problem,
+        columns=takes.get("columns", []),
+        sample=takes.get("sample", []),
     )
 
 
@@ -87,6 +92,15 @@ async def make_key(request: Request, flow=Depends(require_flow)):
         raise HTTPException(status_code=409, detail=str(e)) from None
 
 
+@endpoint_router.post("/try", response_model=PredictResponse)
+async def try_endpoint(request: Request, body: PredictRequest, flow=Depends(require_flow)):
+    """The same answer as ``/predict``, for the user on the page of the endpoint, who has no key there."""
+    found = await _repo(request).of_flow(flow.id)
+    if found is None:
+        raise HTTPException(status_code=409, detail="Publish a version first")
+    return await _answer(found[0], body.rows)
+
+
 # ── What programs call ──
 
 
@@ -108,14 +122,18 @@ async def _require_key(
 @predict_router.post("/{name}", response_model=PredictResponse)
 async def predict(body: PredictRequest, endpoint: Endpoint = Depends(_require_key)):
     """One prediction for each row."""
+    return await _answer(endpoint, body.rows)
+
+
+async def _answer(endpoint: Endpoint, rows: list) -> dict:
     if not endpoint.running:
         raise HTTPException(status_code=409, detail="The endpoint is stopped")
-    if len(body.rows) > MAX_ROWS:
+    if len(rows) > MAX_ROWS:
         raise HTTPException(status_code=413, detail=f"Send at most {MAX_ROWS} rows at once")
-    if not body.rows:
+    if not rows:
         raise HTTPException(status_code=422, detail="Send at least one row")
     try:
-        return await serving.answer(endpoint.project_id, body.rows)
+        return await serving.answer(endpoint.project_id, rows)
     except StoppedError:
         raise HTTPException(status_code=409, detail="The endpoint is stopped") from None
     except WrongRequestError as e:

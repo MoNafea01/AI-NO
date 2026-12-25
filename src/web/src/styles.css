@@ -363,6 +363,10 @@ button.sync-mark .cloud { color: var(--bad); }
 .request-columns .icon-button { width: 24px; height: 28px; padding: 0; }
 .request-columns svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .request-columns .error { grid-column: 1 / -1; }
+.class-names { display: grid; gap: 5px; margin-bottom: 12px; max-height: 320px; overflow: auto; }
+.class-names label { display: grid; grid-template-columns: minmax(28px, max-content) minmax(0, 1fr); align-items: center; gap: 10px; }
+.class-names span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.class-names input { min-width: 0; padding: 5px 7px; font-size: 13px; }
 .add-columns .field { margin-bottom: 8px; }
 .copied { display: flex; gap: 8px; }
 .copied input { flex: 1; min-width: 0; font: 12.5px/1.4 var(--mono); }
@@ -407,6 +411,26 @@ button.sync-mark .cloud { color: var(--bad); }
 .workflow-tabs .menu-items { inset-inline: 0 auto; }
 .new-workflow { width: 28px; height: 28px; color: var(--on-bar-muted); font-size: 20px; }
 .new-workflow:hover { color: var(--on-bar); }
+.workflow-tab.plain { min-width: max-content; }
+.workflow-tab.plain > a { padding-inline: 12px; }
+
+/* ── The endpoint of an inference flow ── */
+.endpoint { overflow: auto; min-height: 0; background: var(--canvas); }
+.endpoint > div { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; }
+.endpoint section { margin-bottom: 18px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.endpoint h2 { font-size: 18px; margin: 0 0 6px; }
+.endpoint h2 .run-word { margin-inline-start: 8px; }
+.endpoint p { margin: 0 0 12px; }
+.endpoint .section-title p { margin: 0; }
+.endpoint pre { margin: 10px 0; padding: 12px 14px; max-height: 380px; overflow: auto; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-m); font: 12.5px/1.55 var(--mono); }
+.endpoint .tabs { padding: 0; }
+.with-action { display: flex; align-items: end; gap: 8px; }
+.with-action > .field { flex: 1; min-width: 0; }
+.with-action > .button { margin-bottom: 12px; }
+.endpoint form ~ * { margin-top: 12px; }
+.try-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 14px; margin-top: 10px; align-items: end; }
+.try-columns span { display: block; overflow-wrap: anywhere; }
+.try-columns input { width: 100%; margin-top: 4px; font-weight: 400; }
 .undo-buttons { display: flex; flex: none; }
 .undo-buttons .icon-button { color: var(--on-bar-muted); }
 .undo-buttons .icon-button:hover:not(:disabled) { color: var(--on-bar); }

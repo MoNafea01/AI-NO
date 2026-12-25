@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { api, type InferencePublished } from "../api";
 import { errorText, FormDialog, useToast } from "../ui";
+import { KeyDialog } from "./Endpoint";
 import type { WorkflowStore } from "./useWorkflow";
 
 /** Keeps the inference flow as it is now under the next number. */
@@ -14,7 +15,14 @@ export function PublishInference({ id, store }: { id: string; store: WorkflowSto
         Publish
       </button>
       {open && <PublishDialog id={id} store={store} onFirst={setFirst} onClose={() => setOpen(false)} />}
-      {first && <KeyDialog made={first} onClose={() => setFirst(undefined)} />}
+      {first?.key && (
+        <KeyDialog
+          title={`Published version ${first.number}`}
+          address={first.endpoint?.path}
+          secret={first.key}
+          onClose={() => setFirst(undefined)}
+        />
+      )}
     </>
   );
 }
@@ -57,6 +65,7 @@ function PublishDialog({
         const made = await api.publishInference(id, note, warnings.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["inference"] });
         void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
+        void queryClient.invalidateQueries({ queryKey: ["endpoint", id] });
         if (made.key) onFirst(made);
         else toast(`Published version ${made.number}`);
       }}
@@ -93,50 +102,6 @@ function PublishDialog({
         </>
       )}
     </FormDialog>
-  );
-}
-
-function KeyDialog({ made, onClose }: { made: InferencePublished; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
-  return (
-    <dialog ref={ref} className="dialog" aria-labelledby="key-title" onClose={onClose}>
-      <h2 id="key-title">Published version {made.number}</h2>
-      <p>Programs on this computer can now ask this flow for answers, while AI-NO is open.</p>
-      <Copied label="Address" value={window.location.origin + made.endpoint!.path} />
-      <Copied label="Key" value={made.key!} />
-      <p className="todo-text">Copy the key now. It is not shown again.</p>
-      <div className="dialog-actions">
-        <button className="button primary" onClick={onClose}>
-          Done
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
-function Copied({ label, value }: { label: string; value: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    input.current!.select();
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-    } catch {
-      // It is selected, so Ctrl+C copies it.
-    }
-  }
-  return (
-    <label className="field">
-      {label}
-      <span className="copied">
-        <input ref={input} readOnly value={value} onFocus={(e) => e.target.select()} />
-        <button type="button" className="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}>
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </span>
-    </label>
   );
 }
 

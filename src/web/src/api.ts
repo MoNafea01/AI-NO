@@ -7,6 +7,8 @@ export type NodeStatus = "pending" | "running" | "completed" | "failed" | "skipp
 /** The side of a node its outputs are on. The inputs are always opposite. */
 export type Direction = "right" | "down" | "left" | "up";
 
+import type { Cell, Column } from "./graph";
+
 export interface Project {
   id: string;
   /** A subflow and an inference flow are projects of their own kind, so the same editor opens them. */
@@ -29,6 +31,8 @@ export interface Trained {
 export interface InferenceFlow extends Project {
   /** The number of its latest version; null before it is first published. */
   version: number | null;
+  /** Whether its endpoint is on; null if it has none. */
+  running: boolean | null;
 }
 export interface InferenceVersion {
   number: number;
@@ -45,6 +49,9 @@ export interface Endpoint {
   version: number | null;
   state: "stopped" | "loading" | "ready" | "failed";
   problem: string | null;
+  /** What that version takes, and a value for each. */
+  columns: Column[];
+  sample: Cell[];
 }
 
 export interface InferencePublished extends InferenceVersion {
@@ -686,6 +693,13 @@ export const api = {
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
   /** What was trained in any project, and saved. */
+  /** What the model of a flow can answer, if it classifies. */
+  inferenceClasses: (id: string) => json<string[]>("GET", `/inference/${id}/classes`),
+  endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
+  updateEndpoint: (id: string, change: { name?: string; running?: boolean }) =>
+    json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
+  newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
+  tryEndpoint: (id: string, rows: Cell[][]) => json("POST", `/inference/${id}/endpoint/try`, { rows }),
   trained: () => json<Trained[]>("GET", "/inference/trained"),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),
   subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),

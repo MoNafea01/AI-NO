@@ -53,8 +53,10 @@ async def require_flow(request: Request, flow_id: Id, user: dict = Depends(get_c
 @inference_router.get("/", response_model=list[InferenceFlowResponse])
 async def list_flows(request: Request, user: dict = Depends(get_current_user)):
     return [
-        InferenceFlowResponse.model_validate(flow).model_copy(update={"version": number})
-        for flow, number in await _repo(request).flows(user["id"])
+        InferenceFlowResponse.model_validate(flow).model_copy(
+            update={"version": number, "running": running}
+        )
+        for flow, number, running in await _repo(request).flows(user["id"])
     ]
 
 
@@ -156,6 +158,14 @@ async def check_flow(flow=Depends(require_flow)):
     from app.services.inference import publish
 
     return await engine_call(publish.preview, flow.id)
+
+
+@inference_router.get("/{flow_id}/classes", response_model=list[str])
+async def list_classes(flow=Depends(require_flow)):
+    """What the model of the flow can answer, for the user to name in the Response."""
+    from app.services.inference import publish
+
+    return await engine_call(publish.classes, flow.id)
 
 
 @inference_router.get("/{flow_id}/versions", response_model=list[InferenceVersionResponse])
