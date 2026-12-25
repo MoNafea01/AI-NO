@@ -6,6 +6,7 @@ import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
 import { EndpointVersions } from "./EndpointVersions";
 import { IMAGE_FILES, ImagePreview } from "./InferenceNodes";
+import type { WorkflowStore } from "./useWorkflow";
 
 const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
   ready: { word: "Ready", look: "completed" },
@@ -18,7 +19,7 @@ const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
 const addressOf = (path: string) => window.location.origin.replace("//localhost", "//127.0.0.1") + path;
 
 /** Where other programs reach an inference flow, and a way to try that. */
-export function EndpointPage({ id, name }: { id: string; name: string }) {
+export function EndpointPage({ id, name, store }: { id: string; name: string; store: WorkflowStore }) {
   const { data, error } = useQuery({
     queryKey: ["endpoint", id],
     queryFn: () => api.endpoint(id),
@@ -41,7 +42,7 @@ export function EndpointPage({ id, name }: { id: string; name: string }) {
           </section>
         )}
         {data && <Details id={id} endpoint={data} />}
-        {data && <EndpointVersions id={id} name={name} endpoint={data} />}
+        {data && <EndpointVersions id={id} name={name} endpoint={data} store={store} />}
       </div>
     </main>
   );

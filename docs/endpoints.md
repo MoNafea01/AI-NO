@@ -82,6 +82,12 @@ loaded. The Endpoint page lists the versions: any of them can answer instead, at
 can be copied to a new flow, which is published at once with an address and a key of its own. So two versions can answer
 side by side.
 
+**Open on the canvas** goes back to a version: its nodes and its trained models take the place of what is drawn, and Undo brings
+that back. The versions stay as they are, and publishing it again makes the next number.
+
+The **Saved result** of a Trained node lists the results of this flow first, each with its versions, their score and when it was
+saved, so models of the same name can be told apart. One that is only left in a version can be chosen too.
+
 ## Examples
 
 The **Examples** tab keeps the golden set of a flow: images or rows whose right answer the user knows, and that the model
@@ -92,7 +98,10 @@ so an answer that the flow can never give, or a missing column, is refused with 
 Publishing tries the flow with them, and the version in use too, at the same moment and with the same examples. It shows
 "Version 3: 46 of 50 right" next to version 2, and those that were right and are now wrong. A version that does worse gives
 a warning, and the user can publish it anyway. For numbers instead of classes, it compares how far off they are on average.
-Each version keeps the score it had when it was published. Without examples nothing changes.
+Without examples nothing changes.
+
+The Endpoint page shows the score of every version with the examples there are now. AI-NO keeps what each version answered to
+each example, so after examples are added it only tries the new ones, when the page is opened.
 
 An answer is kept as the user wrote it. It can be the name of a class in the Response, its name in the training data, or
 its value, so naming the classes again, or training again with another order of them, does not make it wrong.

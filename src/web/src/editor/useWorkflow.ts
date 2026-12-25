@@ -513,17 +513,34 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
   const undo = useCallback(() => void travel.current("undo"), []);
   const redo = useCallback(() => void travel.current("redo"), []);
 
-  /** Put a saved version in the place of what is on the canvas. */
-  const restore = async (version: Snapshot, name: string) => {
+  const replaceCanvas = async (name: string, to: number | null, replace: () => Promise<unknown>) => {
     await settled();
     const from = (await api.snapshots(pid, wid)).find((s) => s.is_current)?.version ?? null;
-    await api.restoreSnapshot(pid, wid, version.id);
+    await replace();
     const nodes = await api.nodes(pid, wid);
     steps.close();
-    steps.note({ name, from, to: version.version });
+    const step = steps.note({ name, from, to });
     change(() => nodes);
     void queryClient.invalidateQueries({ queryKey: ["snapshots", wid] });
     await refreshResults();
+    return step;
+  };
+  /** Put a saved version in the place of what is on the canvas. */
+  const restore = async (version: Snapshot, name: string) =>
+    void (await replaceCanvas(name, version.version, () => api.restoreSnapshot(pid, wid, version.id)));
+  /** The same for a published version of an inference flow, with what was trained for it. */
+  const openVersion = async (number: number) => {
+    try {
+      const step = await replaceCanvas(`version ${number}`, null, () => api.openInferenceVersion(pid, number));
+      void queryClient.invalidateQueries({ queryKey: ["trained"] });
+      toast(`Version ${number} is on the canvas`, {
+        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      });
+      return true;
+    } catch (e) {
+      toast(errorText(e), { tone: "bad" });
+      return false;
+    }
   };
   const nameOf = (list: Steps["done"]) => (list.length ? describeStep(list.at(-1)!, nodesQuery.data ?? []) : null);
 
@@ -682,7 +699,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
     /** Resolves once every edit made so far has reached the server. */
     settled,
     patch, resetParams, add, addAll, addSubflowAgain, connect, disconnect, showAsMarkers, setLayout, load, remove, start, cancel,
-    undo, redo, restore,
+    undo, redo, restore, openVersion,
     /** What undoing takes back and what redoing does again, or null. */
     undoable: nameOf(steps.done), redoable: nameOf(steps.undone),
     /** The server replaced nodes, so the steps made with the old ones are of no use. */

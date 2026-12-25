@@ -8,13 +8,11 @@ saved or to the training changes it.  Everything here is synchronous and can nee
 import os
 import shutil
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 
 from sqlalchemy.exc import IntegrityError
 
 from app.core import catalog
 from app.core.ids import new_id
-from app.core.storage import versions_dir
 from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.node import Node
@@ -29,6 +27,7 @@ from app.engine.repositories.db import get_sync_session
 
 from . import examples
 from .answer import Answerer
+from .versions import judged, opened, version_dir
 
 
 @dataclass
@@ -82,7 +81,8 @@ def _essence(nodes: list[dict]) -> dict:
     return {
         n["id"]: (
             n["node_name"],
-            {k: v for k, v in n["params"].items() if k != "source"},
+            # When it was saved says more of a result than its id: going back to a version copies it.
+            {k: v for k, v in n["params"].items() if k not in ("source", "saved_id")},
             n["in_ports"],
             n.get("saved_at"),
         )
@@ -233,26 +233,26 @@ def _tried(flow_id: str, answerer: Answerer, nodes: list[dict]) -> dict | None:
 
 def _try(answerer: Answerer, version: InferenceVersion | None, mine: list) -> dict:
     try:
-        judged = examples.judge(answerer, mine)
+        now = examples.judge(answerer, mine)
     except ConfigurationError:  # no PyTorch
         raise
     except EngineError as e:
         return {"problem": str(e)}
     tried = {
-        "now": examples.score(judged),
-        "answers": {e.id: j for e, j in zip(mine, judged, strict=True)},
+        "now": examples.score(now),
+        "answers": {e.id: j for e, j in zip(mine, now, strict=True)},
     }
     if version:
         tried["before"] = {"number": version.number}
         try:
-            earlier = examples.judge(opened(version), mine)
+            earlier = judged(version, mine)
         except ConfigurationError:
             raise
         except (EngineError, OSError) as e:
             tried["before"]["problem"] = str(e)
         else:
             tried["before"] |= examples.score(earlier)
-            for own, other in zip(judged, earlier, strict=True):
+            for own, other in zip(now, earlier, strict=True):
                 own["before"] = other
     return tried
 
@@ -317,6 +317,14 @@ def right_answers(flow_id: str) -> list[str] | None:
     return examples.answers_of(_open_in_use(flow_id))
 
 
+def _answers(tried: dict | None) -> dict | None:
+    """Of the canvas alone, as a version keeps them."""
+    if not (tried or {}).get("answers"):
+        return None
+    answers = tried["answers"].items()
+    return {"answers": {e: {k: v for k, v in j.items() if k != "before"} for e, j in answers}}
+
+
 def is_changed(nodes: list[dict], latest: InferenceVersion | None) -> bool:
     return latest is None or _essence(nodes) != _essence(latest.nodes)
 
@@ -362,7 +370,7 @@ def publish(flow_id: str, note: str, anyway: bool) -> str:
             project_id=flow_id,
             number=max(deleted, latest.number if latest else 0) + 1,
             note=note,
-            score=(found.tried or {}).get("now"),
+            tried=_answers(found.tried),
         )
         folder = version_dir(version)
         try:
@@ -381,16 +389,3 @@ def publish(flow_id: str, note: str, anyway: bool) -> str:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         return version.id
-
-
-def version_dir(version: InferenceVersion) -> str:
-    return os.path.join(versions_dir(version.project_id), version.id)
-
-
-def opened(version: InferenceVersion) -> Answerer:
-    """A published version, ready to answer."""
-
-    def load(node):
-        return formats.read_file(os.path.join(version_dir(version), node.file))[0]
-
-    return Answerer([SimpleNamespace(**{"file": None, **n}) for n in version.nodes], load)

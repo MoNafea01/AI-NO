@@ -91,9 +91,9 @@ export function Canvas(props: {
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
   const usesTrained = nodes.some((n) => n.node_name === "inference_trained");
-  const trained = useQuery({ ...trainedQuery, enabled: usesTrained }).data;
+  const trained = useQuery({ ...trainedQuery(store.pid), enabled: usesTrained }).data;
   const savedKinds = useMemo(
-    () => new Map([...savedKindsOf(saved ?? []), ...(trained ?? []).map((t) => [t.id, t.port_type] as const)]),
+    () => new Map([...savedKindsOf(saved ?? []), ...(trained ?? []).flatMap((t) => (t.id ? [[t.id, t.port_type] as const] : []))]),
     [saved, trained],
   );
   const usesSubflows = nodes.some(isSubflow);

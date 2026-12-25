@@ -16,6 +16,8 @@ from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_project
 from app.db.sql.repositories.endpoint import EndpointRepository
 from app.db.sql.repositories.inference import InferenceRepository
+from app.db.sql.repositories.node import NodeRepository
+from app.db.sql.repositories.workflow import WorkflowRepository
 
 from ...schemas.request import (
     InferenceCreate,
@@ -34,9 +36,17 @@ from ...schemas.response import (
     MessageResponse,
     ProjectResponse,
     SampleImageResponse,
+    SavedIdResponse,
     TrainedResponse,
 )
-from ._helpers import engine_call, nodes_in_use, read_body, running_error
+from ._helpers import (
+    engine_call,
+    nodes_in_use,
+    read_body,
+    replace_canvas,
+    require_not_running,
+    running_error,
+)
 
 inference_router = APIRouter(prefix="/inference", tags=["inference"])
 
@@ -71,11 +81,20 @@ async def create_flow(
 
 
 @inference_router.get("/trained", response_model=list[TrainedResponse])
-async def list_trained(user: dict = Depends(get_current_user)):
-    """The saved models and preprocessors that a flow can use, of all the user's projects."""
-    from app.engine.repositories import saved
+async def list_trained(
+    request: Request, flow_id: Id | None = None, user: dict = Depends(get_current_user)
+):
+    """The saved models and preprocessors that a flow can use, of all the user's projects.
 
-    return await asyncio.to_thread(saved.trained, user["id"])
+    With ``flow_id`` also those in its versions, and which version has which.
+    """
+    from app.engine.repositories import saved
+    from app.services.inference import versions
+
+    if flow_id is None:
+        return await asyncio.to_thread(saved.trained, user["id"])
+    flow = await require_flow(request, flow_id, user)
+    return await asyncio.to_thread(versions.trained, user["id"], flow.id)
 
 
 async def _require_training(project=Depends(require_project)):
@@ -156,8 +175,17 @@ async def make_sample_image(request: Request, flow=Depends(require_flow)):
 # ── Publishing ──
 
 
-def _version(version) -> dict:
-    """What the user is shown of a version."""
+async def _shown(request: Request, flow_id: str) -> list[dict]:
+    """What the user is shown of the versions, newest first."""
+    from app.services.inference import examples
+
+    mine = await asyncio.to_thread(examples.of_flow, flow_id)
+    return [_version(v, mine) for v in await _repo(request).versions(flow_id)]
+
+
+def _version(version, mine: list) -> dict:
+    from app.services.inference.versions import result
+
     nodes = version.nodes
     params = next(n["params"] for n in nodes if n["node_name"] == REQUEST)
     trained = [n for n in nodes if n["node_name"] == TRAINED]
@@ -168,8 +196,7 @@ def _version(version) -> dict:
         "columns": [c["name"] for c in params["columns"]],
         "takes_image": params["columns"][0]["type"] == "image",
         "trained": [title(TRAINED, n["gui_meta"].get("displayed_name")) for n in trained],
-        "score": version.score,
-    }
+    } | result(version, mine)
 
 
 @inference_router.get("/{flow_id}/check", response_model=InferenceCheckResponse)
@@ -190,7 +217,44 @@ async def list_classes(flow=Depends(require_flow)):
 
 @inference_router.get("/{flow_id}/versions", response_model=list[InferenceVersionResponse])
 async def list_versions(request: Request, flow=Depends(require_flow)):
-    return [_version(v) for v in await _repo(request).versions(flow.id)]
+    return await _shown(request, flow.id)
+
+
+@inference_router.post("/{flow_id}/versions/{number}/try", response_model=InferenceVersionResponse)
+async def try_version(request: Request, number: int, flow=Depends(require_flow)):
+    """Try a version with the examples it has not been tried with, and give it with its new score."""
+    from app.services.inference import versions
+
+    await engine_call(versions.try_version, flow.id, number)
+    found = next((v for v in await _shown(request, flow.id) if v["number"] == number), None)
+    if found is None:  # deleted meanwhile
+        raise HTTPException(status_code=404, detail=f"There is no version {number}")
+    return found
+
+
+@inference_router.post("/{flow_id}/versions/{number}/open", response_model=MessageResponse)
+async def open_version(request: Request, number: int, flow=Depends(require_flow)):
+    """Put a version in the place of what is on the canvas, with what was trained for it."""
+    from app.services.inference import versions
+
+    canvas = (await WorkflowRepository(request.app.state.db_client).get_by_project(flow.id))[0]
+    there = await NodeRepository(request.app.state.db_client).get_by_project(flow.id)
+    await require_not_running(request, flow.id, {n.id for n in there})
+    nodes = await engine_call(versions.canvas_of, flow.id, number)
+    # Under their own ids, so that nothing has changed since it was published.
+    await replace_canvas(request, flow.id, canvas.id, nodes, {n["id"]: n["id"] for n in nodes})
+    await WorkflowRepository(request.app.state.db_client).update(canvas.id, current_version=None)
+    return {"message": f"Version {number} is on the canvas"}
+
+
+@inference_router.post(
+    "/{flow_id}/versions/{number}/trained/{node_id}", response_model=SavedIdResponse
+)
+async def take_trained(number: int, node_id: Id, flow=Depends(require_flow)):
+    """Make what a Trained node of a version holds a saved result, which the canvas can use."""
+    from app.services.inference import versions
+
+    return {"id": (await engine_call(versions.take, flow.id, number, node_id))[node_id]}
 
 
 @inference_router.post(
@@ -215,7 +279,8 @@ async def publish_flow(request: Request, body: InferencePublish, flow=Depends(re
 
 async def _published(request: Request, flow, version_id: str) -> dict:
     """A version that was just made, which the endpoint answers with from now on."""
-    made = _version(next(v for v in await _repo(request).versions(flow.id) if v.id == version_id))
+    [version] = [v for v in await _repo(request).versions(flow.id) if v.id == version_id]
+    made = next(v for v in await _shown(request, flow.id) if v["number"] == version.number)
     if settings.is_local:
         from .endpoint import use_version
 
@@ -246,7 +311,7 @@ async def copy_version(
 @inference_router.delete("/{flow_id}/versions/{number}", response_model=MessageResponse)
 async def delete_version(request: Request, number: int, flow=Depends(require_flow)):
     """Delete a published version and its copies. Its number is not used again."""
-    from app.services.inference.publish import version_dir
+    from app.services.inference.versions import version_dir
 
     versions = await _repo(request).versions(flow.id)
     version = next((v for v in versions if v.number == number), None)

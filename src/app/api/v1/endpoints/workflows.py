@@ -16,7 +16,6 @@ from fastapi.responses import StreamingResponse
 from app.core.auth import get_current_user, may_start_run
 from app.core.ids import Id, new_id
 from app.core.ownership import require_project
-from app.core.ports import remap_port_refs
 from app.db.sql.models.workflow import Workflow
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
@@ -32,7 +31,6 @@ from app.db.sql.repositories.workflow import (
 )
 from app.engine.repositories.execution import EnginePersistence
 from app.engine.workflow_executor import DispatchError, WorkflowExecutor
-from app.services.subflows.update import unpack_strays
 
 from ...schemas.request import WorkflowCreate, WorkflowUpdate
 from ...schemas.response import (
@@ -46,6 +44,7 @@ from ._helpers import (
     build_snapshot,
     node_response,
     node_result,
+    replace_canvas,
     require_no_run,
     require_not_running,
 )
@@ -615,38 +614,10 @@ async def restore_snapshot(
 
 
 async def _apply_snapshot(request, wf_repo, project_id, workflow_id, snap):
-    """Replace a workflow's nodes with a snapshot's, remapping ids and ports.
-
-    Deletes the current nodes (and their ``.pkl`` files), recreates each snapshot entry with a fresh id, rewrites
-    port references through the id map, bumps ``current_version`` and drops the
-    execution cache.
-    """
-    node_repo = NodeRepository(request.app.state.db_client)
-    nodes = await node_repo.get_by_project(project_id)
-    workflow_nodes = [n for n in nodes if n.workflow_id == workflow_id]
-    for node in workflow_nodes:
-        await node_repo.delete_with_files(node.id, project_id)
-
-    old_to_new = {entry["id"]: new_id() for entry in snap.snapshot}
-
-    # A subflow's frame goes first, as the nodes in it refer to it.
-    for entry in sorted(snap.snapshot, key=lambda e: e.get("parent_id") is not None):
-        await node_repo.create(
-            id=old_to_new[entry["id"]],
-            node_name=entry["node_name"],
-            params=entry.get("params", {}),
-            project_id=project_id,
-            workflow_id=workflow_id,
-            in_ports=remap_port_refs(entry.get("in_ports", {}), old_to_new),
-            gui_meta=entry.get("gui_meta", {}),
-            parent_id=old_to_new.get(entry.get("parent_id")),
-            origin_id=entry.get("origin_id"),
-            status="pending",
-        )
-    await unpack_strays(request.app.state.db_client, project_id)
-
+    """Replace a workflow's nodes with a snapshot's, under new ids, and note that it is current."""
+    ids = {entry["id"]: new_id() for entry in snap.snapshot}
+    await replace_canvas(request, project_id, workflow_id, snap.snapshot, ids)
     await wf_repo.update(workflow_id, current_version=snap.version)
-    await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
     await WorkflowSnapshotRepository(request.app.state.db_client).mark_used(snap.id)
 
     return {

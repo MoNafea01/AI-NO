@@ -238,7 +238,10 @@ class InferenceVersionResponse(BaseSchema):
     columns: list[str]
     takes_image: bool
     trained: list[str]
-    score: dict[str, Any] | None  # with the examples: ``total``, and ``right`` or ``off``
+    # With the examples there are now: ``total``, and ``right`` or ``off``.
+    score: dict[str, Any] | None = None
+    problem: str | None = None  # why it could not be tried with them
+    untried: bool = False  # it has yet to be tried with some of them
 
 
 class EndpointResponse(BaseSchema):
@@ -341,12 +344,19 @@ class InferenceCheckResponse(BaseSchema):
 class TrainedResponse(BaseSchema):
     """A saved result that an inference flow can use."""
 
-    id: Id
+    id: Id | None  # null if it is only left in a version, which then has it at ``node``
+    node: Id | None = None
     name: str
     node_name: str = ""
     port_type: str  # "fitted_model" or "fitted_preprocessor"
+    versions: list[int] = []  # of the flow that asks, newest first
+    here: bool = False  # whether it belongs to that flow
     project: str | None = None  # where it is kept; null if it is in all the user's projects
     saved_at: datetime | None = None
+
+
+class SavedIdResponse(BaseSchema):
+    id: Id
 
 
 class SavedResponse(BaseSchema):

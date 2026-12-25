@@ -18,7 +18,8 @@ interface Edit {
 export interface Restored {
   name: string;
   from: number | null;
-  to: number;
+  /** Null for a published version of an inference flow, which is none of the saved ones. */
+  to: number | null;
 }
 
 /** Something that was done, with what is needed to take it back and to do it again. */

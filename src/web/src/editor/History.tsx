@@ -199,7 +199,7 @@ export function History(props: {
             </ul>
           </section>
         )}
-        {!!flowVersions.data?.length && (
+        {props.inference && !!flowVersions.data?.length && (
           <section>
             <h3>Published versions</h3>
             <ul className="history-list">
@@ -214,6 +214,13 @@ export function History(props: {
                     <small>{timeAgo(v.created_at)}</small>
                   </div>
                   <div className="snapshot-actions">
+                    <button
+                      className="button quiet"
+                      disabled={store.running}
+                      onClick={() => void store.openVersion(v.number).then((opened) => opened && onClose())}
+                    >
+                      Open on the canvas
+                    </button>
                     <button className="button danger" onClick={() => setDroppingFlow(v)}>
                       Delete
                     </button>
