@@ -1,4 +1,4 @@
-"""Refuses NaN and infinite values in the data given to a model, and says what to do."""
+"""Refuses data that a model cannot be given, and says what to do: NaN, infinite values, X without its y."""
 
 import math
 from typing import Any
@@ -51,8 +51,28 @@ def _takes_missing(model) -> bool:
     return hasattr(model, "__sklearn_tags__") and get_tags(model).input_tags.allow_nan
 
 
+def pair_problem(examples: int, answers: int) -> str:
+    return (
+        f"X has {examples} {'example' if examples == 1 else 'examples'}, but y has {answers} "
+        f"{'answer' if answers == 1 else 'answers'}. Each example needs its own answer. Check that "
+        "both come from the same part of the data, such as x_train with y_train"
+    )
+
+
+def _unpaired(x, y) -> str | None:
+    if x is None or y is None:
+        return None
+    given, answers = np.shape(x), np.shape(y)
+    # What one value or one row stands for depends on the model.
+    if len(given) < 2 or not answers or given[0] in (answers[0], math.prod(answers)):
+        return None
+    return pair_problem(given[0], answers[0])
+
+
 def data_problem(model, X=None, y=None) -> str | None:  # noqa: N803
     """Why ``model`` must not be given this data, and what to do about it; None if it is fine."""
+    if problem := _unpaired(X, y):
+        return problem
     for name, data in (("X", X), ("y", y)):
         missing, infinite = count_bad(data)
         if name == "X" and missing and _takes_missing(model):

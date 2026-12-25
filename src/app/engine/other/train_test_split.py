@@ -2,6 +2,7 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
+from ..finite import pair_problem
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 
@@ -47,6 +48,11 @@ class TrainTestSplit(BaseNode):
         """Split in a single call so every row of X stays paired with its y."""
         try:
             given = [part for part in (X, y) if part is not None]
+            if (
+                len(given) == 2
+                and (counts := [np.shape(part)[0] for part in given])[0] != counts[1]
+            ):
+                return pair_problem(*counts), None
             parts = iter(train_test_split(*given, **params))
             none = (None, None)
             return (

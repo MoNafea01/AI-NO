@@ -190,7 +190,7 @@ def test_every_batch_can_stop_the_training():
         (np.ones((4, 5)), [0, 1, 2, 0], "expects 4 per row, but X has 5"),
         (np.ones((4, 4)), [1, 2, 3, 1], "class numbers from 0 to 2, but it goes from 1 to 3"),
         (np.ones((4, 4)), ["a", "b", "c", "a"], "y contains text"),
-        (np.ones((4, 4)), [0, 1], "X has 4 rows but y has 2"),
+        (np.ones((4, 4)), [0, 1], "X has 4 examples, but y has 2 answers.*x_train with y_train"),
         (np.full((4, 4), np.nan), [0, 1, 2, 0], "no longer a number"),
     ],
 )

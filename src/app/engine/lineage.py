@@ -40,6 +40,7 @@ TRAINERS = {
     "preprocessor_fitter": (PREPROCESSOR, "Data"),
     FIT_TRANSFORM: (PREPROCESSOR, "Data"),
 }
+COMPILER = "model_compiler"
 PORTS = (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
 _STARTS = (catalog.DATA_LOADER, catalog.RESULT_LOADER, catalog.REQUEST)
 
@@ -196,5 +197,8 @@ def name_of(graph: Graph, node) -> str:
     """What to call the result of a node that trains: after what it trained."""
     if node.node_name not in TRAINERS:
         return title(node)
-    name = title(graph.source(graph.input(node, TRAINERS[node.node_name][0]))[0])
-    return "Neural network" if name == catalog.title("model_compiler") else name
+    trained, _ = graph.source(graph.input(node, TRAINERS[node.node_name][0]))
+    if trained.node_name == COMPILER:  # it only prepares the network, which is what has a name
+        trained, _ = graph.source(graph.input(trained, "model"))
+    name = title(trained)
+    return "Neural network" if name == catalog.title(catalog.NETWORK) else name
