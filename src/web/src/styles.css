@@ -803,6 +803,15 @@ tr + tr td { border-top: 1px solid var(--line); }
 .mixed td button:hover { background: var(--sunken); }
 .example-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 12px; }
 .example-filter [aria-pressed="true"] { background: var(--sunken); border-color: var(--line); }
+.changes { margin-top: 14px; }
+.changes h3 { margin: 0 0 4px; font-size: 15px; }
+.changes ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.changes li { display: grid; grid-template-columns: 1fr auto minmax(64px, auto); gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.changes li:first-child { border-top: 0; }
+.changes strong { overflow-wrap: anywhere; }
+.changes li > :last-child { text-align: end; }
+.changes .ok-text { color: var(--ok); }
+.changes .bad-text { color: var(--bad); }
 .section-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .save-example .field { max-width: 280px; }
 

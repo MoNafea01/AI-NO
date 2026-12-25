@@ -91,6 +91,34 @@ const inOrder = (a: string, b: string) => a.localeCompare(b, "en", { numeric: tr
 export const namesIn = (groups: ByAnswer[]): string[] =>
   [...new Set(groups.flatMap((g) => [g.answer, ...g.instead.map(([said]) => said)]))].sort(inOrder);
 
+/** A right answer that the flow now gives more or less often than the version in use. */
+export interface Change {
+  answer: string;
+  total: number;
+  now: number;
+  before: number;
+}
+
+/**
+ * What changed for each right answer, the largest loss first. The whole score can rise while one of them falls.
+ * Only with the examples that both are compared with, as in `unseen`.
+ */
+export function changesByAnswer(tried: Tried): { changed: Change[]; same: number } {
+  const found = new Map<string, Change>();
+  for (const { wanted, right, before } of Object.values(tried.answers)) {
+    if (wanted === undefined || right === undefined || before?.right === undefined) continue;
+    const one = found.get(wanted) ?? { answer: wanted, total: 0, now: 0, before: 0 };
+    found.set(wanted, one);
+    one.total++;
+    one.now += right ? 1 : 0;
+    one.before += before.right ? 1 : 0;
+  }
+  const all = [...found.values()];
+  const changed = all.filter((c) => c.now !== c.before);
+  changed.sort((a, b) => a.now - a.before - (b.now - b.before) || inOrder(a.answer, b.answer));
+  return { changed, same: all.length - changed.length };
+}
+
 /** What it was mistaken for, in words. */
 export function insteadText({ instead }: ByAnswer): string {
   const shown = instead.slice(0, 3).map(([said, count]) => `${said} (${count})`);

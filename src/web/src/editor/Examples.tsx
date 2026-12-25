@@ -5,6 +5,7 @@ import { formatValue, imageOf, requestOf } from "../graph";
 import {
   addedText,
   byAnswer,
+  changesByAnswer,
   type ByAnswer,
   filtered,
   type Filter,
@@ -373,7 +374,43 @@ function Scores({ tried, now }: { tried: Tried; now: string }) {
         ) : (
           <p>Every example was used to train one of the two, so they can't be compared. Add others.</p>
         ))}
+      {before && <Changes tried={tried} version={before.number} />}
     </>
+  );
+}
+
+const CHANGES_SHOWN = 6;
+
+/** The answers that it now gives right more or less often than the version in use. */
+function Changes({ tried, version }: { tried: Tried; version: number }) {
+  const { changed, same } = changesByAnswer(tried);
+  if (!changed.length) return null;
+  const shown = changed.slice(0, CHANGES_SHOWN);
+  const more = changed.length - shown.length;
+  return (
+    <div className="changes">
+      <h3>What changed since version {version}</h3>
+      <ul>
+        {shown.map((c) => (
+          <li key={c.answer}>
+            <strong dir="auto">{c.answer}</strong>
+            <span>
+              {c.now} of {c.total} right, was {c.before}
+            </span>
+            <span className={c.now < c.before ? "bad-text" : "ok-text"}>
+              {Math.abs(c.now - c.before)} {c.now < c.before ? "fewer" : "more"}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {(more > 0 || same > 0) && (
+        <p className="hint">
+          {[more > 0 && `${more} more changed.`, same > 0 && `${same === 1 ? "1 answer does" : `${same} answers do`} as before.`]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
+    </div>
   );
 }
 
