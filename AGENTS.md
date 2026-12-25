@@ -353,6 +353,8 @@ src/server/            # Not in what users install
     back from a predictor or fitter, and everything behind it must be up to date. The flow gets its own copies of what was trained,
     saved at the level of its project. `params.source` of a Trained node is the output in the training it is a copy of; `PUT` uses
     it to give the flow a newer training. The UI drops it when the user chooses another result.
+  - `services/inference/copies.py` makes a new flow from a version and publishes it at once; `PATCH …/endpoint` with `version`
+    lets another version answer.
   - `services/inference/publish.py` keeps a flow as a numbered `InferenceVersion`, with its own copies of what was trained in
     `core/storage.py::versions_dir`. `Answerer` (`answer.py`) answers rows from memory, with the same functions as the nodes;
     publishing tries the sample row with it, and serving uses it.

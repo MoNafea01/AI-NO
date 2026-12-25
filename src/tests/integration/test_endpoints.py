@@ -2,6 +2,8 @@
 
 import base64
 import io
+import json
+import sqlite3
 import time
 import zipfile
 
@@ -12,7 +14,7 @@ import pytest_asyncio
 
 from .flow import Flow
 from .test_images_and_networks import _images_zip, _network, _with_images
-from .test_inference_draft import _create, _iris
+from .test_inference_draft import _create, _iris, _open
 from .test_local_edition import Server, _clean_tables, _until  # noqa: F401
 
 SETOSA, VIRGINICA = [5.1, 3.5, 1.4, 0.2], [6.7, 3.0, 5.2, 2.3]
@@ -285,3 +287,64 @@ async def test_it_answers_again_after_a_restart(make_flow, server):
     server.kill()
     server.start()
     assert (await _ask(flow, name, key)).status_code == 200
+
+
+@pytest.mark.parametrize("old", [False, True], ids=["new", "from 0.7.1"])
+async def test_going_back_to_a_version_and_copying_it(make_flow, server, old):
+    training, flow = await make_flow()
+    made = await _publish(flow)
+    name, key = made["endpoint"]["name"], made["key"]
+    names = {"0": "zero", "1": "one", "2": "two"}
+    await flow.put("Response", params={"names": names})
+    assert (await _publish(flow))["endpoint"]["version"] == 2
+
+    async def asked(called=name, secret=key):
+        r = await _ask(flow, called, secret, [SETOSA, VIRGINICA])
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def use(number):
+        shown = (await _endpoint(flow, version=number)).json()
+        assert shown["version"] == number
+        await _ready(flow)
+
+    await _ready(flow)
+    second = await asked()
+    assert second["version"] == 2 and second["predictions"][0]["name"] == "zero"
+    await use(1)
+    first = await asked()
+    assert first["version"] == 1 and first["predictions"][0]["name"] == "setosa"
+    assert (await _endpoint(flow, version=7)).status_code == 409
+    assert (await asked())["version"] == 1  # still
+
+    if old:
+        with sqlite3.connect(server.data_dir / "aino.db") as db:
+            mine = {"p": flow.pid.replace("-", "")}
+            found = db.execute(
+                "select id, nodes from inference_versions where project_id = :p", mine
+            )
+            for version, nodes in found.fetchall():
+                nodes = [{k: v for k, v in n.items() if k != "saved"} for n in json.loads(nodes)]
+                db.execute(
+                    "update inference_versions set nodes = ? where id = ?",
+                    (json.dumps(nodes), version),
+                )
+        db.close()
+    # What the flow holds now does not matter.
+    await flow.c.delete(f"/api/v1/projects/{training.pid}")
+    at = f"/api/v1/inference/{flow.pid}/versions"
+    assert (await flow.c.post(f"{at}/9/copy", json={"name": "None"})).status_code == 404
+    r = await flow.c.post(f"{at}/2/copy", json={"name": "Side by side"})
+    assert r.status_code == 201, r.text
+    copy = r.json()
+    assert copy["number"] == 1 and copy["note"] == "Copied from Iris Flowers!, version 2"
+    assert copy["endpoint"]["name"].startswith("side-by-side") and copy["key"] != key
+    await flow.c.delete(f"/api/v1/projects/{flow.pid}")
+    mine = await asked(copy["endpoint"]["name"], copy["key"])
+    assert mine["predictions"] == second["predictions"]
+    # It is a flow like others: it can be run, and has nothing new to publish.
+    other = await _open(flow, copy["id"])
+    status, _ = await other.run()
+    assert status == "completed"
+    check = (await flow.c.get(f"/api/v1/inference/{other.pid}/check")).json()
+    assert check["changed"] is False and check["problems"] == []

@@ -354,7 +354,7 @@ function Bench(props: {
           )}
         </div>
       </header>
-      {onEndpoint ? <EndpointPage id={pid} /> : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
+      {onEndpoint ? <EndpointPage key={pid} id={pid} name={project.name} /> : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
           <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
         )}
@@ -439,7 +439,7 @@ function Bench(props: {
         )}
       </div>}
       <SendFiles store={store} />
-      {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
+      {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference && !hasEndpoint} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
 }

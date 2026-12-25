@@ -233,6 +233,10 @@ class InferencePublishResponse(InferenceVersionResponse):
     key: str | None = None  # only with the first version
 
 
+class InferenceCopyResponse(InferencePublishResponse):
+    id: Id  # of the new flow
+
+
 class PredictResponse(BaseSchema):
     predictions: list[dict[str, Any]]
     version: int

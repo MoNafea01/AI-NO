@@ -4,6 +4,7 @@ import { api, type Endpoint } from "../api";
 import { imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
+import { EndpointVersions } from "./EndpointVersions";
 import { IMAGE_FILES, ImagePreview } from "./InferenceNodes";
 
 const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
@@ -17,7 +18,7 @@ const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
 const addressOf = (path: string) => window.location.origin.replace("//localhost", "//127.0.0.1") + path;
 
 /** Where other programs reach an inference flow, and a way to try that. */
-export function EndpointPage({ id }: { id: string }) {
+export function EndpointPage({ id, name }: { id: string; name: string }) {
   const { data, error } = useQuery({
     queryKey: ["endpoint", id],
     queryFn: () => api.endpoint(id),
@@ -40,6 +41,7 @@ export function EndpointPage({ id }: { id: string }) {
           </section>
         )}
         {data && <Details id={id} endpoint={data} />}
+        {data && <EndpointVersions id={id} name={name} endpoint={data} />}
       </div>
     </main>
   );
@@ -248,7 +250,7 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
       </div>
       <pre dir="ltr" tabIndex={0}>{text}</pre>
       <p className="hint">Put your key in place of YOUR_KEY. {imageOf(endpoint.columns)
-        ? <>To send several images at once, send JSON with each file in base64: <code>{`{"rows": [["…"], ["…"]]}`}</code></>
+        ? "To send several images at once, send them as the files of a form (form-data)."
         : "Up to 1,000 rows can be sent at once."}</p>
     </section>
   );

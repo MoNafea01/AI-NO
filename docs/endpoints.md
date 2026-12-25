@@ -78,7 +78,9 @@ went through: the model was saved before AI-NO kept this, or there is a node suc
 
 Publishing makes the next numbered version, which never changes, as for subflows. It has its own copy of the trained
 models, so training again, or deleting what was saved, changes nothing. The endpoint uses the new version once it is
-loaded. Going back to an earlier one, and a golden set that each version must pass, are phase 2.
+loaded. The Endpoint page lists the versions: any of them can answer instead, at the same address and with the same key, and any
+can be copied to a new flow, which is published at once with an address and a key of its own. So two versions can answer
+side by side. A golden set that each version must pass is phase 2.
 
 ## Requests
 
@@ -153,7 +155,7 @@ The flows and endpoints are not synced in phase 1. Deleting a training project l
 
 - **Inference**, a third tab next to Projects and Subflows: name, version, on or stopped.
 - **Its editor**: the one of a workflow, with only the nodes above, and **Try** and **Publish** instead of Run.
-- **Endpoint**, a tab in that editor: the address, a form to try it, an example for Python, curl and PowerShell, new key, stop.
+- **Endpoint**, a tab in that editor: the address, a form to try it, an example for Python, curl and PowerShell, new key, stop, and the versions.
   The form asks the version that answers programs, not what is on the canvas, and needs no key.
 
 ## Order of work
@@ -169,6 +171,6 @@ Each is a branch and a pull request of its own:
 
 ## Not in phase 1
 
-Going back to a version and golden sets (2), monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
+Golden sets (2), monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
 server, models trained somewhere else, and data drift, which needs numbers about the training data. A public server also
 needs isolation, limits and a host that keeps processes running, which Vercel does not.

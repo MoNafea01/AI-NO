@@ -180,6 +180,7 @@ class InferencePublish(BaseSchema):
 class EndpointUpdate(BaseSchema):
     name: str | None = Field(None, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=60)
     running: bool | None = None
+    version: int | None = None  # the number of the one that answers
 
 
 class PredictRequest(BaseSchema):

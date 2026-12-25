@@ -61,6 +61,10 @@ export interface InferencePublished extends InferenceVersion {
   /** Only with the first version, and never shown again. */
   key: string | null;
 }
+export interface InferenceCopied extends InferencePublished {
+  /** Of the new flow. */
+  id: string;
+}
 
 export interface InferenceCheck {
   next_version: number;
@@ -700,7 +704,10 @@ export const api = {
   /** What the model of a flow can answer, if it classifies, and the names in its training data. */
   inferenceClasses: (id: string) => json<Record<string, string>>("GET", `/inference/${id}/classes`),
   endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
-  updateEndpoint: (id: string, change: { name?: string; running?: boolean }) =>
+  /** A new flow from a version, published at once, so it has an address and a key of its own. */
+  copyInferenceVersion: (id: string, number: number, name: string) =>
+    json<InferenceCopied>("POST", `/inference/${id}/versions/${number}/copy`, { name }),
+  updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
     json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
   newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
   tryEndpoint: (id: string, rows: Cell[][]) => json("POST", `/inference/${id}/endpoint/try`, { rows }),

@@ -67,6 +67,9 @@ def _as_published(nodes: list, held: dict[str, SavedNode]) -> list[dict]:
         }
         if row := held.get(n.id):
             node["saved_at"] = row.saved_at.isoformat()  # a Saver can replace what it saved
+            # For a copy of the version, see ``copies.py``.
+            about = {"node_name": row.node_name, "params": row.params, "trained_on": row.trained_on}
+            node["saved"] = about
         kept.append(node)
     return kept
 
