@@ -63,6 +63,20 @@ input:not([type="checkbox"]), select, textarea {
   padding: 7px 10px;
 }
 textarea { resize: vertical; }
+input[type="file"] { padding: 5px; color: var(--muted); cursor: pointer; }
+input[type="file"]::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: max(0px, calc(var(--radius-s) - 4px));
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type="file"]:hover::file-selector-button { border-color: var(--muted); }
+input[type="file"]:disabled, input[type="file"]:disabled::file-selector-button { cursor: default; opacity: 0.6; }
 [aria-invalid="true"] { border-color: var(--bad) !important; }
 .field { display: block; margin-bottom: 12px; font-weight: 550; }
 .field > input:not([type="checkbox"]), .field > select, .field > textarea { margin-top: 4px; font-weight: 400; }

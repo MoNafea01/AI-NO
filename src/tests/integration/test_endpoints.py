@@ -114,10 +114,11 @@ async def test_names_for_the_classes_and_the_page(make_flow):
     _, flow = await make_flow(net=True)
     at = f"/api/v1/inference/{flow.pid}"
     assert (await flow.c.post(f"{at}/endpoint/try", json={"rows": [SETOSA]})).status_code == 409
-    assert (await flow.c.get(f"{at}/classes")).json() == ["0", "1", "2"]
-    await flow.put(
-        "Response", params={"names": {"0": "setosa", "1": "versicolor", "2": "virginica"}}
-    )
+    assert (await flow.c.get(f"{at}/classes")).json() == {
+        "0": "setosa",
+        "1": "versicolor",
+        "2": "virginica",
+    }
     made = await _publish(flow)
     shown = made["endpoint"]
     assert [c["type"] for c in shown["columns"]] == ["number"] * 4 and len(shown["sample"]) == 4
@@ -151,7 +152,8 @@ async def test_a_program_sends_images(make_flow):
     assert params["columns"] == [{"name": "image", "type": "image", "shape": [16, 16, 3]}]
     await flow.put("Request", params={**params, "sample": [r.json()["sample"]]})
     assert (await flow.c.post(f"{at}/sample-image", content=b"text")).status_code == 422
-    await flow.put("Response", params={"names": {"0": "blue", "1": "green", "2": "red"}})
+    names = (await flow.get("Response"))["params"]["names"]
+    assert names == {"0": "blue", "1": "green", "2": "red"}  # the folders
 
     made = await _publish(flow)
     assert made["takes_image"] and made["endpoint"]["columns"] == params["columns"]

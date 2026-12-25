@@ -99,8 +99,9 @@ class EnginePersistence:
                     "node_data": save_path,
                     "preview": build_preview(node) if save_path else [],
                 }
-                if payload.get("columns"):
-                    payload_content["columns"] = payload["columns"]
+                for names in ("columns", "classes"):
+                    if payload.get(names):
+                        payload_content[names] = payload[names]
                 gui_meta = {
                     "location_x": location_x,
                     "location_y": location_y,
