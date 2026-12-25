@@ -26,6 +26,18 @@ export interface Trained {
   project: string | null;
 }
 
+/** What an inference flow made from a training workflow would have. */
+export interface InferenceDraft {
+  /** Names; empty if the data could not be followed back to where it was loaded. */
+  columns: string[];
+  steps: string[];
+  trained: string[];
+  /** With `open`, the draft has a cable to connect in its place. */
+  left_out: { name: string; reason: string; open: boolean }[];
+  /** Those made here before, with what was trained that each does not use. */
+  flows: { id: string; name: string; missing: string[] }[];
+}
+
 /** A project in the list, with what the nodes of its workflows use. */
 export interface ListedProject extends Project {
   models: string[];
@@ -622,6 +634,13 @@ export const api = {
 
   inferenceFlows: () => json<Project[]>("GET", "/inference/"),
   createInference: (name: string, description = "") => json<Project>("POST", "/inference/", { name, description }),
+  inferenceDraft: (pid: string, wid: string, node_id: string) =>
+    json<InferenceDraft>("POST", `/inference/from-training/preview${query({ project_id: pid, workflow_id: wid })}`, { node_id }),
+  inferenceFromTraining: (pid: string, wid: string, node_id: string, name: string) =>
+    json<Project>("POST", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, name }),
+  /** Gives a flow made here before what was trained since. */
+  updateInference: (pid: string, wid: string, node_id: string, flow_id: string) =>
+    json<Project>("PUT", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
   /** What was trained in any project, and saved. */
   trained: () => json<Trained[]>("GET", "/inference/trained"),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),

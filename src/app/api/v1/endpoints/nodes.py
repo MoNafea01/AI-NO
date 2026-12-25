@@ -1,10 +1,8 @@
 """Node CRUD + I/O endpoints."""
 
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -38,6 +36,7 @@ from ...schemas.response import (
 )
 from ._helpers import (
     create_pending_node,
+    engine_call,
     node_response,
     node_result,
     nodes_in_use,
@@ -141,26 +140,6 @@ async def clear_workflow_nodes(
 # ── Saved results ──
 
 
-async def _saved(call, *args, **kwargs):
-    """Run one of the engine's saved-node functions; what is wrong becomes a response."""
-    from app.engine.exceptions import EngineError, SavedNodeError
-    from app.engine.repositories.saved import NameTakenError, UsedElsewhereError
-    from app.services.torch_process import with_torch
-
-    try:
-        return await asyncio.to_thread(with_torch, call, *args, **kwargs)
-    except SavedNodeError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except UsedElsewhereError as exc:
-        detail = {"message": str(exc), "used_in": exc.used_in}
-        raise HTTPException(status_code=409, detail=jsonable_encoder(detail)) from exc
-    except NameTakenError as exc:
-        detail = {"message": str(exc), "by_saver": exc.by_saver, "suggestion": exc.suggestion}
-        raise HTTPException(status_code=409, detail=detail) from exc
-    except EngineError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 async def _check_place(request: Request, body: SavedPlace, user: dict) -> None:
     if body.project_id is None:
         raise HTTPException(status_code=400, detail="project_id is required")
@@ -182,7 +161,7 @@ async def list_saved(
     """
     from app.engine.repositories import saved
 
-    return await _saved(saved.listing, user["id"], project_id, workflow_id)
+    return await engine_call(saved.listing, user["id"], project_id, workflow_id)
 
 
 @nodes_router.post("/saved", response_model=SavedResponse, status_code=status.HTTP_201_CREATED)
@@ -196,7 +175,7 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
     from app.engine.repositories import saved
 
     await _check_place(request, body, user)
-    saved_id = await _saved(
+    saved_id = await engine_call(
         saved.save,
         body.project_id,
         body.node,
@@ -207,7 +186,7 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
         replace=body.replace,
         ports=body.ports,
     )
-    listed = await _saved(saved.listing, user["id"], body.project_id, body.workflow_id)
+    listed = await engine_call(saved.listing, user["id"], body.project_id, body.workflow_id)
     return next(s for s in listed if s["id"] == saved_id)
 
 
@@ -215,7 +194,7 @@ async def save_result(request: Request, body: SavedCreate, user: dict = Depends(
 async def download_saved(saved_id: Id, user: dict = Depends(get_current_user)):
     from app.engine.repositories import saved
 
-    file, name, temporary = await _saved(saved.download, user["id"], saved_id)
+    file, name, temporary = await engine_call(saved.download, user["id"], saved_id)
     after = BackgroundTask(saved.remove_files, [file]) if temporary else None
     return FileResponse(file, filename=name, background=after)
 
@@ -228,7 +207,7 @@ async def move_saved(
     from app.engine.repositories import saved
 
     await _check_place(request, body, user)
-    return await _saved(
+    return await engine_call(
         saved.move, user["id"], saved_id, body.level, body.project_id, body.workflow_id
     )
 
@@ -242,7 +221,7 @@ async def copy_saved(
     from app.engine.repositories import saved
 
     await _check_place(request, body, user)
-    return await _saved(
+    return await engine_call(
         saved.copy, user["id"], saved_id, body.name, body.level, body.project_id, body.workflow_id
     )
 
@@ -252,7 +231,7 @@ async def delete_saved(saved_id: Id, user: dict = Depends(get_current_user)):
     """Forget it. Its file goes too, unless it is in a folder of the user's own."""
     from app.engine.repositories import saved
 
-    await _saved(saved.delete, user["id"], saved_id)
+    await engine_call(saved.delete, user["id"], saved_id)
     return MessageResponse(message="Saved result deleted")
 
 
@@ -283,7 +262,7 @@ async def download_result(
     from app.engine.repositories import saved
 
     name = (node.gui_meta or {}).get("displayed_name") or node.node_name
-    file, name = await _saved(saved.download_result, node.project_id, node.id, port, name)
+    file, name = await engine_call(saved.download_result, node.project_id, node.id, port, name)
     return FileResponse(file, filename=name, background=BackgroundTask(saved.remove_files, [file]))
 
 

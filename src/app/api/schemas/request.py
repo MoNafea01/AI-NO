@@ -157,6 +157,20 @@ class InferenceCreate(SubflowCreate):
     pass
 
 
+class InferenceSource(BaseSchema):
+    """The Model Predictor of a training workflow, or the node that trained its model."""
+
+    node_id: Id
+
+
+class InferenceFromTraining(InferenceCreate, InferenceSource):
+    pass
+
+
+class InferenceUpdate(InferenceSource):
+    flow_id: Id
+
+
 class SubflowCopy(SubflowCreate):
     """What to copy: a published version, one saved in the history, or what is drawn now."""
 

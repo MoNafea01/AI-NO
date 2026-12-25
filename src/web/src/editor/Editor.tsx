@@ -411,6 +411,7 @@ function Bench(props: {
             store={store}
             onDuplicate={() => void duplicate(node)}
             canSave={!isInference}
+            inferenceName={project.kind === "project" ? project.name : undefined}
           />
         )}
       </div>

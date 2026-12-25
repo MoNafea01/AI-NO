@@ -349,6 +349,10 @@ src/server/            # Not in what users install
   - `inference_request` names the columns a program sends, with a sample row for "Try" (an ordinary run), `inference_trained`
     holds a saved fitted model or preprocessor (`params.saved_id`), `inference_response` is the answer. One Request and one
     Response at most.
+  - `services/inference/draft.py` (`/inference/from-training`, "Create inference flow") makes the first draft: it follows the data
+    back from a predictor or fitter, and everything behind it must be up to date. The flow gets its own copies of what was trained,
+    saved at the level of its project. `params.source` of a Trained node is the output in the training it is a copy of; `PUT` uses
+    it to give the flow a newer training. The UI drops it when the user chooses another result.
   - It uses saved results of any project. Deleting that project, or its workflow, moves what is used to the level `user`
     (`saved.release`).
   - They are only on this computer: `store.designs` and `sync._only_here` leave them out, and the web version hides the tab.

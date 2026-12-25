@@ -1,6 +1,6 @@
 # Endpoints, phase 1: design
 
-Status: proposed, nothing is built. Scope: an inference flow answers requests on the user's own computer.
+Status: approved. Parts 1 and 2 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
 
 Training and inference are **two separate parts** of AI-NO. A training workflow can
 make the first draft of an inference flow, but only an inference flow is ever published.
@@ -36,8 +36,8 @@ AI-NO follows the data back from the chosen node to where it was loaded, and cop
 - Doing it again after a new training offers two choices: a new flow, or only the new trained results in the flow that was made
   before, which keeps the user's changes. Either way, the endpoint changes only with Publish.
 
-Following the data back was tried on Iris from the Model Predictor, with an SVC and a network, scaled before and after the
-split. In all four cases the steps gave the raw rows the same predictions as the run. Starting at a fitter was not tried yet.
+The tests make drafts from Iris, from the Model Predictor and from the fitter, with an SVC and a network, scaled before and
+after the split. In all of them the draft gives raw rows the same predictions as the training did.
 
 ## The nodes of an inference flow
 

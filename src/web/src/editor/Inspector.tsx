@@ -7,6 +7,7 @@ import {
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
+import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
 import { RequestColumns, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
@@ -40,10 +41,13 @@ export function Inspector(props: {
   onDuplicate: () => void;
   /** Whether its result can be saved for a Loader. */
   canSave: boolean;
+  /** What to call an inference flow made from here; without it, none can be made. */
+  inferenceName?: string;
 }) {
   const { node, component, store } = props;
-  const { canRun } = useAccount();
+  const { canRun, isLocal } = useAccount();
   const [saving, setSaving] = useState(false);
+  const [creating, setCreating] = useState(false);
   const result = store.results.get(node.id);
   const kind = component?.displayed_name ?? node.node_name;
   const name = node.gui_meta?.displayed_name;
@@ -116,6 +120,16 @@ export function Inspector(props: {
             Run from here
           </button>
         )}
+        {props.inferenceName && isLocal && store.place === "here" && CAN_START_INFERENCE.includes(node.node_name) && (
+          <button
+            className="button"
+            disabled={store.running}
+            title="Makes a flow that answers new data with what was trained here"
+            onClick={() => setCreating(true)}
+          >
+            Create inference flow
+          </button>
+        )}
         {!isInferenceEnd(node) && (
           <button className="button quiet" onClick={props.onDuplicate}>
             Duplicate
@@ -136,6 +150,9 @@ export function Inspector(props: {
         </button>
       </footer>
 
+      {creating && (
+        <CreateInference nodeId={node.id} name={props.inferenceName!} store={store} onClose={() => setCreating(false)} />
+      )}
       {saving && (
         <SaveResult
           nodeId={node.id}
