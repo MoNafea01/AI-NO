@@ -2,6 +2,19 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.7.0
+
+Use what you trained: other programs send data to your model and get its answer.
+
+- Inference, a new tab next to Projects and Subflows, holds flows that only answer and never train. Create inference flow, on a node that trained a model or predicts, makes one with only the steps a request needs and copies of what was trained
+- Try answers a sample first. Publish then keeps the flow as a numbered version, and warns you if it prepares the data in another way than the training did
+- A published flow has an address and a key. Programs on this computer can ask it while AI-NO is open, and a training that is running does not hold it up
+- The Endpoint tab lets you try it, stop it, rename it or make a new key, and has examples for Python, curl and PowerShell
+- A request can be rows of a table or an image. Images are resized as they were in the training
+- Give the classes names in the Response, and an answer says "setosa" next to 0
+- Training again or deleting the project changes nothing for programs until you publish again
+- Inference flows stay on this computer for now: they are not synced
+
 ## 0.6.1
 
 Saving networks works in the installed app, and you can update while you work offline.
