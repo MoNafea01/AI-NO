@@ -122,6 +122,8 @@ async def test_names_for_the_classes_and_the_page(make_flow):
     made = await _publish(flow)
     shown = made["endpoint"]
     assert [c["type"] for c in shown["columns"]] == ["number"] * 4 and len(shown["sample"]) == 4
+    r = await flow.c.post(f"{at}/endpoint/try", content=b"\xff\xd8 a photo, but it takes rows")
+    assert r.status_code == 422, r.text
     r = await flow.c.post(f"{at}/endpoint/try", json={"rows": [SETOSA]})
     assert r.json() == (await _ask(flow, shown["name"], made["key"])).json()
     answer = r.json()["predictions"][0]
@@ -169,10 +171,42 @@ async def test_a_program_sends_images(make_flow):
         [alone] = r.json()["predictions"]
         assert alone["name"] == "blue"
         assert alone["probabilities"] == pytest.approx(together[0]["probabilities"], abs=1e-5)
+    # As the files of a form, or without saying that it is an image.
+    ask = f"/api/v1/predict/{name}"
+    form = [("file", (f"{i}.png", p, "image/png")) for i, p in enumerate(photos)]
+    r = await flow.c.post(ask, files=form, headers=headers)
+    assert r.status_code == 200, r.text
+    assert [a["name"] for a in r.json()["predictions"]] == ["blue", "green", "red"]
+    for kind in ("application/json", "application/octet-stream", ""):
+        r = await flow.c.post(ask, content=photos[1], headers={**headers, "Content-Type": kind})
+        assert r.status_code == 200, r.text
+        assert r.json()["predictions"][0]["name"] == "green"
+    wrong = "multipart/form-data"
+    r = await flow.c.post(ask, content=photos[1], headers={**headers, "Content-Type": wrong})
+    assert r.status_code == 422, r.text
+    r = await flow.c.post(ask, files={"text": (None, "hello")}, headers=headers)
+    assert r.status_code == 422 and "no file" in r.json()["detail"]
+
     r = await flow.c.post(path, content=b"text", headers=sent)
     assert r.status_code == 422 and "not an image" in r.json()["detail"]
     r = await flow.c.post(path, content=b"{}")
     assert r.status_code == 422 and r.json()["detail"][0]["loc"][-1] == "rows"
+
+    # Trained again with images of another size: the flow asks for that size, with the same sample.
+    await training.put("load", params={"dataset_path": "shots.zip", "image_size": 20})
+    await training.put("input", params={"shape": [20, 20, 3]})
+    status, steps = await training.run()
+    assert status == "completed", steps
+    sample = (await flow.get("Request"))["params"]["sample"]
+    here = f"/api/v1/inference/from-training?project_id={training.pid}&workflow_id={training.wid}"
+    body = {"node_id": training.ids["fit"], "flow_id": flow.pid}
+    r = await training.c.put(here, json=body, headers=training.h)
+    assert r.status_code == 200, r.text
+    params = (await flow.get("Request"))["params"]
+    assert params["columns"] == [{"name": "image", "type": "image", "shape": [20, 20, 3]}]
+    assert params["sample"] == sample
+    status, steps = await flow.run()
+    assert status == "completed", steps
 
 
 async def test_what_a_program_is_told(make_flow, server):

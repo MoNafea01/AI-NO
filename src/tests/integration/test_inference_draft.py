@@ -349,3 +349,29 @@ async def test_names_of_the_classes_follow_the_training(client, make_flow):
     loaded("data loaded: my.csv")
     assert await updated() == {"0": "blue, sea", "1": "versicolor", "2": "red"}
     assert class_names_of(f"{flow.ids['scale']}:transformed_data", flow.pid) is None
+
+
+async def test_the_request_follows_the_columns_of_the_training(client, make_flow):
+    flow = await make_flow()
+    await _iris(flow)
+    made = await _create(flow, "predict")
+    params = (await made.get("Request"))["params"]
+    mine = [{**c, "name": f"my {i}"} for i, c in enumerate(params["columns"])]
+    await made.put("Request", params={**params, "columns": mine})
+    body = {"node_id": flow.ids["predict"], "flow_id": made.pid}
+
+    async def updated():
+        r = await client.put(_here(flow), json=body, headers=flow.h)
+        assert r.status_code == 200, r.text
+        return (await made.get("Request"))["params"]
+
+    # The names are the user's own while the columns are the same.
+    assert await updated() == {**params, "columns": mine}
+
+    await flow.put("load", params={"dataset_name": "digits"})
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    params = await updated()
+    assert len(params["columns"]) == len(params["sample"]) == 64
+    status, steps = await made.run()
+    assert status == "completed", steps

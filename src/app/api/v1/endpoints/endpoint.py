@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.core.catalog import REQUEST
 from app.db.sql.models.endpoint import Endpoint
@@ -35,6 +36,14 @@ _TAKES = {
         "content": {
             "application/json": {"schema": PredictRequest.model_json_schema()},
             "image/*": {"schema": {"type": "string", "format": "binary"}},
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "image": {"type": "array", "items": {"type": "string", "format": "binary"}}
+                    },
+                }
+            },
         },
     }
 }
@@ -135,18 +144,51 @@ async def _require_key(
 
 @predict_router.post("/{name}", response_model=PredictResponse, openapi_extra=_TAKES)
 async def predict(request: Request, endpoint: Endpoint = Depends(_require_key)):
-    """One prediction for each row. An image can also be sent as it is, as the whole body."""
+    """One prediction for each row. Images can also be sent as they are: one as the whole body, or
+    any number as the files of a form."""
     return await _answer(request, endpoint)
+
+
+async def _files(request: Request, body: bytes) -> list:
+    """The files of a form, whatever their fields are called."""
+
+    async def once():
+        yield body
+
+    try:
+        form = await MultiPartParser(request.headers, once(), max_files=MAX_ROWS).parse()
+    except (MultiPartException, KeyError) as e:  # KeyError: the header has no boundary
+        raise HTTPException(status_code=422, detail=f"This form cannot be read: {e}") from None
+    try:
+        files = [value for _, value in form.multi_items() if not isinstance(value, str)]
+        if not files:
+            raise HTTPException(status_code=422, detail="The form has no file. Send an image")
+        return [[await file.read()] for file in files]
+    finally:
+        await form.close()
+
+
+def _is_text(body: bytes) -> bool:
+    try:
+        body.decode()
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 async def _rows(request: Request) -> list:
     body = await read_body(request, _MAX_BYTES)
-    if request.headers.get("content-type", "").lower().startswith("image/"):
+    kind = request.headers.get("content-type", "").lower()
+    if kind.startswith("multipart/form-data"):
+        return await _files(request, body)
+    # Some programs send a file without saying what it is. JSON is always text, and an image never is.
+    if kind.startswith("image/") or not _is_text(body):
         return [[body]]
     try:
         return PredictRequest.model_validate_json(body).rows
     except ValidationError as e:
-        raise RequestValidationError(e.errors(include_url=False, include_context=False)) from None
+        problems = e.errors(include_url=False, include_context=False, include_input=False)
+        raise RequestValidationError(problems) from None
 
 
 async def _answer(request: Request, endpoint: Endpoint) -> dict:

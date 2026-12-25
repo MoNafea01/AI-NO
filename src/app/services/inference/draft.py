@@ -322,6 +322,19 @@ def create(
     return flow_id
 
 
+def _asks_for(request: dict, known: dict) -> dict:
+    """The params of the Request of a flow, changed if the training now takes another form of data."""
+    new, old = request.get("columns") or [], known.get("columns") or []
+    if takes_image(new) and takes_image(old):
+        # Another size. Any image can be resized to it, so the sample stays.
+        sample = known["sample"] if any(known.get("sample") or []) else request["sample"]
+        return {**known, "columns": [{**old[0], "shape": new[0]["shape"]}], "sample": sample}
+    # The names can be the user's own, so they stay while the columns are of the same kinds.
+    if not new or [c["type"] for c in new] == [c.get("type") for c in old]:
+        return known
+    return {**known, **request}
+
+
 def _model(session, trace: Trace, kept: dict[str, str]) -> SavedNode | None:
     """The copy of the model that gives the answer."""
     ref = trace.steps[-1].trained if trace.steps[-1].node_name == PREDICTOR else None
@@ -388,6 +401,7 @@ def _drawn(
 def update(user_id: str, project_id: str, workflow_id: str, node_id: str, flow_id: str) -> str:
     """Give a flow made before what the training has now. Its nodes and cables stay as they are."""
     trace = _traced(project_id, workflow_id, node_id)
+    request = _request(project_id, trace.data)
     with get_sync_session() as session:
         nodes = session.query(Node).filter_by(project_id=flow_id, node_name=catalog.TRAINED).all()
         held = {(n.params or {}).get("source"): (n.params or {}).get("saved_id") for n in nodes}
@@ -410,6 +424,10 @@ def update(user_id: str, project_id: str, workflow_id: str, node_id: str, flow_i
         for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.TRAINED):
             if (ref := (node.params or {}).get("source")) in kept:
                 node.params = {**node.params, "saved_id": kept[ref]}
+                node.status = "pending"
+        for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.REQUEST):
+            if (asked := _asks_for(request, node.params or {})) != (node.params or {}):
+                node.params = asked
                 node.status = "pending"
         names = saved.class_names(_model(session, trace, kept))
         for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.RESPONSE):

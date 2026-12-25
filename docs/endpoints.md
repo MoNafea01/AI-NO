@@ -110,7 +110,7 @@ Content-Type: image/jpeg
 <the file>
 ```
 
-Several go in JSON, each file in base64: `{"rows": [{"image": "..."}, {"image": "..."}]}`. As in the training, the rotation that a phone
+A form (`multipart/form-data`) works too, with one or more files. Several also go in JSON, each file in base64: `{"rows": [{"image": "..."}, {"image": "..."}]}`. As in the training, the rotation that a phone
 writes in a photo is not applied. The sample of the Request is a small copy (256 pixels at most), kept in the node.
 
 | Answer | When |
