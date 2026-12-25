@@ -1,0 +1,194 @@
+"""What data went through on its way to a node: followed back over the connections.
+
+"Create inference flow" copies that way, a saved model remembers it (``trained_on``), and
+publishing compares the two.
+"""
+
+import logging
+from collections.abc import Iterator
+from typing import Any, NamedTuple
+
+from app.core import catalog
+from app.core.lazy import lazy
+from app.core.ports import ref_node_id
+from app.db.sql.models.node import Node
+
+from .configs.ports import Input, resolve_output
+from .dag import find_downstream
+from .exceptions import TorchMissingError, ValidationError
+from .repositories.db import get_sync_session
+from .repositories.execution import EnginePersistence
+
+joblib = lazy("joblib")
+logger = logging.getLogger(__name__)
+
+PREDICTOR, TRANSFORMER = "predictor", "preprocessor_transformer"
+SPLIT, FIT_TRANSFORM = "train_test_splitter", "fit_transform_preprocessor"
+MODEL, PREPROCESSOR = "Fitted Model", "Fitted Preprocessor"
+
+# Nodes that a request goes through too: the input for what was trained, and the one for data.
+STEPS = {
+    PREDICTOR: (MODEL, "X"),
+    "feature_extractor": (MODEL, "X"),
+    TRANSFORMER: (PREPROCESSOR, "Data"),
+}
+# Nodes that train: what they train, and the data they do it with.
+TRAINERS = {
+    "model_fitter": ("Model", "X"),
+    "nn_fitter": ("model", "X"),
+    "preprocessor_fitter": (PREPROCESSOR, "Data"),
+    FIT_TRANSFORM: (PREPROCESSOR, "Data"),
+}
+PORTS = (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
+_STARTS = (catalog.DATA_LOADER, catalog.RESULT_LOADER, catalog.REQUEST)
+
+
+def title(node) -> str:
+    return catalog.title(node.node_name, (node.gui_meta or {}).get("displayed_name"))
+
+
+class Passed(NamedTuple):
+    """A node on the way back."""
+
+    what: str  # "step", "split", "start" (where the data comes from) or "unknown" (the end too)
+    node: Any
+    ref: str  # its output that the data left by
+    trained: str = ""  # of a step: the output that gives what it works with
+
+
+class Graph:
+    """The nodes of a project, or of a published version, by their connections."""
+
+    def __init__(self, nodes: list):
+        self.nodes = {n.id: n for n in nodes}
+        self.parents = {
+            n.id: {ref_node_id(r) for r in (n.in_ports or {}).values() if r} for n in nodes
+        }
+
+    def input(self, node, key: str) -> str:
+        if ref := (node.in_ports or {}).get(key):
+            return ref
+        name = (catalog.input_port(node.node_name, key) or {}).get("name") or key
+        raise ValidationError([f"Connect {name.replace('_', ' ')} of {title(node)} first"])
+
+    def source(self, ref: str) -> tuple[Any, str]:
+        """The node that made this output, behind what only hands it on."""
+        for _ in range(2 * len(self.nodes) + 1):
+            node = self.nodes.get(ref_node_id(ref))
+            if node is None:
+                break
+            key = ref.partition(":")[2]
+            source = resolve_output(node.node_name, key, node.params)
+            if node.node_name in PORTS:
+                ref = self.input(node, "Value")
+            elif isinstance(source, Input):
+                ref = self.input(node, source.key)
+            else:
+                return node, key
+        raise ValidationError(["A connection leads nowhere. Connect it again"])
+
+    def behind(self, node_ids) -> set[str]:
+        """These nodes, and all that they depend on."""
+        return find_downstream(self.parents, list(node_ids))
+
+    def not_run(self, node) -> Any | None:
+        """A node whose change is not in the result of ``node`` yet, if there is one."""
+        behind = self.behind([node.id])
+        # A subflow's ports only hand on, so a result does not depend on them.
+        waiting = (
+            n
+            for n in self.nodes.values()
+            if n.id in behind and n.node_name not in PORTS and n.status != "completed"
+        )
+        return next(waiting, None)
+
+    def back(self, ref: str) -> Iterator[Passed]:
+        """What this data went through, the last first."""
+        for _ in range(len(self.nodes) + 1):
+            node, key = self.source(ref)
+            here = f"{node.id}:{key}"
+            if node.node_name in STEPS:
+                wanted, data = STEPS[node.node_name]
+                yield Passed("step", node, here, self.input(node, wanted))
+                ref = self.input(node, data)
+            elif node.node_name == FIT_TRANSFORM and key == "transformed_data":
+                yield Passed("step", node, here, f"{node.id}:fitted_preprocessor")
+                ref = self.input(node, "Data")
+            elif node.node_name == SPLIT and key in ("x_train", "x_test"):
+                yield Passed("split", node, here)
+                ref = self.input(node, "X")
+            else:
+                yield Passed("start" if node.node_name in _STARTS else "unknown", node, here)
+                return
+
+
+# ── What a saved model was trained on ─────────────────────────────────
+
+
+def _plain(value: Any) -> Any:
+    """``value`` without what differs from one version of a library to the next."""
+    if hasattr(value, "state") and hasattr(value, "layers"):  # a network
+        return _plain(value.state())
+    if hasattr(value, "detach"):  # a tensor
+        return value.detach().cpu().numpy()
+    if hasattr(value, "get_params"):
+        return type(value).__name__, _plain(vars(value))
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value
+
+
+def fingerprint(trained: Any) -> str:
+    """The same for two copies of one trained model or preprocessor, and for no other."""
+    return joblib.hash(_plain(trained))
+
+
+def trained_on(ref: str, project_id: str) -> dict | None:
+    """What the data of a model or preprocessor went through before it was trained, in order.
+
+    ``{"steps": [{name, node_name, fingerprint}], "whole": bool}``, with the node that does the same in an
+    inference flow; not ``whole`` if the way back
+    ends at a node that is not understood, such as a Joiner.  None if nothing is known.
+    """
+    from .repositories import saved
+
+    with get_sync_session() as session:
+        graph = Graph(session.query(Node).filter_by(project_id=project_id).all())
+    try:
+        node, _ = graph.source(ref)
+        if node.node_name == catalog.RESULT_LOADER:
+            row = saved.find(project_id, node.params)
+            return row.trained_on if row else None
+        if node.node_name not in TRAINERS or graph.not_run(node):
+            return None
+        way = list(graph.back(graph.input(node, TRAINERS[node.node_name][1])))
+        steps = []
+        for passed in reversed(way):
+            if passed.what == "step":
+                used, key = graph.source(passed.trained)
+                value = EnginePersistence.load_output(f"{used.id}:{key}", project_id)
+                steps.append(
+                    {
+                        "name": name_of(graph, used),
+                        "node_name": TRANSFORMER
+                        if passed.node.node_name == FIT_TRANSFORM
+                        else passed.node.node_name,
+                        "fingerprint": fingerprint(value),
+                    }
+                )
+        return {"steps": steps, "whole": way[-1].what == "start"}
+    except TorchMissingError:
+        raise  # tried again where there is PyTorch
+    except Exception:  # not a reason to refuse saving
+        logger.warning("Could not tell what %s was trained on", ref, exc_info=True)
+        return None
+
+
+def name_of(graph: Graph, node) -> str:
+    """What to call the result of a node that trains: after what it trained."""
+    if node.node_name not in TRAINERS:
+        return title(node)
+    name = title(graph.source(graph.input(node, TRAINERS[node.node_name][0]))[0])
+    return "Neural network" if name == catalog.title("model_compiler") else name

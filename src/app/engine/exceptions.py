@@ -57,6 +57,9 @@ class ValidationError(EngineError):
         self.errors = errors
         super().__init__("; ".join(errors))
 
+    def __reduce__(self):  # it can come from another process, see ``services/torch_process.py``
+        return type(self), (self.errors,)
+
 
 class PersistenceError(EngineError):
     """Raised when DB or filesystem write fails."""

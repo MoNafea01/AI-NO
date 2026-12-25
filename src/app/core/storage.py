@@ -21,6 +21,13 @@ def uploads_dir(project_id: str) -> str:
     return os.path.join(_uploads_root(), str(project_id))
 
 
+def versions_dir(project_id: str) -> str:
+    """What the published versions of an inference flow use, in a folder for each."""
+    from app.engine.configs.const_ import SAVING_DIR
+
+    return os.path.join(SAVING_DIR, "_endpoints", str(project_id))
+
+
 def sha256_of(path: str) -> str:
     with open(path, "rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
@@ -69,7 +76,12 @@ def remove_project_files(project_ids: Iterable[str]) -> None:
     from app.engine.configs.const_ import SAVING_DIR
 
     for project_id in project_ids:
-        for folder in (uploads_dir(project_id), os.path.join(SAVING_DIR, str(project_id))):
+        folders = (
+            uploads_dir(project_id),
+            os.path.join(SAVING_DIR, str(project_id)),
+            versions_dir(project_id),
+        )
+        for folder in folders:
             if os.path.isdir(folder):
                 shutil.rmtree(folder, ignore_errors=True)
                 if os.path.exists(folder):

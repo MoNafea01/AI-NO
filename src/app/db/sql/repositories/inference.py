@@ -1,9 +1,10 @@
 """Inference flows."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.catalog import REQUEST, RESPONSE, title
 from app.core.ids import new_id
+from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
@@ -14,11 +15,32 @@ from .base import BaseRepository
 class InferenceRepository(BaseRepository[Project]):
     model = Project
 
-    async def flows(self, user_id: str) -> list[Project]:
+    async def flows(self, user_id: str) -> list[tuple[Project, int | None]]:
+        """Newest first, each with the number of its latest version."""
+        async with self.session_factory() as session:
+            latest = (
+                select(func.max(InferenceVersion.number))
+                .where(InferenceVersion.project_id == Project.id)
+                .scalar_subquery()
+            )
+            mine = select(Project, latest).where(
+                Project.user_id == user_id, Project.kind == "inference"
+            )
+            return [tuple(row) for row in await session.execute(mine.order_by(Project.id.desc()))]
+
+    async def versions(self, flow_id: str) -> list[InferenceVersion]:
         """Newest first."""
         async with self.session_factory() as session:
-            mine = select(Project).where(Project.user_id == user_id, Project.kind == "inference")
-            return list(await session.scalars(mine.order_by(Project.id.desc())))
+            mine = select(InferenceVersion).where(InferenceVersion.project_id == flow_id)
+            return list(await session.scalars(mine.order_by(InferenceVersion.number.desc())))
+
+    async def delete_version(self, version: InferenceVersion) -> None:
+        """Its number is not used again."""
+        async with self.session_factory() as session:
+            flow = await session.get(Project, version.project_id)
+            flow.deleted_version = max(flow.deleted_version, version.number)
+            await session.delete(version)
+            await session.commit()
 
     async def create_flow(self, user_id: str, name: str, description: str) -> Project:
         """A flow with its two ends to start from."""

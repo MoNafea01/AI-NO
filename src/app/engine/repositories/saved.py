@@ -209,6 +209,7 @@ def save(
     """
     from ..columns import columns_of
     from ..connections import output_kind
+    from ..lineage import trained_on
 
     name = str(name or "").strip()
     if not name or len(name) > 255:
@@ -222,6 +223,8 @@ def save(
     kind = output_kind(project_id, node["node_name"], node["params"], port) if port else None
     kind = port_type or kind
     columns = columns_of(port_ref, project_id)
+    was_trained = len(ports) < 2 and kind in ("fitted_model", "fitted_preprocessor")
+    lineage = trained_on(port_ref, project_id) if was_trained else None
 
     with _lock, get_sync_session() as session:
         named = session.query(SavedNode).filter_by(user_id=_owner(session, project_id), name=name)
@@ -257,6 +260,7 @@ def save(
         row.node_name = node["node_name"]
         row.params = node["params"] or {}
         row.port_type = None if several else kind
+        row.trained_on = lineage
         row.kind = "data" if kind == "data" else "model"
         row.saved_at = datetime.now(timezone.utc)
         session.commit()
@@ -542,6 +546,7 @@ def copy(
             "outputs",
             "format",
             "columns",
+            "trained_on",
         )
         made = SavedNode(id=new_id(), name=name, **place, **{f: getattr(row, f) for f in same})
         made.saved_at = datetime.now(timezone.utc)

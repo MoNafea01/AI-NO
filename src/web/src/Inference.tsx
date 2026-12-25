@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, type Project } from "./api";
+import { api, type InferenceFlow } from "./api";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
 import { errorText, FormDialog, Menu } from "./ui";
 
@@ -63,7 +63,7 @@ export function Inference() {
   );
 }
 
-function FlowCard({ flow, onChanged }: { flow: Project; onChanged: () => void }) {
+function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", flow.id], queryFn: () => api.projectNodes(flow.id) });
   return (
@@ -72,6 +72,7 @@ function FlowCard({ flow, onChanged }: { flow: Project; onChanged: () => void })
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto">{flow.name}</strong>
         {flow.description && <p dir="auto">{flow.description}</p>}
+        <small>{flow.version ? `Version ${flow.version}` : "Not published yet"}</small>
       </Link>
       <Menu
         label={`Actions for ${flow.name}`}
@@ -95,7 +96,7 @@ function FlowCard({ flow, onChanged }: { flow: Project; onChanged: () => void })
       )}
       {dialog === "delete" && (
         <DeleteProject project={flow} what="inference flow" onClose={() => setDialog(null)} onDeleted={onChanged}>
-          What it uses stays saved where it was trained. This can't be undone.
+          Its published versions are deleted too. What was trained in your projects stays. This can't be undone.
         </DeleteProject>
       )}
     </li>

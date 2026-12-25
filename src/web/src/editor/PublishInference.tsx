@@ -1,0 +1,93 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../api";
+import { errorText, FormDialog, useToast } from "../ui";
+import type { WorkflowStore } from "./useWorkflow";
+
+/** Keeps the inference flow as it is now under the next number. */
+export function PublishInference({ id, store }: { id: string; store: WorkflowStore }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="button" disabled={store.running} onClick={() => setOpen(true)}>
+        Publish
+      </button>
+      {open && <PublishDialog id={id} store={store} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStore; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  // Asked again each time it opens: the answer is about what is drawn now.
+  const { data, error } = useQuery({
+    queryKey: ["inference-check", id],
+    queryFn: async () => {
+      await store.settled();
+      return api.checkInference(id);
+    },
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const ready = !!data?.changed && !data.problems.length;
+  const warnings = ready ? data.warnings : [];
+
+  return (
+    <FormDialog
+      title={data ? (data.changed ? `Publish version ${data.next_version}` : "The latest version is up to date") : "Publish"}
+      submit={warnings.length ? "Publish anyway" : "Publish"}
+      blocked={!ready}
+      onClose={onClose}
+      onSubmit={async ({ note = "" }) => {
+        const made = await api.publishInference(id, note, warnings.length > 0);
+        void queryClient.invalidateQueries({ queryKey: ["inference"] });
+        void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
+        toast(`Published version ${made.number}`);
+      }}
+    >
+      {error && (
+        <p className="error" role="alert">
+          {errorText(error)}
+        </p>
+      )}
+      {!data && !error && <p className="hint">Trying the flow with its sample row…</p>}
+      {data && !data.changed && <p>Nothing has changed since it was published.</p>}
+      {!!data?.problems.length && (
+        <div role="alert">
+          <p>Put this right first:</p>
+          <List of={data.problems} />
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div className="todo-text" role="alert">
+          <p>The answers may be wrong:</p>
+          <List of={warnings} />
+        </div>
+      )}
+      {ready && (
+        <>
+          <p>
+            A version never changes and has its own copy of what was trained. You can go on editing the flow and publish
+            the next one when it's ready.
+          </p>
+          <label className="field">
+            What changed <small>Optional</small>
+            <textarea name="note" dir="auto" rows={2} maxLength={2000} autoFocus />
+          </label>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+const List = ({ of }: { of: string[] }) => (
+  <ul className="publish-list">
+    {of.map((text) => (
+      <li key={text} dir="auto">
+        {text}
+      </li>
+    ))}
+  </ul>
+);

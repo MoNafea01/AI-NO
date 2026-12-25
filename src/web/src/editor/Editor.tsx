@@ -20,6 +20,7 @@ import { Palette } from "./Palette";
 import { ProblemsPopup } from "./Problems";
 import { SubflowUses } from "./SubflowUses";
 import { Publish } from "./Publish";
+import { PublishInference } from "./PublishInference";
 import { RunPlaceMenu, SendFiles, useRunPlace } from "./RunPlace";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
@@ -310,6 +311,7 @@ function Bench(props: {
             History
           </button>
           {isSubflow && <Publish id={pid} store={store} />}
+          {isInference && <PublishInference id={pid} store={store} />}
           {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
           {running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
@@ -416,7 +418,7 @@ function Bench(props: {
         )}
       </div>
       <SendFiles store={store} />
-      {showHistory && <History store={store} subflow={isSubflow ? project : undefined} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
+      {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
 }

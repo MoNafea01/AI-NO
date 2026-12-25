@@ -171,6 +171,12 @@ class InferenceUpdate(InferenceSource):
     flow_id: Id
 
 
+class InferencePublish(BaseSchema):
+    note: str = Field("", max_length=2000)
+    # Publish it although it does not prepare the data as the training did.
+    anyway: bool = False
+
+
 class SubflowCopy(SubflowCreate):
     """What to copy: a published version, one saved in the history, or what is drawn now."""
 

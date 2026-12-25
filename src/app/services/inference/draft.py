@@ -19,28 +19,27 @@ from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.engine.columns import columns_of
-from app.engine.configs.ports import Input, resolve_output
-from app.engine.dag import find_downstream
 from app.engine.exceptions import ValidationError
+from app.engine.lineage import (
+    FIT_TRANSFORM,
+    MODEL,
+    PORTS,
+    PREDICTOR,
+    PREPROCESSOR,
+    STEPS,
+    TRANSFORMER,
+    Graph,
+    name_of,
+    title,
+)
 from app.engine.repositories import saved
 from app.engine.repositories.db import get_sync_session
 from app.engine.repositories.execution import EnginePersistence
 
-PREDICTOR, TRANSFORMER = "predictor", "preprocessor_transformer"
-FITTERS = {"model_fitter": "Model", "nn_fitter": "model"}
+FITTERS = ("model_fitter", "nn_fitter")
 # Where a draft can start: at what predicts, or at what was trained.
 STARTS = (PREDICTOR, *FITTERS)
-
-MODEL, PREPROCESSOR = "Fitted Model", "Fitted Preprocessor"
 _KINDS = {MODEL: "fitted_model", PREPROCESSOR: "fitted_preprocessor"}
-# Nodes that a request goes through too: the input for what was trained, and the one for data.
-_STEPS = {
-    PREDICTOR: (MODEL, "X"),
-    "feature_extractor": (MODEL, "X"),
-    TRANSFORMER: (PREPROCESSOR, "Data"),
-}
-_SPLIT, _FIT_TRANSFORM = "train_test_splitter", "fit_transform_preprocessor"
-_PORTS = (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
 
 
 @dataclass
@@ -64,69 +63,30 @@ class Trace:
     left_out: list[dict] = field(default_factory=list)
 
 
-def _title(node) -> str:
-    return catalog.title(node.node_name, (node.gui_meta or {}).get("displayed_name"))
-
-
 class _Tracer:
     def __init__(self, nodes: list[Node]):
-        self.nodes = {n.id: n for n in nodes}
-        self.parents = {
-            n.id: {ref_node_id(r) for r in (n.in_ports or {}).values() if r} for n in nodes
-        }
-
-    def _input(self, node: Node, key: str) -> str:
-        if ref := (node.in_ports or {}).get(key):
-            return ref
-        name = (catalog.input_port(node.node_name, key) or {}).get("name") or key
-        raise ValidationError([f"Connect {name.replace('_', ' ')} of {_title(node)} first"])
-
-    def _source(self, ref: str) -> tuple[Node, str]:
-        """The node that made this output, behind what only hands it on."""
-        for _ in range(2 * len(self.nodes) + 1):
-            node = self.nodes.get(ref_node_id(ref))
-            if node is None:
-                break
-            key = ref.partition(":")[2]
-            source = resolve_output(node.node_name, key, node.params)
-            if node.node_name in _PORTS:
-                ref = self._input(node, "Value")
-            elif isinstance(source, Input):
-                ref = self._input(node, source.key)
-            else:
-                return node, key
-        raise ValidationError(["A connection leads nowhere. Connect it again"])
+        self.graph = Graph(nodes)
 
     def _require_ran(self, node: Node) -> None:
         """Its result must be what a run would give now."""
-        behind = find_downstream(self.parents, [node.id])  # up to where it starts
-        for other in self.nodes.values():
-            # A subflow's ports only hand on, so a result does not depend on them.
-            if other.id not in behind or other.node_name in _PORTS or other.status == "completed":
-                continue
+        if other := self.graph.not_run(node):
             raise ValidationError(
-                [f"{_title(other)} has changed or has not run. Run the workflow first"]
+                [f"{title(other)} has changed or has not run. Run the workflow first"]
             )
 
     def _trained(self, trace: Trace, ref: str, wanted: str) -> str:
         """Note a trained result; returns the output that holds it."""
-        node, key = self._source(ref)
+        node, key = self.graph.source(ref)
         found = f"{node.id}:{key}"
         if catalog.output_port(node.node_name, key, node.params) is None:
-            raise ValidationError([f"{_title(node)} gives nothing that was trained"])
+            raise ValidationError([f"{title(node)} gives nothing that was trained"])
         self._require_ran(node)
         if found not in trace.trained:
-            # A fitter is called after what it fitted.
-            inside = {**FITTERS, "preprocessor_fitter": PREPROCESSOR, _FIT_TRANSFORM: PREPROCESSOR}
-            name = _title(node)
-            if node.node_name in inside:
-                name = _title(self._source(self._input(node, inside[node.node_name]))[0])
-                if name == catalog.title("model_compiler"):
-                    name = "Neural network"
+            name = name_of(self.graph, node)[:240]
             taken, n = set(trace.trained.values()), 2
-            unique = name[:240]
+            unique = name
             while unique in taken:
-                unique, n = f"{name[:240]} {n}", n + 1
+                unique, n = f"{name} {n}", n + 1
             trace.trained[found] = unique
         trace.kinds[found] = _KINDS[wanted]
         return found
@@ -136,68 +96,60 @@ class _Tracer:
         steps: list[Step] = []
         used = {start.id}
 
-        def add(node: Node, node_name: str, trained: str, wanted: str) -> None:
+        def add(node: Node, node_name: str, trained: str) -> None:
             kept = node.node_name == node_name
-            title = _title(node) if kept else catalog.title(node_name)
+            name = title(node) if kept else catalog.title(node_name)
             params = dict(node.params or {}) if kept else {}
-            steps.append(Step(node_name, title, params, self._trained(trace, trained, wanted)))
+            wanted = STEPS[node_name][0]
+            steps.append(Step(node_name, name, params, self._trained(trace, trained, wanted)))
 
         if start.node_name in FITTERS:
-            add(start, PREDICTOR, f"{start.id}:fitted_model", MODEL)
-            ref = self._input(start, "X")
+            add(start, PREDICTOR, f"{start.id}:fitted_model")
+            ref = self.graph.input(start, "X")
         else:
-            add(start, start.node_name, self._input(start, MODEL), MODEL)
-            ref = self._input(start, "X")
-        after = steps[-1].title
-        for _ in range(len(self.nodes) + 1):
-            node, key = self._source(ref)
+            ref = f"{start.id}:predictions"
+        for passed in self.graph.back(ref):
+            node = passed.node
             used.add(node.id)
-            if node.node_name in _STEPS:
-                wanted, data = _STEPS[node.node_name]
-                add(node, node.node_name, self._input(node, wanted), wanted)
-                ref, after = self._input(node, data), steps[-1].title
-            elif node.node_name == _FIT_TRANSFORM and key == "transformed_data":
-                add(node, TRANSFORMER, f"{node.id}:fitted_preprocessor", PREPROCESSOR)
-                ref, after = self._input(node, "Data"), steps[-1].title
-            elif node.node_name == _SPLIT and key in ("x_train", "x_test"):
+            if passed.what == "step":
+                step = TRANSFORMER if node.node_name == FIT_TRANSFORM else node.node_name
+                add(node, step, passed.trained)
+            elif passed.what == "split":
                 if all(left["id"] != node.id for left in trace.left_out):
                     trace.left_out.append(self._left(node, "Only training splits the data"))
-                ref = self._input(node, "X")
-            elif node.node_name in (catalog.DATA_LOADER, catalog.RESULT_LOADER):
+            elif passed.what == "start":
                 self._require_ran(node)
-                trace.data = f"{node.id}:{key}"
-                break
+                trace.data = passed.ref
             else:
                 reason = (
-                    f"It cannot be used in an inference flow, so {after} is not connected to "
-                    "the Request. Connect it if a request can do without this"
+                    f"It cannot be used in an inference flow, so {steps[-1].title} is not "
+                    "connected to the Request. Connect it if a request can do without this"
                 )
                 trace.left_out.append(self._left(node, reason) | {"open": True})
-                break
         trace.steps = steps[::-1]
         used |= {ref_node_id(ref) for ref in trace.trained}
-        behind = find_downstream(self.parents, list(used))
+        behind = self.graph.behind(used)
         trace.left_out += [
             self._left(node, "It does not lead to the answer")
-            for node in self.nodes.values()
+            for node in self.graph.nodes.values()
             if node.id not in behind
-            and node.node_name not in (*_PORTS, catalog.SUBFLOW_FRAME)
+            and node.node_name not in (*PORTS, catalog.SUBFLOW_FRAME)
             and not self._is_in(trace, node)
         ]
         return trace
 
     def _is_in(self, trace: Trace, node: Node) -> bool:
         """The draft from a fitter has steps of its own for what uses its result in the training."""
-        if node.node_name not in _STEPS:
+        if node.node_name not in STEPS:
             return False
         try:
-            source, key = self._source(self._input(node, _STEPS[node.node_name][0]))
+            source, key = self.graph.source(self.graph.input(node, STEPS[node.node_name][0]))
         except ValidationError:
             return False
         return f"{source.id}:{key}" in trace.trained
 
     def _left(self, node: Node, reason: str) -> dict:
-        return {"id": node.id, "name": _title(node), "reason": reason, "open": False}
+        return {"id": node.id, "name": title(node), "reason": reason, "open": False}
 
 
 def _traced(project_id: str, workflow_id: str, node_id: str) -> Trace:
@@ -384,7 +336,7 @@ def _drawn(
                 {"saved_id": kept[step.trained], "source": step.trained},
                 {},
             )
-        trained_key, data_key = _STEPS[step.node_name]
+        trained_key, data_key = STEPS[step.node_name]
         in_ports = {trained_key: f"{holders[step.trained]}:result"}
         if data:
             in_ports[data_key] = data
