@@ -278,7 +278,7 @@ def _opened(project_id: str, refs) -> dict[str, tuple]:
     return {ref: saved.load_source(ref, project_id) for ref in refs}
 
 
-def _discard(user_id: str, flow_id: str) -> None:
+def discard(user_id: str, flow_id: str) -> None:
     files = saved.release(user_id, project_ids=[flow_id])
     with get_sync_session() as session:
         session.query(Project).filter_by(id=flow_id).delete()
@@ -317,7 +317,7 @@ def create(
             session.add_all(_drawn(trace, request, kept, names, flow_id, canvas_id))
             session.commit()
     except BaseException:
-        _discard(user_id, flow_id)
+        discard(user_id, flow_id)
         raise
     return flow_id
 

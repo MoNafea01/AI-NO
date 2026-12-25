@@ -78,7 +78,13 @@ class EndpointRepository(BaseRepository[Endpoint]):
             await session.commit()
             return endpoint, key
 
-    async def change(self, flow: Project, name: str | None, running: bool | None) -> None:
+    async def change(
+        self,
+        flow: Project,
+        name: str | None = None,
+        running: bool | None = None,
+        version: int | None = None,
+    ) -> None:
         async with self.session_factory() as session:
             endpoint = await self._get(session, flow.id)
             if name is not None and name != endpoint.name:
@@ -87,6 +93,13 @@ class EndpointRepository(BaseRepository[Endpoint]):
                 endpoint.name = name
             if running is not None:
                 endpoint.running = running
+            if version is not None:
+                wanted = select(InferenceVersion.id).where(
+                    InferenceVersion.project_id == flow.id, InferenceVersion.number == version
+                )
+                endpoint.version_id = (await session.scalars(wanted)).first()
+                if endpoint.version_id is None:
+                    raise EndpointError(f"There is no version {version}")
             if endpoint.running and endpoint.version_id is None:
                 newest = (
                     select(InferenceVersion.id)

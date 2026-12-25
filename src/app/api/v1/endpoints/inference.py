@@ -26,6 +26,7 @@ from ...schemas.request import (
 )
 from ...schemas.response import (
     InferenceCheckResponse,
+    InferenceCopyResponse,
     InferenceDraftResponse,
     InferenceFlowResponse,
     InferencePublishResponse,
@@ -204,12 +205,37 @@ async def publish_flow(request: Request, body: InferencePublish, flow=Depends(re
         detail = {"message": ". ".join(e.messages), e.what: e.messages}
         code = 400 if e.what in ("problems", "unchanged") else 409
         raise HTTPException(status_code=code, detail=detail) from None
+    return await _published(request, flow, version_id)
+
+
+async def _published(request: Request, flow, version_id: str) -> dict:
+    """A version that was just made, which the endpoint answers with from now on."""
     made = _version(next(v for v in await _repo(request).versions(flow.id) if v.id == version_id))
     if settings.is_local:
         from .endpoint import use_version
 
         made |= await use_version(request, flow, version_id)
     return made
+
+
+@inference_router.post(
+    "/{flow_id}/versions/{number}/copy", response_model=InferenceCopyResponse, status_code=201
+)
+async def copy_version(
+    request: Request,
+    number: int,
+    body: InferenceCreate,
+    flow=Depends(require_flow),
+    user: dict = Depends(get_current_user),
+):
+    """A new flow from a published version, which is published too: it has its own address and key."""
+    from app.services.inference import copies
+
+    made_id, version_id = await engine_call(
+        copies.copy_version, flow.id, number, body.name, body.description
+    )
+    made = await get_owned_project(request, made_id, user)
+    return {"id": made_id, **await _published(request, made, version_id)}
 
 
 @inference_router.delete("/{flow_id}/versions/{number}", response_model=MessageResponse)

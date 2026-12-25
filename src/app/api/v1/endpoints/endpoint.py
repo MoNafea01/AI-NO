@@ -97,9 +97,9 @@ async def get_endpoint(request: Request, flow=Depends(require_flow)):
 
 @endpoint_router.patch("", response_model=EndpointResponse)
 async def update_endpoint(request: Request, body: EndpointUpdate, flow=Depends(require_flow)):
-    """Rename it, stop it, or start it again."""
+    """Rename it, stop it, start it again, or answer with another version."""
     try:
-        await _repo(request).change(flow, body.name, body.running)
+        await _repo(request).change(flow, body.name, body.running, body.version)
     except EndpointError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
     await _follow(request, flow.id)
