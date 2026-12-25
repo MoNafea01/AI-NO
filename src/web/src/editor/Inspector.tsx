@@ -10,6 +10,7 @@ import {
 import { StepState } from "./Progress";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
+import { ViewImages } from "./Images";
 import { ClassNames, RequestTakes, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
@@ -209,7 +210,7 @@ export function Params(props: {
   const field = (p: ParamDef) => {
     const value = valueOf(p);
     if (p.type === "path") {
-      return <FilePicker key={p.name} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
+      return <FilePicker key={p.name} node={node} pid={store.pid} value={value} onChange={(v) => set(p.name, v)} />;
     }
     if (p.type === "path_folder") {
       return <SavePlace key={p.name} value={showParam(value)} onChange={(v) => set(p.name, v)} />;
@@ -289,7 +290,7 @@ const SEEDED = new Set(["data_loader", "sequential_model", "nn_fitter"]);
 const usedBefore = (node: string, param: string) =>
   NEWER.has(param) || (param === "random_state" && SEEDED.has(node));
 
-function FilePicker(props: { pid: string; value: unknown; onChange: (value: string) => void }) {
+function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChange: (value: string) => void }) {
   const { canUpload } = useAccount();
   const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid), enabled: canUpload });
   const queryClient = useQueryClient();
@@ -352,6 +353,7 @@ function FilePicker(props: { pid: string; value: unknown; onChange: (value: stri
           />
         </div>
       )}
+      {canUpload && names.includes(value) && usesImages(props.node.params) && <ViewImages node={props.node} />}
       {replacing && (
         <FormDialog
           title={`Replace ${replacing.name}?`}

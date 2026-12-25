@@ -1,5 +1,6 @@
 """Node CRUD + I/O endpoints."""
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -7,9 +8,10 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from app.core.auth import get_current_user
-from app.core.catalog import REQUEST, RESPONSE, SUBFLOW_FRAME, title, why_not_in
+from app.core.catalog import DATA_LOADER, REQUEST, RESPONSE, SUBFLOW_FRAME, title, why_not_in
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_node, require_project
+from app.core.storage import resolve_dataset_path
 from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.project import ProjectRepository
 from app.db.sql.repositories.subflow import SubflowRepository
@@ -264,6 +266,34 @@ async def download_result(
     name = (node.gui_meta or {}).get("displayed_name") or node.node_name
     file, name = await engine_call(saved.download_result, node.project_id, node.id, port, name)
     return FileResponse(file, filename=name, background=BackgroundTask(saved.remove_files, [file]))
+
+
+@nodes_router.get("/{node_pk}/images")
+async def get_images(
+    node_pk: Id,
+    of: Annotated[str | None, Query(max_length=1000)] = None,
+    start: Annotated[int, Query(ge=0)] = 0,
+    node=Depends(require_node),
+):
+    """The images that a Data Loader is set to read, made small: a few of each class, or a page ``of`` one.
+
+    They come from the file itself, so the node need not have run.
+    """
+    from app.engine import gallery
+
+    given = (node.params or {}).get("dataset_path")
+    if node.node_name != DATA_LOADER or not given:
+        raise HTTPException(status_code=400, detail="This node does not read images")
+    try:
+        path = resolve_dataset_path(str(given), node.project_id)
+        if of is None:
+            return await asyncio.to_thread(gallery.classes_of, path)
+        return await asyncio.to_thread(gallery.images_of, path, of, start)
+    except OSError as exc:
+        detail = "The file is missing, or AI-NO may not read it"
+        raise HTTPException(status_code=400, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 _GUI_FIELDS = {
