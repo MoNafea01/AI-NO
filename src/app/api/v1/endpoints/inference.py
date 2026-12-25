@@ -178,14 +178,15 @@ async def make_sample_image(request: Request, flow=Depends(require_flow)):
 async def _shown(request: Request, flow_id: str) -> list[dict]:
     """What the user is shown of the versions, newest first."""
     from app.services.inference import examples
+    from app.services.inference.versions import results
 
+    versions = await _repo(request).versions(flow_id)
     mine = await asyncio.to_thread(examples.of_flow, flow_id)
-    return [_version(v, mine) for v in await _repo(request).versions(flow_id)]
+    found = await asyncio.to_thread(results, versions, mine)
+    return [_version(v) | made for v, made in zip(versions, found, strict=True)]
 
 
-def _version(version, mine: list) -> dict:
-    from app.services.inference.versions import result
-
+def _version(version) -> dict:
     nodes = version.nodes
     params = next(n["params"] for n in nodes if n["node_name"] == REQUEST)
     trained = [n for n in nodes if n["node_name"] == TRAINED]
@@ -196,7 +197,7 @@ def _version(version, mine: list) -> dict:
         "columns": [c["name"] for c in params["columns"]],
         "takes_image": params["columns"][0]["type"] == "image",
         "trained": [title(TRAINED, n["gui_meta"].get("displayed_name")) for n in trained],
-    } | result(version, mine)
+    }
 
 
 @inference_router.get("/{flow_id}/check", response_model=InferenceCheckResponse)
@@ -311,6 +312,7 @@ async def copy_version(
 @inference_router.delete("/{flow_id}/versions/{number}", response_model=MessageResponse)
 async def delete_version(request: Request, number: int, flow=Depends(require_flow)):
     """Delete a published version and its copies. Its number is not used again."""
+    from app.engine import seen
     from app.services.inference.versions import version_dir
 
     versions = await _repo(request).versions(flow.id)
@@ -323,4 +325,5 @@ async def delete_version(request: Request, number: int, flow=Depends(require_flo
         raise HTTPException(status_code=409, detail=detail)
     await _repo(request).delete_version(version)
     await asyncio.to_thread(shutil.rmtree, version_dir(version), ignore_errors=True)
+    await asyncio.to_thread(seen.remove_unused)
     return {"message": f"Version {number} deleted"}

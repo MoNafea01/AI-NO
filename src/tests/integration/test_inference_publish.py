@@ -45,7 +45,13 @@ async def test_a_version_answers_as_the_training_and_outlives_it(client, make_fl
     rows = [[float(v) for v in row] for row in _raw_test_rows(training)]
     flow = await _create(training, "predict")
     found = await _check(flow)
-    assert found == {"next_version": 1, "changed": True, "problems": [], "warnings": [], "tried": None}
+    assert found == {
+        "next_version": 1,
+        "changed": True,
+        "problems": [],
+        "warnings": [],
+        "tried": None,
+    }
     r = await _publish(flow, note=" first ")
     assert r.status_code == 201, r.text
     made = r.json()
@@ -265,7 +271,9 @@ async def test_every_version_is_tried_with_the_examples_of_now(make_flow, monkey
     assert version["score"] is None and version["untried"]
 
     judge, tried = examples.judge, []
-    monkeypatch.setattr(examples, "judge", lambda a, mine: tried.append(len(mine)) or judge(a, mine))
+    monkeypatch.setattr(
+        examples, "judge", lambda a, mine: tried.append(len(mine)) or judge(a, mine)
+    )
     r = await post("1/try")
     assert r.status_code == 200, r.text
     score = r.json()["score"]
@@ -379,3 +387,28 @@ async def test_a_server_makes_no_endpoint(client, user_a):
     assert (
         await client.post("/api/v1/predict/f", json={"rows": [[1]]}, headers=h)
     ).status_code == 404
+
+
+async def test_what_was_trained_on_is_kept_while_it_is_used(make_flow, monkeypatch, tmp_path):
+    """One file for all that was trained on the same rows, until the last of them is deleted."""
+    from app.engine import seen
+    from app.services.inference import examples
+
+    monkeypatch.setattr(seen, "SAVING_DIR", str(tmp_path / "kept"))
+    training = await make_flow()
+    await _iris(training)
+    flow = await _create(training, "predict")
+    assert (await _publish(flow)).status_code == 201
+    [file] = (tmp_path / "kept" / "_seen").iterdir()
+    assert len(seen.read(file.stem)) > 100
+    monkeypatch.setattr(seen, "_NEW", -1)
+    seen.remove_unused()
+    assert file.exists()
+
+    # An image that was taken from the training before AI-NO kept what it was made from.
+    old = examples.InferenceExample(id=flow.pid, project_id=flow.pid, name="Image 3 of the data")
+    assert examples.seen_in([seen.read(file.stem)], [old], []) is None
+
+    r = await flow.c.delete(f"/api/v1/projects/{flow.pid}", headers=flow.h)
+    assert r.status_code == 200, r.text
+    assert not file.exists()

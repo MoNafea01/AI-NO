@@ -7,6 +7,13 @@ export function scoreText(score: Score): string {
   return score.right === undefined ? `Off by ${formatValue(score.off ?? 0)} on average` : `${score.right} of ${score.total} right`;
 }
 
+/** A good score says little about examples that the model learned from. */
+export function seenText(seen: number | null | undefined, total: number): string {
+  if (seen == null) return "Not known if it was trained on some of them";
+  if (!seen) return "It was trained on none of them";
+  return `It was trained on ${seen === total ? "all" : seen} of them`;
+}
+
 const WHEN = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Tells a saved result from others of the same name: its versions in this flow, or where it is kept, and when. */

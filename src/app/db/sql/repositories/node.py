@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 def remove_artifact(payload: dict | None) -> None:
     """Delete a node's ``.pkl``, but only if it lives in the artifact directory."""
+    from app.engine import seen
     from app.engine.configs.const_ import SAVING_DIR
 
     path = (payload or {}).get("node_data")
@@ -27,6 +28,7 @@ def remove_artifact(payload: dict | None) -> None:
         return
     try:
         os.remove(path)
+        seen.remove_beside(str(path))
     except OSError as e:
         logger.warning("Failed to remove .pkl %s: %s", path, e)
 

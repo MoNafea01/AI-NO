@@ -27,7 +27,7 @@ from app.engine.repositories.db import get_sync_session
 
 from . import examples
 from .answer import Answerer
-from .versions import judged, opened, version_dir
+from .versions import judged, opened, seen_by, version_dir
 
 
 @dataclass
@@ -224,14 +224,16 @@ def _tried(flow_id: str, answerer: Answerer, nodes: list[dict]) -> dict | None:
     what = (_essence(nodes), version and version.id, [e.id for e in mine])
     known, tried = _last_tried.get(flow_id, (None, None))
     if known != what:
-        tried = _try(answerer, version, mine)
+        tried = _try(answerer, nodes, version, mine)
         if "now" in tried:
             _last_tried.clear()
             _last_tried[flow_id] = (what, tried)
     return tried
 
 
-def _try(answerer: Answerer, version: InferenceVersion | None, mine: list) -> dict:
+def _try(
+    answerer: Answerer, nodes: list[dict], version: InferenceVersion | None, mine: list
+) -> dict:
     try:
         now = examples.judge(answerer, mine)
     except ConfigurationError:  # no PyTorch
@@ -242,6 +244,8 @@ def _try(answerer: Answerer, version: InferenceVersion | None, mine: list) -> di
         "now": examples.score(now),
         "answers": {e.id: j for e, j in zip(mine, now, strict=True)},
     }
+    seen = seen_by(nodes, mine)
+    tried["seen"] = None if seen is None else len(seen)
     if version:
         tried["before"] = {"number": version.number}
         try:
@@ -251,9 +255,17 @@ def _try(answerer: Answerer, version: InferenceVersion | None, mine: list) -> di
         except (EngineError, OSError) as e:
             tried["before"]["problem"] = str(e)
         else:
+            then = seen_by(version.nodes, mine)
             tried["before"] |= examples.score(earlier)
-            for own, other in zip(now, earlier, strict=True):
-                own["before"] = other
+            tried["before"]["seen"] = None if then is None else len(then)
+            rest = []  # to neither of them an example that it was trained on is a test
+            for example, own, other in zip(mine, now, earlier, strict=True):
+                if example.id not in (seen or set()) | (then or set()):
+                    rest.append((own, other))
+                    own["before"] = other
+            if len(rest) < len(mine):
+                both = [examples.score(list(j)) for j in zip(*rest, strict=True)]
+                tried["unseen"] = dict(zip(("now", "before"), both)) or None
     return tried
 
 
@@ -263,10 +275,13 @@ def _worse(tried: dict | None) -> str | None:
     if problem := tried.get("problem"):
         return f"The examples could not be tried. {problem}"
     before = tried.get("before") or {}
-    if not examples.is_worse(tried["now"], before):
+    # What one of them was trained on is left out, if there is any.
+    fair = tried.get("unseen", {"now": tried["now"], "before": before})
+    if not fair or not examples.is_worse(fair["now"], fair["before"]):
         return None
-    now, then = examples.in_words(tried["now"]), examples.in_words(before)
-    return f"It does worse with your examples than version {before['number']}: {now}, not {then}"
+    now, then = examples.in_words(fair["now"]), examples.in_words(fair["before"])
+    which = "the examples that neither was trained on" if "unseen" in tried else "your examples"
+    return f"It does worse with {which} than version {before['number']}: {now}, not {then}"
 
 
 def _open_canvas(flow_id: str) -> Answerer:

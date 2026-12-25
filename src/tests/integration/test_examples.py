@@ -47,7 +47,9 @@ async def test_versions_are_compared_with_the_same_examples(make_flow):  # noqa:
     assert await _get(flow, "examples/tried") == {
         "problem": None,
         "now": None,
+        "seen": None,
         "before": None,
+        "unseen": None,
         "answers": {},
     }
     assert (await _get(flow, "check"))["tried"] is None
@@ -82,12 +84,13 @@ async def test_versions_are_compared_with_the_same_examples(make_flow):  # noqa:
     tried = await _get(flow, "examples/tried")
     good = tried["now"]["right"]
     assert tried["now"]["total"] == 49 and good > 44
-    assert tried["before"] == {"number": 1, **tried["now"]}
-    assert tried["answers"][shown[1]["id"]] == {
-        "said": "setosa",
-        "right": True,
-        "before": {"said": "setosa", "right": True},
-    }
+    learned = tried["seen"]
+    assert tried["before"] == {"number": 1, **tried["now"], "seen": learned} and learned > 30
+    setosa = {"said": "setosa", "right": True}
+    answers = tried["answers"]
+    assert {k: v for k, v in answers[shown[1]["id"]].items() if k != "before"} == setosa
+    # Only what neither was trained on is compared.
+    assert sum("before" in a for a in answers.values()) == 49 - learned
 
     # Trained on few rows it is worse: publishing says so, and the user decides.
     await training.put("split", params={"test_size": 0.96, "random_state": 1})
@@ -99,8 +102,13 @@ async def test_versions_are_compared_with_the_same_examples(make_flow):  # noqa:
     await flow.put("Response", params={"names": {"0": "Iris S", "1": "Iris Ve", "2": "Iris Vi"}})
     check = await _get(flow, "check")
     now, before = check["tried"]["now"], check["tried"]["before"]
-    assert before == {"number": 1, "total": 49, "right": good} and 0 < now["right"] < good
-    worse = f"worse with your examples than version 1: {now['right']} of 49 right, not {good} of 49"
+    assert before == {"number": 1, "total": 49, "right": good, "seen": learned}
+    assert 0 < now["right"] < good
+    fair = check["tried"]["unseen"]
+    total, was = fair["before"]["total"], fair["before"]["right"]
+    assert 0 < total <= 49 - learned and fair["now"]["right"] < was
+    worse = "worse with the examples that neither was trained on than version 1: "
+    worse += f"{fair['now']['right']} of {total} right, not {was} of {total}"
     assert any(worse in w for w in check["warnings"])
     at = f"/api/v1/inference/{flow.pid}"
     r = await flow.c.post(f"{at}/publish", json={})
@@ -343,3 +351,96 @@ async def test_images_of_the_training_and_one_that_was_tried(make_flow, server, 
     r = await _one(flow, "green", file=b"no image")
     assert r.status_code == 400 and "not an image" in r.json()["detail"]
     assert len(list(folder.iterdir())) == 10
+
+
+async def test_what_a_version_was_trained_on(make_flow):  # noqa: F811
+    training = await make_flow.empty()
+    await _iris(training)
+    await training.run()
+    flow = await _create(training, "predict", name="Iris")
+    data = load_iris()
+    names = data.target_names[data.target]
+
+    def split(seed):
+        train, test = train_test_split(np.arange(150), test_size=0.2, random_state=seed)
+        return train, test, {tuple(row) for row in data.data[train]}
+
+    train, test, known = split(1)
+    table = await _table(flow, data.data, names)
+    r = await _send(flow, table.iloc[[*train[:10], *test[:20]]])
+    assert r.status_code == 201, r.text
+    total = r.json()["added"]
+    shown = await _get(flow, "examples")
+
+    def count(rows):  # flowers with the same measures are in the data twice
+        return sum(tuple(e["row"].values()) in rows for e in shown)
+
+    first = await _publish(flow)
+    assert first["seen"] == count(known) >= 10 and first["unseen"]["total"] == total - first["seen"]
+
+    await training.put("split", params={"test_size": 0.2, "random_state": 5})
+    await training.run()
+    r = await training.c.put(
+        "/api/v1/inference/from-training",
+        params={"project_id": training.pid, "workflow_id": training.wid},
+        json={"node_id": training.ids["predict"], "flow_id": flow.pid},
+    )
+    assert r.status_code == 200, r.text
+    other = split(5)[2]
+    tried = await _get(flow, "examples/tried")
+    assert (tried["seen"], tried["before"]["seen"]) == (count(other), count(known))
+    left = total - count(known | other)
+    assert tried["unseen"]["now"]["total"] == tried["unseen"]["before"]["total"] == left
+    assert sum("before" in a for a in tried["answers"].values()) == left
+    r = await flow.c.post(f"/api/v1/inference/{flow.pid}/publish", json={"anyway": True})
+    assert r.status_code == 201, r.text
+    versions = await _get(flow, "versions")
+    assert [v["seen"] for v in versions] == [count(other), count(known)]
+    assert {v["unseen"]["total"] for v in versions} == {left}
+
+    # Without a random state nobody can tell which rows it was.
+    await training.put("split", params={"test_size": 0.2, "random_state": None})
+    await training.run()
+    flow = await _create(training, "predict", name="Iris 2")
+    await _send(flow, table.iloc[:20])
+    tried = await _get(flow, "examples/tried")
+    assert tried["seen"] is None and tried["now"]["total"] > 0
+
+
+async def test_which_images_a_version_was_trained_on(make_flow, server):  # noqa: F811
+    training = await make_flow.empty()
+    await _with_images(training.c, training)
+    edges = await _network(training)
+    await training.add("split", "train_test_splitter", params={"test_size": 0.25})
+    to = {("load", "X"): ("split", "x_train"), ("load", "y"): ("split", "y_train")}
+    edges = [(*to.get(e[:2], e[:2]), *e[2:]) for e in edges]
+    await training.wire(*edges, ("load", "X", "split", "X"), ("load", "y", "split", "y"))
+    await training.run()
+    # Those that were loaded before AI-NO kept fingerprints have none beside them.
+    beside = [p for p in server.data_dir.rglob("data_loader_*.npy") if training.pid in str(p)]
+    assert len(beside) == 1 and len(np.load(beside[0])) == 36
+    marks = np.load(beside[0]).tolist()
+    beside[0].unlink()
+    flow = await _create(training, "fit", name="Colours")
+    assert np.load(beside[0]).tolist() == marks
+
+    assert (await _held_out(flow)).json()["added"] == 9
+    assert (await _get(flow, "examples/tried"))["seen"] == 0
+    # The files themselves: 27 were trained on, and the other 9 are there already.
+    r = await _send(flow, _images_zip(), "mine.zip")
+    assert r.json() == {"added": 27, "skipped": 0, "already": 9, "left_out": 0}
+    assert (await _get(flow, "examples/tried"))["seen"] == 27
+    version = await _publish(flow)
+    assert version["seen"] == 27 and version["unseen"]["total"] == 9
+
+    # A network that is trained again, with the other 9, still knows the first 27.
+    await training.add("again", "nn_fitter", params={"epochs": 1, "batch_size": 8})
+    await training.wire(
+        ("fit", "fitted_model", "again", "model"),
+        ("split", "x_test", "again", "X"),
+        ("split", "y_test", "again", "y"),
+    )
+    await training.run()
+    more = await _create(training, "again", name="More")
+    await _send(more, _images_zip(), "mine.zip")
+    assert (await _get(more, "examples/tried"))["seen"] == 36

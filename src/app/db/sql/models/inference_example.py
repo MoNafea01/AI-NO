@@ -20,4 +20,6 @@ class InferenceExample(SQLAlchemyBase, TimestampMixin):
     # {column: value}, or null for an image, which is a file in ``core/storage.py::examples_dir``.
     row = Column(JsonB, nullable=True)
     name = Column(String(255), nullable=True)  # of the file of an image
+    # Of the file that the image was made from, as in ``engine/seen.py``. Null if it is not known.
+    fingerprint = Column(String(16), nullable=True)
     answer = Column(JsonB, nullable=False)  # a number, or a class as the user calls it

@@ -376,6 +376,11 @@ src/server/            # Not in what users install
     judges any `Answerer` with it. `publish.check` tries the canvas and the version in use, and a worse score is one of its
     warnings. Local edition only, like the endpoint.
     `held_out.py` finds the part of the training data that the model did not see.
+  - `engine/seen.py` keeps a fingerprint (8 bytes of the SHA-256) of each image file or table row that a model learned from, in
+    `ARTIFACT_DIR/_seen`. `trained_on["seen"]` names the file, and all that was trained on the same rows shares it; it goes when
+    nothing names it. The rows are found by splitting their numbers again, so a splitter without a random state gives "not
+    known", as does what was saved before this. `versions.results` and `publish._try` leave out what one of the versions has seen
+    when they compare.
   - Publishing also makes the flow's `Endpoint` (local edition only): a name in the address and the hash of a key. Programs send
     rows to `POST /predict/{name}`. `services/inference/serving.py` answers them in a process of its own, `aino-serving`, which
     holds the version each endpoint uses and is started again if it stops or hangs. The database says what should run, and

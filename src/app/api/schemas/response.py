@@ -242,6 +242,9 @@ class InferenceVersionResponse(BaseSchema):
     score: dict[str, Any] | None = None
     problem: str | None = None  # why it could not be tried with them
     untried: bool = False  # it has yet to be tried with some of them
+    seen: int | None = None  # how many of them it was trained on; null if it is not known
+    # The score without those that any version was trained on, if there are some.
+    unseen: dict[str, Any] | None = None
 
 
 class EndpointResponse(BaseSchema):
@@ -326,8 +329,14 @@ class ExamplesTriedResponse(BaseSchema):
 
     problem: str | None = None  # why they could not be tried
     now: dict[str, Any] | None = None  # ``total``, and ``right`` or ``off``
-    before: dict[str, Any] | None = None  # the same with ``number``, or its ``problem``
-    # By example: ``said``, ``right`` or ``off``, and the same of that version in ``before``.
+    seen: int | None = None  # how many of them it was trained on; null if it is not known
+    before: dict[str, Any] | None = (
+        None  # the same with ``number`` and ``seen``, or its ``problem``
+    )
+    # Both scores in ``now`` and ``before``, without what one of them was trained on, if there is any.
+    unseen: dict[str, Any] | None = None
+    # By example: ``said``, ``right`` or ``off``, and the same of that version in ``before``
+    # if neither was trained on it.
     answers: dict[str, dict[str, Any]] = {}
 
 

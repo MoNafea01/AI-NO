@@ -1,6 +1,7 @@
 """Image datasets: a folder, or a zip file, with one subfolder of images per class."""
 
 import base64
+import hashlib
 import io
 import os
 import random
@@ -26,6 +27,12 @@ class ImageSet(NamedTuple):
     labels: np.ndarray  # positions in ``classes``
     classes: list[str]
     unreadable: int
+    marks: np.ndarray  # the fingerprint of each file, see ``seen.py``
+
+
+def mark(content: bytes) -> int:
+    """The fingerprint of a file, or of what stands for a row of a table: see ``seen.py``."""
+    return int.from_bytes(hashlib.sha256(content).digest()[:8], "big")
 
 
 def is_image_set(path: str) -> bool:
@@ -123,21 +130,24 @@ def load_images(
             with lock:
                 return archive.read(name)
 
-        def decode(item: tuple[str, str]) -> np.ndarray | None:
+        def decode(item: tuple[str, str]) -> tuple[np.ndarray, int] | None:
             try:
-                return _pixels(content(item[1]), size, size)
+                file = content(item[1])
+                return _pixels(file, size, size), mark(file)
             except Exception:  # a broken image must not spoil the rest
                 return None
 
         images = np.empty((len(chosen), size, size, 3), dtype=np.float32)
         kept: list[str] = []
+        marks: list[int] = []
         with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
             for start in range(0, len(chosen), 64):  # in parts, so that it can be cancelled
                 part = chosen[start : start + 64]
-                for (label, _), pixels in zip(part, pool.map(decode, part)):
-                    if pixels is not None:
-                        images[len(kept)] = pixels / np.float32(255)
+                for (label, _), decoded in zip(part, pool.map(decode, part)):
+                    if decoded is not None:
+                        images[len(kept)] = decoded[0] / np.float32(255)
                         kept.append(label)
+                        marks.append(decoded[1])
                 if on_part:
                     on_part(start + len(part), len(chosen))
     finally:
@@ -149,7 +159,8 @@ def load_images(
     classes = sorted(set(kept))
     number = {label: i for i, label in enumerate(classes)}
     labels = np.array([number[label] for label in kept], dtype=np.int64)
-    return ImageSet(images[: len(kept)], labels, classes, len(chosen) - len(kept))
+    unreadable = len(chosen) - len(kept)
+    return ImageSet(images[: len(kept)], labels, classes, unreadable, np.array(marks, np.uint64))
 
 
 # ── The images of requests ────────────────────────────────────────────

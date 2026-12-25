@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Example, type Tried } from "../api";
 import { formatValue, imageOf, requestOf } from "../graph";
-import { addedText, gotWorse, scoreText, worstFirst } from "../golden";
+import { addedText, gotWorse, scoreText, seenText, worstFirst } from "../golden";
 import { errorText, FormDialog, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -201,20 +201,42 @@ function AddDialog(props: {
 }
 
 function Scores({ tried, now }: { tried: Tried; now: string }) {
-  const { before } = tried;
+  const { before, unseen } = tried;
+  const total = tried.now!.total;
+  const learned = !!tried.seen || !!before?.seen;
   return (
-    <dl className="scores">
-      <div>
-        <dt>{now}</dt>
-        <dd>{scoreText(tried.now!)}</dd>
-      </div>
-      {before && (
+    <>
+      <dl className="scores">
         <div>
-          <dt>Version {before.number}, in use</dt>
-          <dd>{before.total === undefined ? <span className="hint">Could not be tried. {before.problem}</span> : scoreText({ ...before, total: before.total })}</dd>
+          <dt>{now}</dt>
+          <dd>{scoreText(tried.now!)}</dd>
+          <dd className="hint">{seenText(tried.seen, total)}</dd>
         </div>
-      )}
-    </dl>
+        {before && (
+          <div>
+            <dt>Version {before.number}, in use</dt>
+            {before.total === undefined ? (
+              <dd className="hint">Could not be tried. {before.problem}</dd>
+            ) : (
+              <>
+                <dd>{scoreText({ ...before, total: before.total })}</dd>
+                <dd className="hint">{seenText(before.seen, total)}</dd>
+              </>
+            )}
+          </div>
+        )}
+      </dl>
+      {before?.total !== undefined &&
+        learned &&
+        (unseen ? (
+          <p>
+            Compare them with the {unseen.now.total} that neither is known to be trained on: {scoreText(unseen.now)} now, and{" "}
+            {scoreText(unseen.before)} with version {before.number}.
+          </p>
+        ) : (
+          <p>Every example was used to train one of the two, so they can't be compared. Add others.</p>
+        ))}
+    </>
   );
 }
 

@@ -750,7 +750,7 @@ tr + tr td { border-top: 1px solid var(--line); }
 .scores > div { padding: 10px 14px; background: var(--sunken); border-radius: var(--radius-m); }
 .scores dt { color: var(--muted); font-size: 13px; }
 .scores dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; }
-.scores dd .hint { font-weight: 400; }
+.scores dd.hint { font-size: 13px; font-weight: 400; }
 .tried { margin: 14px 0; }
 .tried h3 { margin: 0 0 8px; font-size: 15px; }
 .tried > p { margin: 10px 0 0; }
