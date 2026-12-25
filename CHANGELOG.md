@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.10.0
+
+Know if a new version is better before programs use it, and see how your endpoint is doing.
+
+- Examples, a new tab of an inference flow, keeps images or rows whose right answer you know. Add them from a zip with a folder for each answer, or from a CSV or Excel file
+- Take from training adds the part that the Train Test Splitter kept apart, which the model has not seen
+- After Try it, say which answer was right and press Save as example
+- Publish tries the new version and the one in use with the same examples, and shows how many each gets right. It warns you if the new one does worse, and you can still publish it
+- Monitoring, another new tab, shows the last 24 hours, 7 days or 30 days: how many requests came, what failed and why, how fast the answers were, what they were and how sure the model was
+- It also compares the versions, and marks when a new one began to answer
+- Monitoring keeps only numbers and the names of the answers, for 90 days, on this computer. It never keeps what programs send
+
 ## 0.9.0
 
 A bell on every page tells you how your runs are going, in all your projects.
