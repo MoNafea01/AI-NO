@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Example, InferenceVersion, Trained, Tried } from "./api";
-import { addedText, byAnswer, filtered, gotWorse, insteadText, namesIn, offText, scoreText, seenText, whichText, worstFirst } from "./golden";
+import { addedText, byAnswer, changesByAnswer, filtered, gotWorse, insteadText, namesIn, offText, scoreText, seenText, whichText, worstFirst } from "./golden";
 
 const example = (id: string): Example => ({ id, row: null, name: id, answer: "red" });
 const all = ["a", "b", "c", "d"].map(example);
@@ -63,9 +63,25 @@ test("how it does with each right answer", () => {
   expect(filtered(all, undefined, { wrong: true })).toBe(all);
 });
 
+test("an answer that got worse, though the score is the same", () => {
+  const judged = (wanted: string, right: boolean, before?: boolean) => ({
+    ...{ wanted, said: right ? wanted : "x", right },
+    ...(before === undefined ? {} : { before: { said: "y", right: before } }),
+  });
+  const t = tried({ a: judged("paper", false, true), b: judged("glass", true, false), c: judged("metal", true, true), d: judged("paper", true) });
+  expect(changesByAnswer(t)).toEqual({
+    changed: [
+      { answer: "paper", total: 1, now: 0, before: 1 },
+      { answer: "glass", total: 1, now: 1, before: 0 },
+    ],
+    same: 1,
+  });
+});
+
 test("numbers are not right or wrong", () => {
   const t = tried({ a: { said: 1, off: 1 }, b: { said: 1, off: 5 }, c: { said: 1, off: 0 }, d: { said: 1, off: 2 } });
   expect(byAnswer(t)).toEqual([]);
+  expect(changesByAnswer(t)).toEqual({ changed: [], same: 0 });
   expect(offText(t)).toBe("Half are off by 1 or less. The worst is off by 5.");
   expect(offText(tried({ a: { said: "x", right: true } }))).toBe("");
 });
