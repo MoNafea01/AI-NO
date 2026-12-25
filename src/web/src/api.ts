@@ -41,6 +41,37 @@ export interface InferenceVersion {
   columns: string[];
   takes_image: boolean;
   trained: string[];
+  /** With the examples there were when it was published; null without any. */
+  score: Score | null;
+}
+/** How a flow does with its examples: `right` of `total`, or `off` by that much on average if it gives numbers. */
+export interface Score {
+  total: number;
+  right?: number;
+  off?: number;
+}
+/** What it answered to one of them. */
+export interface Judged {
+  said: Cell;
+  right?: boolean;
+  off?: number;
+}
+export interface Example {
+  id: string;
+  /** Null for an image. */
+  row: Record<string, Cell> | null;
+  name: string | null;
+  answer: Cell;
+}
+export interface Tried {
+  /** Why they could not be tried. */
+  problem: string | null;
+  /** The flow as it is now; null without examples. */
+  now: Score | null;
+  /** The version in use, or why it could not be tried. */
+  before: (Partial<Score> & { number: number; problem?: string }) | null;
+  /** By example. */
+  answers: Record<string, Judged & { before?: Judged }>;
 }
 /** Where other programs send their requests to an inference flow. */
 export interface Endpoint {
@@ -74,6 +105,8 @@ export interface InferenceCheck {
   problems: string[];
   /** What is probably wrong. */
   warnings: string[];
+  /** Null without examples. */
+  tried: Tried | null;
 }
 
 /** What an inference flow made from a training workflow would have. */
@@ -755,6 +788,17 @@ export const api = {
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
   /** What the model of a flow can answer, if it classifies, and the names in its training data. */
+  examples: (id: string) => json<Example[]>("GET", `/inference/${id}/examples`),
+  tryExamples: (id: string) => json<Tried>("GET", `/inference/${id}/examples/tried`),
+  exampleImage: async (id: string, example: string): Promise<Blob> =>
+    (await send(`/inference/${id}/examples/${example}/image`)).blob(),
+  addExamples: async (id: string, file: File, answer: string): Promise<{ added: number; skipped: number; left_out: number }> => {
+    const body = new FormData();
+    body.append("file", file);
+    return (await send(`/inference/${id}/examples${query({ answer })}`, { method: "POST", body })).json();
+  },
+  deleteExample: (id: string, example: string) => json("DELETE", `/inference/${id}/examples/${example}`),
+  deleteExamples: (id: string) => json("DELETE", `/inference/${id}/examples`),
   inferenceClasses: (id: string) => json<Record<string, string>>("GET", `/inference/${id}/classes`),
   endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
   /** A new flow from a version, published at once, so it has an address and a key of its own. */

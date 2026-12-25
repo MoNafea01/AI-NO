@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Endpoint, type InferenceCopied, type InferenceVersion } from "../api";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
+import { scoreText } from "../golden";
 import { KeyDialog } from "./Endpoint";
 import { NameField } from "./Saved";
 
@@ -52,6 +53,7 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
                   Uses {v.trained.join(", ")}.{" "}
                   {v.takes_image ? "Takes an image" : v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
                 </small>
+                {v.score && <small>{scoreText(v.score)} when it was published</small>}
                 <small>{timeAgo(v.created_at)}</small>
               </div>
               <div className="snapshot-actions">

@@ -368,6 +368,9 @@ src/server/            # Not in what users install
   - `services/inference/publish.py` keeps a flow as a numbered `InferenceVersion`, with its own copies of what was trained in
     `core/storage.py::versions_dir`. `Answerer` (`answer.py`) answers rows from memory, with the same functions as the nodes;
     publishing tries the sample row with it, and serving uses it.
+  - `services/inference/examples.py` keeps the golden set of a flow (`InferenceExample`; images in `examples_dir`) and
+    judges any `Answerer` with it. `publish.check` tries the canvas and the version in use, and a worse score is one of its
+    warnings; `InferenceVersion.score` is the score at publishing. Local edition only, like the endpoint.
   - Publishing also makes the flow's `Endpoint` (local edition only): a name in the address and the hash of a key. Programs send
     rows to `POST /predict/{name}`. `services/inference/serving.py` answers them in a process of its own, `aino-serving`, which
     holds the version each endpoint uses and is started again if it stops or hangs. The database says what should run, and

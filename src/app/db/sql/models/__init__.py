@@ -2,6 +2,7 @@ from .base import SQLAlchemyBase, TimestampMixin
 from .deleted_project import DeletedProject
 from .endpoint import Endpoint
 from .execution_cache import ExecutionCache
+from .inference_example import InferenceExample
 from .inference_version import InferenceVersion
 from .node import Node
 from .project import Project
@@ -17,6 +18,7 @@ __all__ = [
     "TimestampMixin",
     "DeletedProject",
     "Endpoint",
+    "InferenceExample",
     "InferenceVersion",
     "Project",
     "Node",

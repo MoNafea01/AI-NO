@@ -13,7 +13,7 @@ from typing import NamedTuple
 import numpy as np
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"}
-_MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_FILE_BYTES = 50 * 1024 * 1024
 _MAX_ARRAY_BYTES = 4 * 1024**3
 _SEED = 42
 
@@ -63,7 +63,9 @@ def _pixels(content: bytes, width: int, height: int, mode: str = "RGB", formats=
         return np.asarray(image, dtype=np.uint8)
 
 
-def _choose(names: list[str], per_class: int, seed: int | None = _SEED) -> list[tuple[str, str]]:
+def choose_images(
+    names: list[str], per_class: int, seed: int | None = _SEED
+) -> list[tuple[str, str]]:
     """``(class, name)`` pairs, with at most ``per_class`` random images of each class."""
     groups: dict[str, list[str]] = {}
     for name in sorted(names):
@@ -98,7 +100,9 @@ def load_images(
     archive = None if os.path.isdir(path) else zipfile.ZipFile(path)
     lock = threading.Lock()
     try:
-        chosen = _choose(archive.namelist() if archive else _list_folder(path), per_class, seed)
+        chosen = choose_images(
+            archive.namelist() if archive else _list_folder(path), per_class, seed
+        )
         if not chosen:
             raise ValueError(
                 "no images found. It needs one folder of images per class, or the X and y of a Data Loader"
@@ -113,8 +117,8 @@ def load_images(
         def content(name: str) -> bytes:
             if archive is None:
                 with open(os.path.join(path, name), "rb") as f:
-                    return f.read(_MAX_FILE_BYTES)
-            if archive.getinfo(name).file_size > _MAX_FILE_BYTES:
+                    return f.read(MAX_FILE_BYTES)
+            if archive.getinfo(name).file_size > MAX_FILE_BYTES:
                 raise ValueError("too large")
             with lock:
                 return archive.read(name)

@@ -6,6 +6,7 @@ from .endpoints.account import account_router
 from .endpoints.components import components_router
 from .endpoints.compute import compute_router
 from .endpoints.endpoint import endpoint_router, predict_router
+from .endpoints.examples import examples_router
 from .endpoints.files import files_router
 from .endpoints.folders import folders_router
 from .endpoints.health import health_router
@@ -38,6 +39,7 @@ api_router.include_router(preferences_router)
 local_router = APIRouter(prefix="/v1", tags=["v1"])
 local_router.include_router(account_router)
 local_router.include_router(endpoint_router)
+local_router.include_router(examples_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)
 local_router.include_router(predict_router)

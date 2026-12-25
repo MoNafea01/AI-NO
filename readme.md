@@ -40,7 +40,8 @@ curl "http://127.0.0.1:8900/api/v1/predict/iris" \
 ```
 
 It answers programs on the same computer while AI-NO is open. The **Endpoint** tab of the flow has examples with your own columns, also
-for images, and the versions you published: use an earlier one again, or copy one to a new flow with its own address. How it works: [docs/endpoints.md](docs/endpoints.md).
+for images, and the versions you published: use an earlier one again, or copy one to a new flow with its own address. In its
+**Examples** tab, add images or rows whose right answer you know, and publishing tells you if the new version does worse. How it works: [docs/endpoints.md](docs/endpoints.md).
 
 ## Windows Installer
 

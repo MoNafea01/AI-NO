@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type InferencePublished } from "../api";
 import { errorText, FormDialog, useToast } from "../ui";
 import { KeyDialog } from "./Endpoint";
+import { TriedSummary } from "./Examples";
 import type { WorkflowStore } from "./useWorkflow";
 
 /** Keeps the inference flow as it is now under the next number. */
@@ -66,6 +67,7 @@ function PublishDialog({
         void queryClient.invalidateQueries({ queryKey: ["inference"] });
         void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
         void queryClient.invalidateQueries({ queryKey: ["endpoint", id] });
+        void queryClient.invalidateQueries({ queryKey: ["tried", id] });
         if (made.key) onFirst(made);
         else toast(`Published version ${made.number}`);
       }}
@@ -75,7 +77,7 @@ function PublishDialog({
           {errorText(error)}
         </p>
       )}
-      {!data && !error && <p className="hint">Trying the flow with its sample…</p>}
+      {!data && !error && <p className="hint">Trying the flow…</p>}
       {data && !data.changed && <p>Nothing has changed since it was published.</p>}
       {!!data?.problems.length && (
         <div role="alert">
@@ -89,6 +91,7 @@ function PublishDialog({
           <List of={warnings} />
         </div>
       )}
+      {ready && data.tried?.now && <TriedSummary id={id} tried={data.tried} next={data.next_version} />}
       {ready && (
         <>
           <p>
@@ -97,7 +100,8 @@ function PublishDialog({
           </p>
           <label className="field">
             What changed <small>Optional</small>
-            <textarea name="note" dir="auto" rows={2} maxLength={2000} autoFocus />
+            {/* With a warning the dialog stays at the top, so that it is read first. */}
+            <textarea name="note" dir="auto" rows={2} maxLength={2000} autoFocus={!warnings.length} />
           </label>
         </>
       )}
