@@ -11,6 +11,7 @@ import { StepState } from "./Progress";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
 import { ViewImages } from "./Images";
+import { AnswerBars } from "./AnswerBars";
 import { ClassNames, RequestTakes, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
@@ -456,6 +457,17 @@ export function OutputView({ output, name }: { output: Output; name: string }) {
       <div className="output">
         <h4>{name}</h4>
         <output className="big-value">{formatValue(output.value)}</output>
+        {output.by_class && (
+          <>
+            <h4>By right answer</h4>
+            <AnswerBars groups={output.by_class.groups} />
+            {output.by_class.classes > output.by_class.groups.length && (
+              <small>
+                The worst {output.by_class.groups.length} of {output.by_class.classes.toLocaleString("en")} classes
+              </small>
+            )}
+          </>
+        )}
       </div>
     );
   }

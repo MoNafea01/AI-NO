@@ -96,6 +96,14 @@ export interface ImageClasses {
   /** Images that are in no folder. */
   outside: number;
 }
+/** The rows or examples with one right answer, and what was said instead. */
+export interface ByAnswer {
+  answer: string;
+  total: number;
+  right: number;
+  /** What it was mistaken for, the most often first. */
+  instead: [said: string, count: number][];
+}
 /** What became of the examples that were given. */
 export interface Added {
   added: number;
@@ -335,6 +343,8 @@ export interface Output {
   parameters?: number;
   layers?: { name: string; class: string }[];
   training?: Training;
+  /** Of an evaluator: how it does with each class. `groups` are the worst, if there are many. */
+  by_class?: { classes: number; groups: ByAnswer[] };
 }
 
 /** What networks train on: "auto" is the GPU if there is one. */

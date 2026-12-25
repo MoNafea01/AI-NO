@@ -37,6 +37,13 @@ async def test_how_runs_ended(make_flow, user_b):
     [score] = run["scores"]
     assert (score["node"], score["name"]) == ("Score", "accuracy") and score["value"] > 0.9
 
+    # The node itself says how it does with each class, by its name.
+    at = f"/api/v1/nodes/{first.ids['score']}/result?project_id={first.pid}"
+    [shown] = (await first.c.get(at, headers=first.h)).json()["outputs"]
+    groups = shown["by_class"]["groups"]
+    assert {g["answer"] for g in groups} == {"setosa", "versicolor", "virginica"}
+    assert round(sum(g["right"] for g in groups) / 150, 3) == shown["value"]
+
     # A later run does not change what an earlier one came to, and one with nothing to do is no news.
     await first.put("score", params={"metric": "f1"})
     await first.run()

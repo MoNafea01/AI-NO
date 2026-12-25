@@ -99,6 +99,8 @@ class EnginePersistence:
                     "node_data": save_path,
                     "preview": build_preview(node) if save_path else [],
                 }
+                if payload_content["preview"] and payload.get("by_class"):  # shown with the score
+                    payload_content["preview"][0]["by_class"] = payload["by_class"]
                 for names in ("columns", "classes"):
                     if payload.get(names):
                         payload_content[names] = payload[names]
