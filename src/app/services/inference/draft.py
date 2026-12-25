@@ -17,6 +17,7 @@ from app.core.ids import new_id
 from app.core.ports import ref_node_id
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.db.sql.models.saved_node import SavedNode
 from app.db.sql.models.workflow import Workflow
 from app.engine.columns import columns_of
 from app.engine.exceptions import ValidationError
@@ -312,7 +313,8 @@ def create(
             for ref, title in trace.trained.items()
         }  # fmt: skip
         with get_sync_session() as session:
-            session.add_all(_drawn(trace, request, kept, flow_id, canvas_id))
+            names = saved.class_names(_model(session, trace, kept))
+            session.add_all(_drawn(trace, request, kept, names, flow_id, canvas_id))
             session.commit()
     except BaseException:
         _discard(user_id, flow_id)
@@ -320,8 +322,19 @@ def create(
     return flow_id
 
 
+def _model(session, trace: Trace, kept: dict[str, str]) -> SavedNode | None:
+    """The copy of the model that gives the answer."""
+    ref = trace.steps[-1].trained if trace.steps[-1].node_name == PREDICTOR else None
+    return session.get(SavedNode, kept[ref]) if ref in kept else None
+
+
 def _drawn(
-    trace: Trace, request: dict, kept: dict[str, str], flow_id: str, canvas_id: str
+    trace: Trace,
+    request: dict,
+    kept: dict[str, str],
+    names: dict[str, str],
+    flow_id: str,
+    canvas_id: str,
 ) -> list[Node]:
     """The nodes in a row from the Request to the Response, with what was trained above them."""
     made: list[Node] = []
@@ -361,7 +374,14 @@ def _drawn(
         node_id = add(step.node_name, step.title, i * wide, 0, step.params, in_ports)
         data = f"{node_id}:{catalog.output_keys(step.node_name)[0]}"
     x = (len(trace.steps) + 1) * wide
-    add(catalog.RESPONSE, catalog.title(catalog.RESPONSE), x, 40, {}, {"Value": data})
+    add(
+        catalog.RESPONSE,
+        catalog.title(catalog.RESPONSE),
+        x,
+        40,
+        {"names": names} if names else {},
+        {"Value": data},
+    )
     return made
 
 
@@ -375,6 +395,8 @@ def update(user_id: str, project_id: str, workflow_id: str, node_id: str, flow_i
     if not held:
         raise ValidationError(["That flow does not use what was trained here"])
     results = _opened(project_id, held)
+    with get_sync_session() as session:
+        before = saved.class_names(_model(session, trace, held))
     kept = {}
     for ref, saved_id in held.items():
         # Another flow can use the same copy, and must not change with this one.
@@ -388,6 +410,18 @@ def update(user_id: str, project_id: str, workflow_id: str, node_id: str, flow_i
         for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.TRAINED):
             if (ref := (node.params or {}).get("source")) in kept:
                 node.params = {**node.params, "saved_id": kept[ref]}
+                node.status = "pending"
+        names = saved.class_names(_model(session, trace, kept))
+        for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.RESPONSE):
+            given = (node.params or {}).get("names") or {}
+            # What the user called a class stays, unless its number now stands for another one.
+            stays = {
+                c: name
+                for c, name in given.items()
+                if name and (not names or not before or before.get(c) == names.get(c))
+            }
+            if (called := {**names, **stays}) != given and called:
+                node.params = {**(node.params or {}), "names": called}
                 node.status = "pending"
         session.commit()
     return flow_id

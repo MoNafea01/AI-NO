@@ -269,6 +269,13 @@ def save(
     return saved_id
 
 
+def class_names(row: SavedNode | None) -> dict[str, str]:
+    """What the classes of a saved model are called in the data it was trained on."""
+    names = ((row.trained_on if row else None) or {}).get("classes") or []
+    # The digits 0 to 9 are called just that.
+    return {str(i): name for i, name in enumerate(names) if name != str(i)}
+
+
 def only_used_in(user_id: str, saved_id: str | None, project_id: str) -> str | None:
     """The name of a result that is kept in this project and used nowhere else; otherwise None."""
     with get_sync_session() as session:

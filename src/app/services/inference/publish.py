@@ -144,17 +144,20 @@ def _loader(held: dict[str, SavedNode], files: dict[str, str]):
     return load
 
 
-def classes(flow_id: str) -> list[str]:
-    """The classes that the flow as it is now can answer with."""
+def classes(flow_id: str) -> dict[str, str]:
+    """The classes that the flow as it is now can answer with, and their names in the training data."""
     nodes, held = _read(flow_id)
     if problems := _drawn_wrong(nodes, flow_id):
         raise ValidationError(problems)
-    found = Answerer(nodes, _loader(held, {})).classes
+    answerer = Answerer(nodes, _loader(held, {}))
+    found = answerer.classes
     if found is None:
         raise ValidationError(
             ["This flow does not answer with classes, so there is nothing to name"]
         )
-    return [str(c) for c in found]
+    _, source, _ = answerer.steps[-1]
+    names = saved.class_names(held[source.id])
+    return {str(c): names.get(str(c), "") for c in found}
 
 
 def check(flow_id: str) -> Check:

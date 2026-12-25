@@ -95,7 +95,8 @@ Authorization: Bearer <key>
 
 - Rows can also be plain lists, in the order of the columns. Data without column names only takes lists.
 - `probabilities` is there if the model gives them. For a network that classifies, `value` is the class with the highest one.
-- `value` is what the model gave, so a class is its number. The Response node can have a name for each class. If it has, an answer
+- `value` is what the model gave, so a class is its number. The Response node can have a name for each class. A flow made from a
+  training has those of its data: the folders of the images, or the names in a built-in dataset. If it has, an answer
   also has `name`, such as `{"value": 0, "name": "setosa"}`, so giving names does not break programs that read `value`.
 
 **Images.** The Request takes either rows of a table or an image. An image is resized, and its values are from 0 to 1, by the

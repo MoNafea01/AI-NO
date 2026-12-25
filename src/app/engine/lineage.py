@@ -13,6 +13,7 @@ from app.core.lazy import lazy
 from app.core.ports import ref_node_id
 from app.db.sql.models.node import Node
 
+from .columns import class_names_of
 from .configs.ports import Input, resolve_output
 from .dag import find_downstream
 from .exceptions import TorchMissingError, ValidationError
@@ -150,7 +151,8 @@ def trained_on(ref: str, project_id: str) -> dict | None:
 
     ``{"steps": [{name, node_name, fingerprint}], "whole": bool}``, with the node that does the same in an
     inference flow; not ``whole`` if the way back
-    ends at a node that is not understood, such as a Joiner.  None if nothing is known.
+    ends at a node that is not understood, such as a Joiner.  Also ``classes``, the names of the
+    classes 0, 1, … if the data had them.  None if nothing is known.
     """
     from .repositories import saved
 
@@ -178,7 +180,11 @@ def trained_on(ref: str, project_id: str) -> dict | None:
                         "fingerprint": fingerprint(value),
                     }
                 )
-        return {"steps": steps, "whole": way[-1].what == "start"}
+        known = {"steps": steps, "whole": way[-1].what == "start"}
+        target = (node.in_ports or {}).get("y")
+        if target and (classes := class_names_of(target, project_id)):
+            known["classes"] = classes
+        return known
     except TorchMissingError:
         raise  # tried again where there is PyTorch
     except Exception:  # not a reason to refuse saving

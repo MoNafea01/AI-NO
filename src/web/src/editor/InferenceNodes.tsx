@@ -285,7 +285,7 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
     try {
       await store.settled();
       const found = await api.inferenceClasses(store.pid);
-      save(Object.fromEntries(found.map((c) => [c, names[c] ?? ""])));
+      save(Object.fromEntries(Object.entries(found).map(([c, name]) => [c, names[c] || name])));
     } catch (e) {
       setError(errorText(e));
     }
@@ -296,7 +296,8 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
     <fieldset className="params" disabled={store.locked.has(node.id)}>
       <Section title="Names of the classes" note={classes.length ? String(classes.length) : undefined}>
         <p className="hint">
-          A model that classifies answers with a class, such as 0. Give each class a name, and the endpoint sends that too.
+          A model that classifies answers with a number, such as 0. The endpoint also sends the name of that class. The names come
+          from the training data if it has them, and you can change them. Publish to use them.
         </p>
         {classes.length > 0 && (
           <div className="class-names">

@@ -174,9 +174,9 @@ async def check_flow(flow=Depends(require_flow)):
     return await engine_call(publish.preview, flow.id)
 
 
-@inference_router.get("/{flow_id}/classes", response_model=list[str])
+@inference_router.get("/{flow_id}/classes", response_model=dict[str, str])
 async def list_classes(flow=Depends(require_flow)):
-    """What the model of the flow can answer, for the user to name in the Response."""
+    """What the model of the flow can answer, each with its name in the training data or ""."""
     from app.services.inference import publish
 
     return await engine_call(publish.classes, flow.id)

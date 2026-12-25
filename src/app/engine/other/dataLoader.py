@@ -22,6 +22,7 @@ class BaseDataLoader:
     """Abstract base class for all data loaders."""
 
     columns: tuple[list[str] | None, list[str] | None] = (None, None)  # of X and of y
+    classes: list[str] | None = None  # what the numbers in y stand for
     note = ""
 
     def load(self):
@@ -46,6 +47,8 @@ class PredefinedDataLoader(BaseDataLoader):
             if generated:
                 return load(random_state=self.random_state)
             found = load()
+            if "target_names" in found:
+                self.classes = [str(n) for n in found.target_names]
             if "feature_names" in found:
                 self.columns = ([str(n) for n in found.feature_names], ["target"])
             else:
@@ -86,6 +89,7 @@ class CustomDataLoader(BaseDataLoader):
                     seed=self.random_state,
                 )
                 X, y = found.images, found.labels
+                self.classes = found.classes
                 self.note = _describe(len(X), found.classes)
                 if found.unreadable:
                     self.note += f" ({found.unreadable} could not be read)"
@@ -194,6 +198,7 @@ class DataLoader(BaseNode):
                 params={"dataset_name": dataset_name, "dataset_path": dataset_path},
                 displayed_name=self.displayed_name,
                 columns=dict(zip(("X", "y"), self.loader.columns)),
+                classes={"y": self.loader.classes} if self.loader.classes else None,
             )
 
             EnginePersistence.save_result(

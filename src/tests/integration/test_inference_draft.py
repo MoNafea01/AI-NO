@@ -3,6 +3,9 @@
 import numpy as np
 import pytest
 
+from app.db.sql.models.node import Node
+from app.engine.repositories.db import get_sync_session
+
 from .flow import Flow
 
 
@@ -311,3 +314,38 @@ async def test_only_the_owner_and_only_from_a_project(client, user_b, make_flow)
         assert r.status_code == 404, (method, tail)
         r = await client.request(method, _here(made, tail), json=body, headers=flow.h)
         assert r.status_code == 400, (method, tail)
+
+
+async def test_names_of_the_classes_follow_the_training(client, make_flow):
+    flow = await make_flow()
+    await _iris(flow)
+    made = await _create(flow, "predict")
+    iris = {"0": "setosa", "1": "versicolor", "2": "virginica"}
+    assert (await made.get("Response"))["params"]["names"] == iris
+    await made.put("Response", params={"names": {**iris, "1": "", "2": "My flower"}})
+    body = {"node_id": flow.ids["predict"], "flow_id": made.pid}
+
+    async def updated():
+        r = await client.put(_here(flow), json=body, headers=flow.h)
+        assert r.status_code == 200, r.text
+        return (await made.get("Response"))["params"]["names"]
+
+    assert await updated() == {**iris, "2": "My flower"}
+
+    # The numbers now stand for something else.
+    from app.engine.columns import class_names_of
+
+    def loaded(message, classes=None):
+        with get_sync_session() as session:
+            node = session.get(Node, flow.ids["load"])
+            node.payload = {**node.payload, "message": message, "classes": classes}
+            session.commit()
+
+    loaded("30 images: 0 = blue, sea, 1 = versicolor, 2 = red (2 could not be read)")
+    assert class_names_of(f"{flow.ids['split']}:y_train", flow.pid) == [
+        "blue, sea", "versicolor", "red",
+    ]  # fmt: skip
+    assert await updated() == {"0": "blue, sea", "1": "versicolor", "2": "red"}
+    loaded("data loaded: my.csv")
+    assert await updated() == {"0": "blue, sea", "1": "versicolor", "2": "red"}
+    assert class_names_of(f"{flow.ids['scale']}:transformed_data", flow.pid) is None

@@ -697,8 +697,8 @@ export const api = {
     json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
-  /** What the model of a flow can answer, if it classifies. */
-  inferenceClasses: (id: string) => json<string[]>("GET", `/inference/${id}/classes`),
+  /** What the model of a flow can answer, if it classifies, and the names in its training data. */
+  inferenceClasses: (id: string) => json<Record<string, string>>("GET", `/inference/${id}/classes`),
   endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
   updateEndpoint: (id: string, change: { name?: string; running?: boolean }) =>
     json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
