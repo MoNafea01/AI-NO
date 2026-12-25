@@ -2,6 +2,15 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.12.0
+
+See which classes your model gets wrong, not only its score, and look at your images before you train.
+
+- The Model Evaluator shows how many of each class are right, with the weakest first, and what the others were taken for. For a result you already have, select the Evaluator and press Run from here
+- Examples shows the same for your endpoint. Choose an answer, or a number in the table, to see only those examples. For numbers, it says how far off the answers are
+- Publish lists what changed for each answer since the version in use, such as 20 of 40 right, was 35. One answer can get worse while the whole score gets better
+- View images, on a Data Loader with a folder or zip of images, shows how many images each class has and lets you look through them, even before the first run. It also shows files that can't be read, and says when images are in no folder
+
 ## 0.11.0
 
 Compare the versions of your endpoint fairly, go back to any of them, and wait less when you publish.
