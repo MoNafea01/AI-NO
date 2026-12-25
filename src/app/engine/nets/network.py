@@ -16,6 +16,7 @@ from torch import nn
 from torch.nn import functional as F  # noqa: N812
 
 from ..compute import device_name, pick_device
+from ..finite import pair_problem
 
 _SEED = 42
 _PREDICT_BATCH = 64
@@ -454,7 +455,7 @@ class Network:
             raise ValueError("validation_split must be at least 0 and below 1")
         x, y = self._inputs(x), self._targets(y)
         if len(x) != len(y):
-            raise ValueError(f"X has {len(x)} rows but y has {len(y)}")
+            raise ValueError(pair_problem(len(x), len(y)))
 
         seed = None if seed is None else int(seed)
         shuffle = np.random.default_rng(seed)

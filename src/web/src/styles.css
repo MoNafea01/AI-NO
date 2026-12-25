@@ -21,6 +21,7 @@ small { font-size: 0.88rem; color: var(--muted); }
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--surface);
+  color: var(--ink); /* on a bar too, whose text can be light on this light button */
   padding: 6px 13px;
   font-weight: 550;
   white-space: nowrap;
@@ -29,6 +30,7 @@ small { font-size: 0.88rem; color: var(--muted); }
 .button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 86%, var(--canvas)); }
 .button.danger { background: var(--bad); border-color: var(--bad); color: var(--on-strong); }
+.quiet { color: inherit; }
 .button.quiet { background: none; border-color: transparent; }
 .button.quiet:hover:not(:disabled) { background: var(--sunken); border-color: var(--line); }
 .danger-text { color: var(--bad); }
