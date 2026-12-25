@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 # How long past the task time limit a run may still look alive.
 _STALE_GRACE_SECONDS = 60
 ACTIVE_RUN = ("pending", "running", "cancelling")
+KEPT_RUNS = 50  # of each workflow
 
 
 def _now() -> datetime:
@@ -130,7 +131,7 @@ class RunInProgressError(Exception):
 class WorkflowRunRepository(BaseRepository[WorkflowRun]):
     model = WorkflowRun
 
-    async def get_by_workflow(self, workflow_id: str, limit: int = 50) -> list[WorkflowRun]:
+    async def get_by_workflow(self, workflow_id: str, limit: int = KEPT_RUNS) -> list[WorkflowRun]:
         async with self.session_factory() as session:
             result = await session.execute(
                 select(WorkflowRun)
@@ -402,12 +403,48 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
     ) -> str:
         """Record the outcome, unless the run was cancelled; returns the final status."""
         over = {"finished_at": _now()}
-        if WorkflowRunRepository._sync_transition(
+        if not WorkflowRunRepository._sync_transition(
             run_id, ("running",), status, error=error, result=result, **over
         ):
-            return status
-        WorkflowRunRepository._sync_transition(run_id, ("cancelling",), "cancelled", **over)
-        return "cancelled"
+            WorkflowRunRepository._sync_transition(run_id, ("cancelling",), "cancelled", **over)
+            status = "cancelled"
+        try:
+            WorkflowRunRepository._sync_forget_old(run_id)
+        except Exception:  # the next run tries again
+            logger.warning("Could not delete the old runs", exc_info=True)
+        return status
+
+    @staticmethod
+    def _sync_forget_old(run_id: str) -> None:
+        """Keep the last runs of the workflow of this one, with those that say why a node failed."""
+        from app.engine.repositories.db import get_sync_session
+
+        with get_sync_session() as session:
+            workflow_id = session.query(WorkflowRun.workflow_id).filter_by(id=run_id).scalar()
+            runs = session.query(WorkflowRun.id).filter_by(workflow_id=workflow_id)
+            last = runs.order_by(WorkflowRun.id.desc()).offset(KEPT_RUNS - 1).limit(1).scalar()
+            if last is None:
+                return
+            old = runs.filter(WorkflowRun.id < last, WorkflowRun.status.not_in(ACTIVE_RUN))
+            going = {found for (found,) in old}
+            if not going:
+                return
+            # The editor shows the reason until the node runs again, see ``latest_for_node``.
+            nodes = session.query(Node.id).filter(
+                Node.workflow_id == workflow_id, Node.status.in_(("failed", "skipped"))
+            )
+            for (node_id,) in nodes:
+                steps = session.query(WorkflowStep.run_id).join(WorkflowRun)
+                steps = steps.filter(
+                    WorkflowRun.workflow_id == workflow_id, WorkflowStep.node_id == node_id
+                )
+                going.discard(steps.order_by(WorkflowStep.id.desc()).limit(1).scalar())
+            ids = sorted(going)
+            for start in range(0, len(ids), 500):  # a statement can only name so many
+                some = ids[start : start + 500]
+                for column in (WorkflowStep.run_id, WorkflowRun.id):
+                    session.execute(delete(column.class_).where(column.in_(some)))
+            session.commit()
 
     @staticmethod
     def sync_abandon(run_id: str, error: str) -> None:

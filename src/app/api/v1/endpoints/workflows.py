@@ -25,6 +25,7 @@ from app.db.sql.repositories.snapshot import (
 )
 from app.db.sql.repositories.workflow import (
     ACTIVE_RUN,
+    KEPT_RUNS,
     RunInProgressError,
     WorkflowRepository,
     WorkflowRunRepository,
@@ -458,10 +459,10 @@ async def list_runs(
     request: Request,
     project_id: Id,
     workflow_id: Id,
-    limit: int = 50,
+    limit: Annotated[int, Query(ge=1, le=100)] = KEPT_RUNS,
     _project=Depends(require_project),
 ):
-    """List all runs for a workflow."""
+    """The last runs of a workflow. Older ones are deleted when a run ends."""
     wf_repo = WorkflowRepository(request.app.state.db_client)
     if not await wf_repo.get_for_project(workflow_id, project_id):
         raise HTTPException(status_code=404, detail="Workflow not found")
