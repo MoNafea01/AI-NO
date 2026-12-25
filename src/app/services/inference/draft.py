@@ -64,6 +64,7 @@ class Trace:
     kinds: dict[str, str] = field(default_factory=dict)  # and its kind, such as "fitted_model"
     data: str | None = None  # the output that a request stands for; None if it was not reached
     left_out: list[dict] = field(default_factory=list)
+    has_network: bool = False
 
 
 class _Tracer:
@@ -91,6 +92,7 @@ class _Tracer:
             while unique in taken:
                 unique, n = f"{name} {n}", n + 1
             trace.trained[found] = unique
+            trace.has_network |= node.node_name == "nn_fitter"
         trace.kinds[found] = _KINDS[wanted]
         return found
 
@@ -267,6 +269,7 @@ def preview(user_id: str, project_id: str, workflow_id: str, node_id: str) -> di
         "steps": [s.title for s in trace.steps],
         "trained": list(trace.trained.values()),
         "left_out": trace.left_out,
+        "has_network": trace.has_network,
         "flows": flows,
     }
 

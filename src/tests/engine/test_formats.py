@@ -166,7 +166,7 @@ def test_json_is_only_for_what_comes_back_as_it_was(value):
 def test_a_process_without_pytorch_asks_another_one(tmp_path, monkeypatch):
     from app.engine.exceptions import TorchMissingError
     from app.engine.repositories.saved import NameTakenError
-    from app.services.torch_process import with_torch
+    from app.services.torch_process import torch_processes, with_torch
 
     network = Network([Layer("Input", "i", shape=[1]), Layer("Dense", "d", units=1)])
     file = str(tmp_path / "n.pth")
@@ -178,6 +178,7 @@ def test_a_process_without_pytorch_asks_another_one(tmp_path, monkeypatch):
     (tmp_path / "cpu-1").mkdir()
     (tmp_path / "active.txt").write_text("cpu-1")
     with_torch(write_file, network, file)
+    torch_processes.close()
     monkeypatch.undo()
     assert len(read_file(file)[0].layers) == len(network.layers)
 

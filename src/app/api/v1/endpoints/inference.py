@@ -92,8 +92,12 @@ async def preview_from_training(
 ):
     """What ``/from-training`` would make and leave out. Changes nothing."""
     from app.services.inference import draft
+    from app.services.torch_process import torch_processes
 
-    return await engine_call(draft.preview, project.user_id, project.id, workflow_id, body.node_id)
+    made = await engine_call(draft.preview, project.user_id, project.id, workflow_id, body.node_id)
+    if made["has_network"]:  # making it opens the network
+        await asyncio.to_thread(torch_processes.warm_up)
+    return made
 
 
 @inference_router.post("/from-training", response_model=ProjectResponse, status_code=201)

@@ -456,8 +456,9 @@ src/server/            # Not in what users install
 - One setting of the user (`auto` / `cpu` / `gpu`, `/compute/device`) says what all networks train and predict on;
   the runner hands it to `engine/compute.py` when a run starts. It is no param, so it never makes a result old.
   Predictions use the CPU if there is no GPU. `GET /compute/` tells the UI what there is; it asks
-  a separate process, because the API never loads PyTorch (`services/torch_process.py::with_torch` is how it saves or
-  downloads a network). On a server it is the worker's GPU, which the worker
+  a separate process, because the API never loads PyTorch (`services/torch_process.py::with_torch` is how it saves,
+  publishes or downloads a network: a process, `aino-torch`, that stays open for 5 minutes after its last work, always
+  uses the CPU, and is closed when PyTorch is changed). On a server it is the worker's GPU, which the worker
   records when it starts (`server/compute.py`, table `worker_gpu`). The sync answer has it too, for the user's
   computer to show. It never changes what can be chosen there, as runs from there stay on that computer.
 - Raise `ENGINE_VERSION` in `engine/dag.py` when a node gives other results for the same
