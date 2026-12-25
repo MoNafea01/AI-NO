@@ -73,7 +73,8 @@ export function CreateInference({ nodeId, name, store, onClose }: {
           {earlier ? (
             <>
               <p className="hint">
-                Only what was trained is replaced. The nodes, cables and sample of that flow stay as they are.
+                What was trained is replaced, and the Request changes if the training now takes another image size or other
+                columns. The nodes and cables of that flow stay as they are.
               </p>
               {earlier.missing.length > 0 && (
                 <p className="todo-text">

@@ -192,6 +192,22 @@ async def test_a_program_sends_images(make_flow):
     r = await flow.c.post(path, content=b"{}")
     assert r.status_code == 422 and r.json()["detail"][0]["loc"][-1] == "rows"
 
+    # Trained again with images of another size: the flow asks for that size, with the same sample.
+    await training.put("load", params={"dataset_path": "shots.zip", "image_size": 20})
+    await training.put("input", params={"shape": [20, 20, 3]})
+    status, steps = await training.run()
+    assert status == "completed", steps
+    sample = (await flow.get("Request"))["params"]["sample"]
+    here = f"/api/v1/inference/from-training?project_id={training.pid}&workflow_id={training.wid}"
+    body = {"node_id": training.ids["fit"], "flow_id": flow.pid}
+    r = await training.c.put(here, json=body, headers=training.h)
+    assert r.status_code == 200, r.text
+    params = (await flow.get("Request"))["params"]
+    assert params["columns"] == [{"name": "image", "type": "image", "shape": [20, 20, 3]}]
+    assert params["sample"] == sample
+    status, steps = await flow.run()
+    assert status == "completed", steps
+
 
 async def test_what_a_program_is_told(make_flow, server):
     _, flow = await make_flow()
