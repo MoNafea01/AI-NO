@@ -2,6 +2,15 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.7.1
+
+Endpoints answer with the names of your classes.
+
+- An answer says "glass" next to 0 without typing the names: they come from the folders of your images, or from the built-in dataset. You can still change them in the Response
+- For an inference flow you already have: choose Create inference flow in its project, update that flow, then Publish. You don't need to train again, and its address and key stay the same
+- Names you typed stay when you update a flow, unless the number now stands for another class
+- The button to choose a file follows your theme
+
 ## 0.7.0
 
 Use what you trained: other programs send data to your model and get its answer.
