@@ -224,3 +224,13 @@ async def test_only_the_owner_and_only_an_inference_flow(client, user_b, make_fl
 def test_an_error_reads_the_same_from_another_process():
     error = pickle.loads(pickle.dumps(ValidationError(["one", "two"])))
     assert str(error) == "one; two" and error.errors == ["one", "two"]
+
+
+async def test_a_server_makes_no_endpoint(client, user_a):
+    h = user_a["headers"]
+    flow = (await client.post("/api/v1/inference/", json={"name": "F"}, headers=h)).json()
+    r = await client.get(f"/api/v1/inference/{flow['id']}/endpoint", headers=h)
+    assert r.status_code == 404
+    assert (
+        await client.post("/api/v1/predict/f", json={"rows": [[1]]}, headers=h)
+    ).status_code == 404

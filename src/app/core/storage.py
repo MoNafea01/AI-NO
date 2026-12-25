@@ -4,12 +4,15 @@ import hashlib
 import logging
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from app.core.config import settings
 from app.core.paths import is_within
 
 logger = logging.getLogger(__name__)
+
+# Told the id of each project that is gone.
+on_removed: list[Callable[[str], None]] = []
 
 
 def _uploads_root() -> str:
@@ -76,6 +79,8 @@ def remove_project_files(project_ids: Iterable[str]) -> None:
     from app.engine.configs.const_ import SAVING_DIR
 
     for project_id in project_ids:
+        for tell in on_removed:
+            tell(project_id)
         folders = (
             uploads_dir(project_id),
             os.path.join(SAVING_DIR, str(project_id)),

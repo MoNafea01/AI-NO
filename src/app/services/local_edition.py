@@ -10,6 +10,8 @@ from app.core.config import settings
 from app.db.sql.repositories.user import UserRepository
 from app.services.sync import sync
 
+PREDICT = "/api/v1/predict/"
+
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -37,6 +39,7 @@ class LocalOnlyMiddleware(BaseHTTPMiddleware):
         if {host, sender} - _LOOPBACK or (origin and origin not in allowed):
             return JSONResponse({"detail": "Only available on this computer"}, status_code=403)
         response = await call_next(request)
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
+        changes = request.method not in ("GET", "HEAD", "OPTIONS")
+        if changes and not request.url.path.startswith(PREDICT):
             sync.nudge()  # something may have been edited
         return response

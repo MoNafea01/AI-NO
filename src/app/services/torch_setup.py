@@ -279,11 +279,13 @@ class TorchSetup:
             raise TorchSetupError(_NO_CONNECTION if "--dry-run" in command else _FAILED)
 
     def _use(self, name: str) -> None:
+        from app.services.inference.serving import serving
         from app.services.local_runner import local_runner
 
         _write("active.txt", name)
         compute.gpu_of_this_computer.cache_clear()
         local_runner.renew_workers()  # they hold the version from before
+        serving.restart()
         self._remove_unused()
 
     def _remove_unused(self) -> None:

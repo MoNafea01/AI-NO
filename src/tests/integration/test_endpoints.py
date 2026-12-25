@@ -1,0 +1,180 @@
+"""Endpoints as a program uses them: real requests to the local edition and its serving process."""
+
+import time
+
+import httpx
+import numpy as np
+import pytest
+import pytest_asyncio
+
+from .flow import Flow
+from .test_inference_draft import _create, _iris
+from .test_local_edition import Server, _clean_tables, _until  # noqa: F401
+
+SETOSA, VIRGINICA = [5.1, 3.5, 1.4, 0.2], [6.7, 3.0, 5.2, 2.3]
+
+
+class LocalFlow(Flow):
+    async def run(self, *changed):
+        run_id = (await self.start(*changed))["run_id"]
+        return "completed", await _until(self, run_id, "completed")
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    server = Server(tmp_path_factory.mktemp("serving") / "data")
+    server.start()
+    yield server
+    server.kill()
+
+
+@pytest_asyncio.fixture
+async def make_flow(server):
+    async with httpx.AsyncClient(base_url=server.url, timeout=60) as client:
+
+        async def make(net=False):
+            pid = (await client.post("/api/v1/projects/", json={"name": "P"})).json()["id"]
+            w = await client.post(f"/api/v1/workflows/{pid}/", json={"name": "W"})
+            training = LocalFlow(client, {}, pid, w.json()["id"])
+            await _iris(training, net=net)
+            return training, await _create(training, "predict", name="Iris Flowers!")
+
+        yield make
+
+
+async def _publish(flow):
+    r = await flow.c.post(f"/api/v1/inference/{flow.pid}/publish", json={})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def _endpoint(flow, **change):
+    at = f"/api/v1/inference/{flow.pid}/endpoint"
+    r = await (flow.c.patch(at, json=change) if change else flow.c.get(at))
+    return r
+
+
+async def _ask(flow, name, key, rows=(SETOSA,)):
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return await flow.c.post(f"/api/v1/predict/{name}", json={"rows": rows}, headers=headers)
+
+
+async def _ready(flow):
+    for _ in range(300):
+        shown = (await _endpoint(flow)).json()
+        if shown["state"] != "loading":
+            return shown
+        time.sleep(0.1)
+    raise AssertionError("still loading")
+
+
+@pytest.mark.parametrize("net", [False, True], ids=["svc", "network"])
+async def test_a_program_gets_answers(make_flow, net):
+    training, flow = await make_flow(net)
+    assert (await _endpoint(flow)).json() is None
+    made = await _publish(flow)
+    name, key = made["endpoint"]["name"], made["key"]
+    assert made["endpoint"]["path"] == f"/api/v1/predict/{name}" and name.startswith("iris-flowers")
+
+    r = await _ask(flow, name, key, [SETOSA, VIRGINICA])  # waits until it is loaded
+    assert r.status_code == 200, r.text
+    first, second = r.json()["predictions"]
+    assert r.json()["version"] == 1
+    if net:
+        for answer in (first, second):
+            assert sum(answer["probabilities"].values()) == pytest.approx(1)
+            assert str(answer["value"]) == max(
+                answer["probabilities"], key=answer["probabilities"].get
+            )
+    else:
+        assert (first["value"], second["value"]) == (0, 2)
+    columns = (await flow.get("Request"))["params"]["columns"]
+    named = {c["name"]: v for c, v in zip(columns, VIRGINICA, strict=True)}
+    again = (await _ask(flow, name, key, [named])).json()["predictions"][0]
+    assert again["value"] == second["value"]
+    np.testing.assert_allclose(
+        list(again.get("probabilities", {}).values()),
+        list(second.get("probabilities", {}).values()),
+        atol=1e-6,
+    )
+    # It needs neither the training nor the canvas.
+    await flow.c.delete(f"/api/v1/projects/{training.pid}")
+    assert (await _ask(flow, name, key)).status_code == 200
+
+
+async def test_what_a_program_is_told(make_flow, server):
+    _, flow = await make_flow()
+    made = await _publish(flow)
+    name, key = made["endpoint"]["name"], made["key"]
+    for wrong in ((name, None), (name, "aino_wrong"), ("nothing", key)):
+        r = await _ask(flow, *wrong)
+        assert r.status_code == 401 and "WWW-Authenticate" in r.headers
+    assert (await _ask(flow, name, key, [SETOSA] * 1000)).status_code == 200
+    assert (await _ask(flow, name, key, [SETOSA] * 1001)).status_code == 413
+    assert (await _ask(flow, name, key, [])).status_code == 422
+    r = await _ask(flow, name, key, [SETOSA, {"x": 1}])
+    assert (r.status_code, r.json()["detail"]) == (422, "Row 2: there is no column x")
+    r = await _ask(flow, name, key, [SETOSA[:3] + ["a"]])
+    assert r.status_code == 422 and "must be a number" in r.json()["detail"]
+    # Other websites are kept out, even with the key.
+    headers = {"Authorization": f"Bearer {key}", "Origin": "https://evil.example"}
+    url = f"{server.url}/api/v1/predict/{name}"
+    assert httpx.post(url, json={"rows": [SETOSA]}, headers=headers).status_code == 403
+
+
+async def test_versions_stopping_names_and_keys(make_flow):
+    training, flow = await make_flow()
+    made = await _publish(flow)
+    name, key = made["endpoint"]["name"], made["key"]
+    assert (await _ready(flow))["state"] == "ready"
+
+    # A new version takes over by itself, with the same address and key.
+    params = (await flow.get("Request"))["params"]
+    await flow.put("Request", params={**params, "sample": VIRGINICA})
+    made = await _publish(flow)
+    assert made["key"] is None and made["endpoint"]["version"] == 2
+    await _ready(flow)
+    assert (await _ask(flow, name, key)).json()["version"] == 2
+
+    at = f"/api/v1/inference/{flow.pid}"
+    r = await flow.c.delete(f"{at}/versions/2")
+    assert r.status_code == 409 and "answers with version 2" in r.json()["detail"]
+    assert (await flow.c.delete(f"{at}/versions/1")).status_code == 200
+
+    assert (await _endpoint(flow, running=False)).json()["state"] == "stopped"
+    assert (await _ask(flow, name, key)).status_code == 409
+    assert (await flow.c.delete(f"{at}/versions/2")).status_code == 200
+    r = await _endpoint(flow, running=True)
+    assert r.status_code == 409 and r.json()["detail"] == "Publish a version first"
+    assert not (await _endpoint(flow)).json()["running"]
+    assert (await _publish(flow))["endpoint"]["state"] == "stopped"  # it stays as it was left
+    await _endpoint(flow, running=True)
+    assert (await _ask(flow, name, key)).json()["version"] == 3
+
+    _, other = await make_flow()
+    taken = (await _publish(other))["endpoint"]["name"]
+    assert taken != name
+    assert (await _endpoint(flow, name=taken)).status_code == 409
+    assert (await _endpoint(flow, name="Not OK")).status_code == 422
+    assert (await _endpoint(flow, name="flowers")).json()["path"].endswith("/flowers")
+    assert (await _ask(flow, name, key)).status_code == 401
+    assert (await _ask(flow, "flowers", key)).status_code == 200
+    assert (await _ask(flow, taken, key)).status_code == 401  # the key of another endpoint
+
+    new = (await flow.c.post(f"{at}/endpoint/key")).json()["key"]
+    assert new != key and (await _ask(flow, "flowers", key)).status_code == 401
+    assert (await _ask(flow, "flowers", new)).status_code == 200
+    await flow.c.delete(f"/api/v1/projects/{flow.pid}")
+    assert (await _ask(flow, "flowers", new)).status_code == 401
+    assert (await flow.c.get(f"/api/v1/inference/{training.pid}/endpoint")).status_code == 404
+
+
+async def test_it_answers_again_after_a_restart(make_flow, server):
+    _, flow = await make_flow()
+    made = await _publish(flow)
+    name, key = made["endpoint"]["name"], made["key"]
+    assert key not in (server.data_dir / "aino.db").read_bytes().decode("latin-1")
+    assert (await _ask(flow, name, key)).status_code == 200
+    server.kill()
+    server.start()
+    assert (await _ask(flow, name, key)).status_code == 200

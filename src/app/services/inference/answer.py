@@ -1,5 +1,6 @@
 """Answers rows with an inference flow in memory: nothing is run, saved or looked up."""
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -36,6 +37,59 @@ _DOES = {TRANSFORMER: _transform, PREDICTOR: _predict, "feature_extractor": _fea
 assert _DOES.keys() == STEPS.keys()
 
 
+def _dense(data: Any) -> np.ndarray:
+    return data.toarray() if hasattr(data, "toarray") else np.asarray(data)
+
+
+def _plain(value: Any, is_class: bool = False) -> Any:
+    """As JSON can have it. A class that is a number is a whole one, whatever it was kept as."""
+    if isinstance(value, np.ndarray):
+        flat = [_plain(v) for v in value.ravel()] if value.ndim < 2 else [_plain(v) for v in value]
+        return flat[0] if len(flat) == 1 else flat
+    value = value.item() if isinstance(value, np.generic) else value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        if is_class and value.is_integer():
+            return int(value)
+    return value
+
+
+def _chances(model: Any, given: Any, answers: np.ndarray) -> tuple[Any, np.ndarray] | None:
+    """The classes and how likely each is, for a model that can say so."""
+    loss = getattr(model, "loss", None)
+    if loss in ("categorical_crossentropy", "sparse_categorical_crossentropy"):
+        weights = answers.clip(1e-7)  # as its training read them
+        return range(answers.shape[1]), weights / weights.sum(axis=1, keepdims=True)
+    if loss == "binary_crossentropy" and answers.ndim == 2 and answers.shape[1] == 1:
+        return range(2), np.hstack([1 - answers, answers])
+    classes = getattr(model, "classes_", None)
+    if isinstance(classes, np.ndarray) and hasattr(model, "predict_proba"):
+        return classes, model.predict_proba(model_input(model, given))
+    return None
+
+
+def _predictions(model: Any, given: Any, answers: Any) -> list[dict]:
+    answers = _dense(answers)
+    chances = _chances(model, given, answers)
+    if chances is None:
+        has_classes = hasattr(model, "classes_")
+        values = [_plain(a, has_classes) for a in answers]
+        return [{"value": value} for value in values]
+    classes, table = chances
+    names = [_plain(c, is_class=True) for c in classes]
+    # A network gives nothing but the probabilities.
+    is_network = not hasattr(model, "classes_")
+    values = [names[i] for i in table.argmax(axis=1)] if is_network else answers
+    return [
+        {
+            "value": _plain(value, is_class=True),
+            "probabilities": {str(n): _plain(p) for n, p in zip(names, row, strict=True)},
+        }
+        for value, row in zip(values, table, strict=True)
+    ]
+
+
 class Answerer:
     """The nodes from the Request to the Response, with what was trained loaded once.
 
@@ -65,12 +119,36 @@ class Answerer:
 
     def answer(self, rows: list[list]) -> np.ndarray:
         """One answer for each row, or a ``ValidationError`` that says what is wrong."""
-        data = as_table(self.columns, rows)
+        return self._follow(rows)[1]
+
+    def respond(self, rows: list) -> list[dict]:
+        """What a program gets back. A row can also be ``{column: value}``."""
+        given, answers = self._follow([self._row(n, row) for n, row in enumerate(rows, start=1)])
+        if self.steps:
+            node, _, trained = self.steps[-1]
+            if node.node_name == PREDICTOR:
+                return _predictions(trained, given, answers)
+        return [{"value": _plain(answer)} for answer in _dense(answers)]
+
+    def _row(self, number: int, row: Any) -> Any:
+        if not isinstance(row, dict):
+            return row
+        names = [c["name"] for c in self.columns]
+        if unknown := [name for name in row if name not in names]:
+            raise ValidationError([f"Row {number}: there is no column {unknown[0]}"])
+        if missing := [name for name in names if name not in row]:
+            raise ValidationError([f"Row {number}: {missing[0]} is missing"])
+        return [row[name] for name in names]
+
+    def _follow(self, rows: list[list]) -> tuple[Any, Any]:
+        """What the last step was given, and what it made of it."""
+        given = data = as_table(self.columns, rows)
         for node, _, trained in self.steps:
+            given = data
             try:
                 data = _DOES[node.node_name](trained, data, node.params or {})
             except Exception as e:
                 data = str(e)
             if isinstance(data, str):  # how these say what went wrong
                 raise ValidationError([f"{title(node)}: {data}"])
-        return data
+        return given, data

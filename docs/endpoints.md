@@ -1,6 +1,6 @@
 # Endpoints, phase 1: design
 
-Status: approved. Parts 1 to 3 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
+Status: approved. Parts 1 to 4 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
 
 Training and inference are **two separate parts** of AI-NO. A training workflow can
 make the first draft of an inference flow, but only an inference flow is ever published.
@@ -95,7 +95,7 @@ Authorization: Bearer <key>
 
 - Rows can also be plain lists, in the order of the columns. Data without column names only takes lists.
 - `probabilities` is there if the model gives them. For a network that classifies, `value` is the class with the highest one.
-- `value` is what the model gave, so a class is its number. The Response node can have a name for each class.
+- `value` is what the model gave, so a class is its number. Part 5 gives the Response node a name for each class.
 
 | Answer | When |
 |---|---|
@@ -109,10 +109,12 @@ Authorization: Bearer <key>
 
 One process of its own, `aino-serving`, next to the server and the training worker:
 
-- The server process checks the key and the rows, and passes them on. It stays free of PyTorch, as now.
+- The server process checks the key and passes the rows on. It stays free of PyTorch, as now. The serving process checks the
+  rows, because it knows the columns of the version that answers.
 - Models stay in memory. They are loaded when AI-NO opens, or at the first request if it comes sooner.
 - It uses the CPU, so a training on the GPU is not disturbed.
-- If it stops or hangs, it is started again. A training or the page is not affected.
+- If it stops or hangs, it is started again. A training or the page is not affected. While nothing is published, there is none.
+- A version that cannot be loaded leaves the one before in place.
 - It is started again when PyTorch is changed in Settings.
 
 **An endpoint answers only while AI-NO is open, and only programs on this computer.** `LocalOnlyMiddleware` refuses
@@ -127,7 +129,8 @@ everything else and stays as it is.
 - `saved_nodes` gets the preprocessors that the training data went through.
 - Trained models of a version are in `_endpoints/<flow id>/<version id>/`, next to the other results.
 
-The key is shown once and only its hash is kept; a new one can be made. Requests are not stored in phase 1.
+The key is shown once, after the first Publish, and only its hash is kept; a new one can be made. The version that an endpoint
+answers with cannot be deleted until it is stopped or uses another one. Requests are not stored in phase 1.
 The flows and endpoints are not synced in phase 1. Deleting a training project leaves them working.
 
 ## Pages
@@ -144,7 +147,7 @@ Each is a branch and a pull request of its own:
 2. Create inference flow: the draft from a training workflow.
 3. Publish: versions, checks, and the warning about preprocessors.
 4. The serving process, keys and the address.
-5. The Endpoint page.
+5. The Endpoint page, and names for the classes in the Response node.
 6. Images: files in the request, resized as the Data Loader did.
 
 ## Not in phase 1

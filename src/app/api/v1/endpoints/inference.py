@@ -11,8 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import get_current_user
 from app.core.catalog import REQUEST, TRAINED, title
+from app.core.config import settings
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_project
+from app.db.sql.repositories.endpoint import EndpointRepository
 from app.db.sql.repositories.inference import InferenceRepository
 
 from ...schemas.request import (
@@ -26,6 +28,7 @@ from ...schemas.response import (
     InferenceCheckResponse,
     InferenceDraftResponse,
     InferenceFlowResponse,
+    InferencePublishResponse,
     InferenceVersionResponse,
     MessageResponse,
     ProjectResponse,
@@ -161,7 +164,7 @@ async def list_versions(request: Request, flow=Depends(require_flow)):
 
 
 @inference_router.post(
-    "/{flow_id}/publish", response_model=InferenceVersionResponse, status_code=201
+    "/{flow_id}/publish", response_model=InferencePublishResponse, status_code=201
 )
 async def publish_flow(request: Request, body: InferencePublish, flow=Depends(require_flow)):
     """Keep the flow as its next version, with its own copies of what was trained.
@@ -177,7 +180,12 @@ async def publish_flow(request: Request, body: InferencePublish, flow=Depends(re
         detail = {"message": ". ".join(e.messages), e.what: e.messages}
         code = 400 if e.what in ("problems", "unchanged") else 409
         raise HTTPException(status_code=code, detail=detail) from None
-    return _version(next(v for v in await _repo(request).versions(flow.id) if v.id == version_id))
+    made = _version(next(v for v in await _repo(request).versions(flow.id) if v.id == version_id))
+    if settings.is_local:
+        from .endpoint import use_version
+
+        made |= await use_version(request, flow, version_id)
+    return made
 
 
 @inference_router.delete("/{flow_id}/versions/{number}", response_model=MessageResponse)
@@ -189,6 +197,10 @@ async def delete_version(request: Request, number: int, flow=Depends(require_flo
     version = next((v for v in versions if v.number == number), None)
     if version is None:
         raise HTTPException(status_code=404, detail=f"There is no version {number}")
+    used = await EndpointRepository(request.app.state.db_client).of_flow(flow.id)
+    if used and used[0].running and used[0].version_id == version.id:
+        detail = f"The endpoint answers with version {number}. Stop it or publish another one first"
+        raise HTTPException(status_code=409, detail=detail)
     await _repo(request).delete_version(version)
     await asyncio.to_thread(shutil.rmtree, version_dir(version), ignore_errors=True)
     return {"message": f"Version {number} deleted"}
