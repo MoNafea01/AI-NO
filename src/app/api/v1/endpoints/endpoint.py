@@ -1,6 +1,8 @@
 """The endpoint of an inference flow, and the requests of programs to it (local edition only)."""
 
 import asyncio
+import time
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +13,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from app.core.catalog import REQUEST
 from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.repositories.endpoint import EndpointError, EndpointRepository
+from app.services.inference.monitoring import monitor, shown
 from app.services.inference.serving import (
     StoppedError,
     UnavailableError,
@@ -20,7 +23,12 @@ from app.services.inference.serving import (
 from app.services.local_edition import PREDICT
 
 from ...schemas.request import EndpointUpdate, PredictRequest
-from ...schemas.response import EndpointKeyResponse, EndpointResponse, PredictResponse
+from ...schemas.response import (
+    EndpointKeyResponse,
+    EndpointResponse,
+    MonitoringResponse,
+    PredictResponse,
+)
 from ._helpers import read_body
 from .inference import require_flow
 
@@ -124,7 +132,15 @@ async def try_endpoint(request: Request, flow=Depends(require_flow)):
     return await _answer(request, found[0])
 
 
+@endpoint_router.get("/monitoring", response_model=MonitoringResponse)
+async def get_monitoring(hours: Literal["24", "168", "720"] = "24", flow=Depends(require_flow)):
+    """How the endpoint did in the last hours. Not with what was tried on its page."""
+    return await asyncio.to_thread(shown, flow.id, int(hours))
+
+
 # ── What programs call ──
+
+_KINDS = {409: "stopped", 413: "wrong", 422: "wrong", 503: "unavailable"}
 
 
 async def _require_key(
@@ -134,6 +150,8 @@ async def _require_key(
 ) -> Endpoint:
     endpoint = await _repo(request).by_key(name, given.credentials) if given else None
     if endpoint is None:  # not which of the two is wrong
+        if flow_id := await _repo(request).flow_of(name):
+            monitor.failed(flow_id, "key")
         raise HTTPException(
             status_code=401,
             detail="The key is wrong, or there is no endpoint of this name",
@@ -146,7 +164,20 @@ async def _require_key(
 async def predict(request: Request, endpoint: Endpoint = Depends(_require_key)):
     """One prediction for each row. Images can also be sent as they are: one as the whole body, or
     any number as the files of a form."""
-    return await _answer(request, endpoint)
+    began = time.perf_counter()
+    try:
+        answer = await _answer(request, endpoint)
+    except HTTPException as e:
+        monitor.failed(endpoint.project_id, _KINDS.get(e.status_code, "other"))
+        raise
+    except RequestValidationError:
+        monitor.failed(endpoint.project_id, "wrong")
+        raise
+    except Exception:
+        monitor.failed(endpoint.project_id, "other")
+        raise
+    monitor.answered(endpoint.project_id, answer, time.perf_counter() - began)
+    return answer
 
 
 async def _files(request: Request, body: bytes) -> list:

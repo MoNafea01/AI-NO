@@ -41,7 +41,7 @@ curl "http://127.0.0.1:8900/api/v1/predict/iris" \
 
 It answers programs on the same computer while AI-NO is open. The **Endpoint** tab of the flow has examples with your own columns, also
 for images, and the versions you published: use an earlier one again, or copy one to a new flow with its own address. In its
-**Examples** tab, add images or rows whose right answer you know, and publishing tells you if the new version does worse. They can also come from the test part of the training. How it works: [docs/endpoints.md](docs/endpoints.md).
+**Examples** tab, add images or rows whose right answer you know, and publishing tells you if the new version does worse. They can also come from the test part of the training. The **Monitoring** tab shows how many requests came, how fast they were answered, what failed and what the model answered. How it works: [docs/endpoints.md](docs/endpoints.md).
 
 ## Windows Installer
 
@@ -382,6 +382,7 @@ The most used ones; `/docs` lists them all.
 | POST | `/api/v1/inference/from-training` | Make one from a training workflow |
 | POST | `/api/v1/inference/{id}/publish` | Keep the flow as its next version |
 | GET / PATCH | `/api/v1/inference/{id}/endpoint` | Its address and state; rename, stop or start it, or answer with another version (local edition only) |
+| GET | `/api/v1/inference/{id}/endpoint/monitoring?hours=24` | What it did in the last 24, 168 or 720 hours (local edition only) |
 | POST | `/api/v1/inference/{id}/versions/{number}/copy` | A new flow from a version, published with its own address and key |
 | POST | `/api/v1/predict/{name}` | What programs call, with the key: rows as JSON, or an image (local edition only) |
 

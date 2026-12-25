@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.web import mount_web_ui
 from app.db.sql.repositories.endpoint import EndpointRepository
 from app.db.sql.setup import prepare_local_database
+from app.services.inference.monitoring import monitor
 from app.services.inference.serving import serving
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await asyncio.to_thread(local_runner.start)
         endpoints = await EndpointRepository(app.state.db_client).running()
         await asyncio.to_thread(serving.start, endpoints)
+        monitor.start()
         await asyncio.to_thread(torch_setup.resume)
         if may_quit():
             updates.start()
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         torch_setup.pause()
         updates.cancel()
         await asyncio.to_thread(serving.stop)
+        await asyncio.to_thread(monitor.stop)
         await asyncio.to_thread(local_runner.stop)
 
 

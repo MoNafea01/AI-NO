@@ -60,6 +60,10 @@ class EndpointRepository(BaseRepository[Endpoint]):
             mine = select(Endpoint).where(Endpoint.name == name, Endpoint.key_hash == _hash(key))
             return (await session.scalars(mine)).first()
 
+    async def flow_of(self, name: str) -> str | None:
+        async with self.session_factory() as session:
+            return await session.scalar(select(Endpoint.project_id).where(Endpoint.name == name))
+
     async def published(self, flow: Project, version_id: str) -> tuple[Endpoint, str | None]:
         """Use a new version. The first one makes the endpoint, and only then there is a key."""
         async with self.session_factory() as session:
