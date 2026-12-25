@@ -21,7 +21,7 @@ async def _preview(flow, key):
 async def _open(flow, pid) -> Flow:
     """An inference flow, with its nodes by what they are called."""
     [canvas] = (await flow.c.get(f"/api/v1/workflows/{pid}/", headers=flow.h)).json()
-    made = Flow(flow.c, flow.h, pid, canvas["id"])
+    made = type(flow)(flow.c, flow.h, pid, canvas["id"])  # it runs where the training did
     nodes = (await flow.c.get(f"/api/v1/nodes/?project_id={pid}", headers=flow.h)).json()
     made.ids = {n["gui_meta"]["displayed_name"]: n["id"] for n in nodes}
     assert len(made.ids) == len(nodes), "two nodes have one name"

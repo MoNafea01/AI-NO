@@ -157,7 +157,7 @@ async def _files(request: Request, body: bytes) -> list:
 
     try:
         form = await MultiPartParser(request.headers, once(), max_files=MAX_ROWS).parse()
-    except (MultiPartException, KeyError) as e:  # KeyError: the header has no boundary
+    except (MultiPartException, KeyError, ValueError) as e:  # KeyError: there is no boundary
         raise HTTPException(status_code=422, detail=f"This form cannot be read: {e}") from None
     try:
         files = [value for _, value in form.multi_items() if not isinstance(value, str)]
