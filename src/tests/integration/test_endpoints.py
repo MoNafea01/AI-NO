@@ -1,6 +1,9 @@
 """Endpoints as a program uses them: real requests to the local edition and its serving process."""
 
+import base64
+import io
 import time
+import zipfile
 
 import httpx
 import numpy as np
@@ -8,6 +11,7 @@ import pytest
 import pytest_asyncio
 
 from .flow import Flow
+from .test_images_and_networks import _images_zip, _network, _with_images
 from .test_inference_draft import _create, _iris
 from .test_local_edition import Server, _clean_tables, _until  # noqa: F401
 
@@ -32,13 +36,17 @@ def server(tmp_path_factory):
 async def make_flow(server):
     async with httpx.AsyncClient(base_url=server.url, timeout=60) as client:
 
-        async def make(net=False):
+        async def empty():
             pid = (await client.post("/api/v1/projects/", json={"name": "P"})).json()["id"]
             w = await client.post(f"/api/v1/workflows/{pid}/", json={"name": "W"})
-            training = LocalFlow(client, {}, pid, w.json()["id"])
+            return LocalFlow(client, {}, pid, w.json()["id"])
+
+        async def make(net=False):
+            training = await empty()
             await _iris(training, net=net)
             return training, await _create(training, "predict", name="Iris Flowers!")
 
+        make.empty = empty
         yield make
 
 
@@ -125,6 +133,44 @@ async def test_names_for_the_classes_and_the_page(make_flow):
     assert await listed() is True
     await _endpoint(flow, running=False)
     assert await listed() is False
+
+
+async def test_a_program_sends_images(make_flow):
+    training = await make_flow.empty()
+    await _with_images(training.c, training)
+    edges = await _network(training)
+    await training.wire(*edges)
+    await training.run()
+    flow = await _create(training, "fit", name="Colours")
+    at = f"/api/v1/inference/{flow.pid}"
+    with zipfile.ZipFile(io.BytesIO(_images_zip())) as archive:
+        photos = [archive.read(f"{c}/3.png") for c in ("blue", "green", "red")]
+
+    r = await flow.c.post(f"{at}/sample-image", content=photos[2])
+    params = (await flow.get("Request"))["params"]
+    assert params["columns"] == [{"name": "image", "type": "image", "shape": [16, 16, 3]}]
+    await flow.put("Request", params={**params, "sample": [r.json()["sample"]]})
+    assert (await flow.c.post(f"{at}/sample-image", content=b"text")).status_code == 422
+    await flow.put("Response", params={"names": {"0": "blue", "1": "green", "2": "red"}})
+
+    made = await _publish(flow)
+    assert made["takes_image"] and made["endpoint"]["columns"] == params["columns"]
+    name, headers = made["endpoint"]["name"], {"Authorization": f"Bearer {made['key']}"}
+    r = await _ask(flow, name, made["key"], [[base64.b64encode(p).decode()] for p in photos])
+    assert r.status_code == 200, r.text
+    together = r.json()["predictions"]
+    assert [a["name"] for a in together] == ["blue", "green", "red"]
+    for path, sent in ((f"/api/v1/predict/{name}", headers), (f"{at}/endpoint/try", {})):
+        sent = {**sent, "Content-Type": "image/png"}
+        r = await flow.c.post(path, content=photos[0], headers=sent)
+        assert r.status_code == 200, r.text
+        [alone] = r.json()["predictions"]
+        assert alone["name"] == "blue"
+        assert alone["probabilities"] == pytest.approx(together[0]["probabilities"], abs=1e-5)
+    r = await flow.c.post(path, content=b"text", headers=sent)
+    assert r.status_code == 422 and "not an image" in r.json()["detail"]
+    r = await flow.c.post(path, content=b"{}")
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"][-1] == "rows"
 
 
 async def test_what_a_program_is_told(make_flow, server):

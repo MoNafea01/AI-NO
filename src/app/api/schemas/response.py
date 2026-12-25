@@ -186,8 +186,13 @@ class EarlierFlow(BaseSchema):
     missing: list[str]  # what was trained and that flow does not have
 
 
+class SampleImageResponse(BaseSchema):
+    sample: str  # a JPEG in base64
+
+
 class InferenceDraftResponse(BaseSchema):
     columns: list[str]
+    takes_image: bool
     steps: list[str]
     trained: list[str]
     left_out: list[LeftOutNode]
@@ -204,6 +209,7 @@ class InferenceVersionResponse(BaseSchema):
     note: str
     created_at: datetime
     columns: list[str]
+    takes_image: bool
     trained: list[str]
 
 
@@ -214,7 +220,7 @@ class EndpointResponse(BaseSchema):
     version: int | None  # the one it was given last
     state: str  # of that version: "stopped", "loading", "ready" or "failed"
     problem: str | None = None  # why it failed
-    columns: list[dict[str, str]] = []  # what that version takes, [{name, type}]
+    columns: list[dict[str, Any]] = []  # what that version takes, [{name, type, shape?}]
     sample: list[Any] = []  # a value for each of them
 
 

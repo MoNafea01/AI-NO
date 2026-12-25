@@ -32,9 +32,10 @@ from ...schemas.response import (
     InferenceVersionResponse,
     MessageResponse,
     ProjectResponse,
+    SampleImageResponse,
     TrainedResponse,
 )
-from ._helpers import engine_call, nodes_in_use, running_error
+from ._helpers import engine_call, nodes_in_use, read_body, running_error
 
 inference_router = APIRouter(prefix="/inference", tags=["inference"])
 
@@ -135,6 +136,18 @@ async def update_from_training(
     return flow
 
 
+@inference_router.post("/{flow_id}/sample-image", response_model=SampleImageResponse)
+async def make_sample_image(request: Request, flow=Depends(require_flow)):
+    """The image in the body, made small enough to be the sample of the Request."""
+    from app.engine.images import sample_of_file
+
+    body = await read_body(request, 50 * 1024 * 1024)
+    try:
+        return {"sample": await asyncio.to_thread(sample_of_file, body)}
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"This cannot be used: {e}") from None
+
+
 # ── Publishing ──
 
 
@@ -148,6 +161,7 @@ def _version(version) -> dict:
         "note": version.note,
         "created_at": version.created_at,
         "columns": [c["name"] for c in params["columns"]],
+        "takes_image": params["columns"][0]["type"] == "image",
         "trained": [title(TRAINED, n["gui_meta"].get("displayed_name")) for n in trained],
     }
 

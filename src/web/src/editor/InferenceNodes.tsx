@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ApiNode, type Trained } from "../api";
-import { carries, type Cell, type Column, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
+import { carries, type Cell, type Column, imageOf, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
 import { errorText } from "../ui";
 import { dragged, type NewNode } from "./dnd";
 import { Section } from "./Section";
@@ -109,12 +109,118 @@ export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowS
   );
 }
 
-/** The columns that a program sends, each with a value to try the flow with. */
-export function RequestColumns({ node, store }: { node: ApiNode; store: WorkflowStore }) {
+type SaveRequest = (columns: Column[], sample: Cell[]) => void;
+
+/** What a program sends, with a sample to try the flow with. */
+export function RequestTakes({ node, store }: { node: ApiNode; store: WorkflowStore }) {
   const { columns, sample } = requestOf(node.params);
+  const image = imageOf(columns);
+  const save: SaveRequest = (columns, sample) => store.patch(node.id, { params: { ...node.params, columns, sample } });
+  return (
+    <fieldset className="params" disabled={store.locked.has(node.id)}>
+      <div className="segments" role="radiogroup" aria-label="What a program sends">
+        <label>
+          <input type="radio" name="takes" checked={!image} onChange={() => save([], [])} />
+          Table rows
+        </label>
+        <label>
+          <input type="radio" name="takes" checked={!!image} onChange={() => save([NEW_IMAGE], [null])} />
+          An image
+        </label>
+      </div>
+      {image ? (
+        <RequestImage flow={store.pid} column={image} sample={sample[0] ?? null} save={save} />
+      ) : (
+        <RequestColumns columns={columns} sample={sample} save={save} />
+      )}
+    </fieldset>
+  );
+}
+
+function RequestImage(props: { flow: string; column: Column; sample: Cell; save: SaveRequest }) {
+  const { column, sample } = props;
+  const [height, width, channels] = column.shape ?? NEW_IMAGE.shape!;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reshape = (shape: Column["shape"]) => props.save([{ ...column, shape }], [sample]);
+
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      props.save([column], [await api.sampleImage(props.flow, file)]);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  }
+
+  const side = (label: string, value: number, change: (value: number) => void) => (
+    <label className="field">
+      {label}
+      <input
+        key={value}
+        type="number"
+        min={8}
+        max={1024}
+        defaultValue={value}
+        onBlur={(e) => {
+          const next = Number(e.target.value);
+          if (!Number.isInteger(next) || next < 8 || next > 1024) e.target.value = String(value);
+          else if (next !== value) change(next);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+    </label>
+  );
+
+  return (
+    <Section title="Image" note={`${width} × ${height}`}>
+      <p className="hint">
+        A program can send any size. It is resized to this one, which must be the size that the model was trained with.
+      </p>
+      <div className="image-shape">
+        {side("Width", width, (w) => reshape([height, w, channels]))}
+        {side("Height", height, (h) => reshape([h, width, channels]))}
+        <label className="field">
+          Colours
+          <select value={channels} onChange={(e) => reshape([height, width, Number(e.target.value)])}>
+            <option value={3}>Colour</option>
+            <option value={1}>Grey</option>
+          </select>
+        </label>
+      </div>
+      <label className="field">
+        Sample
+        <ImagePreview src={typeof sample === "string" ? `data:image/jpeg;base64,${sample}` : ""} />
+        <input
+          type="file"
+          accept={IMAGE_FILES}
+          disabled={busy}
+          onChange={(e) => {
+            void choose(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <small>To try the flow with. A small copy of it is kept.</small>
+      </label>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+export const IMAGE_FILES = ".jpg,.jpeg,.png,.bmp,.gif,.webp";
+
+export const ImagePreview = ({ src }: { src: string }) => src && <img className="image-preview" src={src} alt="Chosen image" />;
+
+/** The columns that a program sends, each with a value to try the flow with. */
+function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: Cell[]; save: SaveRequest }) {
   const [adding, setAdding] = useState("");
-  const save = (columns: Column[], sample: Cell[]) =>
-    store.patch(node.id, { params: { ...node.params, columns, sample } });
   const put = (at: number, column: Column, cell: Cell) =>
     save(columns.map((c, i) => (i === at ? column : c)), sample.map((v, i) => (i === at ? cell : v)));
   const fresh = newColumns(adding, columns);
@@ -126,44 +232,42 @@ export function RequestColumns({ node, store }: { node: ApiNode; store: Workflow
   }
 
   return (
-    <fieldset className="params" disabled={store.locked.has(node.id)}>
-      <Section title="Columns" note={String(columns.length)}>
-        <p className="hint">The same columns, in the same order, as the data that the model was trained with.</p>
-        {columns.length > 0 && (
-          <div className="request-columns">
-            <span>Name</span>
-            <span>Type</span>
-            <span>Sample</span>
-            {columns.map((column, i) => (
-              <ColumnRow
-                key={column.name}
-                column={column}
-                cell={sample[i]!}
-                taken={columns.filter((c) => c !== column).map((c) => c.name)}
-                onChange={(next, cell) => put(i, next, cell)}
-                onRemove={() => save(columns.filter((_, at) => at !== i), sample.filter((_, at) => at !== i))}
-              />
-            ))}
-          </div>
-        )}
-        <form
-          className="add-columns"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <label className="field">
-            Add columns
-            <input dir="auto" value={adding} placeholder="age, city, income" onChange={(e) => setAdding(e.target.value)} />
-            <small>Several names can be separated by commas, such as the first line of a CSV file.</small>
-          </label>
-          <button className="button" disabled={!fresh.length}>
-            {fresh.length > 1 ? `Add ${fresh.length} columns` : "Add"}
-          </button>
-        </form>
-      </Section>
-    </fieldset>
+    <Section title="Columns" note={String(columns.length)}>
+      <p className="hint">The same columns, in the same order, as the data that the model was trained with.</p>
+      {columns.length > 0 && (
+        <div className="request-columns">
+          <span>Name</span>
+          <span>Type</span>
+          <span>Sample</span>
+          {columns.map((column, i) => (
+            <ColumnRow
+              key={column.name}
+              column={column}
+              cell={sample[i]!}
+              taken={columns.filter((c) => c !== column).map((c) => c.name)}
+              onChange={(next, cell) => put(i, next, cell)}
+              onRemove={() => save(columns.filter((_, at) => at !== i), sample.filter((_, at) => at !== i))}
+            />
+          ))}
+        </div>
+      )}
+      <form
+        className="add-columns"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <label className="field">
+          Add columns
+          <input dir="auto" value={adding} placeholder="age, city, income" onChange={(e) => setAdding(e.target.value)} />
+          <small>Several names can be separated by commas, such as the first line of a CSV file.</small>
+        </label>
+        <button className="button" disabled={!fresh.length}>
+          {fresh.length > 1 ? `Add ${fresh.length} columns` : "Add"}
+        </button>
+      </form>
+    </Section>
   );
 }
 

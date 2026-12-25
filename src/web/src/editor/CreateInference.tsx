@@ -73,7 +73,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
           {earlier ? (
             <>
               <p className="hint">
-                Only what was trained is replaced. The nodes, cables and sample row of that flow stay as they are.
+                Only what was trained is replaced. The nodes, cables and sample of that flow stay as they are.
               </p>
               {earlier.missing.length > 0 && (
                 <p className="todo-text">
@@ -90,7 +90,11 @@ export function CreateInference({ nodeId, name, store, onClose }: {
                   <li>
                     <span>Request</span>
                     <small dir="auto">
-                      {data.columns.length ? `${data.columns.length} columns, with a sample row` : "Without columns yet"}
+                      {data.takes_image
+                        ? "An image, with a sample"
+                        : data.columns.length
+                          ? `${data.columns.length} columns, with a sample row`
+                          : "Without columns yet"}
                     </small>
                   </li>
                   {data.trained.map((t) => (

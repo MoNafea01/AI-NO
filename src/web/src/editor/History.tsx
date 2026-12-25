@@ -208,7 +208,7 @@ export function History(props: {
                     <span>Version {v.number}</span>
                     {v.note && <small dir="auto">{v.note}</small>}
                     <small dir="auto">
-                      Uses {v.trained.join(", ")}. {v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
+                      Uses {v.trained.join(", ")}. {v.takes_image ? "Takes an image" : v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
                     </small>
                     <small>{timeAgo(v.created_at)}</small>
                   </div>

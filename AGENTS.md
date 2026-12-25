@@ -183,7 +183,7 @@ src/app/
     cancellation.py    # Cooperative cancel checks (between nodes and training batches)
     compute.py         # CPU or GPU: what this computer has, what a node asked for
     finite.py          # NaN / infinite values in the data of a model
-    images.py          # Image datasets: zip or folder with one folder per class
+    images.py          # Image datasets (zip or folder with one folder per class), and the images of requests
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/
@@ -346,7 +346,7 @@ src/server/            # Not in what users install
 - **Inference flows** (`/inference`, design in `docs/endpoints.md`) use what was trained and never learn. One *is* a project with
   `kind="inference"` and one workflow. `catalog.why_not_in` says which nodes each kind of project can have; every way to add
   nodes must ask it. The UI gets the same answer as `in_inference` in `/components`.
-  - `inference_request` names the columns a program sends, with a sample row for "Try" (an ordinary run), `inference_trained`
+  - `inference_request` names the columns a program sends, or has one column of type `image` with its `shape`, and a sample for "Try" (an ordinary run), `inference_trained`
     holds a saved fitted model or preprocessor (`params.saved_id`), `inference_response` is the answer. One Request and one
     Response at most.
   - `services/inference/draft.py` (`/inference/from-training`, "Create inference flow") makes the first draft: it follows the data

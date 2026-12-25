@@ -4,7 +4,7 @@ import {
   answerOf,
   componentOf,
   cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newColumns, newOrder, needsData, outdated, outputLayout,
-  familyGroups, subflowKinds, isFullPath, mainOutput, outputPorts, parseCell, parseParam, recomputedIn, reusedIn, runProblems, requestOf, savedKindsOf, slanted, toFillIn, turned, whyNot, withoutRefs,
+  familyGroups, subflowKinds, isFullPath, mainOutput, outputPorts, NEW_IMAGE, parseCell, parseParam, recomputedIn, reusedIn, runProblems, requestOf, savedKindsOf, slanted, toFillIn, turned, whyNot, withoutRefs,
   roomAround, withRun,
 } from "./graph";
 
@@ -415,6 +415,8 @@ test("the columns of a request", () => {
   expect(request(null)).toBe("Add columns");
   expect(request({ columns: [age] })).toBe("Fill in the sample row");
   expect(request({ columns: [age, city], sample: [0, null] })).toBe("");
+  expect(request({ columns: [NEW_IMAGE], sample: [null] })).toBe("Choose a sample image");
+  expect(request({ columns: [NEW_IMAGE], sample: ["/9j/"] })).toBe("");
   expect(toFillIn(node("t", "inference_trained"))).toBe("Choose what was trained");
 });
 

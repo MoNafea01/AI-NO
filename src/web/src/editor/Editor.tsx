@@ -346,7 +346,7 @@ function Bench(props: {
             <button
               className="button primary"
               disabled={!nodes?.length || store.starting}
-              title={isInference ? "Answers the sample row of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
+              title={isInference ? "Answers the sample of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
               onClick={runNow}
             >
               {store.starting && store.place === "there" ? "Sending…" : isInference ? "Try" : "Run"}

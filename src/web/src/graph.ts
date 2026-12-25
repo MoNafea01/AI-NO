@@ -444,15 +444,19 @@ export function toFillIn(node: ApiNode): string {
   if (node.node_name !== "inference_request") return "";
   const { columns, sample } = requestOf(node.params);
   if (!columns.length) return "Add columns";
-  return sample.every((v) => v === null) ? "Fill in the sample row" : "";
+  if (sample.some((v) => v !== null)) return "";
+  return imageOf(columns) ? "Choose a sample image" : "Fill in the sample row";
 }
 
 // ── The columns of a request ──
 
 export interface Column {
   name: string;
-  type: "number" | "text";
+  type: "number" | "text" | "image";
+  /** Of an image, which is alone: height, width and 1 or 3 channels. */
+  shape?: [number, number, number];
 }
+/** An image is its file, in base64. */
 export type Cell = number | string | null;
 
 /** The columns and the sample row, which has a value or null for each of them. */
@@ -462,9 +466,14 @@ export function requestOf(params: ApiNode["params"]): { columns: Column[]; sampl
   return { columns, sample: columns.map((_, i) => sample[i] ?? null) };
 }
 
+/** The image that a request has in place of a table. */
+export const imageOf = (columns: Column[]) => columns.find((c) => c.type === "image");
+
+export const NEW_IMAGE: Column = { name: "image", type: "image", shape: [128, 128, 3] };
+
 /** What was typed for a column; throws if it is not a number and must be one. */
 export function parseCell(text: string, type: Column["type"]): Cell {
-  if (type === "text") return text === "" ? null : text;
+  if (type !== "number") return text === "" ? null : text;
   if (!text.trim()) return null;
   const value = Number(text);
   if (!Number.isFinite(value)) throw new Error("This must be a number");

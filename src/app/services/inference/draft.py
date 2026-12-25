@@ -20,6 +20,7 @@ from app.db.sql.models.project import Project
 from app.db.sql.models.workflow import Workflow
 from app.engine.columns import columns_of
 from app.engine.exceptions import ValidationError
+from app.engine.images import sample_of_pixels
 from app.engine.lineage import (
     FIT_TRANSFORM,
     MODEL,
@@ -32,6 +33,7 @@ from app.engine.lineage import (
     name_of,
     title,
 )
+from app.engine.other.inference import IMAGE, takes_image
 from app.engine.repositories import saved
 from app.engine.repositories.db import get_sync_session
 from app.engine.repositories.execution import EnginePersistence
@@ -169,6 +171,19 @@ def _is_missing(value) -> bool:
     return value is None or value != value
 
 
+def _image_request(images: np.ndarray) -> dict:
+    """The same for images, as the Data Loader gives them."""
+    height, width, channels = images.shape[1:]
+    if channels not in (1, 3) or not (8 <= height <= 1024 and 8 <= width <= 1024):
+        raise ValidationError(["A request cannot have images of this shape"])
+    if images.dtype.kind != "f" or images.min() < 0 or images.max() > 1:
+        raise ValidationError(
+            ["The values of these images are not from 0 to 1, so a request cannot give the same"]
+        )
+    column = {"name": "image", "type": IMAGE, "shape": [height, width, channels]}
+    return {"columns": [column], "sample": [sample_of_pixels(images[0])]}
+
+
 def _request(project_id: str, ref: str | None) -> dict:
     """The params of the Request: the columns of this data, and one of its rows."""
     if ref is None:
@@ -176,10 +191,12 @@ def _request(project_id: str, ref: str | None) -> dict:
     table = np.asarray(EnginePersistence.load_output(ref, project_id))
     if table.ndim == 1:
         table = table.reshape(-1, 1)
-    if table.ndim != 2:
-        raise ValidationError(["An inference flow cannot take images yet, only tables"])
     if not len(table):
         raise ValidationError(["The data has no rows to take a sample from"])
+    if table.ndim == 4:
+        return _image_request(table)
+    if table.ndim != 2:
+        raise ValidationError(["An inference flow can only take tables and images"])
     count = table.shape[1]
     names = columns_of(ref, project_id) or []
     if len(names) != count or len(set(names)) != count or not all(n.strip() for n in names):
@@ -245,6 +262,7 @@ def preview(user_id: str, project_id: str, workflow_id: str, node_id: str) -> di
         flows = _flows_with(session, user_id, trace.trained)
     return {
         "columns": [c["name"] for c in request.get("columns", [])],
+        "takes_image": takes_image(request.get("columns", [])),
         "steps": [s.title for s in trace.steps],
         "trained": list(trace.trained.values()),
         "left_out": trace.left_out,

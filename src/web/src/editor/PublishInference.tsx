@@ -75,7 +75,7 @@ function PublishDialog({
           {errorText(error)}
         </p>
       )}
-      {!data && !error && <p className="hint">Trying the flow with its sample row…</p>}
+      {!data && !error && <p className="hint">Trying the flow with its sample…</p>}
       {data && !data.changed && <p>Nothing has changed since it was published.</p>}
       {!!data?.problems.length && (
         <div role="alert">

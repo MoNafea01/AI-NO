@@ -2632,7 +2632,7 @@
     {
       "component_id": 63,
       "display_name": "Request",
-      "description": "What a program sends: rows with these columns. The sample row is there to try the flow.",
+      "description": "What a program sends: rows with these columns, or an image. The sample is there to try the flow.",
       "name": "inference_request",
       "type": "inference_request",
       "family": "inference",
