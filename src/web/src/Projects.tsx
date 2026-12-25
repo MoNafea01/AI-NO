@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { AccountMenu } from "./Account";
+import { RunsBell } from "./Notifications";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
@@ -20,7 +21,10 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
         <span className="brand">
           <Mark /> AI-NO
         </span>
-        <AccountMenu />
+        <div className="header-end">
+          <RunsBell />
+          <AccountMenu />
+        </div>
       </header>
       <main>
         <div className="projects-head">

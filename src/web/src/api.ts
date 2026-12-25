@@ -465,6 +465,29 @@ export interface RunSummary {
   seconds?: number | null;
   created_at: string | null;
 }
+/** A run in the list of all projects. */
+export interface RecentRun {
+  id: string;
+  status: RunStatus;
+  project_id: string;
+  project: string;
+  kind: Project["kind"];
+  workflow_id: string;
+  workflow: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  seconds: number | null;
+  to_run: number | null;
+  /** How many of them are done, or will not run. */
+  over: number;
+  failed: number;
+  /** The one that runs now, or the first that failed. */
+  node: string | null;
+  progress: StepProgress | null;
+  error: string | null;
+  scores: { node: string; name: string; value: number }[];
+}
 export interface Snapshot {
   id: string;
   version: number;
@@ -811,6 +834,7 @@ export const api = {
     json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs?limit=20`),
   clearRuns: (pid: string, wid: string, only: "all" | "with_errors", place: RunPlace) =>
     json<{ deleted: number }>("DELETE", `${at(place)}/workflows/${pid}/${wid}/runs${query({ only })}`),
+  recentRuns: (place: RunPlace) => json<{ runs: RecentRun[]; now: string }>("GET", `${at(place)}/workflows/runs/recent`),
   runDetails: (id: string, place: RunPlace) => json<Run>("GET", `${at(place)}/workflows/runs/${id}`),
   cancelRun: (id: string, place: RunPlace) => json<{ status: RunStatus }>("POST", `${at(place)}/workflows/runs/${id}/cancel`),
 

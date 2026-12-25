@@ -142,6 +142,10 @@ npm test                      # Tests of the graph logic
   reused). `payload.seconds` of a node is how long its result took, so a reused one keeps it. The editor counts by the
   clock of where it runs (`now` in each message). A long job says how far it is with `engine/progress.py::progress_report`,
   kept in `WorkflowStep.progress` at most once a second; a scikit-learn `fit` cannot say.
+- The bell lists the runs of all projects (`GET /workflows/runs/recent`, and through `/server` those there); it has no
+  table of its own. `engine/outcome.py` keeps what a run came to in `WorkflowRun.result["scores"]` when it ends, as a
+  later run replaces the results of the nodes. What was seen is kept in the browser. The rules of what to say, and when
+  to interrupt with a toast, are in `web/src/notices.ts`.
 - Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings.
   `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
   (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
@@ -186,6 +190,7 @@ src/app/
     runner.py          # run_workflow_job(): executes one run, whatever started it
     cancellation.py    # Cooperative cancel checks (between nodes and training batches)
     progress.py        # How far the running node is (batches, images)
+    outcome.py         # What a run came to, in a few numbers
     compute.py         # CPU or GPU: what this computer has, what a node asked for
     finite.py          # NaN / infinite values in the data of a model
     images.py          # Image datasets (zip or folder with one folder per class), and the images of requests

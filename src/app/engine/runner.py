@@ -35,6 +35,7 @@ from app.engine.dag import (
     find_parents,
     result_is_lost,
 )
+from app.engine.outcome import outcome
 from app.engine.recompute import execution_inputs, file_fingerprint, recompute_reason
 from app.engine.repositories.execution import EnginePersistence
 
@@ -244,8 +245,12 @@ def run_workflow_job(
 
         # ── Sequential finalization ───────────────────────────────────
         final_status = "completed" if error_count == 0 else "completed_with_errors"
+        ran = completed & subset
+        made = outcome(
+            [n for n in NodeRepository.sync_get_by_workflow(project_id, workflow_id) if n.id in ran]
+        )
         final_status = WorkflowRunRepository.sync_finish(
-            run_id, "cancelled" if cancelled else final_status
+            run_id, "cancelled" if cancelled else final_status, result={"scores": made}
         )
 
         logger.info("Workflow run %s — %s (%d errors)", run_id, final_status, error_count)

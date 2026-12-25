@@ -3,6 +3,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { AccountMenu } from "../Account";
+import { RunsBell } from "../Notifications";
 import { useAccount } from "../App";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
@@ -292,7 +293,10 @@ function Bench(props: {
           </strong>
           {home.mark && <span className="subflow-mark">{home.mark}</span>}
           {!isInference && <SyncMark project={project} />}
-          <AccountMenu />
+          <div className="header-end">
+            <RunsBell />
+            <AccountMenu />
+          </div>
         </div>
         <div className="workflow-bar">
           {isSubflow && <SubflowUses id={pid} />}
@@ -482,7 +486,7 @@ function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
       {active && run.started_at && (
         <span className="run-time">
           {!!run.to_run && `${over} of ${run.to_run} · `}
-          <Elapsed since={run.started_at} run={run} />
+          <Elapsed since={run.started_at} ahead={run.ahead} />
         </span>
       )}
       {!active && run.seconds != null && <span className="run-time">{timeText(run.seconds)}</span>}

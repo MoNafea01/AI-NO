@@ -3,7 +3,7 @@ import type { Run, RunStep, StepProgress } from "../api";
 import { doing, leftText, timeText } from "../graph";
 
 /** How long something has been running, counted on while it does. */
-export function Elapsed({ since, run }: { since: string | null | undefined; run: Run }) {
+export function Elapsed({ since, ahead = 0 }: { since: string | null | undefined; ahead?: number }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
@@ -13,7 +13,7 @@ export function Elapsed({ since, run }: { since: string | null | undefined; run:
   // Not announced each second by a screen reader.
   return (
     <span className="elapsed" aria-hidden="true">
-      {timeText(Math.max(0, Math.floor((Date.now() + (run.ahead ?? 0) - new Date(since).getTime()) / 1000)))}
+      {timeText(Math.max(0, Math.floor((Date.now() + ahead - new Date(since).getTime()) / 1000)))}
     </span>
   );
 }
@@ -31,7 +31,7 @@ export function StepState({ step, run }: { step: RunStep; run: Run }) {
     <section className="step-state">
       <p>
         <strong>{doing(progress) || "Running"}</strong>
-        <Elapsed since={step.started_at} run={run} />
+        <Elapsed since={step.started_at} ahead={run.ahead} />
       </p>
       <Bar progress={progress} />
       {progress?.left != null && <p className="hint">{leftText(progress.left)} left</p>}

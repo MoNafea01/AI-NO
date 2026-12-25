@@ -6,6 +6,7 @@ import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Inference } from "./Inference";
 import { Login } from "./Login";
 import { Subflows } from "./Subflows";
+import { RunsWatcher } from "./Notifications";
 import { Projects } from "./Projects";
 import { ServerWatcher, SyncWatcher } from "./Sync";
 import { UpdateNotice } from "./Updates";
@@ -90,6 +91,7 @@ export function App() {
         </Routes>
       </Suspense>
       {isCloud ? <ServerWatcher /> : <SyncWatcher />}
+      {canRun && <RunsWatcher />}
       <UpdateNotice />
     </AccountContext>
   );
