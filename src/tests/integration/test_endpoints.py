@@ -122,6 +122,8 @@ async def test_names_for_the_classes_and_the_page(make_flow):
     made = await _publish(flow)
     shown = made["endpoint"]
     assert [c["type"] for c in shown["columns"]] == ["number"] * 4 and len(shown["sample"]) == 4
+    r = await flow.c.post(f"{at}/endpoint/try", content=b"\xff\xd8 a photo, but it takes rows")
+    assert r.status_code == 422, r.text
     r = await flow.c.post(f"{at}/endpoint/try", json={"rows": [SETOSA]})
     assert r.json() == (await _ask(flow, shown["name"], made["key"])).json()
     answer = r.json()["predictions"][0]
@@ -169,6 +171,22 @@ async def test_a_program_sends_images(make_flow):
         [alone] = r.json()["predictions"]
         assert alone["name"] == "blue"
         assert alone["probabilities"] == pytest.approx(together[0]["probabilities"], abs=1e-5)
+    # As the files of a form, or without saying that it is an image.
+    ask = f"/api/v1/predict/{name}"
+    form = [("file", (f"{i}.png", p, "image/png")) for i, p in enumerate(photos)]
+    r = await flow.c.post(ask, files=form, headers=headers)
+    assert r.status_code == 200, r.text
+    assert [a["name"] for a in r.json()["predictions"]] == ["blue", "green", "red"]
+    for kind in ("application/json", "application/octet-stream", ""):
+        r = await flow.c.post(ask, content=photos[1], headers={**headers, "Content-Type": kind})
+        assert r.status_code == 200, r.text
+        assert r.json()["predictions"][0]["name"] == "green"
+    wrong = "multipart/form-data"
+    r = await flow.c.post(ask, content=photos[1], headers={**headers, "Content-Type": wrong})
+    assert r.status_code == 422, r.text
+    r = await flow.c.post(ask, files={"text": (None, "hello")}, headers=headers)
+    assert r.status_code == 422 and "no file" in r.json()["detail"]
+
     r = await flow.c.post(path, content=b"text", headers=sent)
     assert r.status_code == 422 and "not an image" in r.json()["detail"]
     r = await flow.c.post(path, content=b"{}")
