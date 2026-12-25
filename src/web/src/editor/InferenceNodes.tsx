@@ -167,6 +167,67 @@ export function RequestColumns({ node, store }: { node: ApiNode; store: Workflow
   );
 }
 
+/** What the user calls the classes that the model answers with. */
+export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStore }) {
+  const names = (node.params?.names ?? {}) as Record<string, string>;
+  const classes = Object.keys(names);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = (next: Record<string, string>) => store.patch(node.id, { params: { ...node.params, names: next } });
+
+  async function find() {
+    setBusy(true);
+    setError("");
+    try {
+      await store.settled();
+      const found = await api.inferenceClasses(store.pid);
+      save(Object.fromEntries(found.map((c) => [c, names[c] ?? ""])));
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <fieldset className="params" disabled={store.locked.has(node.id)}>
+      <Section title="Names of the classes" note={classes.length ? String(classes.length) : undefined}>
+        <p className="hint">
+          A model that classifies answers with a class, such as 0. Give each class a name, and the endpoint sends that too.
+        </p>
+        {classes.length > 0 && (
+          <div className="class-names">
+            {classes.map((c) => (
+              <label key={c}>
+                <span dir="auto">{c}</span>
+                <input
+                  key={names[c]}
+                  dir="auto"
+                  placeholder="No name"
+                  maxLength={100}
+                  defaultValue={names[c]}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name !== names[c]) save({ ...names, [c]: name });
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+        <button type="button" className="button" disabled={busy} onClick={() => void find()}>
+          {busy ? "Opening the model…" : classes.length ? "Find the classes again" : "Find the classes"}
+        </button>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </Section>
+    </fieldset>
+  );
+}
+
 function ColumnRow(props: {
   column: Column;
   cell: Cell;

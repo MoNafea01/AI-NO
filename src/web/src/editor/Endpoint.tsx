@@ -1,0 +1,292 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { api, type Endpoint } from "../api";
+import { type Cell, parseCell } from "../graph";
+import { exampleOf, type Language, LANGUAGES } from "../requests";
+import { errorText, FormDialog, useToast } from "../ui";
+
+const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
+  ready: { word: "Ready", look: "completed" },
+  loading: { word: "Loading the model…", look: "running" },
+  failed: { word: "Failed", look: "failed" },
+  stopped: { word: "Stopped", look: "" },
+};
+
+// By number: on Windows, a program that asks "localhost" can wait two seconds for each answer.
+const addressOf = (path: string) => window.location.origin.replace("//localhost", "//127.0.0.1") + path;
+
+/** Where other programs reach an inference flow, and a way to try that. */
+export function EndpointPage({ id }: { id: string }) {
+  const { data, error } = useQuery({
+    queryKey: ["endpoint", id],
+    queryFn: () => api.endpoint(id),
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.state === "loading" ? 1000 : false),
+  });
+  return (
+    <main className="endpoint">
+      <div>
+        {error && (
+          <p className="error" role="alert">
+            {errorText(error)}
+          </p>
+        )}
+        {data === undefined && !error && <p className="hint">Opening…</p>}
+        {data === null && (
+          <section>
+            <h2>Not published yet</h2>
+            <p>Publish the flow to get an address and a key. Other programs on this computer can then ask it for answers.</p>
+          </section>
+        )}
+        {data && <Details id={id} endpoint={data} />}
+      </div>
+    </main>
+  );
+}
+
+function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<"rename" | "key" | null>(null);
+  const [key, setKey] = useState("");
+  const state = STATES[endpoint.state];
+
+  async function change(what: { name?: string; running?: boolean }) {
+    queryClient.setQueryData(["endpoint", id], await api.updateEndpoint(id, what));
+    void queryClient.invalidateQueries({ queryKey: ["inference"] });
+  }
+  async function turn(running: boolean) {
+    setBusy(true);
+    try {
+      await change({ running });
+    } catch (e) {
+      toast(errorText(e), { tone: "bad" });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <section>
+        <div className="section-title">
+          <h2>
+            {endpoint.version ? `Version ${endpoint.version}` : "No version"}{" "}
+            <span className={`run-word ${state.look}`} role="status">
+              {state.word}
+            </span>
+          </h2>
+          <button className={`button ${endpoint.running ? "" : "primary"}`} disabled={busy} onClick={() => void turn(!endpoint.running)}>
+            {endpoint.running ? "Stop" : "Start"}
+          </button>
+        </div>
+        {endpoint.problem && (
+          <p className="error" role="alert">
+            {endpoint.problem}
+          </p>
+        )}
+        <p className="hint">It answers programs on this computer, while AI-NO is open.</p>
+        <div className="with-action">
+          <Copied label="Address" value={addressOf(endpoint.path)} />
+          <button className="button quiet" onClick={() => setDialog("rename")}>
+            Rename
+          </button>
+        </div>
+        <div className="section-title">
+          <p>
+            <strong>Key</strong>
+            <br />
+            <span className="hint">AI-NO doesn't keep it, so it can't be shown again.</span>
+          </p>
+          <button className="button quiet" onClick={() => setDialog("key")}>
+            Make a new key
+          </button>
+        </div>
+      </section>
+      {endpoint.columns.length > 0 && (
+        <>
+          <TryIt key={`${endpoint.version}`} id={id} endpoint={endpoint} />
+          <Examples endpoint={endpoint} />
+        </>
+      )}
+      {dialog === "rename" && (
+        <FormDialog
+          title="Rename the endpoint"
+          submit="Rename"
+          onClose={() => setDialog(null)}
+          onSubmit={({ name = "" }) => change({ name: name.trim() })}
+        >
+          <label className="field">
+            Name in the address
+            <input name="name" required autoFocus maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={endpoint.name}
+              title="Small English letters and numbers, with - between words" />
+            <small>Small English letters and numbers, with - between words.</small>
+          </label>
+          <p>Programs that use the address now must be given the new one.</p>
+        </FormDialog>
+      )}
+      {dialog === "key" && (
+        <FormDialog
+          title="Make a new key?"
+          submit="Make a new key"
+          danger
+          onClose={() => setDialog(null)}
+          onSubmit={async () => setKey((await api.newEndpointKey(id)).key)}
+        >
+          <p>The key you have now stops working at once. Programs that use it must be given the new one.</p>
+        </FormDialog>
+      )}
+      {key && <KeyDialog title="New key" secret={key} onClose={() => setKey("")} />}
+    </>
+  );
+}
+
+function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
+  const [answer, setAnswer] = useState<{ text: string; ms: number }>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setError("");
+    setAnswer(undefined);
+    let row: Cell[];
+    try {
+      row = endpoint.columns.map((c, i) => {
+        try {
+          return parseCell(String(values.get(String(i)) ?? ""), c.type);
+        } catch {
+          throw new Error(`${c.name} must be a number`);
+        }
+      });
+    } catch (e) {
+      return setError(errorText(e));
+    }
+    setBusy(true);
+    const started = performance.now();
+    try {
+      const made = await api.tryEndpoint(id, [row]);
+      setAnswer({ text: JSON.stringify(made, null, 2), ms: Math.round(performance.now() - started) });
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <section>
+      <h2>Try it</h2>
+      <form onSubmit={send}>
+        <div className="try-columns">
+          {endpoint.columns.map((c, i) => (
+            <label key={c.name} className="field">
+              <span dir="auto">{c.name}</span>
+              <input name={String(i)} dir="auto" placeholder="Missing" defaultValue={endpoint.sample[i] ?? ""}
+                inputMode={c.type === "number" ? "decimal" : undefined} />
+            </label>
+          ))}
+        </div>
+        <button className="button primary" disabled={busy || !endpoint.running}>
+          {busy ? "Waiting for the answer…" : "Send"}
+        </button>
+        {!endpoint.running && <span className="hint"> Start the endpoint to try it.</span>}
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {answer && (
+        <div role="status">
+          <p className="hint">Answered in {answer.ms} ms</p>
+          <pre dir="ltr" tabIndex={0}>{answer.text}</pre>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Examples({ endpoint }: { endpoint: Endpoint }) {
+  const [language, setLanguage] = useState<Language>("Python");
+  const text = exampleOf(language, addressOf(endpoint.path), endpoint.columns, endpoint.sample);
+  const { copied, copy } = useCopy(text);
+  return (
+    <section>
+      <div className="section-title">
+        <h2>Use it from a program</h2>
+        <button className="button quiet" onClick={() => void copy()}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div className="tabs" role="tablist" aria-label="Language">
+        {LANGUAGES.map((l) => (
+          <button key={l} role="tab" aria-selected={l === language} onClick={() => setLanguage(l)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <pre dir="ltr" tabIndex={0}>{text}</pre>
+      <p className="hint">Put your key in place of YOUR_KEY. Up to 1,000 rows can be sent at once.</p>
+    </section>
+  );
+}
+
+/** Shows a key for the only time. */
+export function KeyDialog(props: { title: string; address?: string; secret: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
+      <h2 id={titleId}>{props.title}</h2>
+      {props.address && (
+        <>
+          <p>Programs on this computer can now ask this flow for answers, while AI-NO is open.</p>
+          <Copied label="Address" value={addressOf(props.address)} />
+        </>
+      )}
+      <Copied label="Key" value={props.secret} />
+      <p className="todo-text">Copy the key now. It is not shown again.</p>
+      <div className="dialog-actions">
+        <button className="button primary" onClick={props.onClose}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function useCopy(value: string) {
+  const [copied, setCopied] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(value);
+    } catch {
+      // The text is there to be selected and copied by hand.
+    }
+  };
+  return { copied: copied === value, copy };
+}
+
+function Copied({ label, value }: { label: string; value: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const { copied, copy } = useCopy(value);
+  return (
+    <label className="field">
+      {label}
+      <span className="copied">
+        <input ref={input} readOnly value={value} onFocus={(e) => e.target.select()} />
+        <button type="button" className="button" aria-label={`Copy ${label.toLowerCase()}`}
+          onClick={() => {
+            input.current!.select();
+            void copy();
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </span>
+    </label>
+  );
+}

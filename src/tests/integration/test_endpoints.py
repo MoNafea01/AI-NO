@@ -102,6 +102,31 @@ async def test_a_program_gets_answers(make_flow, net):
     assert (await _ask(flow, name, key)).status_code == 200
 
 
+async def test_names_for_the_classes_and_the_page(make_flow):
+    _, flow = await make_flow(net=True)
+    at = f"/api/v1/inference/{flow.pid}"
+    assert (await flow.c.post(f"{at}/endpoint/try", json={"rows": [SETOSA]})).status_code == 409
+    assert (await flow.c.get(f"{at}/classes")).json() == ["0", "1", "2"]
+    await flow.put(
+        "Response", params={"names": {"0": "setosa", "1": "versicolor", "2": "virginica"}}
+    )
+    made = await _publish(flow)
+    shown = made["endpoint"]
+    assert [c["type"] for c in shown["columns"]] == ["number"] * 4 and len(shown["sample"]) == 4
+    r = await flow.c.post(f"{at}/endpoint/try", json={"rows": [SETOSA]})
+    assert r.json() == (await _ask(flow, shown["name"], made["key"])).json()
+    answer = r.json()["predictions"][0]
+    assert answer["name"] == ["setosa", "versicolor", "virginica"][answer["value"]]
+
+    async def listed():
+        flows = (await flow.c.get("/api/v1/inference/")).json()
+        return next(f["running"] for f in flows if f["id"] == flow.pid)
+
+    assert await listed() is True
+    await _endpoint(flow, running=False)
+    assert await listed() is False
+
+
 async def test_what_a_program_is_told(make_flow, server):
     _, flow = await make_flow()
     made = await _publish(flow)

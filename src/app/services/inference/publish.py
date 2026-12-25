@@ -127,12 +127,8 @@ def _probably_wrong(answerer: Answerer, held: dict[str, SavedNode]) -> list[str]
     return found
 
 
-def check(flow_id: str) -> Check:
-    nodes, held = _read(flow_id)
-    made = Check(nodes=_as_published(nodes, held))
-    made.problems = _drawn_wrong(nodes, flow_id)
-    if made.problems:
-        return made
+def _loader(held: dict[str, SavedNode], files: dict[str, str]):
+    """Opens what a Trained node holds, and notes in ``files`` where that is."""
 
     def load(node):
         row = held.get(node.id)
@@ -141,11 +137,34 @@ def check(flow_id: str) -> Check:
             raise ValidationError([f"Choose what {title(node)} holds"])
         if not os.path.isfile(file):
             raise ValidationError([f"What {title(node)} holds was deleted. Choose another one"])
-        made.files[node.id] = file
+        files[node.id] = file
         return formats.read_file(file)[0]
 
+    return load
+
+
+def classes(flow_id: str) -> list[str]:
+    """The classes that the flow as it is now can answer with."""
+    nodes, held = _read(flow_id)
+    if problems := _drawn_wrong(nodes, flow_id):
+        raise ValidationError(problems)
+    found = Answerer(nodes, _loader(held, {})).classes
+    if found is None:
+        raise ValidationError(
+            ["This flow does not answer with classes, so there is nothing to name"]
+        )
+    return [str(c) for c in found]
+
+
+def check(flow_id: str) -> Check:
+    nodes, held = _read(flow_id)
+    made = Check(nodes=_as_published(nodes, held))
+    made.problems = _drawn_wrong(nodes, flow_id)
+    if made.problems:
+        return made
+
     try:
-        answerer = Answerer(nodes, load)
+        answerer = Answerer(nodes, _loader(held, made.files))
         unused = [title(n) for n in nodes if n.id not in answerer.used]
         made.problems = [f"{name} is not used. Connect it, or delete it" for name in unused]
         sample = answerer.request.params.get("sample")

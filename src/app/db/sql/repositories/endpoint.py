@@ -34,11 +34,11 @@ def _as_name(text: str) -> str:
 class EndpointRepository(BaseRepository[Endpoint]):
     model = Endpoint
 
-    async def of_flow(self, flow_id: str) -> tuple[Endpoint, int | None] | None:
-        """With the number of the version it uses."""
+    async def of_flow(self, flow_id: str) -> tuple[Endpoint, InferenceVersion | None] | None:
+        """With the version it uses."""
         async with self.session_factory() as session:
             found = await session.execute(
-                select(Endpoint, InferenceVersion.number)
+                select(Endpoint, InferenceVersion)
                 .outerjoin(InferenceVersion, InferenceVersion.id == Endpoint.version_id)
                 .where(Endpoint.project_id == flow_id)
             )

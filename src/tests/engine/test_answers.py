@@ -23,7 +23,7 @@ def _node(name, **more):
     return SimpleNamespace(**node)
 
 
-def _flow(trained, columns=COLUMNS, step="predictor"):
+def _flow(trained, columns=COLUMNS, step="predictor", names=None):
     given = {
         "predictor": {"X": "inference_request:rows", "Fitted Model": "inference_trained:result"},
         "preprocessor_transformer": {
@@ -36,7 +36,7 @@ def _flow(trained, columns=COLUMNS, step="predictor"):
         _node("inference_request", params={"columns": columns}),
         _node("inference_trained"),
         _node(step, in_ports=given),
-        _node("inference_response", in_ports={"Value": f"{step}:{port}"}),
+        _node("inference_response", in_ports={"Value": f"{step}:{port}"}, params={"names": names}),
     ]
     return Answerer(nodes, lambda node: trained)
 
@@ -59,6 +59,20 @@ def test_classes_with_names():
     assert _respond(SVC().fit(X, names)) == [{"value": "no"}, {"value": "yes"}]
     sure = _respond(RandomForestClassifier(5, random_state=0).fit(X, names))
     assert sure[1]["value"] == "yes" and sure[1]["probabilities"].keys() == {"no", "yes"}
+
+
+def test_names_the_user_gave_to_classes():
+    model = RandomForestClassifier(5, random_state=0).fit(X, Y)
+    low, high = _respond(model, names={"0": " low ", "1": ""})
+    assert (low["value"], low["name"]) == (0, "low")
+    assert (high["value"], high["name"]) == (1, None)  # not named yet
+    assert low["probabilities"].keys() == {"0", "1"}
+    assert "name" not in _respond(model, names={"0": "", "1": ""})[0]
+    assert _flow(model).classes == [0, 1]
+    assert _flow(RandomForestRegressor(2).fit(X, Y)).classes is None
+    many = _Network(loss="sparse_categorical_crossentropy", output_shape=(None, 3), gives=[])
+    one = _Network(loss="binary_crossentropy", output_shape=(None, 1), gives=[])
+    assert (_flow(many).classes, _flow(one).classes) == ([0, 1, 2], [0, 1])
 
 
 def test_numbers_and_clusters():

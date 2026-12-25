@@ -196,6 +196,7 @@ class InferenceDraftResponse(BaseSchema):
 
 class InferenceFlowResponse(ProjectResponse):
     version: int | None = None  # the latest
+    running: bool | None = None  # its endpoint; null if it has none
 
 
 class InferenceVersionResponse(BaseSchema):
@@ -213,6 +214,8 @@ class EndpointResponse(BaseSchema):
     version: int | None  # the one it was given last
     state: str  # of that version: "stopped", "loading", "ready" or "failed"
     problem: str | None = None  # why it failed
+    columns: list[dict[str, str]] = []  # what that version takes, [{name, type}]
+    sample: list[Any] = []  # a value for each of them
 
 
 class EndpointKeyResponse(BaseSchema):

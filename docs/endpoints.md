@@ -1,6 +1,6 @@
 # Endpoints, phase 1: design
 
-Status: approved. Parts 1 to 4 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
+Status: approved. Parts 1 to 5 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
 
 Training and inference are **two separate parts** of AI-NO. A training workflow can
 make the first draft of an inference flow, but only an inference flow is ever published.
@@ -95,7 +95,8 @@ Authorization: Bearer <key>
 
 - Rows can also be plain lists, in the order of the columns. Data without column names only takes lists.
 - `probabilities` is there if the model gives them. For a network that classifies, `value` is the class with the highest one.
-- `value` is what the model gave, so a class is its number. Part 5 gives the Response node a name for each class.
+- `value` is what the model gave, so a class is its number. The Response node can have a name for each class. If it has, an answer
+  also has `name`, such as `{"value": 0, "name": "setosa"}`, so giving names does not break programs that read `value`.
 
 | Answer | When |
 |---|---|
@@ -137,7 +138,8 @@ The flows and endpoints are not synced in phase 1. Deleting a training project l
 
 - **Inference**, a third tab next to Projects and Subflows: name, version, on or stopped.
 - **Its editor**: the one of a workflow, with only the nodes above, and **Try** and **Publish** instead of Run.
-- **Endpoint**, a tab in that editor: the address, a form to try it, an example for curl and Python, new key, stop.
+- **Endpoint**, a tab in that editor: the address, a form to try it, an example for Python, curl and PowerShell, new key, stop.
+  The form asks the version that answers programs, not what is on the canvas, and needs no key.
 
 ## Order of work
 

@@ -72,7 +72,7 @@ function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => v
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto">{flow.name}</strong>
         {flow.description && <p dir="auto">{flow.description}</p>}
-        <small>{flow.version ? `Version ${flow.version}` : "Not published yet"}</small>
+        <small>{flow.version ? `Version ${flow.version}${flow.running === null ? "" : flow.running ? " · On" : " · Stopped"}` : "Not published yet"}</small>
       </Link>
       <Menu
         label={`Actions for ${flow.name}`}
