@@ -271,7 +271,27 @@ def try_examples(flow_id: str) -> dict:
 
 
 def add_examples(flow_id: str, path: str, extension: str, answer: str) -> dict:
-    return examples.add(flow_id, _open_canvas(flow_id), path, extension, answer)
+    return examples.add_file(flow_id, _open_canvas(flow_id), path, extension, answer)
+
+
+def add_held_out_examples(flow_id: str) -> dict:
+    return examples.add_held_out(flow_id, _open_canvas(flow_id))
+
+
+def _open_in_use(flow_id: str) -> Answerer:
+    version = _in_use(flow_id)
+    if version is None:
+        raise ValidationError(["Publish a version first"])
+    return opened(version)
+
+
+def add_tried_example(flow_id: str, sent: list | bytes, name: str, answer: str) -> dict:
+    """What was sent to the endpoint: it is as the version in use takes it, not as the canvas."""
+    return examples.add_one(flow_id, _open_in_use(flow_id), sent, name, answer)
+
+
+def right_answers(flow_id: str) -> list[str] | None:
+    return examples.answers_of(_open_in_use(flow_id))
 
 
 def is_changed(nodes: list[dict], latest: InferenceVersion | None) -> bool:

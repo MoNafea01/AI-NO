@@ -63,6 +63,18 @@ export interface Example {
   name: string | null;
   answer: Cell;
 }
+/** What became of the examples that were given. */
+export interface Added {
+  added: number;
+  skipped: number;
+  already: number;
+  left_out: number;
+}
+/** What the endpoint answers. */
+export interface Predicted {
+  predictions: { value: Cell; name?: string | null }[];
+  version: number;
+}
 export interface Tried {
   /** Why they could not be tried. */
   problem: string | null;
@@ -792,10 +804,22 @@ export const api = {
   tryExamples: (id: string) => json<Tried>("GET", `/inference/${id}/examples/tried`),
   exampleImage: async (id: string, example: string): Promise<Blob> =>
     (await send(`/inference/${id}/examples/${example}/image`)).blob(),
-  addExamples: async (id: string, file: File, answer: string): Promise<{ added: number; skipped: number; left_out: number }> => {
+  addExamples: async (id: string, file: File, answer: string): Promise<Added> => {
     const body = new FormData();
     body.append("file", file);
     return (await send(`/inference/${id}/examples${query({ answer })}`, { method: "POST", body })).json();
+  },
+  /** Those that the training kept apart from the model. */
+  addHeldOut: (id: string) => json<Added>("POST", `/inference/${id}/examples/held-out`),
+  /** What the version in use can answer with; null if it gives numbers. */
+  rightAnswers: (id: string) => json<{ classes: string[] | null }>("GET", `/inference/${id}/examples/answers`),
+  /** What was sent to the endpoint, and the answer that is right. */
+  addTriedExample: async (id: string, sent: Cell[] | File, answer: string): Promise<Added> => {
+    const body = new FormData();
+    body.append("answer", answer);
+    if (sent instanceof File) body.append("file", sent);
+    else body.append("row", JSON.stringify(sent));
+    return (await send(`/inference/${id}/examples/one`, { method: "POST", body })).json();
   },
   deleteExample: (id: string, example: string) => json("DELETE", `/inference/${id}/examples/${example}`),
   deleteExamples: (id: string) => json("DELETE", `/inference/${id}/examples`),
@@ -807,9 +831,9 @@ export const api = {
   updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
     json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
   newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
-  tryEndpoint: (id: string, rows: Cell[][]) => json("POST", `/inference/${id}/endpoint/try`, { rows }),
+  tryEndpoint: (id: string, rows: Cell[][]) => json<Predicted>("POST", `/inference/${id}/endpoint/try`, { rows }),
   /** Sends an image as it is, as a program would. */
-  tryEndpointImage: async (id: string, image: File): Promise<unknown> =>
+  tryEndpointImage: async (id: string, image: File): Promise<Predicted> =>
     (await send(`/inference/${id}/endpoint/try`, sentImage(image))).json(),
   /** The image, made small enough to be kept in the Request. */
   sampleImage: async (id: string, image: File): Promise<string> =>

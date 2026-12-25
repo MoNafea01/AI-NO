@@ -1,6 +1,6 @@
 /** What is said about the examples of an inference flow: pure functions. */
 
-import type { Example, Judged, Score, Tried } from "./api";
+import type { Added, Example, Judged, Score, Tried } from "./api";
 import { formatValue } from "./graph";
 
 export function scoreText(score: Score): string {
@@ -8,9 +8,10 @@ export function scoreText(score: Score): string {
 }
 
 /** What `/examples` adds and leaves, in words. */
-export function addedText({ added, skipped, left_out }: { added: number; skipped: number; left_out: number }, images: boolean): string {
+export function addedText({ added, skipped, already, left_out }: Added, images: boolean): string {
   const parts = [`Added ${added} ${added === 1 ? "example" : "examples"}`];
   if (skipped) parts.push(`${skipped} ${images ? "could not be read" : skipped === 1 ? "had no answer" : "had no answers"}`);
+  if (already) parts.push(`${already} ${already === 1 ? "was" : "were"} there already`);
   if (left_out) parts.push(`${left_out} left out, as there is no room for more`);
   return parts.join(". ");
 }

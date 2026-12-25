@@ -193,6 +193,16 @@ def sample_of_file(content: bytes) -> str:
         raise ValueError(UNREADABLE) from e
 
 
+def file_of_pixels(pixels: np.ndarray) -> bytes:
+    """An image file from which ``read_image`` gives the same pixels."""
+    from PIL import Image
+
+    whole = np.rint(pixels * 255).astype(np.uint8)
+    file = io.BytesIO()
+    Image.fromarray(whole[..., 0] if whole.shape[-1] == 1 else whole).save(file, "PNG")
+    return file.getvalue()
+
+
 def sample_of_pixels(pixels: np.ndarray) -> str:
     """The same, from ``height × width × channels``."""
     from PIL import Image

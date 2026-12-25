@@ -6,10 +6,13 @@ the classes can change with a new training, and their names in the Response.
 """
 
 import base64
+import hashlib
+import json
 import os
 import random
 import shutil
 import zipfile
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
@@ -19,12 +22,20 @@ from app.core.ids import new_id
 from app.core.storage import examples_dir
 from app.db.sql.models.inference_example import InferenceExample
 from app.engine.exceptions import DataLoadError, ValidationError
-from app.engine.images import MAX_FILE_BYTES, UNREADABLE, choose_images, read_image, sample_of_file
+from app.engine.images import (
+    MAX_FILE_BYTES,
+    UNREADABLE,
+    choose_images,
+    file_of_pixels,
+    read_image,
+    sample_of_file,
+)
 from app.engine.other.inference import takes_image
 from app.engine.repositories import saved
 from app.engine.repositories.db import get_sync_session
 
 from .answer import Answerer
+from .held_out import held_out
 
 # Few enough that publishing stays fast.
 MAX_IMAGES, MAX_ROWS = 200, 1000
@@ -226,50 +237,105 @@ def _from_table(path: str, extension: str, columns: list[dict], answer: str) -> 
     return made, skipped
 
 
-def _from_zip(path: str, column: dict, room: int, folder: str) -> tuple[list, int, int]:
-    """The images are put in ``folder``. Also how many cannot be read, and how many there are."""
+def _in_turns(everything: list[tuple[str, Any]], room: int) -> list[tuple[str, Any]]:
+    """The same number of each class first, so that a large one does not hide the others."""
+    groups: dict[str, list] = {}
+    for label, item in everything:
+        groups.setdefault(label, []).append(item)
+    if len(everything) > room:
+        pick = random.Random(_SEED)
+        for items in groups.values():
+            pick.shuffle(items)
+    return [
+        (label, items[i])
+        for i in range(max(map(len, groups.values()), default=0))
+        for label, items in groups.items()
+        if i < len(items)
+    ]
+
+
+class _Found:
+    """The examples in what the user gave, that are not there already and for which there is room."""
+
+    def __init__(self, flow_id: str, here: list, room: int):
+        self.made: list = []
+        self.count = self.skipped = self.already = 0
+        self.room = room
+        self._folder = examples_dir(flow_id)
+        self._here = set()
+        for example in here:
+            if example.row is not None:
+                self._here.add(_row_key(example.row))
+            elif os.path.exists(file_of(example)):
+                with open(file_of(example), "rb") as file:
+                    self._here.add(_digest(file.read()))
+
+    def rows(self, examples: list, skipped: int = 0) -> None:
+        self.count, self.skipped = len(examples) + skipped, skipped
+        new = [e for e in examples if _row_key(e.row) not in self._here]
+        self.already = len(examples) - len(new)
+        if len(new) > self.room:
+            chosen = sorted(random.Random(_SEED).sample(range(len(new)), self.room))
+            new = [new[i] for i in chosen]
+        self.made = new
+
+    def images(
+        self, everything: list[tuple[Any, str]], read: Callable[[Any], tuple[bytes, str]]
+    ) -> None:
+        """``everything`` has the answer and what ``read`` takes to give ``(content, name)``."""
+        self.count = len(everything)
+        os.makedirs(self._folder, exist_ok=True)
+        for answer, item in _in_turns(everything, self.room):
+            if len(self.made) == self.room:
+                break
+            try:
+                content, name = read(item)
+            except (ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+                self.skipped += 1
+                continue
+            if _digest(content) in self._here:
+                self.already += 1
+                continue
+            example = SimpleNamespace(row=None, name=name[-255:], answer=answer, id=new_id())
+            example.path = os.path.join(self._folder, example.id)
+            with open(example.path, "wb") as file:
+                file.write(content)
+            self.made.append(example)
+
+    def remove(self) -> None:
+        for example in self.made:
+            if hasattr(example, "path"):
+                _remove(example.path)
+
+
+def _digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _row_key(row: dict) -> str:
+    """The same for 5 and 5.0."""
+    same = {k: float(v) if isinstance(v, int) else v for k, v in row.items()}
+    return json.dumps(same, sort_keys=True)
+
+
+def _from_zip(path: str, column: dict, found: _Found) -> None:
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
         raise DataLoadError("This is not a zip file that can be read") from None
+
+    def read(name: str) -> tuple[bytes, str]:
+        if archive.getinfo(name).file_size > MAX_FILE_BYTES:
+            raise ValueError(UNREADABLE)
+        content = archive.read(name)
+        read_image(content, column["shape"])
+        return content, name.replace("\\", "/")
+
     with archive:
         everything = choose_images(archive.namelist(), 0)
         if not everything:
             raise ValidationError(["The zip needs a folder of images for each right answer"])
-        # The same number of each class, so that a large one does not hide the others.
-        groups: dict[str, list[str]] = {}
-        for label, name in everything:
-            groups.setdefault(label, []).append(name)
-        pick = random.Random(_SEED)
-        for names in groups.values():
-            if len(everything) > room:
-                pick.shuffle(names)
-        turns = [
-            (label, names[i])
-            for i in range(max(map(len, groups.values())))
-            for label, names in groups.items()
-            if i < len(names)
-        ]
-        made, skipped = [], 0
-        for label, name in turns:
-            if len(made) == room:
-                break
-            try:
-                if archive.getinfo(name).file_size > MAX_FILE_BYTES:
-                    raise ValueError(UNREADABLE)
-                content = archive.read(name)
-                read_image(content, column["shape"])
-            except (ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
-                skipped += 1
-                continue
-            example = SimpleNamespace(
-                row=None, name=name.replace("\\", "/")[-255:], answer=label, id=new_id()
-            )
-            example.path = os.path.join(folder, example.id)
-            with open(example.path, "wb") as file:
-                file.write(content)
-            made.append(example)
-    return made, skipped, len(everything)
+        found.images(everything, read)
 
 
 def _refuse_unknown(answerer: Answerer, examples: list) -> None:
@@ -285,14 +351,8 @@ def _refuse_unknown(answerer: Answerer, examples: list) -> None:
         )
 
 
-def add(flow_id: str, answerer: Answerer, path: str, extension: str, answer: str) -> dict:
-    """Add those in a file. They are answered first, so nothing is kept that cannot be."""
-    image = takes_image(answerer.columns)
-    if image != (extension == ".zip"):
-        wanted = "a zip file with a folder of images for each right answer"
-        raise ValidationError(
-            [f"This flow takes {wanted if image else 'a CSV, TSV or Excel file'}"]
-        )
+def _add(flow_id: str, answerer: Answerer, find: Callable[[_Found], None]) -> dict:
+    """Keep what ``find`` finds. They are answered first, so nothing is kept that cannot be."""
     limit = limit_of(answerer.columns)
     here = of_flow(flow_id)
     if here:
@@ -300,23 +360,19 @@ def add(flow_id: str, answerer: Answerer, path: str, extension: str, answer: str
     room = limit - len(here)
     if room <= 0:
         raise ValidationError([f"There are {limit} examples already. Delete some first"])
-
-    folder = examples_dir(flow_id)
-    made: list = []
+    found = _Found(flow_id, here, room)
     try:
-        if image:
-            os.makedirs(folder, exist_ok=True)
-            made, skipped, count = _from_zip(path, answerer.columns[0], room, folder)
-        else:
-            made, skipped = _from_table(path, extension, answerer.columns, answer)
-            count = len(made) + skipped
-            if len(made) > room:
-                chosen = sorted(random.Random(_SEED).sample(range(len(made)), room))
-                made = [made[i] for i in chosen]
-        if not made:
-            raise ValidationError(["There is no example in this file that can be used"])
-        _refuse_unknown(answerer, made)
-        judge(answerer, made)
+        find(found)
+        if not found.made:
+            raise ValidationError(
+                [
+                    "All of it is in the examples already"
+                    if found.already
+                    else "There is no example in it that can be used"
+                ]
+            )
+        _refuse_unknown(answerer, found.made)
+        judge(answerer, found.made)
         with get_sync_session() as session:
             session.add_all(
                 InferenceExample(
@@ -326,15 +382,91 @@ def add(flow_id: str, answerer: Answerer, path: str, extension: str, answer: str
                     name=e.name,
                     answer=e.answer,
                 )
-                for e in made
+                for e in found.made
             )
             session.commit()
     except BaseException:
-        for example in made:
-            if hasattr(example, "path"):
-                _remove(example.path)
+        found.remove()
         raise
-    return {"added": len(made), "skipped": skipped, "left_out": count - len(made) - skipped}
+    added = len(found.made)
+    return {
+        "added": added,
+        "skipped": found.skipped,
+        "already": found.already,
+        "left_out": found.count - added - found.skipped - found.already,
+    }
+
+
+def add_file(flow_id: str, answerer: Answerer, path: str, extension: str, answer: str) -> dict:
+    image = takes_image(answerer.columns)
+    if image != (extension == ".zip"):
+        wanted = "a zip file with a folder of images for each right answer"
+        raise ValidationError(
+            [f"This flow takes {wanted if image else 'a CSV, TSV or Excel file'}"]
+        )
+
+    def find(found: _Found) -> None:
+        if image:
+            _from_zip(path, answerer.columns[0], found)
+        else:
+            found.rows(*_from_table(path, extension, answerer.columns, answer))
+
+    return _add(flow_id, answerer, find)
+
+
+def add_one(flow_id: str, answerer: Answerer, sent: list | bytes, name: str, answer: str) -> dict:
+    """What the user tried, a row or the content of an image, with the answer that is right."""
+    if isinstance(sent, bytes) != takes_image(answerer.columns):
+        raise ValidationError(["The version in use takes something else. Open this page again"])
+    if not answer.strip():
+        raise ValidationError(["Say which answer is right"])
+    wanted: Any = answer.strip()
+    if answerer.classes is None and (number := _number(wanted)) is not None:
+        wanted = number
+
+    def find(found: _Found) -> None:
+        if isinstance(sent, bytes):
+            try:
+                read_image(sent, answerer.columns[0]["shape"])
+            except ValueError as e:
+                raise ValidationError([f"Not saved: {e}"]) from None
+            found.images([(wanted, sent)], lambda content: (content, name or "Image"))
+            return
+        if len(sent) != len(answerer.columns):
+            raise ValidationError([f"The row needs {len(answerer.columns)} values"])
+        row = {c["name"]: value for c, value in zip(answerer.columns, sent, strict=True)}
+        found.rows([SimpleNamespace(row=row, name=None, answer=wanted)])
+
+    return _add(flow_id, answerer, find)
+
+
+def add_held_out(flow_id: str, answerer: Answerer) -> dict:
+    """Those that the training kept apart from the model."""
+    data, answers, rows = held_out(flow_id, answerer)
+    columns = answerer.columns
+    image = takes_image(columns)
+    if (data.ndim == 4) != image or (not image and data.shape[1:] != (len(columns),)):
+        raise ValidationError(["The Request does not have the columns of the training data"])
+
+    def find(found: _Found) -> None:
+        known = [(answers[i], int(i)) for i in rows if not pd.isna(answers[i])]
+        if image:
+            found.images(known, lambda i: (file_of_pixels(data[i]), f"Image {i + 1} of the data"))
+            found.count, found.skipped = len(rows), found.skipped + len(rows) - len(known)
+            return
+        made = []
+        for answer, i in known:
+            values = zip(columns, data[i], strict=True)
+            row = {c["name"]: _plain(value, c["type"]) for c, value in values}
+            made.append(SimpleNamespace(row=row, name=f"Row {i + 1} of the data", answer=answer))
+        found.rows(made, len(rows) - len(known))
+
+    return _add(flow_id, answerer, find)
+
+
+def answers_of(answerer: Answerer) -> list[str] | None:
+    """What can be the right answer, as the user calls it; None if the flow gives numbers."""
+    return None if answerer.classes is None else _Classes(answerer).shown
 
 
 def _remove(path: str) -> None:

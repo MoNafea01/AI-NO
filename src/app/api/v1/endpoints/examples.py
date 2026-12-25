@@ -1,15 +1,17 @@
 """Examples with known answers, which an inference flow is tried with (local edition only)."""
 
 import asyncio
+import json
 import os
 import tempfile
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from app.core.config import settings
 from app.core.ids import Id
 
 from ...schemas.response import (
+    ExampleAnswersResponse,
     ExampleResponse,
     ExamplesAddedResponse,
     ExamplesTriedResponse,
@@ -43,6 +45,48 @@ async def add_examples(file: UploadFile = File(...), answer: str = "", flow=Depe
         await asyncio.to_thread(store_upload, file.file, folder, "examples", most)
         path = os.path.join(folder, "examples")
         return await engine_call(publish.add_examples, flow.id, path, extension, answer.strip())
+
+
+@examples_router.post("/held-out", response_model=ExamplesAddedResponse, status_code=201)
+async def add_held_out(flow=Depends(require_flow)):
+    """Add those that the Train Test Splitter of the training kept apart from the model."""
+    from app.services.inference import publish
+
+    return await engine_call(publish.add_held_out_examples, flow.id)
+
+
+@examples_router.get("/answers", response_model=ExampleAnswersResponse)
+async def list_answers(flow=Depends(require_flow)):
+    """What the version in use can answer with."""
+    from app.services.inference import publish
+
+    return {"classes": await engine_call(publish.right_answers, flow.id)}
+
+
+@examples_router.post("/one", response_model=ExamplesAddedResponse, status_code=201)
+async def add_example(
+    answer: str = Form(max_length=1000),
+    row: str = Form(""),
+    file: UploadFile | None = File(None),
+    flow=Depends(require_flow),
+):
+    """Add what was sent to the endpoint: a ``row``, as a JSON list, or the ``file`` of an image."""
+    from app.engine.images import MAX_FILE_BYTES
+    from app.services.inference import publish
+
+    if file:
+        sent = await file.read(MAX_FILE_BYTES + 1)
+        if len(sent) > MAX_FILE_BYTES:
+            raise HTTPException(413, "The image is too large")
+    else:
+        try:
+            sent = json.loads(row)
+        except ValueError:
+            sent = None
+        if not isinstance(sent, list):
+            raise HTTPException(422, "The row must be a JSON list")
+    name = (file and file.filename) or ""
+    return await engine_call(publish.add_tried_example, flow.id, sent, name, answer)
 
 
 @examples_router.get("/tried", response_model=ExamplesTriedResponse)

@@ -13,6 +13,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   const queryClient = useQueryClient();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [more, setMore] = useState(false);
   const examples = useQuery({ queryKey: ["examples", id], queryFn: () => api.examples(id), staleTime: 0 });
@@ -54,9 +55,14 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
         <section>
           <div className="section-title">
             <h2>Examples</h2>
-            <button className="button primary" disabled={!store.nodes} onClick={() => setAdding(true)}>
-              Add examples
-            </button>
+            <div className="section-actions">
+              <button className="button" disabled={!store.nodes} onClick={() => setTaking(true)}>
+                Take from training
+              </button>
+              <button className="button primary" disabled={!store.nodes} onClick={() => setAdding(true)}>
+                Add examples
+              </button>
+            </div>
           </div>
           <p>
             {image ? "Images" : "Rows"} whose right answer you know. Each time you publish, AI-NO tries the new version with them
@@ -109,6 +115,27 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
             changed();
           }}
         />
+      )}
+      {taking && (
+        <FormDialog
+          title="Take examples from the training?"
+          submit="Take examples"
+          onClose={() => setTaking(false)}
+          onSubmit={async () => {
+            await store.settled();
+            toast(addedText(await api.addHeldOut(id), image));
+            changed();
+          }}
+        >
+          <p>
+            AI-NO takes the part of the data that the Train Test Splitter kept apart, with its answers. The model of this flow
+            has not seen it.
+          </p>
+          <p className="hint">
+            {image ? "At most 200 images are kept, evenly from the classes." : "At most 1,000 rows are kept."} If you later
+            split the data in another way, delete these and take them again.
+          </p>
+        </FormDialog>
       )}
       {clearing && (
         <FormDialog
