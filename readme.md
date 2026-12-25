@@ -27,6 +27,21 @@ The server edition also runs at https://ai-no-blue.vercel.app, where workflows c
 | Installed | https://ai-no-blue.vercel.app | `~/.aino` |
 | `python -m app.local`, for development | `http://localhost:8000`, the Docker one below | `~/.aino-dev` |
 
+## Using a Trained Model
+
+An **inference flow** answers other programs with what you trained, and never trains itself. Select the node that trained the model or
+predicts, choose **Create inference flow**, try it with the sample, and **Publish**. You get an address and a key:
+
+```bash
+curl "http://127.0.0.1:8900/api/v1/predict/iris" \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"rows": [[5.1, 3.5, 1.4, 0.2]]}'
+```
+
+It answers programs on the same computer while AI-NO is open. The **Endpoint** tab of the flow has examples with your own columns, also
+for images. How it works: [docs/endpoints.md](docs/endpoints.md).
+
 ## Windows Installer
 
 The installer needs no Python. It asks for PyTorch, which only neural networks need: the CPU version, the NVIDIA GPU
@@ -358,6 +373,15 @@ The most used ones; `/docs` lists them all.
 | GET / POST | `/api/v1/nodes/{id}/subflow-update` | See what a newer version changes in one place, or use it there |
 | POST | `/api/v1/nodes/{id}/reset-params` | In a used subflow: put back the subflow's settings in one of its nodes |
 | POST | `/api/v1/nodes/{id}/unpack` | Turn a subflow in a workflow into ordinary nodes |
+
+### Inference
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET / POST | `/api/v1/inference/` | List inference flows, or create an empty one; it is also a project |
+| POST | `/api/v1/inference/from-training` | Make one from a training workflow |
+| POST | `/api/v1/inference/{id}/publish` | Keep the flow as its next version |
+| GET / PATCH | `/api/v1/inference/{id}/endpoint` | Its address and state; rename, stop or start it (local edition only) |
+| POST | `/api/v1/predict/{name}` | What programs call, with the key: rows as JSON, or an image (local edition only) |
 
 ### Runs
 | Method | Endpoint | Description |
