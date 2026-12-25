@@ -2,6 +2,17 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.8.0
+
+See how far a training is and how long everything takes, and choose which version of an inference flow answers.
+
+- A neural network that is training shows a progress bar and its epoch. Select it to see the loss and accuracy so far, and about how long is left
+- Every node shows how long its result took, and the time of the whole run is at the top and in History. Results you already have show no time until they are computed again
+- The Endpoint tab lists the versions you published. Use this version lets an earlier one answer again, at the same address and with the same key
+- Copy to a new flow gives a version its own address and key, so two versions can answer at the same time
+- Fixed images sent as form-data, as Postman and web forms do. A request that is wrong now says why
+- Fixed updating an inference flow after training with another image size or other columns: the Request changes too
+
 ## 0.7.1
 
 Endpoints answer with the names of your classes.
