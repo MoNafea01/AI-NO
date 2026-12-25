@@ -22,7 +22,7 @@ from .publish import PublishError, publish, version_dir
 
 
 def _facts(session, node: dict, format: str) -> dict:
-    """What is known of a trained result in a version. Those from before 0.7.2 did not keep it."""
+    """What is known of a trained result in a version. Those from before 0.8.0 did not keep it."""
     if kept := node.get("saved"):
         return kept
     saved_id = node["params"].get("saved_id")
