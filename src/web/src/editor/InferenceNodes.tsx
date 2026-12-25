@@ -71,7 +71,9 @@ export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowS
     if (!next) return;
     // The card is called after what it holds, unless the user gave it a name.
     const named = node.gui_meta?.displayed_name && ![chosen?.name, "Trained"].includes(nodeTitle(node));
-    store.patch(node.id, { params: { ...node.params, saved_id: id }, ...(named ? {} : { displayed_name: next.name }) });
+    // It no longer comes from the training that the flow was made from.
+    const { source: _source, ...params } = node.params ?? {};
+    store.patch(node.id, { params: { ...params, saved_id: id }, ...(named ? {} : { displayed_name: next.name }) });
   }
 
   return (

@@ -1,9 +1,11 @@
 """Shared helpers for endpoint rewrite — registry-aware node creation."""
 
+import asyncio
 import copy
 import logging
 
 from fastapi import HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 
 from app.core.ids import Id
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
@@ -173,3 +175,23 @@ async def require_not_running(request: Request, project_id: str, node_ids: set[s
     """A run works with the nodes as they were when it began, so changing them would not match its results."""
     if node_ids & await nodes_in_use(request, project_id):
         raise running_error()
+
+
+async def engine_call(call, *args, **kwargs):
+    """Run a function that opens results; what is wrong becomes a response."""
+    from app.engine.exceptions import EngineError, SavedNodeError
+    from app.engine.repositories.saved import NameTakenError, UsedElsewhereError
+    from app.services.torch_process import with_torch
+
+    try:
+        return await asyncio.to_thread(with_torch, call, *args, **kwargs)
+    except SavedNodeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UsedElsewhereError as exc:
+        detail = {"message": str(exc), "used_in": exc.used_in}
+        raise HTTPException(status_code=409, detail=jsonable_encoder(detail)) from exc
+    except NameTakenError as exc:
+        detail = {"message": str(exc), "by_saver": exc.by_saver, "suggestion": exc.suggestion}
+        raise HTTPException(status_code=409, detail=detail) from exc
+    except EngineError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

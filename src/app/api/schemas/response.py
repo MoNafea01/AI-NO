@@ -172,6 +172,28 @@ class NodeResultResponse(BaseSchema):
     outputs: list[dict[str, Any]] = []
 
 
+class LeftOutNode(BaseSchema):
+    name: str
+    reason: str
+    open: bool = False  # the draft has a cable to connect in its place
+
+
+class EarlierFlow(BaseSchema):
+    """An inference flow that was made from the same training."""
+
+    id: Id
+    name: str
+    missing: list[str]  # what was trained and that flow does not have
+
+
+class InferenceDraftResponse(BaseSchema):
+    columns: list[str]
+    steps: list[str]
+    trained: list[str]
+    left_out: list[LeftOutNode]
+    flows: list[EarlierFlow]
+
+
 class TrainedResponse(BaseSchema):
     """A saved result that an inference flow can use."""
 

@@ -194,6 +194,8 @@ def save(
     source: tuple[dict, Any] | None = None,
     replace: bool = False,
     ports: list[str] | None = None,
+    keep_in: str | None = None,
+    port_type: str | None = None,
 ) -> str:
     """Keep a node's result; returns the saved result's id.
 
@@ -202,6 +204,8 @@ def save(
     A saver that runs again replaces what it saved itself, and adds a new entry otherwise.
     By hand (without ``saver_id``) a name is used once at each level, see ``_taken``.
     Loaders that already ran keep their result until they run again.
+
+    ``keep_in`` is another project to keep it in, and ``port_type`` what it is, if the caller knows.
     """
     from ..columns import columns_of
     from ..connections import output_kind
@@ -209,13 +213,14 @@ def save(
     name = str(name or "").strip()
     if not name or len(name) > 255:
         raise ValidationError(["A name of 1 to 255 characters is required"])
-    place = _place(level, project_id, workflow_id)
+    place = _place(level, keep_in or project_id, workflow_id)
     ports = list(dict.fromkeys(ports or []))
     if ports:
         port_ref = f"{str(port_ref).partition(':')[0]}:{ports[0]}"
     node, data = source or load_source(port_ref, project_id)
     port = str(port_ref).partition(":")[2]
     kind = output_kind(project_id, node["node_name"], node["params"], port) if port else None
+    kind = port_type or kind
     columns = columns_of(port_ref, project_id)
 
     with _lock, get_sync_session() as session:
@@ -258,6 +263,27 @@ def save(
         saved_id = row.id
     remove_files([old for old in before if old != file])
     return saved_id
+
+
+def only_used_in(user_id: str, saved_id: str | None, project_id: str) -> str | None:
+    """The name of a result that is kept in this project and used nowhere else; otherwise None."""
+    with get_sync_session() as session:
+        row = session.query(SavedNode).filter_by(user_id=user_id, id=saved_id).first()
+        if row is None or row.level != "project" or row.project_id != project_id:
+            return None
+        used = _used_in(row, _uses(session, user_id))
+        return row.name if all(use["project_id"] == project_id for use in used) else None
+
+
+def free_name(project_id: str, name: str) -> str:
+    """This name, or one like it, that nothing kept for the whole project has."""
+    with get_sync_session() as session:
+        rows = session.query(SavedNode.name).filter_by(project_id=project_id, workflow_id=None)
+        names = {taken for (taken,) in rows}
+    found, n = name, 2
+    while found in names:
+        found, n = f"{name[:245]} {n}", n + 1
+    return found
 
 
 class NameTakenError(Exception):
