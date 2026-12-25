@@ -20,6 +20,7 @@ _PORTS = (catalog.SUBFLOW_INPUT, catalog.SUBFLOW_OUTPUT)
 _CHECKED = {
     "fit_model", "predict", "evaluate", "fit_preprocessor", "transform", "fit_transform",
     "compile", "fit_net", "extract_features", "subflow_input", "subflow_output",
+    "inference_response",
 }  # fmt: skip
 
 
@@ -67,10 +68,10 @@ _GIVES = {**_NEEDS, "model": "an untrained model", "network": "an untrained netw
 def output_kind(project_id: str, node_name: str, params: dict | None, key: str) -> str | None:
     """What an output gives; None if the catalog has no such output.
 
-    A loader gives what was saved, if that is known.
+    A loader, or a Trained node, gives what was saved, if that is known.
     """
     found = catalog.output_port(node_name, key, params)
-    if found and node_name == catalog.RESULT_LOADER:
+    if found and node_name in (catalog.RESULT_LOADER, catalog.TRAINED):
         return saved.port_type(project_id, params, key) or found["type"]
     return found and found["type"]
 

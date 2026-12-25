@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useAccount } from "../App";
-import { api, ApiError, type Component, type DataFile } from "../api";
+import { api, ApiError, type Component, type DataFile, type Project } from "../api";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, sizeText, useToast } from "../ui";
 import { dragged, type NewNode } from "./dnd";
+import { TrainedTab } from "./InferenceNodes";
 import { SavedTab } from "./Saved";
 
 const SECTIONS = new Map([
   ["subflow", "Inputs and outputs"],
+  ["inference", "Request and response"],
   ["inputs", "Load data"],
   ["preprocessors", "Prepare data"],
   ["core", "Train and measure"],
@@ -21,12 +23,21 @@ const SECTIONS = new Map([
 const CLOSED = ["models", "networks", "preprocessors"];
 
 
-const TABS = { nodes: "Nodes", files: "Data", saved: "Saved" };
+const TABS = { nodes: "Nodes", files: "Data", saved: "Saved", trained: "Trained" };
+const TABS_OF: Record<Project["kind"], (keyof typeof TABS)[]> = {
+  project: ["nodes", "files", "saved"],
+  subflow: ["nodes", "files", "saved"],
+  inference: ["nodes", "trained"],
+};
+
+/** Whether a project of this kind can have the node. */
+const fits = (kind: Project["kind"], c: Component) =>
+  kind === "inference" ? c.in_inference : c.category_name !== "inference" && (kind === "subflow" || c.category_name !== "subflow");
 
 export function Palette(props: {
   pid: string;
   wid: string;
-  isSubflow: boolean;
+  kind: Project["kind"];
   components: Component[];
   onAdd: (item: NewNode) => void;
 }) {
@@ -34,7 +45,7 @@ export function Palette(props: {
   return (
     <aside className="palette" aria-label="Add to the workflow">
       <div className="tabs" role="tablist">
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
+        {TABS_OF[props.kind].map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {TABS[t]}
           </button>
@@ -42,17 +53,24 @@ export function Palette(props: {
       </div>
       {tab === "nodes" && (
         <Nodes
-          components={props.isSubflow ? props.components : props.components.filter((c) => c.category_name !== "subflow")}
+          components={props.components.filter((c) => fits(props.kind, c))}
+          // They are what is used here, not something among others.
+          titles={props.kind === "inference" ? { core: "Use what was trained", networks: "Neural networks" } : {}}
           onAdd={props.onAdd}
         />
       )}
       {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
-      {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.isSubflow} onAdd={props.onAdd} />}
+      {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.kind === "subflow"} onAdd={props.onAdd} />}
+      {tab === "trained" && <TrainedTab onAdd={props.onAdd} />}
     </aside>
   );
 }
 
-function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: NewNode) => void }) {
+function Nodes({ components, titles, onAdd }: {
+  components: Component[];
+  titles: Record<string, string>;
+  onAdd: (item: NewNode) => void;
+}) {
   const [search, setSearch] = useState("");
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const found = components
@@ -80,9 +98,9 @@ function Nodes({ components, onAdd }: { components: Component[]; onAdd: (item: N
         // Searching opens every section that has a match.
         const searching = words.length > 0;
         return (
-          <details key={`${section}${searching}`} open={searching || !CLOSED.includes(section)}>
+          <details key={`${section}${searching}`} open={searching || section in titles || !CLOSED.includes(section)}>
             <summary>
-              {SECTIONS.get(section) ?? portLabel(section)} <small>{items.length}</small>
+              {titles[section] ?? SECTIONS.get(section) ?? portLabel(section)} <small>{items.length}</small>
             </summary>
             {familyGroups(section, items).map(({ family, items: members }) => {
               const buttons = members.map((c) => (

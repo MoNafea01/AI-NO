@@ -1,0 +1,150 @@
+# Endpoints, phase 1: design
+
+Status: proposed, nothing is built. Scope: an inference flow answers requests on the user's own computer.
+
+Training and inference are **two separate parts** of AI-NO. A training workflow can
+make the first draft of an inference flow, but only an inference flow is ever published.
+
+## What the user does
+
+1. Trains a workflow, as today.
+2. Chooses **Create inference flow** on its Model Predictor or on its fitter. AI-NO makes the flow and opens it.
+3. Looks at what was made, changes it if needed, and tries it with a sample row.
+4. Chooses **Publish** and gets an address and a key.
+
+An inference flow can also be made empty in **Inference**, next to Projects and Subflows, and built by hand.
+
+## What the draft contains
+
+AI-NO follows the data back from the chosen node to where it was loaded, and copies only what a request needs:
+
+| In the training workflow | In the draft |
+|---|---|
+| Data Loader, or a Loader that gives data | Request, with the same columns and a row of the data as the sample |
+| Train Test Split | Left out; what was before it is connected to what comes after it |
+| Fit Transform, or a preprocessor and its fitter | Trained (the fitted preprocessor) and a Data Transformer |
+| Data Transformer | The same, with its fitted preprocessor in a Trained node |
+| A model or network and its fitter | Trained (the fitted model) and a Model Predictor |
+| Feature Extractor | The same, with its network in a Trained node |
+| Evaluator, Saver, and what does not lead to the chosen node | Left out |
+| Anything else on the way, such as a Joiner | Left out, with the cable open there and a note that says what is missing |
+
+- The draft is a copy. Changing it never changes the training workflow, and the other way round.
+- It takes its own copies of the trained results, so nothing has to be saved first. A result that is missing or out of date
+  stops it, and the message says to run the workflow.
+- The page lists what was left out and why. **The user decides if the flow is right**; AI-NO publishes nothing by itself.
+- Doing it again after a new training offers two choices: a new flow, or only the new trained results in the flow that was made
+  before, which keeps the user's changes. Either way, the endpoint changes only with Publish.
+
+Following the data back was tried on Iris from the Model Predictor, with an SVC and a network, scaled before and after the
+split. In all four cases the steps gave the raw rows the same predictions as the run. Starting at a fitter was not tried yet.
+
+## The nodes of an inference flow
+
+Only what makes sense for a request can be added. The server refuses the rest too, also in an import or a sync.
+
+| Node | Use |
+|---|---|
+| Request (new) | The input: the names and types of the columns, and a sample row to try the flow |
+| Trained (new) | A saved fitted model or fitted preprocessor. It offers those of all projects, and says which one each is from |
+| Data Transformer | Transforms with a fitted preprocessor |
+| Model Predictor | Predicts with a fitted model |
+| Feature Extractor | Features of a trained network |
+| Response (new) | What the endpoint answers |
+
+Not there: Data Loader, Train Test Split, Model Fitter, Network Fitter, Preprocessor Fitter, Fit Transform, Evaluator,
+models and preprocessors that are not trained, network layers, and Saver. **Nothing in an inference flow can learn.**
+
+Trained is a node of its own and not the Loader, because a Loader also gives data and things that are not trained.
+
+## Checks
+
+A flow that was built or changed by hand can leave something out that the training did. Publishing refuses what is certainly wrong:
+
+- a Request or a Response that is missing, or a node that is not connected;
+- a number of columns other than the model or preprocessor was trained with;
+- a sample row that gives an error.
+
+It **warns** about what is probably wrong. The common mistake is to forget the scaler: the number of columns is right,
+there is no error, and every answer is wrong. So a result that is saved also keeps which preprocessors its training data
+went through. If the inference flow leaves one out, Publish says so:
+"SVC was trained on data from Standard Scaler, but this flow does not use it." The user can publish anyway.
+
+## Versions
+
+Publishing makes the next numbered version, which never changes, as for subflows. It has its own copy of the trained
+models, so training again, or deleting what was saved, changes nothing. The endpoint uses the new version once it is
+loaded. Going back to an earlier one, and a golden set that each version must pass, are phase 2.
+
+## Requests
+
+```
+POST http://127.0.0.1:8900/api/v1/predict/iris
+Authorization: Bearer <key>
+
+{"rows": [{"sepal length (cm)": 5.1, "sepal width (cm)": 3.5, "petal length (cm)": 1.4, "petal width (cm)": 0.2}]}
+```
+
+```
+{"predictions": [{"value": 0, "probabilities": {"0": 0.97, "1": 0.02, "2": 0.01}}], "version": 3}
+```
+
+- Rows can also be plain lists, in the order of the columns. Data without column names only takes lists.
+- `probabilities` is there if the model gives them. For a network that classifies, `value` is the class with the highest one.
+- `value` is what the model gave, so a class is its number. The Response node can have a name for each class.
+
+| Answer | When |
+|---|---|
+| 401 | The key is missing or wrong, or there is no endpoint of that name |
+| 409 | The endpoint is stopped |
+| 413 | More than 1,000 rows |
+| 422 | A column is missing or unknown, or a value is not usable. It names the row and the column |
+| 503 | The model is loading or could not answer in 30 seconds |
+
+## Where it runs
+
+One process of its own, `aino-serving`, next to the server and the training worker:
+
+- The server process checks the key and the rows, and passes them on. It stays free of PyTorch, as now.
+- Models stay in memory. They are loaded when AI-NO opens, or at the first request if it comes sooner.
+- It uses the CPU, so a training on the GPU is not disturbed.
+- If it stops or hangs, it is started again. A training or the page is not affected.
+- It is started again when PyTorch is changed in Settings.
+
+**An endpoint answers only while AI-NO is open, and only programs on this computer.** `LocalOnlyMiddleware` refuses
+everything else and stays as it is.
+
+## Storage
+
+- An inference flow is a project with `kind="inference"` and one workflow, as a subflow is one with `kind="subflow"`. The
+  editor, undo, History, renaming and deleting are the same. The lists of projects leave it out.
+- `inference_versions`: like `subflow_versions`, with the nodes, the input columns and the sample row.
+- `endpoints`: the inference flow, its name in the address (unique for the user), hash of the key, version in use, on or stopped.
+- `saved_nodes` gets the preprocessors that the training data went through.
+- Trained models of a version are in `endpoints/<version id>/` in the data directory.
+
+The key is shown once and only its hash is kept; a new one can be made. Requests are not stored in phase 1.
+The flows and endpoints are not synced in phase 1. Deleting a training project leaves them working.
+
+## Pages
+
+- **Inference**, a third tab next to Projects and Subflows: name, version, on or stopped.
+- **Its editor**: the one of a workflow, with only the nodes above, and **Try** and **Publish** instead of Run.
+- **Endpoint**, a tab in that editor: the address, a form to try it, an example for curl and Python, new key, stop.
+
+## Order of work
+
+Each is a branch and a pull request of its own:
+
+1. The inference flow: its kind, the three new nodes, the rules of what is allowed, and Try.
+2. Create inference flow: the draft from a training workflow.
+3. Publish: versions, checks, and the warning about preprocessors.
+4. The serving process, keys and the address.
+5. The Endpoint page.
+6. Images: files in the request, resized as the Data Loader did.
+
+## Not in phase 1
+
+Going back to a version and golden sets (2), monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
+server, models trained somewhere else, and data drift, which needs numbers about the training data. A public server also
+needs isolation, limits and a host that keeps processes running, which Vercel does not.

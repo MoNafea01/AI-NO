@@ -3,6 +3,7 @@ import { createContext, lazy, Suspense, use, useCallback, useEffect, useMemo, us
 import { Navigate, Route, Routes } from "react-router";
 import { api, session } from "./api";
 import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
+import { Inference } from "./Inference";
 import { Login } from "./Login";
 import { Subflows } from "./Subflows";
 import { Projects } from "./Projects";
@@ -83,6 +84,8 @@ export function App() {
           <Route path="/subflows" element={<Subflows />} />
           <Route path="/projects/:projectId/:workflowId?" element={<Editor />} />
           <Route path="/subflows/:projectId" element={<Editor />} />
+          <Route path="/inference" element={<Inference />} />
+          <Route path="/inference/:projectId" element={<Editor />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

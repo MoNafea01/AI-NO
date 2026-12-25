@@ -11,8 +11,9 @@ import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
-/** The page around the list of projects and the list of subflows. */
+/** The page around the lists of projects, subflows and inference flows. */
 export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
+  const { isLocal } = useAccount();
   return (
     <div className="projects">
       <header>
@@ -28,6 +29,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
               Projects
             </NavLink>
             <NavLink to="/subflows">Subflows</NavLink>
+            {isLocal && <NavLink to="/inference">Inference</NavLink>}
           </nav>
           {actions}
         </div>
@@ -314,7 +316,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
 
 export function DeleteProject(props: {
   project: { id: string; name: string };
-  what: "project" | "subflow";
+  what: "project" | "subflow" | "inference flow";
   onClose: () => void;
   onDeleted: () => void;
   children: ReactNode;

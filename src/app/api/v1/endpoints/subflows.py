@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 
 from app.core.auth import get_current_user
+from app.core.catalog import SUBFLOW_FRAME, why_not_in
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_project
 from app.db.sql.repositories.node import NodeRepository
@@ -59,6 +60,14 @@ async def require_subflow(request: Request, subflow_id: Id, user: dict = Depends
     return subflow
 
 
+def _require_project_kind(project) -> None:
+    detail = why_not_in(project.kind, SUBFLOW_FRAME)
+    if project.kind == "subflow":
+        detail = "A subflow cannot be used inside another subflow yet"
+    if detail:
+        raise HTTPException(status_code=400, detail=detail)
+
+
 async def _drawn(request: Request, subflow):
     """The canvas as it is now, and what publishing it would give."""
     nodes = await NodeRepository(request.app.state.db_client).get_by_project(subflow.id)
@@ -103,10 +112,7 @@ async def make_subflow_from_nodes(
     request: Request, body: SubflowFromNodes, workflow_id: Id, project=Depends(require_project)
 ):
     """Make a subflow of nodes in a workflow, published as version 1."""
-    if project.kind == "subflow":
-        raise HTTPException(
-            status_code=400, detail="A subflow cannot be used inside another subflow yet"
-        )
+    _require_project_kind(project)
     await require_not_running(request, project.id, set(body.node_ids))
     try:
         subflow, version, node_id = await make_subflow(
@@ -242,10 +248,7 @@ async def use_subflow_here(
     subflow=Depends(require_subflow),
 ):
     """Add a version of the subflow to a workflow: its "subflow" node, then the nodes in it."""
-    if project.kind == "subflow":
-        raise HTTPException(
-            status_code=400, detail="A subflow cannot be used inside another subflow yet"
-        )
+    _require_project_kind(project)
     db = request.app.state.db_client
     if not await NodeRepository(db).workflow_in_project(workflow_id, project.id):
         raise HTTPException(status_code=404, detail="Workflow not found")

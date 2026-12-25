@@ -356,6 +356,14 @@ button.sync-mark .cloud { color: var(--bad); }
 .changed-param { margin: 0 0 12px -12px; padding-inline-start: 10px; border-inline-start: 2px solid var(--accent); }
 .changed-param .field { margin-bottom: 2px; }
 .changed-param .link { padding: 0; text-align: start; }
+.request-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) 86px minmax(0, 1fr) 24px; align-items: center; gap: 5px; margin-bottom: 14px; }
+.request-columns > span { font-size: 12px; color: var(--muted); }
+.request-columns > span:nth-child(3) { grid-column: span 2; }
+.request-columns input, .request-columns select { width: 100%; min-width: 0; padding: 5px 7px; font-size: 13px; text-overflow: ellipsis; }
+.request-columns .icon-button { width: 24px; height: 28px; padding: 0; }
+.request-columns svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.request-columns .error { grid-column: 1 / -1; }
+.add-columns .field { margin-bottom: 8px; }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
 .port-side + .port-side { margin-top: 14px; }
@@ -504,6 +512,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .card.to-left { grid-template-areas: "head head" "out in" "read read"; }
 .card:is(.to-right, .to-left) .ports { padding: 6px 0 8px; }
 .to-right .out, .to-left .in { text-align: end; }
+.card:is(.to-right, .to-left):has(> .in:empty) > .out { grid-column: 1 / -1; }
 
 /* Ports above and below: the name on the left. */
 .card:is(.to-down, .to-up) { grid-template-columns: 104px auto; width: max-content; min-width: 270px; max-width: 460px; }

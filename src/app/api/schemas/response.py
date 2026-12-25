@@ -10,7 +10,7 @@ from .base import BaseSchema
 
 class ProjectResponse(BaseSchema):
     id: Id
-    kind: str = "project"  # or "subflow"
+    kind: str = "project"  # or "subflow", or "inference"
     name: str
     description: str | None = ""
     created_at: datetime | None = None
@@ -172,6 +172,17 @@ class NodeResultResponse(BaseSchema):
     outputs: list[dict[str, Any]] = []
 
 
+class TrainedResponse(BaseSchema):
+    """A saved result that an inference flow can use."""
+
+    id: Id
+    name: str
+    node_name: str = ""
+    port_type: str  # "fitted_model" or "fitted_preprocessor"
+    project: str | None = None  # where it is kept; null if it is in all the user's projects
+    saved_at: datetime | None = None
+
+
 class SavedResponse(BaseSchema):
     """A result kept to be used again: ``kind`` is ``data`` or ``model``."""
 
@@ -287,6 +298,7 @@ class ComponentResponse(BaseSchema):
     params: Any | None = None
     inputs: list | None = None
     outputs: list | None = None
+    in_inference: bool = False  # whether an inference flow can have it
 
 
 # ── Generic ──

@@ -317,16 +317,22 @@ def _updated(session, user_id: str) -> set[str]:
 # ── Managing ──────────────────────────────────────────────────────────
 
 
+# Nodes that name a saved result in their params.
+_USERS = (catalog.RESULT_LOADER, catalog.TRAINED)
+
+
 def _uses(session, user_id: str) -> list[tuple[dict, dict]]:
-    """Every Loader of the user: ``(its params, where it is)``."""
+    """Every Loader and Trained node of the user: ``(its params, where it is)``."""
     loaders = (
-        session.query(Node.params, Project.id, Project.name, Workflow.id, Workflow.name)
+        session.query(
+            Node.params, Project.id, Project.name, Project.kind, Workflow.id, Workflow.name
+        )
         .join(Project, Node.project_id == Project.id)
         .outerjoin(Workflow, Node.workflow_id == Workflow.id)
-        .filter(Project.user_id == user_id, Node.node_name == "node_loader")
+        .filter(Project.user_id == user_id, Node.node_name.in_(_USERS))
         .order_by(Project.name, Workflow.name)
     )
-    keys = ("project_id", "project", "workflow_id", "workflow")
+    keys = ("project_id", "project", "kind", "workflow_id", "workflow")
     return [(params or {}, dict(zip(keys, where))) for params, *where in loaders]
 
 
@@ -367,6 +373,26 @@ def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> li
         uses = _uses(session, user_id) if rows else []
         updated = _updated(session, user_id)
         return [_view(row, uses, updated) for row in rows if os.path.isfile(file_of(row))]
+
+
+def trained(user_id: str) -> list[dict]:
+    """What an inference flow can use, newest first: all that was trained, whatever its level."""
+    with get_sync_session() as session:
+        rows = (
+            session.query(SavedNode, Project.name)
+            .outerjoin(Project, SavedNode.project_id == Project.id)
+            .filter(
+                SavedNode.user_id == user_id,
+                SavedNode.port_type.in_(("fitted_model", "fitted_preprocessor")),
+            )
+            .order_by(SavedNode.saved_at.desc())
+        )
+        return [
+            {f: getattr(row, f) for f in ("id", "name", "node_name", "port_type", "saved_at")}
+            | {"project": project}
+            for row, project in rows
+            if not row.outputs and os.path.isfile(file_of(row))
+        ]
 
 
 def _owned(session, user_id: str, saved_id: str) -> SavedNode:
@@ -432,11 +458,15 @@ class UsedElsewhereError(Exception):
 
 
 def _put(row: SavedNode, place: dict, uses: list[tuple[dict, dict]]) -> None:
-    """Change the level, unless a loader outside the new one uses it."""
+    """Change the level, unless a loader outside the new one uses it.
+
+    An inference flow is offered what was trained at every level.
+    """
     outside = [
         use
         for use in _used_in(row, uses)
-        if any(value and use[key] != value for key, value in place.items())
+        if use["kind"] != "inference"
+        and any(value and use[key] != value for key, value in place.items())
     ]
     if outside:
         raise UsedElsewhereError(outside)
@@ -520,6 +550,7 @@ def release(
 
     Otherwise the entries go with them, and the files to remove afterwards are returned.  What
     was saved in a subflow and is used elsewhere always moves: deleting a subflow breaks no workflow.
+    So does what an inference flow uses: deleting where it was trained breaks no inference flow.
     """
     with get_sync_session() as session:
         query = session.query(SavedNode).filter(SavedNode.user_id == user_id)
@@ -528,17 +559,21 @@ def release(
         else:
             rows = query.filter(SavedNode.project_id.in_(project_ids or [])).all()
         going = rows if keep is None else []
-        if going and project_ids:
+        if going:
+            deleted = set(project_ids or [])
             uses = _uses(session, user_id)
             kinds = session.query(Project.id).filter(
-                Project.id.in_(project_ids), Project.kind == "subflow"
+                Project.id.in_(deleted), Project.kind == "subflow"
             )
             subflows = {subflow_id for (subflow_id,) in kinds}
             wanted = {
                 row.id
                 for row in rows
-                if row.project_id in subflows
-                and any(use["project_id"] not in project_ids for use in _used_in(row, uses))
+                if any(
+                    use["project_id"] not in deleted
+                    and (row.project_id in subflows or use["kind"] == "inference")
+                    for use in _used_in(row, uses)
+                )
             }
             going = [row for row in rows if row.id not in wanted]
             rows = [row for row in rows if row.id in wanted]

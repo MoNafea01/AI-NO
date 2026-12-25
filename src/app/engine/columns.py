@@ -16,6 +16,7 @@ _SAME_AS = {
     "preprocessor_transformer": {"transformed_data": "Data"},
     "subflow_input": {"Value": "Value"},
     "subflow_output": {"Value": "Value"},
+    "inference_response": {"Value": "Value"},
 }
 
 

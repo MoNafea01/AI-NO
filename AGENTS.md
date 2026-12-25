@@ -343,6 +343,15 @@ src/server/            # Not in what users install
   - Deleting a subflow first turns its uses into ordinary nodes (`let_go`), or is a 409 while one runs. An import or a
     restored history whose subflow or version is gone does the same (`unpack_strays`).
   - A subflow cannot be used in another subflow.
+- **Inference flows** (`/inference`, design in `docs/endpoints.md`) use what was trained and never learn. One *is* a project with
+  `kind="inference"` and one workflow. `catalog.why_not_in` says which nodes each kind of project can have; every way to add
+  nodes must ask it. The UI gets the same answer as `in_inference` in `/components`.
+  - `inference_request` names the columns a program sends, with a sample row for "Try" (an ordinary run), `inference_trained`
+    holds a saved fitted model or preprocessor (`params.saved_id`), `inference_response` is the answer. One Request and one
+    Response at most.
+  - It uses saved results of any project. Deleting that project, or its workflow, moves what is used to the level `user`
+    (`saved.release`).
+  - They are only on this computer: `store.designs` and `sync._only_here` leave them out, and the web version hides the tab.
 - Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.
@@ -479,6 +488,7 @@ src/server/            # Not in what users install
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved results |
+| `app/api/v1/endpoints/inference.py` | Inference flows: list, create, and what was trained that they can use |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |

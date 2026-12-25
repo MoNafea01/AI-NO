@@ -20,14 +20,15 @@ import { useAppearance } from "../appearance";
 import { api, type ApiNode, type Component } from "../api";
 import {
   componentOf, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
-  mainOutput, needsData, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
+  mainOutput, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
-  realConnection, roomAround, savedKindsOf, WHOLE_CANVAS, whyNot,
+  realConnection, roomAround, savedKindsOf, toFillIn, WHOLE_CANVAS, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
 import { MarkerActions, MarkerPicker } from "./Markers";
 import { type CardNode, NodeCard } from "./NodeCard";
+import { trainedQuery } from "./InferenceNodes";
 import { savedQuery } from "./Saved";
 import { useTurnKeys } from "./Turning";
 import type { WorkflowStore } from "./useWorkflow";
@@ -89,7 +90,12 @@ export function Canvas(props: {
   const [selecting, setSelecting] = useState(false);
   const toast = useToast();
   const saved = useQuery(savedQuery(store.pid, store.wid)).data;
-  const savedKinds = useMemo(() => savedKindsOf(saved ?? []), [saved]);
+  const usesTrained = nodes.some((n) => n.node_name === "inference_trained");
+  const trained = useQuery({ ...trainedQuery, enabled: usesTrained }).data;
+  const savedKinds = useMemo(
+    () => new Map([...savedKindsOf(saved ?? []), ...(trained ?? []).map((t) => [t.id, t.port_type] as const)]),
+    [saved, trained],
+  );
   const usesSubflows = nodes.some(isSubflow);
   const published = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: usesSubflows }).data;
   // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
@@ -253,7 +259,7 @@ export function Canvas(props: {
             inputLayout: inLayout,
             outputLayout: outLayout,
             result: results.get(node.id),
-            todo: needsData(node) ? "Choose data" : missing.length ? `Connect ${missing.join(", ")}` : "",
+            todo: toFillIn(node) || (missing.length ? `Connect ${missing.join(", ")}` : ""),
             outdated: old.has(node.id),
             reused: reused.has(node.id),
             recomputed: recomputed.get(node.id),

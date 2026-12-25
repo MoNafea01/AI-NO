@@ -17,6 +17,12 @@ DATA_LOADER, NETWORK = "data_loader", "sequential_model"
 # Gives what was saved: one result, or all the outputs of a node, named in its params.
 RESULT_LOADER = "node_loader"
 
+# The ends of an inference flow and what it uses of a training. Nothing else goes in one but the nodes
+# that work with what was trained, so that nothing in it can learn.
+REQUEST, TRAINED, RESPONSE = "inference_request", "inference_trained", "inference_response"
+_ONLY_INFERENCE = {REQUEST, TRAINED, RESPONSE}
+_IN_INFERENCE = _ONLY_INFERENCE | {"preprocessor_transformer", "predictor", "feature_extractor"}
+
 PATH = Path(__file__).with_name("components.json")
 
 # What may be connected to an input of each kind, besides an output of the same kind.
@@ -71,6 +77,7 @@ def components() -> tuple[dict, ...]:
                     "params": item.get("parameters"),
                     "inputs": _with_accepts(item.get("inputs")),
                     "outputs": item.get("outputs"),
+                    "in_inference": item["name"] in _IN_INFERENCE,
                 }
             )
     return tuple(sorted(found, key=lambda c: c["order"]))
@@ -104,6 +111,16 @@ def title(node_name: str, displayed_name: str | None = None) -> str:
     if displayed_name and displayed_name != node_name:
         return displayed_name
     return _by_name().get(node_name, {}).get("display_name") or node_name
+
+
+def why_not_in(kind: str, node_name: str) -> str | None:
+    """Why a project of this kind cannot have such a node; None if it can."""
+    if kind == "inference" and node_name not in _IN_INFERENCE:
+        name = "A subflow" if node_name == SUBFLOW_FRAME else title(node_name)
+        return f"{name} cannot be used in an inference flow, which only uses what was trained"
+    if kind != "inference" and node_name in _ONLY_INFERENCE:
+        return f"{title(node_name)} can only be used in an inference flow"
+    return None
 
 
 def input_port(node_name: str, key: str) -> dict | None:

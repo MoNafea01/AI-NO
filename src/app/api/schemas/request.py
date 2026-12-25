@@ -153,6 +153,10 @@ class SubflowCreate(BaseSchema):
     description: str = ""
 
 
+class InferenceCreate(SubflowCreate):
+    pass
+
+
 class SubflowCopy(SubflowCreate):
     """What to copy: a published version, one saved in the history, or what is drawn now."""
 

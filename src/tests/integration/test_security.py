@@ -144,10 +144,11 @@ async def test_saved_nodes_check_project_ownership(client, user_a, user_b):
 async def test_the_catalog_comes_with_the_code_and_cannot_be_changed(client, user_a):
     h = user_a["headers"]
     listed = (await client.get("/api/v1/components/", headers=h)).json()
-    assert len(listed) == 62
+    assert len(listed) == 65
     assert [c["order"] for c in listed] == sorted(c["order"] for c in listed)
     sections = {
         "inputs",
+        "inference",
         "preprocessors",
         "core",
         "models",

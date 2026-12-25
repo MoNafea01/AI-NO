@@ -176,14 +176,20 @@ async def list_workflows(request: Request, project_id: Id, _project=Depends(requ
     return [w.__dict__ for w in workflows]
 
 
+def _require_tabs(project) -> None:
+    if project.kind == "inference":
+        raise HTTPException(status_code=400, detail="An inference flow has only one canvas")
+
+
 @workflow_router.post("/{project_id}/", response_model=WorkflowResponse, status_code=201)
 async def create_workflow(
     request: Request,
     project_id: Id,
     body: WorkflowCreate,
-    _project=Depends(require_project),
+    project=Depends(require_project),
 ):
     """Create a new workflow tab."""
+    _require_tabs(project)
     repo = WorkflowRepository(request.app.state.db_client)
     return await repo.create(project_id=project_id, name=body.name, description=body.description)
 
@@ -275,9 +281,10 @@ async def clone_workflow(
     project_id: Id,
     workflow_id: Id,
     body: WorkflowCreate = None,
-    _project=Depends(require_project),
+    project=Depends(require_project),
 ):
     """Deep-copy a workflow with all its nodes."""
+    _require_tabs(project)
     repo = WorkflowRepository(request.app.state.db_client)
     wf = await repo.get_for_project(workflow_id, project_id)
     if not wf:

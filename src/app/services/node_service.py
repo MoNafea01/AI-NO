@@ -19,6 +19,7 @@ from app.engine.other.custom import (
     SubflowPort,
 )
 from app.engine.other.dataLoader import DataLoader
+from app.engine.other.inference import Request, Response, Trained
 from app.engine.other.train_test_split import TrainTestSplit
 from app.engine.preprocessing.fit import Fit as FitPreprocessor
 from app.engine.preprocessing.fit_transform import FitTransform
@@ -57,6 +58,9 @@ NODE_CLASS_REGISTRY = {
     "load_template": NodeLoader,
     "subflow_input": SubflowPort,
     "subflow_output": SubflowPort,
+    "inference_request": Request,
+    "inference_trained": Trained,
+    "inference_response": Response,
 }
 
 

@@ -24,6 +24,13 @@ import { RunPlaceMenu, SendFiles, useRunPlace } from "./RunPlace";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
+/** Where the lists are, and what a flow of each kind is called. */
+const HOMES = {
+  project: { path: "/", all: "All projects", mark: "" },
+  subflow: { path: "/subflows", all: "All subflows", mark: "Subflow" },
+  inference: { path: "/inference", all: "All inference flows", mark: "Inference" },
+};
+
 const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
 
 export default function Editor() {
@@ -50,9 +57,9 @@ export default function Editor() {
   }
   if (!project.data || !workflows.data || !components.data) return <p className="notice">Opening…</p>;
   const workflow = workflows.data.find((w) => w.id === workflowId) ?? workflows.data[0]!;
-  // A subflow is a project with one workflow, but its address does not say so.
-  const address =
-    project.data.kind === "subflow" ? `/subflows/${projectId}` : `/projects/${projectId}/${workflow.id}`;
+  // The others are projects with one workflow, but their address does not say so.
+  const { kind } = project.data;
+  const address = kind === "project" ? `/projects/${projectId}/${workflow.id}` : `${HOMES[kind].path}/${projectId}`;
   if (pathname !== address) return <Navigate to={address} replace />;
 
   return (
@@ -89,6 +96,8 @@ function Bench(props: {
 }) {
   const { workflow, catalog, project } = props;
   const isSubflow = project.kind === "subflow";
+  const isInference = project.kind === "inference";
+  const home = HOMES[project.kind];
   const pid = workflow.project_id;
   const wid = workflow.id;
   const runPlace = useRunPlace(pid);
@@ -180,6 +189,17 @@ function Bench(props: {
       );
       return;
     }
+    if (item.kind === "trained") {
+      await add(() =>
+        api.createNode(pid, wid, {
+          node_name: "inference_trained",
+          displayed_name: item.name,
+          params: { saved_id: item.id },
+          ...location,
+        }),
+      );
+      return;
+    }
     const isFile = item.kind === "file";
     const name = isFile ? "data_loader" : item.name;
     await add(() =>
@@ -253,22 +273,23 @@ function Bench(props: {
       <header className="topbar">
         <div className="project-bar">
           <Link
-            to={isSubflow ? "/subflows" : "/"}
+            to={home.path}
             className="brand"
-            aria-label={isSubflow ? "All subflows" : "All projects"}
-            title={isSubflow ? "All subflows" : "All projects"}
+            aria-label={home.all}
+            title={home.all}
           >
             <Mark />
           </Link>
           <strong className="project-name" dir="auto">
             {project.name}
           </strong>
-          {isSubflow && <span className="subflow-mark">Subflow</span>}
-          <SyncMark project={project} />
+          {home.mark && <span className="subflow-mark">{home.mark}</span>}
+          {!isInference && <SyncMark project={project} />}
           <AccountMenu />
         </div>
         <div className="workflow-bar">
-          {isSubflow ? <SubflowUses id={pid} /> : <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
+          {isSubflow && <SubflowUses id={pid} />}
+          {project.kind === "project" && <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
           <div className="workflow-state">
             <RunState store={store} />
             <span className={`save-state ${store.saveState}`} role="status">
@@ -289,7 +310,7 @@ function Bench(props: {
             History
           </button>
           {isSubflow && <Publish id={pid} store={store} />}
-          {canRun && <RunPlaceMenu project={project} value={runPlace} />}
+          {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
           {running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
               {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
@@ -302,17 +323,17 @@ function Bench(props: {
             <button
               className="button primary"
               disabled={!nodes?.length || store.starting}
-              title="Runs everything that is new or has changed (Ctrl+Enter)"
+              title={isInference ? "Answers the sample row of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
               onClick={runNow}
             >
-              {store.starting && store.place === "there" ? "Sending…" : "Run"}
+              {store.starting && store.place === "there" ? "Sending…" : isInference ? "Try" : "Run"}
             </button>
           )}
         </div>
       </header>
       <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
-          <Palette pid={pid} wid={wid} isSubflow={isSubflow} components={catalog} onAdd={(item) => void addNode(item)} />
+          <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
         )}
         <main className="stage">
           <button
@@ -344,7 +365,19 @@ function Bench(props: {
             <TorchNotice onSettings={() => setShowSettings(true)} />
           )}
           {showSettings && <SettingsDialog first="compute" onClose={() => setShowSettings(false)} />}
-          {nodes?.length === 0 && (
+          {nodes?.length === 0 && isInference && (
+            <div className="empty-canvas">
+              <h2>Start with a request</h2>
+              <p>It says what a program sends. Connect it to what was trained, and the result to a Response.</p>
+              <button
+                className="button primary"
+                onClick={() => void addNode({ kind: "component", name: "inference_request" })}
+              >
+                Add a request
+              </button>
+            </div>
+          )}
+          {nodes?.length === 0 && !isInference && (
             <div className="empty-canvas">
               <h2>Start with data</h2>
               <p>Add a data loader, then connect it to the nodes that should use it.</p>
@@ -366,7 +399,7 @@ function Bench(props: {
             />
           )}
         </main>
-        {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={isSubflow} onShow={showNode} />}
+        {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
         {node && isSubflowCard(node) && (
           <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
         )}
@@ -377,6 +410,7 @@ function Bench(props: {
             component={componentOf(components, node)}
             store={store}
             onDuplicate={() => void duplicate(node)}
+            canSave={!isInference}
           />
         )}
       </div>

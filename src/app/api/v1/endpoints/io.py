@@ -86,7 +86,10 @@ async def import_project(
     Everything is created anew, in a new project unless ``project_id`` is given.
     """
     if body.project_id:
-        await get_owned_project(request, body.project_id, user)
+        project = await get_owned_project(request, body.project_id, user)
+        if project.kind == "inference":
+            detail = "A project cannot be imported into an inference flow"
+            raise HTTPException(status_code=400, detail=detail)
 
     data, name = body.data, body.name
     if data is None:

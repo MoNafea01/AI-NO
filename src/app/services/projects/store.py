@@ -75,8 +75,11 @@ async def rows_of(session: AsyncSession, projects: Any, lock: bool = False) -> l
 
 
 async def designs(session_factory, user_id: str, *project_ids: str) -> dict[str, dict]:
-    """The user's projects and subflows, or only these of them, by id."""
-    mine = [Project.user_id == user_id]
+    """The user's projects and subflows, or only these of them, by id.
+
+    Not the inference flows: what they use was trained on this computer, and is not synced.
+    """
+    mine = [Project.user_id == user_id, Project.kind != "inference"]
     if project_ids:
         mine.append(Project.id.in_(project_ids))
     async with session_factory() as session:

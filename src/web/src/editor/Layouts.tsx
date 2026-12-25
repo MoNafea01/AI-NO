@@ -1,12 +1,12 @@
 import type { ApiNode, Component } from "../api";
-import { connections, inputLayout, inputPorts, isSubflowPort, layouts, newOrder, outputLayout, outputPorts } from "../graph";
+import { connections, inputLayout, inputPorts, isInferenceEnd, isSubflowPort, layouts, newOrder, outputLayout, outputPorts } from "../graph";
 import { PortOrder } from "./PortOrder";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
 /** Picks which set of input and output ports a node shows, and in what order. Not drawn if there is nothing to pick. */
 export function Layouts({ node, component, store }: { node: ApiNode; component?: Component; store: WorkflowStore }) {
-  if (isSubflowPort(node)) return null;
+  if (isSubflowPort(node) || isInferenceEnd(node)) return null;
   const used = connections(store.nodes ?? []).filter((c) => c.source === node.id).map((c) => c.sourcePort);
   const { input_order = [], output_order = [] } = node.gui_meta ?? {};
   const inLayout = inputLayout(node, component);

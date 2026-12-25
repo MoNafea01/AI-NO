@@ -10,7 +10,7 @@ import type { WorkflowStore } from "./useWorkflow";
 export function SelectionInspector(props: {
   nodes: ApiNode[];
   store: WorkflowStore;
-  /** The canvas is a subflow itself. */
+  /** The canvas is a subflow or an inference flow, which cannot use one. */
   inSubflow: boolean;
   onShow: (id: string) => void;
 }) {

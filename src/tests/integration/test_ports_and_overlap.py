@@ -38,7 +38,7 @@ def test_every_catalog_output_port_is_resolvable():
                     assert source.key in inputs, (entry["name"], source)
                 keys_of_type.setdefault(entry["type"], set()).add(port["key"])
         assert resolve_output(entry["name"], "0:0") is None
-    keys_of_type["subflow_output"] = {"Value"}
+    keys_of_type["subflow_output"] = keys_of_type["inference_response"] = {"Value"}
     for node_type, outputs in _OUTPUTS.items():
         assert set(outputs) == keys_of_type[node_type], node_type
 
@@ -67,6 +67,8 @@ def test_output_keys_are_the_ones_connections_are_saved_under():
         "splitter": "data_1 data_2 data_3 data_4",
         "joiner": "data",
         "subflow_input": "Value",
+        "inference_request": "rows",
+        "inference_trained": "result",
     }
     for name, keys in saved.items():
         assert catalog.output_keys(name) == keys.split(), name
@@ -90,6 +92,7 @@ def test_input_keys_are_the_ones_connections_are_saved_under():
         "joiner": "1 2 3 4",
         "subflow_input": "Value",
         "subflow_output": "Value",
+        "inference_response": "Value",
     }
     layers = ("conv2d", "dense", "maxpool2d", "dropout", "flatten", "batchnorm", "sequential")
     saved |= dict.fromkeys(layers, "layer")
