@@ -37,6 +37,23 @@ export interface InferenceVersion {
   columns: string[];
   trained: string[];
 }
+/** Where other programs send their requests to an inference flow. */
+export interface Endpoint {
+  name: string;
+  path: string;
+  running: boolean;
+  version: number | null;
+  state: "stopped" | "loading" | "ready" | "failed";
+  problem: string | null;
+}
+
+export interface InferencePublished extends InferenceVersion {
+  /** Null on a server, where nothing answers yet. */
+  endpoint: Endpoint | null;
+  /** Only with the first version, and never shown again. */
+  key: string | null;
+}
+
 export interface InferenceCheck {
   next_version: number;
   /** Since the latest version. */
@@ -665,7 +682,7 @@ export const api = {
   /** What publishing it now would say. It tries the flow, which can take some seconds. */
   checkInference: (id: string) => json<InferenceCheck>("GET", `/inference/${id}/check`),
   publishInference: (id: string, note: string, anyway: boolean) =>
-    json<InferenceVersion>("POST", `/inference/${id}/publish`, { note, anyway }),
+    json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
   /** What was trained in any project, and saved. */

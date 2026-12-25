@@ -44,8 +44,8 @@ def _exit_with_server() -> None:
     os._exit(1)
 
 
-def _worker_main(connection) -> None:
-    """Body of a worker process."""
+def prepare_process() -> None:
+    """The start of a process that works for the server for as long as that is open."""
     log_to_file(settings.local_data_dir)
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C is the server's to handle
 
@@ -58,6 +58,11 @@ def _worker_main(connection) -> None:
     from app.engine.compute import add_torch
 
     add_torch()
+
+
+def _worker_main(connection) -> None:
+    """Body of a worker process."""
+    prepare_process()
     import app.services.node_service  # noqa: F401 — slow, so done before the first run arrives
     from app.engine.runner import run_workflow_job
 

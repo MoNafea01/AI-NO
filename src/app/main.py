@@ -9,9 +9,12 @@ from fastapi import FastAPI
 
 from app.api import local_router_v1
 from app.application import build_application, open_database
+from app.core import storage
 from app.core.config import settings
 from app.core.web import mount_web_ui
+from app.db.sql.repositories.endpoint import EndpointRepository
 from app.db.sql.setup import prepare_local_database
+from app.services.inference.serving import serving
 from app.services.local_edition import LocalOnlyMiddleware, prepare_local_content
 from app.services.local_runner import local_runner
 from app.services.sync import sync
@@ -26,6 +29,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     async with open_database(app):
         await prepare_local_content(app.state.db_client)
         await asyncio.to_thread(local_runner.start)
+        endpoints = await EndpointRepository(app.state.db_client).running()
+        await asyncio.to_thread(serving.start, endpoints)
         await asyncio.to_thread(torch_setup.resume)
         if may_quit():
             updates.start()
@@ -34,11 +39,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await sync.stop()
         torch_setup.pause()
         updates.cancel()
+        await asyncio.to_thread(serving.stop)
         await asyncio.to_thread(local_runner.stop)
 
 
 async def run_here(job: dict) -> None:
     local_runner.submit(**job)
+
+
+storage.on_removed.append(serving.forget)
 
 
 def create_application() -> FastAPI:

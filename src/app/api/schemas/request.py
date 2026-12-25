@@ -177,6 +177,16 @@ class InferencePublish(BaseSchema):
     anyway: bool = False
 
 
+class EndpointUpdate(BaseSchema):
+    name: str | None = Field(None, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=60)
+    running: bool | None = None
+
+
+class PredictRequest(BaseSchema):
+    # Each is {column: value}, or a list of values in the order of the columns.
+    rows: list[Any]
+
+
 class SubflowCopy(SubflowCreate):
     """What to copy: a published version, one saved in the history, or what is drawn now."""
 

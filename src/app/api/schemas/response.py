@@ -206,6 +206,29 @@ class InferenceVersionResponse(BaseSchema):
     trained: list[str]
 
 
+class EndpointResponse(BaseSchema):
+    name: str
+    path: str
+    running: bool
+    version: int | None  # the one it was given last
+    state: str  # of that version: "stopped", "loading", "ready" or "failed"
+    problem: str | None = None  # why it failed
+
+
+class EndpointKeyResponse(BaseSchema):
+    key: str  # shown once
+
+
+class InferencePublishResponse(InferenceVersionResponse):
+    endpoint: EndpointResponse | None = None  # null on a server, where nothing answers yet
+    key: str | None = None  # only with the first version
+
+
+class PredictResponse(BaseSchema):
+    predictions: list[dict[str, Any]]
+    version: int
+
+
 class InferenceCheckResponse(BaseSchema):
     """What publishing the flow as it is now would do and say."""
 

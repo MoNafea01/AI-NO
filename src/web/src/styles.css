@@ -364,6 +364,8 @@ button.sync-mark .cloud { color: var(--bad); }
 .request-columns svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .request-columns .error { grid-column: 1 / -1; }
 .add-columns .field { margin-bottom: 8px; }
+.copied { display: flex; gap: 8px; }
+.copied input { flex: 1; min-width: 0; font: 12.5px/1.4 var(--mono); }
 .publish-list { margin: 6px 0 0; padding-inline-start: 20px; }
 .publish-list + .todo-text { margin-top: 14px; }
 .port-side + .port-side { margin-top: 14px; }
