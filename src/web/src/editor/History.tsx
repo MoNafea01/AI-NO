@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
+import { timeText } from "../graph";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
 import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
 import { DeleteVersion } from "./DeleteVersion";
@@ -247,7 +248,10 @@ export function History(props: {
               const words = (
                 <>
                   <span className={`run-word ${r.status}`}>{RUN_WORDS[r.status]}</span>
-                  <small>{timeAgo(r.created_at)}</small>
+                  <small>
+                    {timeAgo(r.created_at)}
+                    {r.seconds != null && `, took ${timeText(r.seconds)}`}
+                  </small>
                   {r.error && <small>{r.error}</small>}
                 </>
               );

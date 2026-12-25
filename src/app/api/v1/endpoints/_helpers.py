@@ -16,7 +16,7 @@ from ...schemas.response import NodeResponse, NodeResultResponse
 logger = logging.getLogger(__name__)
 
 
-_INTERNAL = {"preview", "exec_inputs", "columns", "classes"}
+_INTERNAL = {"preview", "exec_inputs", "seconds", "columns", "classes"}
 
 
 def node_response(node) -> NodeResponse:
@@ -71,6 +71,7 @@ async def node_result(request: Request, node) -> NodeResultResponse:
         message=payload.get("message") or "",
         error=error,
         stale=bool(outputs) and node.status != "completed",
+        seconds=payload.get("seconds"),
         outputs=outputs,
     )
 

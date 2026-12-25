@@ -8,7 +8,8 @@ single scikit-learn ``fit`` offers no such hook and always finishes first.
 import time
 from contextvars import ContextVar
 
-_current_run: ContextVar[int | None] = ContextVar("current_run", default=None)
+_current_run: ContextVar[str | None] = ContextVar("current_run", default=None)
+_current_node: ContextVar[str | None] = ContextVar("current_node", default=None)
 
 
 class RunCancelled(BaseException):
@@ -19,9 +20,15 @@ class RunCancelled(BaseException):
     """
 
 
-def enter_run(run_id: str) -> None:
-    """Associate this thread with a run."""
+def enter_run(run_id: str, node_id: str) -> None:
+    """Associate this thread with a node of a run."""
     _current_run.set(run_id)
+    _current_node.set(node_id)
+
+
+def current_node() -> tuple[str | None, str | None]:
+    """The run and the node that this thread is about."""
+    return _current_run.get(), _current_node.get()
 
 
 def raise_if_cancelled() -> None:

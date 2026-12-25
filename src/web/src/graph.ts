@@ -2,7 +2,7 @@
 
 import {
   type ApiNode, type Component, type Direction, isActive, type NodeStatus, type Output, type Params, type PortDef,
-  type PortGroup, type Ports, type Run, type Saved,
+  type PortGroup, type Ports, type Run, type RunStep, type Saved, type StepProgress,
 } from "./api";
 
 /** "any": it can be data as well as a model, and nothing says yet. */
@@ -517,6 +517,36 @@ export function withRun(nodes: ApiNode[], run: Run): ApiNode[] {
     return status === n.status ? n : { ...n, status };
   });
 }
+
+/** As in "0.4 s", "12 s", "3 min 5 s" and "1 h 20 min". */
+export function timeText(seconds: number): string {
+  if (seconds < 0.1 && seconds > 0) return "<0.1 s";
+  if (seconds < 9.95) return `${Number(seconds.toFixed(1))} s`;
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole} s`;
+  if (whole < 3600) return `${Math.floor(whole / 60)} min${whole % 60 ? ` ${whole % 60} s` : ""}`;
+  const minutes = Math.round(whole / 60);
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+}
+
+/** What is left is a guess, so it is said in round numbers. */
+export const leftText = (seconds: number) =>
+  seconds < 5 ? "A few seconds" : `About ${timeText(seconds < 90 ? Math.ceil(seconds / 10) * 10 : Math.round(seconds / 60) * 60)}`;
+
+/** What a node is doing, if it can tell. */
+export function doing(progress: StepProgress | null | undefined): string {
+  if (!progress) return "";
+  if (progress.epoch) return `Epoch ${progress.epoch} of ${progress.epochs}`;
+  return `${progress.done.toLocaleString("en")} of ${progress.total.toLocaleString("en")} ${progress.unit ?? ""}`.trim();
+}
+
+/** The steps of a run that have begun and are not over, by node. */
+export const runningSteps = (run: Run | null): Map<string, RunStep> =>
+  new Map(
+    (run && isActive(run.status) ? run.steps : [])
+      .filter((s) => s.status === "pending" || s.status === "running")
+      .map((s) => [s.node_id, s]),
+  );
 
 export interface Problem {
   id: string;

@@ -2,6 +2,7 @@ from ..action_mixin import ActionMixin
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..cancellation import cancel_check
 from ..finite import data_problem
+from ..progress import progress_report
 from ..repositories.execution import EnginePersistence
 from ..utils import PayloadBuilder
 from .network import as_network
@@ -61,6 +62,7 @@ class Fit(BaseNode, ActionMixin):
                 epochs=self.epochs,
                 validation_split=self.validation_split,
                 on_batch=cancel_check(),
+                on_progress=progress_report(),
                 seed=self.random_state,
             )
 

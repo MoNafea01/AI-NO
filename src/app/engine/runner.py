@@ -131,6 +131,7 @@ def run_workflow_job(
         outdated = find_downstream(dag, {*changed_node_ids, *unfinished}) & node_map.keys()
         NodeRepository.sync_reset_status_batch(outdated)
         subset = outdated & needed
+        WorkflowRunRepository.sync_set_to_run(run_id, len(subset))
 
         # ── Parallel execution ────────────────────────────────────────
         error_count = 0
@@ -305,7 +306,7 @@ def _execute_node(
     """
     from app.services.node_service import NodeService
 
-    enter_run(run_id)
+    enter_run(run_id, node_id)
     raise_if_cancelled()
 
     # ── Cache lookup ────────────────────────────────────────────────
@@ -332,7 +333,8 @@ def _execute_node(
     reason = recompute_reason(payload, inputs, parent_names, always=node_type in _UNCACHED_TYPES)
     NodeRepository.sync_set_exec_hash(node_id, None)
     NodeRepository.sync_set_status(node_id, "running")
-    WorkflowStepRepository.sync_create(run_id, node_id, node_type)
+    WorkflowStepRepository.sync_create(run_id, node_id, node_type, starts=True)
+    started = time.monotonic()
 
     data = dict(params)
     data.update(
@@ -361,7 +363,9 @@ def _execute_node(
 
     # ── Store in cache on success ───────────────────────────────────
     if success:
-        NodeRepository.sync_set_exec_hash(node_id, node_hash, inputs)
+        NodeRepository.sync_set_exec_hash(
+            node_id, node_hash, inputs, seconds=round(time.monotonic() - started, 2)
+        )
         EnginePersistence.cache_store(
             project_id=project_id,
             node_id=node_id,

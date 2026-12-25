@@ -138,6 +138,10 @@ npm test                      # Tests of the graph logic
 - `PUT /nodes/{id}` replaces `params` as a whole: send all of them.
 - Run progress is state, not events: every message of `/runs/{id}/stream` is the complete run,
   so reconnecting is always enough to catch up.
+- Times: `started_at` and `finished_at` of a run and of each step, both empty for a step that had nothing to do (skipped or
+  reused). `payload.seconds` of a node is how long its result took, so a reused one keeps it. The editor counts by the
+  clock of where it runs (`now` in each message). A long job says how far it is with `engine/progress.py::progress_report`,
+  kept in `WorkflowStep.progress` at most once a second; a scikit-learn `fit` cannot say.
 - Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings.
   `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
   (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
@@ -181,6 +185,7 @@ src/app/
     workflow_executor.py  # Creates a run and hands it to what the application says
     runner.py          # run_workflow_job(): executes one run, whatever started it
     cancellation.py    # Cooperative cancel checks (between nodes and training batches)
+    progress.py        # How far the running node is (batches, images)
     compute.py         # CPU or GPU: what this computer has, what a node asked for
     finite.py          # NaN / infinite values in the data of a model
     images.py          # Image datasets (zip or folder with one folder per class), and the images of requests

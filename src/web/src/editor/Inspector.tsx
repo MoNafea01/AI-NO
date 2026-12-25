@@ -5,7 +5,9 @@ import { api, ApiError, type ApiNode, type Component, type Level, type Output, t
 import {
   changedParams, describe, findOutput, formatValue, inOrder, isInferenceEnd, isSubflowPort, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
+  runningSteps, timeText,
 } from "../graph";
+import { StepState } from "./Progress";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
 import { ClassNames, RequestTakes, TrainedPicker } from "./InferenceNodes";
@@ -57,6 +59,7 @@ export function Inspector(props: {
   const ports = outputPorts(component, outputLayout(node, component, []), [], node.gui_meta?.output_order);
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
+  const working = runningSteps(store.run).get(node.id);
 
   return (
     <aside className="inspector" aria-label="Selected node">
@@ -66,6 +69,7 @@ export function Inspector(props: {
         {component?.description && <p>{component.description}</p>}
       </header>
 
+      {working && <StepState step={working} run={store.run!} />}
       {error && (
         <section className="problem" role="alert">
           <h3>{node.status === "failed" ? "This node failed" : "This node was skipped"}</h3>
@@ -97,6 +101,9 @@ export function Inspector(props: {
             </p>
           )}
           {stale && <p className="hint">From before your changes</p>}
+          {!stale && node.status === "completed" && result.seconds != null && (
+            <p className="hint">Took {timeText(result.seconds)}</p>
+          )}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
             {component && !component.outputs?.length && !isSubflowPort(node) && !isInferenceEnd(node) ? (
@@ -488,7 +495,7 @@ function TrainingView({ training }: { training: Training }) {
   return (
     <>
       <p className="hint">
-        {training.rows.toLocaleString("en")} rows, {training.epochs.length} epochs in {training.seconds} s on{" "}
+        {training.rows.toLocaleString("en")} rows, {training.epochs.length} epochs in {timeText(training.seconds)} on{" "}
         {training.device}
       </p>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">

@@ -435,12 +435,15 @@ class Network:
         epochs: int = 10,
         validation_split: float = 0.0,
         on_batch: Callable[[], None] | None = None,
+        on_progress: Callable[..., None] | None = None,
         seed: int | None = _SEED,
     ) -> None:
         """Train on the rows of ``x``, keeping a share of them aside to measure progress.
 
         ``seed`` fixes which rows are kept aside, the order of the batches and the dropout,
         so that a run can be repeated; None picks new ones on every run.
+        ``on_progress`` gets ``done`` and ``total`` batches, the ``epoch`` of ``epochs``, the
+        ``scores`` of the last whole one, and about how many seconds are ``left`` after that.
         """
         if not self.loss:
             raise ValueError("Connect a Network Compiler before the fitter")
@@ -462,6 +465,28 @@ class Network:
         target = pick_device(training=True)
         started = time.monotonic()
         history = []
+        done = 0
+        total = epochs * (
+            len(_split(training, batch_size))
+            + (len(_split(validation, _PREDICT_BATCH)) if held else 0)
+        )
+
+        def after_batch() -> None:
+            nonlocal done
+            done += 1
+            if on_batch:
+                on_batch()
+            if on_progress:
+                each = (time.monotonic() - started) / done
+                on_progress(
+                    done=done,
+                    total=total,
+                    epoch=min(len(history) + 1, epochs),
+                    epochs=epochs,
+                    scores=history[-1] if history else None,
+                    left=round(each * (total - done)) if history else None,
+                )
+
         try:
             if seed is not None:
                 torch.manual_seed(seed)  # for dropout
@@ -470,7 +495,7 @@ class Network:
             for _ in range(epochs):
                 module.train()
                 batches = _split(shuffle.permutation(training), batch_size)
-                scores = self._pass(module, x, y, batches, target, optimizer, on_batch)
+                scores = self._pass(module, x, y, batches, target, optimizer, after_batch)
                 if not np.isfinite(scores["loss"]):
                     raise ValueError(
                         "Training broke down: the loss is no longer a number. Check X for "
@@ -480,7 +505,7 @@ class Network:
                     module.eval()
                     with torch.no_grad():
                         batches = _split(validation, _PREDICT_BATCH)
-                        checked = self._pass(module, x, y, batches, target, on_batch=on_batch)
+                        checked = self._pass(module, x, y, batches, target, on_batch=after_batch)
                     scores |= {f"val_{name}": value for name, value in checked.items()}
                 history.append({name: round(value, 4) for name, value in scores.items()})
             self._keep(module)

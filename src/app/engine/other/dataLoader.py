@@ -8,6 +8,7 @@ from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..cancellation import cancel_check
 from ..configs.defaults import DATASETS as datasets
 from ..images import is_image_set, load_images
+from ..progress import progress_report
 from ..repositories import formats
 from ..repositories.execution import EnginePersistence
 from ..utils import NodeNameHandler, PayloadBuilder
@@ -81,11 +82,17 @@ class CustomDataLoader(BaseDataLoader):
                 self.columns = tuple(found.get(key, {}).get("columns") for key in ("X", "y"))
 
             elif is_image_set(path):
+                stop_if_cancelled, report = cancel_check(), progress_report()
+
+                def on_part(done: int, total: int) -> None:
+                    stop_if_cancelled()
+                    report(done=done, total=total, unit="images")
+
                 found = load_images(
                     path,
                     self.image_size,
                     self.images_per_class,
-                    cancel_check(),
+                    on_part,
                     seed=self.random_state,
                 )
                 X, y = found.images, found.labels

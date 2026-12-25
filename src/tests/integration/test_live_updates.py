@@ -134,3 +134,71 @@ async def test_web_ui_is_served_next_to_the_api(tmp_path, monkeypatch):
     web.mount_web_ui(bare)  # the API works without a built UI
     async with AsyncClient(transport=ASGITransport(app=bare), base_url="http://test") as c:
         assert (await c.get("/")).status_code == 404
+
+
+async def test_times_and_progress(make_flow, monkeypatch):
+    from app.db.sql.repositories.workflow import WorkflowStepRepository
+    from app.engine.nets import fit
+    from app.engine.progress import progress_report
+
+    seen = []
+    keep = WorkflowStepRepository.sync_progress
+    monkeypatch.setattr(
+        WorkflowStepRepository,
+        "sync_progress",
+        staticmethod(lambda *args: (keep(*args), seen.append(args))),
+    )
+    monkeypatch.setattr(fit, "progress_report", lambda: progress_report(0))
+
+    flow = await make_flow()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("input", "input_layer", params={"shape": [4]})
+    await flow.add("d", "dense_layer", params={"units": 3, "activation": "softmax"})
+    await flow.add("net", "sequential_model")
+    await flow.add("compile", "model_compiler", params={"loss": "sparse_categorical_crossentropy"})
+    await flow.add("fit", "nn_fitter", params={"epochs": 3, "batch_size": 40})
+    await flow.wire(
+        ("input", "layer", "d", "layer"),
+        ("d", "layer", "net", "layer"),
+        ("net", "model", "compile", "model"),
+        ("compile", "compiled_model", "fit", "model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+    )
+
+    async def run(*changed):
+        args = await flow.start(*changed)
+        await flow.execute(args)
+        r = await flow.c.get(f"/api/v1/workflows/runs/{args['run_id']}", headers=flow.h)
+        return r.json()
+
+    async def result(key):
+        at = f"/api/v1/nodes/{flow.ids[key]}/result"
+        return (await flow.c.get(at, headers=flow.h)).json()
+
+    done = await run()
+    assert done["status"] == "completed", done
+    assert done["to_run"] == len(done["steps"]) == 6
+    assert done["seconds"] > 0 and done["started_at"] < done["now"]
+    for step in done["steps"]:
+        assert 0 <= step["seconds"] <= done["seconds"] and step["progress"] is None
+
+    # 120 rows are 3 batches, and the 30 kept aside are one more, in each of 3 epochs.
+    assert {node for _, node, _ in seen} == {flow.ids["fit"]}
+    said = [p for *_, p in seen]
+    assert [p["done"] for p in said] == list(range(1, 13)) and {p["total"] for p in said} == {12}
+    assert [p["epoch"] for p in said] == [1] * 4 + [2] * 4 + [3] * 4
+    assert said[3]["left"] is None and said[3]["scores"] is None
+    assert said[4]["left"] >= 0 and "val_accuracy" in said[4]["scores"]
+    assert said[-1]["left"] == 0
+
+    took = (await result("fit"))["seconds"]
+    assert took > 0
+    # What is reused took no time in this run, but still says how long it once took.
+    again = await run("fit")
+    [step] = [s for s in again["steps"] if s["node_id"] == flow.ids["fit"]]
+    assert step["reused"] and step["seconds"] is None and step["started_at"] is None
+    assert (await result("fit"))["seconds"] == took
+
+    listed = await flow.c.get(f"/api/v1/workflows/{flow.pid}/{flow.wid}/runs", headers=flow.h)
+    assert [r["seconds"] for r in listed.json()] == [again["seconds"], done["seconds"]]

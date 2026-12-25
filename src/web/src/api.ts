@@ -359,6 +359,8 @@ export interface NodeResult {
   message: string;
   error: string | null;
   stale: boolean;
+  /** How long making it took, whichever run that was. */
+  seconds?: number | null;
   outputs: Output[];
 }
 
@@ -420,6 +422,25 @@ export interface RunStep {
   reused?: boolean;
   /** Why a node that had a result was computed again; null the first time. */
   reason?: string | null;
+  // A server of an earlier version does not say these.
+  /** Null if there was nothing to do. */
+  started_at?: string | null;
+  /** How long it took, once it is over. */
+  seconds?: number | null;
+  /** While it runs, if it can tell. */
+  progress?: StepProgress | null;
+}
+/** Batches of a training, or images that are read. */
+export interface StepProgress {
+  done: number;
+  total: number;
+  unit?: string;
+  epoch?: number;
+  epochs?: number;
+  /** Of the last whole epoch. */
+  scores?: Record<string, number> | null;
+  /** About how many seconds, known after the first epoch. */
+  left?: number | null;
 }
 export interface Run {
   id: string;
@@ -428,11 +449,20 @@ export interface Run {
   /** The flows it runs: every node connected to one that has to run. */
   node_ids: string[];
   steps: RunStep[];
+  /** How many nodes it runs, once it has started. */
+  to_run?: number | null;
+  started_at?: string | null;
+  seconds?: number | null;
+  /** The time where it runs, when this was sent. */
+  now?: string;
+  /** How many milliseconds that clock is ahead of the one here. */
+  ahead?: number;
 }
 export interface RunSummary {
   id: string;
   status: RunStatus;
   error: string | null;
+  seconds?: number | null;
   created_at: string | null;
 }
 export interface Snapshot {
@@ -856,6 +886,7 @@ export function readEvents(buffer: string, onData: (data: string) => void): stri
  */
 export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal, place: RunPlace) {
   let finished = false;
+  const received = (run: Run) => onState({ ...run, ahead: run.now ? new Date(run.now).getTime() - Date.now() : 0 });
   for (let failures = 0; !finished && !signal.aborted; ) {
     try {
       if (place === "there") {
@@ -863,7 +894,7 @@ export async function followRun(id: string, onState: (run: Run) => void, signal:
         if (signal.aborted) return;
         failures = 0;
         finished = !isActive(run.status);
-        onState(run);
+        received(run);
         if (!finished) await new Promise((resolve) => setTimeout(resolve, 1000));
         continue;
       }
@@ -877,7 +908,7 @@ export async function followRun(id: string, onState: (run: Run) => void, signal:
         buffer = readEvents(buffer + value, (data) => {
           const run: Run = JSON.parse(data);
           finished = !isActive(run.status);
-          onState(run);
+          received(run);
         });
       }
     } catch (error) {
