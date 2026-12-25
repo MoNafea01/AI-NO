@@ -1,0 +1,226 @@
+"""Publishing an inference flow: what is refused, what it warns about, and what a version keeps."""
+
+import os
+import pickle
+
+import numpy as np
+import pytest
+
+from app.core.storage import versions_dir
+from app.db.sql.models.inference_version import InferenceVersion
+from app.engine.exceptions import ValidationError
+from app.engine.repositories.db import get_sync_session
+
+from .test_inference import COLUMNS, SETOSA, _build, _save, _train, make_inference  # noqa: F401
+from .test_inference_draft import _create, _iris, _raw_test_rows
+
+
+async def _check(flow):
+    r = await flow.c.get(f"/api/v1/inference/{flow.pid}/check", headers=flow.h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _publish(flow, **body):
+    return await flow.c.post(f"/api/v1/inference/{flow.pid}/publish", json=body, headers=flow.h)
+
+
+async def _versions(flow):
+    return (await flow.c.get(f"/api/v1/inference/{flow.pid}/versions", headers=flow.h)).json()
+
+
+def _opened(flow, number=1):
+    from app.services.inference.publish import opened
+
+    with get_sync_session() as session:
+        found = session.query(InferenceVersion).filter_by(project_id=flow.pid, number=number)
+        return opened(found.one())
+
+
+@pytest.mark.parametrize("net", [False, True], ids=["svc", "network"])
+async def test_a_version_answers_as_the_training_and_outlives_it(client, make_flow, net):
+    training = await make_flow()
+    await _iris(training, net=net)
+    want = np.asarray(training.data("predict"))
+    rows = [[float(v) for v in row] for row in _raw_test_rows(training)]
+    flow = await _create(training, "predict")
+    found = await _check(flow)
+    assert found == {"next_version": 1, "changed": True, "problems": [], "warnings": []}
+    r = await _publish(flow, note=" first ")
+    assert r.status_code == 201, r.text
+    made = r.json()
+    assert (made["number"], made["note"], len(made["columns"])) == (1, "first", 4)
+    assert "Standard Scaler" in made["trained"]
+    [listed] = (await client.get("/api/v1/inference/", headers=flow.h)).json()
+    assert listed["version"] == 1
+
+    # Neither the training, what was saved, nor the canvas is needed any more.
+    await client.delete(f"/api/v1/projects/{training.pid}", headers=flow.h)
+    for saved in (await client.get("/api/v1/inference/trained", headers=flow.h)).json():
+        await client.delete(f"/api/v1/nodes/saved/{saved['id']}", headers=flow.h)
+    await client.delete(f"/api/v1/nodes/{flow.ids['Model Predictor']}", headers=flow.h)
+    np.testing.assert_allclose(_opened(flow).answer(rows), want, atol=1e-5)
+
+    folder = versions_dir(flow.pid)
+    assert os.path.isdir(folder)
+    await client.delete(f"/api/v1/projects/{flow.pid}", headers=flow.h)
+    assert not os.path.exists(folder)
+
+
+async def test_it_must_be_whole(make_flow, make_inference):  # noqa: F811
+    training, flow = await make_flow(), await make_inference()
+
+    async def refused(*texts):
+        problems = (await _check(flow))["problems"]
+        for text in texts:
+            assert any(text in p for p in problems), problems
+        r = await _publish(flow, anyway=True)
+        assert r.status_code == 400 and r.json()["detail"]["problems"] == problems
+
+    await refused("Response has nothing connected to Answer")
+    await _build(flow, *await _train(training))
+    await flow.add("spare", "inference_trained")
+    await refused("Trained is not used")
+    await flow.c.delete(f"/api/v1/nodes/{flow.ids['spare']}", headers=flow.h)
+    await flow.put("request", params={"columns": COLUMNS})
+    await refused("Fill in the sample row")
+    await flow.put("request", params={"columns": COLUMNS[:3], "sample": SETOSA[:3]})
+    await refused("Data Transformer: ", "expecting 4 features")
+    await flow.put("request", params={})
+    await refused("Add the columns")
+    await flow.put("request", params={"columns": COLUMNS, "sample": SETOSA})
+    await flow.put("model", params={})
+    await refused("Choose what Trained holds")
+    await flow.wire(("scale", "transformed_data", "response", "Value"))
+    await refused("Trained is not used", "Model Predictor is not used")
+    await flow.c.delete(f"/api/v1/nodes/{flow.ids['request']}", headers=flow.h)
+    await refused("Add a Request")
+    assert await _versions(flow) == []
+
+
+async def test_a_forgotten_scaler(make_flow, make_inference):  # noqa: F811
+    training, flow = await make_flow(), await make_inference()
+    scaler, model = await _train(training)
+    await _build(flow, scaler, model)
+    assert (await _check(flow))["warnings"] == []
+
+    # Another scaler of the same kind, which was fitted on other data.
+    other = await make_flow()
+    await other.add("load", "data_loader", params={"dataset_name": "iris"})
+    await other.add("split", "train_test_splitter", params={"test_size": 0.5, "random_state": 3})
+    await other.add("scaler", "standard_scaler")
+    await other.add("scale", "preprocessor_fitter")
+    await other.wire(
+        ("load", "X", "split", "X"),
+        ("load", "y", "split", "y"),
+        ("scaler", "preprocessor", "scale", "Fitted Preprocessor"),
+        ("split", "x_train", "scale", "Data"),
+    )
+    status, steps = await other.run()
+    assert status == "completed", steps
+    wrong = await _save(other, "scale", "fitted_preprocessor", "scaler")
+    await flow.put("scaler", params={"saved_id": wrong})
+    [warning] = (await _check(flow))["warnings"]
+    assert warning.endswith("trained on data from Standard Scaler, but this flow uses another one")
+
+    for key in ("scale", "scaler"):
+        await flow.c.delete(f"/api/v1/nodes/{flow.ids[key]}", headers=flow.h)
+    await flow.wire(
+        ("request", "rows", "predict", "X"), ("model", "result", "predict", "Fitted Model")
+    )
+    found = await _check(flow)
+    assert found["problems"] == []
+    assert found["warnings"] == [
+        "Trained was trained on data from Standard Scaler, but this flow does not use it"
+    ]
+    r = await _publish(flow)
+    assert r.status_code == 409 and r.json()["detail"]["warnings"] == found["warnings"]
+    assert await _versions(flow) == []
+    assert (await _publish(flow, anyway=True)).status_code == 201
+
+
+async def test_a_preprocessor_the_training_did_not_have(make_flow, make_inference):  # noqa: F811
+    training, flow = await make_flow(), await make_inference()
+    await training.add("load", "data_loader", params={"dataset_name": "iris"})
+    await training.add("scaler", "standard_scaler")
+    await training.add("scale", "preprocessor_fitter")
+    await training.add("svc", "svc")
+    await training.add("fit", "model_fitter")
+    await training.add("join", "joiner")
+    await training.wire(
+        ("scaler", "preprocessor", "scale", "Fitted Preprocessor"),
+        ("load", "X", "scale", "Data"),
+        ("svc", "model", "fit", "Model"),
+        ("load", "X", "fit", "X"),
+        ("load", "y", "fit", "y"),
+    )
+    status, steps = await training.run("load", "scaler", "svc")
+    assert steps["fit"][0] == steps["scale"][0] == "completed", steps
+    scaler = await _save(training, "scale", "fitted_preprocessor", "scaler")
+    model = await _save(training, "fit", "fitted_model", "model")
+    await _build(flow, scaler, model)
+    [warning] = (await _check(flow))["warnings"]
+    assert "which the training did not" in warning
+
+
+async def test_a_model_of_unknown_origin_is_said_so(make_flow, make_inference):  # noqa: F811
+    from app.db.sql.models.saved_node import SavedNode
+
+    training, flow = await make_flow(), await make_inference()
+    scaler, model = await _train(training)
+    await _build(flow, scaler, model)
+    with get_sync_session() as session:  # as those saved before this was kept
+        session.query(SavedNode).filter_by(id=model).update({"trained_on": None})
+        session.commit()
+    [warning] = (await _check(flow))["warnings"]
+    assert "does not know all that was done" in warning
+
+
+async def test_versions_go_on_from_the_last(client, make_flow):
+    training = await make_flow()
+    await _iris(training)
+    flow = await _create(training, "predict")
+    assert (await _publish(flow)).status_code == 201
+    r = await _publish(flow)
+    assert r.status_code == 400 and "since version 1" in r.json()["detail"]["message"]
+    await flow.put("SVC", location_x=5, displayed_name="Mine")
+    assert not (await _check(flow))["changed"]
+
+    # A new training in the same place: the same saved result, with something else in it.
+    svc = (await training.get("svc"))["params"]
+    await training.put("svc", params={**svc, "C": 0.01})
+    await training.run()
+    body = {"node_id": training.ids["predict"], "flow_id": flow.pid}
+    here = f"project_id={training.pid}&workflow_id={training.wid}"
+    r = await client.put(f"/api/v1/inference/from-training?{here}", json=body, headers=flow.h)
+    assert r.status_code == 200, r.text
+    assert await _check(flow) == {
+        "next_version": 2, "changed": True, "problems": [], "warnings": [],
+    }  # fmt: skip
+    assert (await _publish(flow)).json()["number"] == 2
+    assert [_opened(flow, n).steps[-1][2].C for n in (1, 2)] == [1.0, 0.01]
+
+    at = f"/api/v1/inference/{flow.pid}/versions"
+    folder = versions_dir(flow.pid)
+    assert len(os.listdir(folder)) == 2
+    assert (await client.delete(f"{at}/2", headers=flow.h)).status_code == 200
+    assert (await client.delete(f"{at}/2", headers=flow.h)).status_code == 404
+    assert len(os.listdir(folder)) == 1
+    assert (await _check(flow))["next_version"] == 3
+    assert [v["number"] for v in await _versions(flow)] == [1]
+
+
+async def test_only_the_owner_and_only_an_inference_flow(client, user_b, make_flow, make_inference):  # noqa: F811
+    flow, training = await make_inference(), await make_flow()
+    for method, tail in (("get", "check"), ("get", "versions"), ("post", "publish"), ("delete", "versions/1")):  # fmt: skip
+        body = {"json": {}} if method == "post" else {}
+        for who, where in ((user_b["headers"], flow), (flow.h, training)):
+            r = await client.request(
+                method, f"/api/v1/inference/{where.pid}/{tail}", headers=who, **body
+            )
+            assert r.status_code == 404, (method, tail)
+
+
+def test_an_error_reads_the_same_from_another_process():
+    error = pickle.loads(pickle.dumps(ValidationError(["one", "two"])))
+    assert str(error) == "one; two" and error.errors == ["one", "two"]

@@ -1,6 +1,6 @@
 # Endpoints, phase 1: design
 
-Status: approved. Parts 1 and 2 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
+Status: approved. Parts 1 to 3 of the order of work are built. Scope: an inference flow answers requests on the user's own computer.
 
 Training and inference are **two separate parts** of AI-NO. A training workflow can
 make the first draft of an inference flow, but only an inference flow is ever published.
@@ -70,6 +70,10 @@ there is no error, and every answer is wrong. So a result that is saved also kee
 went through. If the inference flow leaves one out, Publish says so:
 "SVC was trained on data from Standard Scaler, but this flow does not use it." The user can publish anyway.
 
+It knows a preprocessor by what is in it, not by its name, so one that was fitted on other data is noticed too. It also
+warns about a preprocessor that the training did not have, about another order, and when it is not known what the data
+went through: the model was saved before AI-NO kept this, or there is a node such as a Joiner on the way.
+
 ## Versions
 
 Publishing makes the next numbered version, which never changes, as for subflows. It has its own copy of the trained
@@ -118,10 +122,10 @@ everything else and stays as it is.
 
 - An inference flow is a project with `kind="inference"` and one workflow, as a subflow is one with `kind="subflow"`. The
   editor, undo, History, renaming and deleting are the same. The lists of projects leave it out.
-- `inference_versions`: like `subflow_versions`, with the nodes, the input columns and the sample row.
+- `inference_versions`: like `subflow_versions`, with the nodes. The input columns and the sample row are in its Request.
 - `endpoints`: the inference flow, its name in the address (unique for the user), hash of the key, version in use, on or stopped.
 - `saved_nodes` gets the preprocessors that the training data went through.
-- Trained models of a version are in `endpoints/<version id>/` in the data directory.
+- Trained models of a version are in `_endpoints/<flow id>/<version id>/`, next to the other results.
 
 The key is shown once and only its hash is kept; a new one can be made. Requests are not stored in phase 1.
 The flows and endpoints are not synced in phase 1. Deleting a training project leaves them working.

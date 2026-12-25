@@ -353,6 +353,12 @@ src/server/            # Not in what users install
     back from a predictor or fitter, and everything behind it must be up to date. The flow gets its own copies of what was trained,
     saved at the level of its project. `params.source` of a Trained node is the output in the training it is a copy of; `PUT` uses
     it to give the flow a newer training. The UI drops it when the user chooses another result.
+  - `services/inference/publish.py` keeps a flow as a numbered `InferenceVersion`, with its own copies of what was trained in
+    `core/storage.py::versions_dir`. `Answerer` (`answer.py`) answers rows from memory, with the same functions as the nodes;
+    publishing tries the sample row with it, and serving will use it.
+  - `engine/lineage.py` follows data back over the connections. A saved model keeps in `SavedNode.trained_on` which
+    preprocessors its data went through, by the fingerprint of what is in them, and publishing warns if the flow differs.
+    A new node that a request can pass goes in `lineage.STEPS` and `answer._DOES`.
   - It uses saved results of any project. Deleting that project, or its workflow, moves what is used to the level `user`
     (`saved.release`).
   - They are only on this computer: `store.designs` and `sync._only_here` leave them out, and the web version hides the tab.
@@ -492,7 +498,7 @@ src/server/            # Not in what users install
 | `app/core/ports.py` | `remap_port_refs()` (shared by clone + snapshot restore) |
 | `server/endpoints.py` | Register, login, refresh, logout (rate-limited) |
 | `app/api/v1/endpoints/nodes.py` | Unified node CRUD, `/{id}/result`, `/{id}/download`, saved results |
-| `app/api/v1/endpoints/inference.py` | Inference flows: list, create, and what was trained that they can use |
+| `app/api/v1/endpoints/inference.py` | Inference flows: list, create, draft from a training, publish, versions, and what was trained that they can use |
 | `app/api/v1/endpoints/subflows.py` | Subflows: list, create (also from nodes), copy, publish, delete versions, use in a workflow, update uses |
 | `app/api/v1/endpoints/files.py` | Dataset upload / list / delete |
 | `tests/integration/` | httpx AsyncClient over a real database; `test_local_edition.py` starts the local edition as a process; `flow.py` builds and runs workflows through the API |

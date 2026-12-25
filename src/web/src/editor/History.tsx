@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
+import { api, ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
 import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
 import { DeleteVersion } from "./DeleteVersion";
@@ -24,6 +24,8 @@ export function History(props: {
   store: WorkflowStore;
   /** What is open, if it is a subflow: its versions can become subflows of their own. */
   subflow: { id: string; name: string; description: string | null } | undefined;
+  /** Whether an inference flow is open, which has versions too. */
+  inference: boolean;
   onClose: () => void;
   onShowNode: (id: string) => void;
 }) {
@@ -39,6 +41,12 @@ export function History(props: {
   const [copying, setCopying] = useState<{ source: SubflowSource; from: string } | null>(null);
   const [dropping, setDropping] = useState<SubflowVersion | null>(null);
   const published = useQuery({ queryKey: ["subflow", pid], queryFn: () => api.subflow(pid), enabled: !!subflow, staleTime: 0 });
+  const [droppingFlow, setDroppingFlow] = useState<InferenceVersion | null>(null);
+  const flowVersions = useQuery({
+    queryKey: ["inference-versions", pid],
+    queryFn: () => api.inferenceVersions(pid),
+    enabled: props.inference,
+  });
   const [pendingSave, setPendingSave] = useState<{
     label: string;
     candidate: Pick<Snapshot, "id" | "version" | "label" | "last_used_at">;
@@ -190,6 +198,30 @@ export function History(props: {
             </ul>
           </section>
         )}
+        {!!flowVersions.data?.length && (
+          <section>
+            <h3>Published versions</h3>
+            <ul className="history-list">
+              {flowVersions.data.map((v) => (
+                <li key={v.number}>
+                  <div>
+                    <span>Version {v.number}</span>
+                    {v.note && <small dir="auto">{v.note}</small>}
+                    <small dir="auto">
+                      Uses {v.trained.join(", ")}. {v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
+                    </small>
+                    <small>{timeAgo(v.created_at)}</small>
+                  </div>
+                  <div className="snapshot-actions">
+                    <button className="button danger" onClick={() => setDroppingFlow(v)}>
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
           <div className="section-title">
             <h3>Recent runs</h3>
@@ -285,6 +317,24 @@ export function History(props: {
           only={published.data?.versions.length === 1}
           onClose={() => setDropping(null)}
         />
+      )}
+      {droppingFlow && (
+        <FormDialog
+          title={`Delete version ${droppingFlow.number}?`}
+          submit="Delete version"
+          danger
+          onClose={() => setDroppingFlow(null)}
+          onSubmit={async () => {
+            await api.deleteInferenceVersion(pid, droppingFlow.number);
+            void queryClient.invalidateQueries({ queryKey: ["inference"] });
+            await queryClient.invalidateQueries({ queryKey: ["inference-versions", pid] });
+          }}
+        >
+          <p>
+            Its copy of what was trained is deleted too. The canvas and the other versions stay as they are. This can't be
+            undone.
+          </p>
+        </FormDialog>
       )}
       {restoring && (
         <FormDialog

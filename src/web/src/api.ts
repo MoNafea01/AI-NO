@@ -26,6 +26,27 @@ export interface Trained {
   project: string | null;
 }
 
+export interface InferenceFlow extends Project {
+  /** The number of its latest version; null before it is first published. */
+  version: number | null;
+}
+export interface InferenceVersion {
+  number: number;
+  note: string;
+  created_at: string;
+  columns: string[];
+  trained: string[];
+}
+export interface InferenceCheck {
+  next_version: number;
+  /** Since the latest version. */
+  changed: boolean;
+  /** Why it cannot be published. */
+  problems: string[];
+  /** What is probably wrong. */
+  warnings: string[];
+}
+
 /** What an inference flow made from a training workflow would have. */
 export interface InferenceDraft {
   /** Names; empty if the data could not be followed back to where it was loaded. */
@@ -632,7 +653,7 @@ export const api = {
   importProject: (data: unknown, name: string) =>
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
-  inferenceFlows: () => json<Project[]>("GET", "/inference/"),
+  inferenceFlows: () => json<InferenceFlow[]>("GET", "/inference/"),
   createInference: (name: string, description = "") => json<Project>("POST", "/inference/", { name, description }),
   inferenceDraft: (pid: string, wid: string, node_id: string) =>
     json<InferenceDraft>("POST", `/inference/from-training/preview${query({ project_id: pid, workflow_id: wid })}`, { node_id }),
@@ -641,6 +662,12 @@ export const api = {
   /** Gives a flow made here before what was trained since. */
   updateInference: (pid: string, wid: string, node_id: string, flow_id: string) =>
     json<Project>("PUT", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
+  /** What publishing it now would say. It tries the flow, which can take some seconds. */
+  checkInference: (id: string) => json<InferenceCheck>("GET", `/inference/${id}/check`),
+  publishInference: (id: string, note: string, anyway: boolean) =>
+    json<InferenceVersion>("POST", `/inference/${id}/publish`, { note, anyway }),
+  inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
+  deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
   /** What was trained in any project, and saved. */
   trained: () => json<Trained[]>("GET", "/inference/trained"),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),

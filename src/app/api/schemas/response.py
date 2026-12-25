@@ -194,6 +194,27 @@ class InferenceDraftResponse(BaseSchema):
     flows: list[EarlierFlow]
 
 
+class InferenceFlowResponse(ProjectResponse):
+    version: int | None = None  # the latest
+
+
+class InferenceVersionResponse(BaseSchema):
+    number: int
+    note: str
+    created_at: datetime
+    columns: list[str]
+    trained: list[str]
+
+
+class InferenceCheckResponse(BaseSchema):
+    """What publishing the flow as it is now would do and say."""
+
+    next_version: int
+    changed: bool  # since the latest version
+    problems: list[str]
+    warnings: list[str]
+
+
 class TrainedResponse(BaseSchema):
     """A saved result that an inference flow can use."""
 

@@ -34,6 +34,8 @@ class SavedNode(SQLAlchemyBase, TimestampMixin):
     # See engine/repositories/formats.py. The names are a table's, null if not known.
     format = Column(String(10), nullable=False, default="joblib", server_default="joblib")
     columns = Column(JSON)
+    # Of what was trained: what its data went through first, see engine/lineage.py. Null if not known.
+    trained_on = Column(JSON)
     # What its Saver called it: a full path is a file in a folder of the user's own.
     path = Column(Text)
     saver_id = Column(IdType)
