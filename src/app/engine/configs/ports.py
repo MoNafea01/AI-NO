@@ -56,8 +56,9 @@ _OUTPUTS: dict[str, dict[str, Stored | Input]] = {
         "fitted_preprocessor": Input("Fitted Preprocessor"),
     },
     "fit_transform": {"fitted_preprocessor": _FIRST, "transformed_data": Stored(("0:1",))},
-    # Not in the catalog, as only what uses the subflow takes it.
+    # Not in the catalog, as only what uses the subflow or the endpoint takes it.
     "subflow_output": {"Value": _FIRST},
+    "inference_response": {"Value": _FIRST},
 }
 
 

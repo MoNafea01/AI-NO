@@ -197,6 +197,11 @@ def _validate_subflow_port(data: dict) -> list[str]:
     return []
 
 
+def _validate_inference_node(data: dict) -> list[str]:
+    # What is not filled in yet is said when it runs.
+    return []
+
+
 VALIDATION_REGISTRY: dict[str, callable] = {
     "data_loader": _validate_data_loader,
     "train_test_split": _validate_train_test_split,
@@ -225,6 +230,9 @@ VALIDATION_REGISTRY: dict[str, callable] = {
     "load_template": _validate_load_template,
     "subflow_input": _validate_subflow_port,
     "subflow_output": _validate_subflow_port,
+    "inference_request": _validate_inference_node,
+    "inference_trained": _validate_inference_node,
+    "inference_response": _validate_inference_node,
 }
 
 

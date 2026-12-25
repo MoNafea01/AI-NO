@@ -2627,5 +2627,76 @@
       "outputs": null,
       "parameters": null
     }
+  ],
+  "Inference": [
+    {
+      "component_id": 63,
+      "display_name": "Request",
+      "description": "What a program sends: rows with these columns. The sample row is there to try the flow.",
+      "name": "inference_request",
+      "type": "inference_request",
+      "family": "inference",
+      "task": "request",
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "Rows",
+          "ports": [
+            {
+              "key": "rows",
+              "name": "Rows",
+              "type": "data"
+            }
+          ]
+        }
+      ],
+      "parameters": null
+    },
+    {
+      "component_id": 64,
+      "display_name": "Trained",
+      "description": "A model that was trained, or a preprocessor that was fitted, and then saved. It never learns anything here.",
+      "name": "inference_trained",
+      "type": "inference_trained",
+      "family": "inference",
+      "task": "trained",
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "Result",
+          "ports": [
+            {
+              "key": "result",
+              "name": "Trained",
+              "type": "node"
+            }
+          ]
+        }
+      ],
+      "parameters": null
+    },
+    {
+      "component_id": 65,
+      "display_name": "Response",
+      "description": "What the program gets back.",
+      "name": "inference_response",
+      "type": "inference_response",
+      "family": "inference",
+      "task": "response",
+      "inputs": [
+        {
+          "name": "Answer",
+          "ports": [
+            {
+              "key": "Value",
+              "name": "Answer",
+              "type": "data"
+            }
+          ]
+        }
+      ],
+      "outputs": null,
+      "parameters": null
+    }
   ]
 }

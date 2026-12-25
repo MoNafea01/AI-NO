@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult } from "../api";
-import { type Carries, describe, directionOf, isSubflowPort, isVertical, type Port, portLabel, type Turn } from "../graph";
+import { answerOf, type Carries, describe, directionOf, isInferenceEnd, isSubflowPort, isVertical, type Port, portLabel, type Turn } from "../graph";
 import { TurnButtons } from "./Turning";
 
 export type CardData = {
@@ -51,9 +51,10 @@ function reading({ node, result, todo, outdated, progress, outputs: ports }: Car
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
   if (ran && (outdated || node.status === "pending")) return "Changed, run again";
   if (!ran) return WORDS[node.status];
-  if (!ports.length && node.node_name !== "subflow_output") return WORDS.completed; // it works for its side effect, such as saving a file
+  if (!ports.length && !isSubflowPort(node) && !isInferenceEnd(node)) return WORDS.completed; // it works for its side effect, such as saving a file
   // With several outputs the readings are on the cables instead.
   const outputs = result?.outputs ?? [];
+  if (node.node_name === "inference_response" && outputs[0]) return answerOf(outputs[0]);
   return outputs.length === 1 ? describe(outputs[0]!) : WORDS.completed;
 }
 
@@ -73,9 +74,9 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
     </NodeToolbar>
   );
-  if (isSubflowPort(node)) {
-    // Not a step but an end of the subflow, so it does not look like one: a small capsule.
-    const isInput = node.node_name === "subflow_input";
+  if (isSubflowPort(node) || isInferenceEnd(node)) {
+    // Not a step but an end of the flow, so it does not look like one: a small capsule.
+    const isInput = node.node_name === "subflow_input" || node.node_name === "inference_request";
     return (
       <div className={`${look} ports subflow-port`}>
         {toolbar}
@@ -87,7 +88,7 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
             <path d={isInput ? "M9 2.5h4.5v11H9M2 8h7.5M6.5 5l3 3-3 3" : "M7 2.5H2.5v11H7M6 8h7.5M10.5 5l3 3-3 3"} />
           </svg>
           <div>
-            <small>{isInput ? "Input" : "Output"}</small>
+            <small>{isInferenceEnd(node) ? "Endpoint" : isInput ? "Input" : "Output"}</small>
             <strong dir="auto">{title}</strong>
             <output className={todo && node.status === "pending" ? "todo" : undefined}>{reading(data)}</output>
           </div>

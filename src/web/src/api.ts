@@ -9,11 +9,21 @@ export type Direction = "right" | "down" | "left" | "up";
 
 export interface Project {
   id: string;
-  /** A subflow is a project of its own kind, so the same editor opens it. */
-  kind: "project" | "subflow";
+  /** A subflow and an inference flow are projects of their own kind, so the same editor opens them. */
+  kind: "project" | "subflow" | "inference";
   name: string;
   description: string | null;
   created_at: string | null;
+}
+
+/** A saved result that an inference flow can use. */
+export interface Trained {
+  id: string;
+  name: string;
+  node_name: string;
+  port_type: "fitted_model" | "fitted_preprocessor";
+  /** Null if it is kept for all projects. */
+  project: string | null;
 }
 
 /** A project in the list, with what the nodes of its workflows use. */
@@ -326,6 +336,8 @@ export interface Component {
   params: ParamDef[] | null;
   inputs: PortGroup[] | null;
   outputs: PortGroup[] | null;
+  /** Whether an inference flow can have it. */
+  in_inference?: boolean;
 }
 
 export type RunStatus =
@@ -401,8 +413,8 @@ export interface Saved {
   saved_at: string | null;
   /** A Saver replaces it on every run. */
   updates: boolean;
-  /** The workflows with a Loader that reads it. */
-  used_in: { project_id: string; project: string; workflow_id: string | null; workflow: string | null }[];
+  /** The workflows with a Loader that reads it, and the inference flows that use it. */
+  used_in: { project_id: string; project: string; kind?: Project["kind"]; workflow_id: string | null; workflow: string | null }[];
 }
 /** A folder of this computer; only the local edition can show one. */
 export interface Folder {
@@ -608,6 +620,10 @@ export const api = {
   importProject: (data: unknown, name: string) =>
     json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
+  inferenceFlows: () => json<Project[]>("GET", "/inference/"),
+  createInference: (name: string, description = "") => json<Project>("POST", "/inference/", { name, description }),
+  /** What was trained in any project, and saved. */
+  trained: () => json<Trained[]>("GET", "/inference/trained"),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),
   subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),
   createSubflow: (name: string, description = "") => json<Subflow>("POST", "/subflows/", { name, description }),

@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from app.core.auth import get_current_user
-from app.core.catalog import SUBFLOW_FRAME
+from app.core.catalog import REQUEST, RESPONSE, SUBFLOW_FRAME, title, why_not_in
 from app.core.ids import Id
 from app.core.ownership import get_owned_project, require_node, require_project
 from app.db.sql.repositories.node import NodeRepository
@@ -85,11 +85,18 @@ async def create_node(
     body: NodeCreate,
     project_id: Id,
     workflow_id: Id | None = None,
-    _project=Depends(require_project),
+    project=Depends(require_project),
 ):
     """Unified node creation — resolves type/defaults/metadata from registry."""
     workflow_id = workflow_id or body.workflow_id
     await _check_workflow(request, workflow_id, project_id)
+    if problem := why_not_in(project.kind, body.node_name):
+        raise HTTPException(status_code=400, detail=problem)
+    if body.node_name in (REQUEST, RESPONSE):
+        there = await _get_repo(request).get_by_project(project_id=project_id)
+        if any(n.node_name == body.node_name for n in there):
+            name = title(body.node_name)
+            raise HTTPException(status_code=400, detail=f"An inference flow has only one {name}")
 
     result = await create_pending_node(
         request, body.node_name, body.model_dump(), project_id=project_id, workflow_id=workflow_id

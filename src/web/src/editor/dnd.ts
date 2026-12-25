@@ -6,6 +6,7 @@ export type NewNode =
   | { kind: "component"; name: string }
   | { kind: "file"; name: string }
   | { kind: "subflow"; id: string; name: string }
+  | { kind: "trained"; id: string; name: string }
   | { kind: "saved"; id: string; name: string; outputs: Saved["outputs"] };
 
 /** Marks what is dragged from the palette onto the canvas. */

@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { type ApiNode, type Component, type PortDef, readEvents, type Run, type RunStep } from "./api";
 import {
+  answerOf,
   componentOf,
-  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newOrder, needsData, outdated, outputLayout,
-  familyGroups, subflowKinds, isFullPath, mainOutput, outputPorts, parseParam, recomputedIn, reusedIn, runProblems, savedKindsOf, slanted, turned, whyNot, withoutRefs,
+  cables, cardOf, connections, downstream, subflowParts, subflowStatus, realConnection, inputPorts, hasOutput, markersOf, missingInputs, newColumns, newOrder, needsData, outdated, outputLayout,
+  familyGroups, subflowKinds, isFullPath, mainOutput, outputPorts, parseCell, parseParam, recomputedIn, reusedIn, runProblems, requestOf, savedKindsOf, slanted, toFillIn, turned, whyNot, withoutRefs,
   roomAround, withRun,
 } from "./graph";
 
@@ -388,4 +389,39 @@ test("a Loader's output is what it loads", () => {
   expect(shown({ node_path: "D:\\mine\\x.joblib" })).toBe("result: Node, model");
   for (const file of ["a.csv", "A.CSV", "b.npz"]) expect(shown({ node_path: `C:\\x\\${file}` })).toBe("result: Data, data");
   for (const file of ["a.pth", "b.joblib"]) expect(shown({ node_path: `/x/${file}` })).toBe("result: Node, model");
+});
+
+test("a Trained node gives what it holds, and only where that fits", () => {
+  const all = new Map([["inference_trained", component("inference_trained", [], [["result=Trained/node"]])]]);
+  const kinds = new Map([["1", "fitted_model"], ["2", "fitted_preprocessor"]]);
+  const shown = (params: ApiNode["params"]) =>
+    componentOf(all, { ...node("t", "inference_trained"), params }, kinds)!.outputs![0]!.ports.map((p) => `${p.name}, ${p.type}`).join();
+  expect(shown({ saved_id: "1" })).toBe("Model, fitted_model");
+  expect(shown({ saved_id: "2" })).toBe("Preprocessor, fitted_preprocessor");
+  expect(shown({ saved_id: "gone" })).toBe("Trained, node");
+  expect(shown({})).toBe("Trained, node");
+});
+
+test("the columns of a request", () => {
+  expect(requestOf(null)).toEqual({ columns: [], sample: [] });
+  const age = { name: "age", type: "number" as const };
+  const city = { name: "city", type: "text" as const };
+  expect(requestOf({ columns: [age, city], sample: [3] }).sample).toEqual([3, null]);
+  expect(newColumns('age, "sepal length (cm)",,city\tcity', [age]).map((c) => c.name)).toEqual(["sepal length (cm)", "city"]);
+  expect([parseCell(" 5.1 ", "number"), parseCell(" ", "number"), parseCell("5", "text"), parseCell("", "text")]).toEqual([5.1, null, "5", null]);
+  expect(() => parseCell("5,1", "number")).toThrow("must be a number");
+
+  const request = (params: ApiNode["params"]) => toFillIn({ ...node("r", "inference_request"), params });
+  expect(request(null)).toBe("Add columns");
+  expect(request({ columns: [age] })).toBe("Fill in the sample row");
+  expect(request({ columns: [age, city], sample: [0, null] })).toBe("");
+  expect(toFillIn(node("t", "inference_trained"))).toBe("Choose what was trained");
+});
+
+test("a Response shows the answer, not its size", () => {
+  const answer = (shape: number[], rows: unknown[][]) => answerOf({ port: "Value", kind: "array", shape, rows });
+  expect(answer([1], [[2]])).toBe("Answer: 2");
+  expect(answer([1, 2], [["a", "b"]])).toBe("Answer: a, b");
+  expect(answer([3], [[2], [1], [0]])).toBe("3");
+  expect(answerOf({ port: "Value", kind: "scalar", value: 0.5 })).toBe("Answer: 0.5");
 });

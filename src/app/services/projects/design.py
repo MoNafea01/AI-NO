@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.catalog import SUBFLOW_FRAME
+from app.core.catalog import SUBFLOW_FRAME, why_not_in
 from app.core.ids import Id
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
@@ -79,6 +79,8 @@ class Design(_Part):
         for node in self.nodes:
             if node.node_name != SUBFLOW_FRAME and not resolve_node(node.node_name):
                 raise ValueError(f"Unknown node: '{node.node_name}'")
+            if problem := why_not_in(self.kind, node.node_name):
+                raise ValueError(problem)
             if node.workflow_id not in workflows:
                 raise ValueError("A node is in a workflow that is not in the project")
             if node.parent_id and (

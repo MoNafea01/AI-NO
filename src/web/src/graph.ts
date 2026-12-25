@@ -53,6 +53,9 @@ export const kindOfFile = (path: string): string | undefined => FILE_KINDS[path.
 export const savedName = (params: ApiNode["params"]) =>
   String(params?.saved_id || params?.node_path || "");
 
+/** The names a Trained node goes by, after what it holds. */
+const TRAINED_NAMES: Record<string, string> = { fitted_model: "Model", fitted_preprocessor: "Preprocessor" };
+
 /** The kind of a saved result, like a port's type. */
 export const kindOfSaved = (s: Pick<Saved, "kind" | "port_type">) => s.port_type ?? (s.kind === "data" ? "data" : "node");
 
@@ -65,7 +68,7 @@ export const savedKindsOf = (saved: Saved[]): SavedKinds =>
 
 /**
  * What the catalog says about a node, with the outputs it really has: a Loader gives what it loads,
- * and anything until something is chosen.
+ * and anything until something is chosen. So does a Trained node.
  */
 export function componentOf(
   components: Map<string, Component>,
@@ -73,13 +76,14 @@ export function componentOf(
   savedKinds: SavedKinds = new Map(),
 ): Component | undefined {
   const component = components.get(node?.node_name ?? "");
-  if (!component || node?.node_name !== "node_loader") return component;
+  if (!component || (node?.node_name !== "node_loader" && node?.node_name !== "inference_trained")) return component;
   const ports = loadedOutputs(node);
   if (ports.length) return { ...component, outputs: [{ name: "All outputs", ports }] };
   const file = savedName(node.params);
   const type = savedKinds.get(file) ?? kindOfFile(file);
   if (!type) return component;
-  const name = type === "data" ? "Data" : "Node";
+  const name = node.node_name === "inference_trained" ? TRAINED_NAMES[type] : type === "data" ? "Data" : "Node";
+  if (!name) return component;
   const outputs = layouts(component, "outputs").map((g) => ({ ...g, ports: g.ports.map((p) => ({ ...p, name, type })) }));
   return { ...component, outputs };
 }
@@ -429,6 +433,51 @@ export function missingInputs(node: ApiNode, component: Component | undefined): 
 export const needsData = (node: ApiNode) =>
   node.node_name === "data_loader" && !node.params?.dataset_name && !node.params?.dataset_path;
 
+/** The two ends of an inference flow. */
+export const isInferenceEnd = (node: ApiNode) =>
+  node.node_name === "inference_request" || node.node_name === "inference_response";
+
+/** What to choose or fill in before a node can run, besides its cables; empty if nothing. */
+export function toFillIn(node: ApiNode): string {
+  if (needsData(node)) return "Choose data";
+  if (node.node_name === "inference_trained" && !node.params?.saved_id) return "Choose what was trained";
+  if (node.node_name !== "inference_request") return "";
+  const { columns, sample } = requestOf(node.params);
+  if (!columns.length) return "Add columns";
+  return sample.every((v) => v === null) ? "Fill in the sample row" : "";
+}
+
+// ── The columns of a request ──
+
+export interface Column {
+  name: string;
+  type: "number" | "text";
+}
+export type Cell = number | string | null;
+
+/** The columns and the sample row, which has a value or null for each of them. */
+export function requestOf(params: ApiNode["params"]): { columns: Column[]; sample: Cell[] } {
+  const columns = Array.isArray(params?.columns) ? (params.columns as Column[]) : [];
+  const sample = Array.isArray(params?.sample) ? (params.sample as Cell[]) : [];
+  return { columns, sample: columns.map((_, i) => sample[i] ?? null) };
+}
+
+/** What was typed for a column; throws if it is not a number and must be one. */
+export function parseCell(text: string, type: Column["type"]): Cell {
+  if (type === "text") return text === "" ? null : text;
+  if (!text.trim()) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value)) throw new Error("This must be a number");
+  return value;
+}
+
+/** Names typed or pasted together, such as the first line of a CSV file, without those already there. */
+export function newColumns(text: string, there: Column[]): Column[] {
+  const taken = new Set(there.map((c) => c.name));
+  const names = text.split(/[,;\t\r\n]+/).map((n) => n.trim().replace(/^"(.*)"$/, "$1").trim());
+  return [...new Set(names)].filter((n) => n && !taken.has(n)).map((name) => ({ name, type: "number" }));
+}
+
 /** A place on this computer, rather than inside the project. */
 export const isFullPath = (path: string) => /^([a-z]:[\\/]|\/)/i.test(path);
 
@@ -569,6 +618,14 @@ export function describe(output: Output): string {
     default:
       return "empty";
   }
+}
+
+/** What a Response gives back for one row. Its size, like other data has, would look like an answer itself. */
+export function answerOf(output: Output): string {
+  if (output.kind === "scalar") return `Answer: ${formatValue(output.value)}`;
+  const [row] = output.rows ?? [];
+  if (output.kind !== "array" || !row || output.shape?.[0] !== 1) return describe(output);
+  return `Answer: ${row.map(formatValue).join(", ")}`;
 }
 
 // ── The canvas ──

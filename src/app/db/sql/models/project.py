@@ -10,12 +10,13 @@ from .base import SQLAlchemyBase, TimestampMixin
 
 
 class Project(SQLAlchemyBase, TimestampMixin):
-    """ML workflow project, or a subflow: see ``SubflowVersion``."""
+    """ML workflow project, a subflow (see ``SubflowVersion``) or an inference flow."""
 
     __tablename__ = "projects"
 
     id = Column(IdType, primary_key=True, default=new_id)
     user_id = Column(IdType, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # "project", "subflow" or "inference".
     kind = Column(String(20), nullable=False, default="project", server_default="project")
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True, default="")

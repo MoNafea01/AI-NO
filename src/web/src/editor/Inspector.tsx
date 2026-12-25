@@ -3,10 +3,11 @@ import { useRef, useState } from "react";
 import { useAccount } from "../App";
 import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import {
-  changedParams, describe, findOutput, formatValue, inOrder, missingInputs, needsData, parseParam, portLabel, recomputedIn,
+  changedParams, describe, findOutput, formatValue, inOrder, isInferenceEnd, isSubflowPort, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
 } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
+import { RequestColumns, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
 import { Layouts } from "./Layouts";
 import { LevelField } from "./Saved";
@@ -37,6 +38,8 @@ export function Inspector(props: {
   component: Component | undefined;
   store: WorkflowStore;
   onDuplicate: () => void;
+  /** Whether its result can be saved for a Loader. */
+  canSave: boolean;
 }) {
   const { node, component, store } = props;
   const { canRun } = useAccount();
@@ -77,6 +80,8 @@ export function Inspector(props: {
       {needsData(node) && <p className="todo-text">Choose a built-in dataset or one of your files.</p>}
 
       <Params node={node} component={component} store={store} />
+      {node.node_name === "inference_request" && <RequestColumns node={node} store={store} />}
+      {node.node_name === "inference_trained" && <TrainedPicker node={node} store={store} />}
       <Layouts node={node} component={component} store={store} />
 
       {!!result?.outputs.length && (
@@ -89,7 +94,7 @@ export function Inspector(props: {
           {stale && <p className="hint">From before your changes</p>}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
-            {component && !component.outputs?.length && node.node_name !== "subflow_output" ? (
+            {component && !component.outputs?.length && !isSubflowPort(node) && !isInferenceEnd(node) ? (
               <p className="saved-to">{result.message}</p>
             ) : (
               inOrder(result.outputs, node.gui_meta?.output_order, (o) => o.port).map((o) => (
@@ -111,12 +116,14 @@ export function Inspector(props: {
             Run from here
           </button>
         )}
-        <button className="button quiet" onClick={props.onDuplicate}>
-          Duplicate
-        </button>
+        {!isInferenceEnd(node) && (
+          <button className="button quiet" onClick={props.onDuplicate}>
+            Duplicate
+          </button>
+        )}
         {node.status === "completed" && ports.length > 0 && (
           <>
-            {store.place === "here" && (
+            {props.canSave && store.place === "here" && (
               <button className="button quiet" onClick={() => setSaving(true)}>
                 Save result
               </button>

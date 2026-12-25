@@ -239,8 +239,8 @@ function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => P
       {outside && <p>The file stays at {item.path}.</p>}
       {item.used_in.length > 0 && (
         <p>
-          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. The Loaders there will fail the next
-          time they run.
+          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. What uses it there will fail the
+          next time it runs.
         </p>
       )}
       {!outside && <p>This can't be undone.</p>}
@@ -257,7 +257,9 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
   const ofHere = (all: Saved[]) => all.filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
   const items = ofHere(list.data ?? []);
   const [deleting, setDeleting] = useState(true);
-  const lost = items.flatMap((s) => s.used_in).filter((u) => (wid ? u.workflow_id !== wid : u.project_id !== pid));
+  const others = items.flatMap((s) => s.used_in).filter((u) => (wid ? u.workflow_id !== wid : u.project_id !== pid));
+  const answering = others.filter((u) => u.kind === "inference");
+  const lost = others.filter((u) => u.kind !== "inference");
   const fields: ReactNode = items.length > 0 && (
     <>
       <label className="field check">
@@ -267,6 +269,12 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
       <p className="hint" dir="auto">
         {items.map((s) => s.name).join(", ")}
       </p>
+      {deleting && answering.length > 0 && (
+        <p className="hint">
+          Used for inference in <span dir="auto">{[...new Set(answering.map((u) => u.project))].join(", ")}</span>, so what
+          is used there is kept, for all projects.
+        </p>
+      )}
       {deleting && lost.length > 0 && (
         <p className={ofSubflow ? "hint" : "todo-text"}>
           Also used in <span dir="auto">{placeNames(lost)}</span>,{" "}

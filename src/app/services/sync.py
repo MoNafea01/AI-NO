@@ -566,7 +566,8 @@ class ProjectSync:
         """The projects that are not synced."""
         query = select(Project.id, Project.name, Project.kind).order_by(Project.id)
         async with self._db() as session:
-            rows = await session.execute(query.where(Project.user_id == await self._user()))
+            query = query.where(Project.user_id == await self._user(), Project.kind != "inference")
+            rows = await session.execute(query)
             return [{"id": i, "name": n, "kind": k} for i, n, k in rows if i not in on]
 
     async def _rows(self, who) -> dict[str, SyncedProject]:

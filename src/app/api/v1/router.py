@@ -8,6 +8,7 @@ from .endpoints.compute import compute_router
 from .endpoints.files import files_router
 from .endpoints.folders import folders_router
 from .endpoints.health import health_router
+from .endpoints.inference import inference_router
 from .endpoints.installation import installation_router
 from .endpoints.io import io_router
 from .endpoints.nodes import nodes_router
@@ -26,6 +27,7 @@ api_router.include_router(compute_router)
 api_router.include_router(projects_router)
 api_router.include_router(workflow_router)
 api_router.include_router(subflows_router)
+api_router.include_router(inference_router)
 api_router.include_router(nodes_router)
 api_router.include_router(io_router)
 api_router.include_router(files_router)
