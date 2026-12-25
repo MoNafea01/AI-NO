@@ -95,6 +95,10 @@ was not trained on. They come from a zip with a folder of images for each answer
 file with the columns of the Request and one more with the right answer (at most 1,000). They are tried when they are added,
 so an answer that the flow can never give, or a missing column, is refused with its name.
 
+Under the score, **By right answer** shows how many are right for each answer, with the worst first, and what the flow said
+instead. A table shows what it takes for what. Choosing an answer, or a number in the table, lists only those examples. If
+the answers are numbers, it says how far off half of them are, and the worst.
+
 Publishing tries the flow with them, and the version in use too, at the same moment and with the same examples. It shows
 "Version 3: 46 of 50 right" next to version 2, and those that were right and are now wrong. A version that does worse gives
 a warning, and the user can publish it anyway. For numbers instead of classes, it compares how far off they are on average.

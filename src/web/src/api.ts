@@ -68,6 +68,8 @@ export interface Score {
 /** What it answered to one of them. */
 export interface Judged {
   said: Cell;
+  /** The right class, called as in `said`. Not in what was kept before AI-NO said so. */
+  wanted?: string;
   right?: boolean;
   off?: number;
 }

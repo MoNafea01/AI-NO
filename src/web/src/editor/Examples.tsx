@@ -2,11 +2,27 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Example, type Tried } from "../api";
 import { formatValue, imageOf, requestOf } from "../graph";
-import { addedText, gotWorse, scoreText, seenText, worstFirst } from "../golden";
+import {
+  addedText,
+  byAnswer,
+  type ByAnswer,
+  filtered,
+  type Filter,
+  gotWorse,
+  insteadText,
+  namesIn,
+  offText,
+  scoreText,
+  seenText,
+  worstFirst,
+} from "../golden";
 import { errorText, FormDialog, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
 const SHOWN = 24;
+const ANSWERS_SHOWN = 10;
+/** A larger table cannot be read. */
+const MOST_IN_TABLE = 15;
 
 /** The examples of an inference flow, and how it does with them. */
 export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }) {
@@ -16,6 +32,8 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   const [taking, setTaking] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [more, setMore] = useState(false);
+  const [filter, setFilter] = useState<Filter>({});
+  const listed = useRef<HTMLElement>(null);
   const examples = useQuery({ queryKey: ["examples", id], queryFn: () => api.examples(id), staleTime: 0 });
   const all = examples.data;
   // Asked again each time the page opens, as the answers are those of the canvas.
@@ -48,7 +66,13 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   }
 
   const answers = tried.isFetching ? undefined : tried.data;
-  const ordered = worstFirst(all ?? [], answers);
+  const groups = answers ? byAnswer(answers) : [];
+  const ordered = worstFirst(filtered(all ?? [], answers, filter), answers);
+  const show = (next: Filter, scroll = false) => {
+    setFilter(next);
+    setMore(false);
+    if (scroll) listed.current?.scrollIntoView({ block: "start" });
+  };
   const list = more ? ordered : ordered.slice(0, SHOWN);
   return (
     <main className="endpoint examples">
@@ -81,17 +105,39 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
               {!tried.isFetching && tried.error && <p className="error">{errorText(tried.error)}</p>}
               {answers?.problem && <p className="error">The examples could not be tried. {answers.problem}</p>}
               {answers?.now && <Scores tried={answers} now="The flow as it is now" />}
+              {answers && offText(answers) && <p>{offText(answers)}</p>}
             </div>
           )}
         </section>
+        {groups.length > 0 && <Answers groups={groups} filter={filter} onFilter={(f) => show(f, true)} />}
         {!!all?.length && (
-          <section>
+          <section ref={listed}>
             <div className="section-title">
               <h2>{all.length === 1 ? "1 example" : `${all.length} examples`}</h2>
               <button className="button quiet" onClick={() => setClearing(true)}>
                 Delete all
               </button>
             </div>
+            {groups.length > 0 && (
+              <div className="example-filter" role="group" aria-label="Which examples to show">
+                <button className="button quiet" aria-pressed={!filter.wrong && filter.wanted === undefined} onClick={() => show({})}>
+                  All
+                </button>
+                <button
+                  className="button quiet"
+                  aria-pressed={!!filter.wrong && filter.wanted === undefined}
+                  onClick={() => show({ wrong: true })}
+                >
+                  Wrong
+                </button>
+                {filter.wanted !== undefined && (
+                  <span dir="auto">
+                    {filter.said === undefined ? filter.wanted : `${filter.wanted}, answered ${filter.said}`}: {ordered.length}
+                  </span>
+                )}
+              </div>
+            )}
+            {!ordered.length && <p>{filter.wrong ? "None of them is wrong." : "There are none like this now."}</p>}
             <ul className={all.some((e) => !e.row) ? "example-list images" : "example-list"}>
               {list.map((e) => (
                 <Row key={e.id} id={id} example={e} tried={answers} onDelete={() => void remove(e)} />
@@ -153,6 +199,97 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
         </FormDialog>
       )}
     </main>
+  );
+}
+
+/** How it does with each right answer, and what it takes for what. Choosing one shows its examples. */
+function Answers({ groups, filter, onFilter }: { groups: ByAnswer[]; filter: Filter; onFilter: (filter: Filter) => void }) {
+  const [more, setMore] = useState(false);
+  const names = namesIn(groups);
+  const rows = [...groups].sort((a, b) => names.indexOf(a.answer) - names.indexOf(b.answer));
+  const isShown = (wanted: string, said?: string) => filter.wanted === wanted && filter.said === said;
+  return (
+    <section>
+      <h2>By right answer</h2>
+      <p className="hint">The ones it gets wrong most come first. Choose one to see its examples.</p>
+      <p className="legend">
+        <span>
+          <i /> Right
+        </span>
+        <span>
+          <i className="failed" /> Wrong
+        </span>
+      </p>
+      <ul className="by-answer">
+        {(more ? groups : groups.slice(0, ANSWERS_SHOWN)).map((g) => (
+          <li key={g.answer}>
+            <button aria-pressed={isShown(g.answer)} onClick={() => onFilter({ wanted: g.answer })}>
+              <strong dir="auto">{g.answer}</strong>
+              <div className="parts" aria-hidden="true">
+                {g.right > 0 && <i style={{ flex: g.right }} />}
+                {g.right < g.total && <i className="failed" style={{ flex: g.total - g.right }} />}
+              </div>
+              <span>
+                {g.right} of {g.total}
+              </span>
+              {g.instead.length > 0 && <small dir="auto">{insteadText(g)}</small>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!more && groups.length > ANSWERS_SHOWN && (
+        <button className="button" onClick={() => setMore(true)}>
+          Show all {groups.length}
+        </button>
+      )}
+      {groups.some((g) => g.instead.length) && names.length <= MOST_IN_TABLE && (
+        <details className="mixed">
+          <summary>Show what it takes for what</summary>
+          <p className="hint">Each row is a right answer, and each column is what the flow answered.</p>
+          <div className="numbers" tabIndex={0} role="region" aria-label="What it takes for what">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Right answer</th>
+                  {names.map((n) => (
+                    <th key={n} scope="col" dir="auto">
+                      {n}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((g) => (
+                  <tr key={g.answer}>
+                    <th scope="row" dir="auto">
+                      {g.answer}
+                    </th>
+                    {names.map((said) => {
+                      const right = said === g.answer;
+                      const count = right ? g.right : (g.instead.find(([n]) => n === said)?.[1] ?? 0);
+                      return (
+                        <td key={said}>
+                          {count > 0 && (
+                            <button
+                              className={right ? "right" : undefined}
+                              aria-pressed={isShown(g.answer, said)}
+                              aria-label={`${g.answer} answered ${said}: ${count}`}
+                              onClick={() => onFilter({ wanted: g.answer, said })}
+                            >
+                              {count}
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
   );
 }
 

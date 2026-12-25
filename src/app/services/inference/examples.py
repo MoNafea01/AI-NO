@@ -139,7 +139,10 @@ def _rows(answerer: Answerer, examples: list) -> list[list]:
 
 
 def judge(answerer: Answerer, examples: list) -> list[dict]:
-    """For each example what was ``said``, and if it is ``right`` or how far ``off`` it is."""
+    """For each example what was ``said``, and if it is ``right`` or how far ``off`` it is.
+
+    ``wanted`` is the right class, called as in ``said``: users can write it in other ways.
+    """
     step = _AT_ONCE if takes_image(answerer.columns) else MAX_ROWS
     made = []
     for start in range(0, len(examples), step):
@@ -149,8 +152,16 @@ def judge(answerer: Answerer, examples: list) -> list[dict]:
         judged = []
         for example, answer in zip(examples, made, strict=True):
             value = str(answer["value"])
-            right = classes.find(example.answer) == value
-            judged.append({"said": classes.names.get(value, value), "right": right})
+            wanted = classes.find(example.answer)
+            judged.append(
+                {
+                    "said": classes.names.get(value, value),
+                    "wanted": str(example.answer).strip()
+                    if wanted is None
+                    else classes.names.get(wanted, wanted),
+                    "right": wanted == value,
+                }
+            )
         return judged
     judged = []
     for example, answer in zip(examples, made, strict=True):
