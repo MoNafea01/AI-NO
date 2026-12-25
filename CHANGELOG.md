@@ -2,6 +2,16 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.9.0
+
+A bell on every page tells you how your runs are going, in all your projects.
+
+- The bell lists what is running now, with its progress and time, and how the latest runs ended: their scores, or what failed and why
+- Each run says if it was on this computer or on the server. Click it to open its workflow there
+- When a run ends while you are on another page, a short message says so, if it took ten seconds or more or if it failed
+- Runs from before this version show Done without their scores
+- Trying an inference flow is not listed
+
 ## 0.8.0
 
 See how far a training is and how long everything takes, and choose which version of an inference flow answers.
