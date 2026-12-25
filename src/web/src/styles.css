@@ -739,3 +739,31 @@ tr + tr td { border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) {
   .wire.flowing { animation: none; }
 }
+
+/* ── Examples of an inference flow ── */
+.examples .section-title { margin-bottom: 10px; }
+.examples .section-title h2 { margin: 0; }
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0 0 4px; }
+.scores > div { padding: 10px 14px; background: var(--sunken); border-radius: var(--radius-m); }
+.scores dt { color: var(--muted); font-size: 13px; }
+.scores dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; }
+.scores dd .hint { font-weight: 400; }
+.tried { margin: 14px 0; }
+.tried h3 { margin: 0 0 8px; font-size: 15px; }
+.tried > p { margin: 10px 0 0; }
+.example-list { list-style: none; margin: 8px 0 12px; padding: 0; }
+.example-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.example-list li > div:not(.example-picture) { flex: 1; min-width: 0; }
+.example-list li > div > :is(strong, span, small) { display: block; overflow-wrap: anywhere; }
+.example-list small { color: var(--muted); display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.example-list .ok-text { color: var(--ok); }
+.example-list .bad-text { color: var(--bad); }
+.example-list.images { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.example-list.images li { position: relative; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; }
+.example-list.images .icon-button { position: absolute; top: 6px; inset-inline-end: 6px; background: var(--surface); }
+.example-picture { height: 120px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
+.example-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.example-list .wrong .example-picture { border-color: var(--bad); }
+.tried .example-list.images { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; font-size: 13px; }
+.tried .example-picture { height: 72px; }
+.tried .images small { -webkit-line-clamp: 1; }

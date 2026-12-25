@@ -164,6 +164,7 @@ def _version(version) -> dict:
         "columns": [c["name"] for c in params["columns"]],
         "takes_image": params["columns"][0]["type"] == "image",
         "trained": [title(TRAINED, n["gui_meta"].get("displayed_name")) for n in trained],
+        "score": version.score,
     }
 
 

@@ -36,7 +36,7 @@ def _clean_name(filename: str | None) -> str:
     return stem + extension.lower()
 
 
-def _store(source, folder: str, name: str, max_bytes: int) -> int:
+def store_upload(source, folder: str, name: str, max_bytes: int) -> int:
     """Copy to a temporary file, then rename; nothing is replaced on failure."""
     os.makedirs(folder, exist_ok=True)
     tmp_path = os.path.join(folder, f".{uuid.uuid4().hex}.part")
@@ -78,7 +78,7 @@ async def upload_file(
     if not overwrite and os.path.exists(os.path.join(folder, name)):
         raise HTTPException(status_code=409, detail=f"'{name}' already exists")
     max_bytes = settings.FILE_MAX_SIZE_MB * 1024 * 1024
-    size = await asyncio.to_thread(_store, file.file, folder, name, max_bytes)
+    size = await asyncio.to_thread(store_upload, file.file, folder, name, max_bytes)
     return FileResponse(name=name, size=size)
 
 

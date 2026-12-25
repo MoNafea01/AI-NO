@@ -17,6 +17,7 @@ from app.engine.lineage import PREPROCESSOR
 from app.engine.repositories import formats, saved
 from app.engine.repositories.db import get_sync_session
 
+from . import examples
 from .draft import discard
 from .publish import PublishError, publish, version_dir
 
@@ -102,6 +103,7 @@ def copy_version(flow_id: str, number: int, name: str, description: str) -> tupl
     try:
         for source, target in targets:
             formats.written(target, lambda part, source=source: shutil.copyfile(source, part))
+        examples.copy(flow_id, made_id)
         # It was good enough to publish before, so what it warns about is known.
         note = f"Copied from {was}, version {number}"
         return made_id, publish(made_id, note[:2000], anyway=True)

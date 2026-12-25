@@ -80,7 +80,24 @@ Publishing makes the next numbered version, which never changes, as for subflows
 models, so training again, or deleting what was saved, changes nothing. The endpoint uses the new version once it is
 loaded. The Endpoint page lists the versions: any of them can answer instead, at the same address and with the same key, and any
 can be copied to a new flow, which is published at once with an address and a key of its own. So two versions can answer
-side by side. A golden set that each version must pass is phase 2.
+side by side.
+
+## Examples
+
+The **Examples** tab keeps the golden set of a flow: images or rows whose right answer the user knows, and that the model
+was not trained on. They come from a zip with a folder of images for each answer (at most 200), or from a CSV, TSV or Excel
+file with the columns of the Request and one more with the right answer (at most 1,000). They are tried when they are added,
+so an answer that the flow can never give, or a missing column, is refused with its name.
+
+Publishing tries the flow with them, and the version in use too, at the same moment and with the same examples. It shows
+"Version 3: 46 of 50 right" next to version 2, and those that were right and are now wrong. A version that does worse gives
+a warning, and the user can publish it anyway. For numbers instead of classes, it compares how far off they are on average.
+Each version keeps the score it had when it was published. Without examples nothing changes.
+
+An answer is kept as the user wrote it. It can be the name of a class in the Response, its name in the training data, or
+its value, so naming the classes again, or training again with another order of them, does not make it wrong.
+
+Later: saving an example from Try, and taking examples from the test part of the training.
 
 ## Requests
 
@@ -171,6 +188,6 @@ Each is a branch and a pull request of its own:
 
 ## Not in phase 1
 
-Golden sets (2), monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
+Monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
 server, models trained somewhere else, and data drift, which needs numbers about the training data. A public server also
 needs isolation, limits and a host that keeps processes running, which Vercel does not.

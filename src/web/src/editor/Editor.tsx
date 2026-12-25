@@ -23,6 +23,7 @@ import { ProblemsPopup } from "./Problems";
 import { SubflowUses } from "./SubflowUses";
 import { Publish } from "./Publish";
 import { EndpointPage } from "./Endpoint";
+import { ExamplesPage } from "./Examples";
 import { PublishInference } from "./PublishInference";
 import { RunPlaceMenu, SendFiles, useRunPlace } from "./RunPlace";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
@@ -111,7 +112,9 @@ function Bench(props: {
   // Only a user's own computer answers requests.
   const hasEndpoint = isInference && isLocal;
   const [search] = useSearchParams();
-  const onEndpoint = hasEndpoint && search.get("tab") === "endpoint";
+  const page = hasEndpoint ? search.get("tab") : null;
+  /** One of the pages beside the canvas. */
+  const onPage = page === "endpoint" || page === "examples";
   const flow = useReactFlow();
   const [chosen, setChosen] = useState<string[]>([]);
   // The canvas tells it on every render, so the same selection must stay the same array.
@@ -252,19 +255,19 @@ function Bench(props: {
   }, [start]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || store.starting || !canRun || onEndpoint) return;
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || store.starting || !canRun || onPage) return;
       event.preventDefault();
       runNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canRun, onEndpoint, running, runNow, store.starting]);
+  }, [canRun, onPage, running, runNow, store.starting]);
 
   const { undo, redo } = store;
   useEffect(() => {
     // By the key's place, so it also works with an Arabic layout.
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || onEndpoint || document.querySelector("dialog[open]")) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || onPage || document.querySelector("dialog[open]")) return;
       const again = event.code === "KeyY" || (event.code === "KeyZ" && event.shiftKey);
       if (!again && event.code !== "KeyZ") return;
       // A text field undoes its own typing.
@@ -274,7 +277,7 @@ function Bench(props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onEndpoint, redo, undo]);
+  }, [onPage, redo, undo]);
 
   return (
     <div className="bench">
@@ -303,8 +306,8 @@ function Bench(props: {
           {project.kind === "project" && <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
           {hasEndpoint && (
             <nav className="workflow-tabs" aria-label="Parts of the flow">
-              {[["Flow", ""], ["Endpoint", "?tab=endpoint"]].map(([name, at]) => {
-                const current = (name === "Endpoint") === onEndpoint ? "page" : undefined;
+              {[["Flow", ""], ["Examples", "?tab=examples"], ["Endpoint", "?tab=endpoint"]].map(([name, at]) => {
+                const current = at === (onPage ? `?tab=${page}` : "") ? "page" : undefined;
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
                     <Link to={`${home.path}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
@@ -321,7 +324,7 @@ function Bench(props: {
               {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
             </span>
           </div>
-          {!onEndpoint && <div className="undo-buttons" role="group" aria-label="Undo and redo">
+          {!onPage && <div className="undo-buttons" role="group" aria-label="Undo and redo">
             <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
               title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
@@ -331,7 +334,7 @@ function Bench(props: {
               <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
             </button>
           </div>}
-          {!onEndpoint && (
+          {!onPage && (
             <button className="button quiet" onClick={() => setShowHistory(true)}>
               History
             </button>
@@ -339,7 +342,7 @@ function Bench(props: {
           {isSubflow && <Publish id={pid} store={store} />}
           {isInference && <PublishInference id={pid} store={store} />}
           {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
-          {onEndpoint ? null : running ? (
+          {onPage ? null : running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
               {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
             </button>
@@ -359,7 +362,7 @@ function Bench(props: {
           )}
         </div>
       </header>
-      {onEndpoint ? <EndpointPage key={pid} id={pid} name={project.name} /> : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
+      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : <EndpointPage key={pid} id={pid} name={project.name} />) : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
           <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
         )}

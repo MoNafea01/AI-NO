@@ -45,7 +45,7 @@ async def test_a_version_answers_as_the_training_and_outlives_it(client, make_fl
     rows = [[float(v) for v in row] for row in _raw_test_rows(training)]
     flow = await _create(training, "predict")
     found = await _check(flow)
-    assert found == {"next_version": 1, "changed": True, "problems": [], "warnings": []}
+    assert found == {"next_version": 1, "changed": True, "problems": [], "warnings": [], "tried": None}
     r = await _publish(flow, note=" first ")
     assert r.status_code == 201, r.text
     made = r.json()
@@ -196,6 +196,7 @@ async def test_versions_go_on_from_the_last(client, make_flow):
     assert r.status_code == 200, r.text
     assert await _check(flow) == {
         "next_version": 2, "changed": True, "problems": [], "warnings": [],
+        "tried": None,
     }  # fmt: skip
     assert (await _publish(flow)).json()["number"] == 2
     assert [_opened(flow, n).steps[-1][2].C for n in (1, 2)] == [1.0, 0.01]

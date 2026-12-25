@@ -238,6 +238,7 @@ class InferenceVersionResponse(BaseSchema):
     columns: list[str]
     takes_image: bool
     trained: list[str]
+    score: dict[str, Any] | None  # with the examples: ``total``, and ``right`` or ``off``
 
 
 class EndpointResponse(BaseSchema):
@@ -269,6 +270,29 @@ class PredictResponse(BaseSchema):
     version: int
 
 
+class ExampleResponse(BaseSchema):
+    id: Id
+    row: dict[str, Any] | None  # null for an image
+    name: str | None
+    answer: Any
+
+
+class ExamplesAddedResponse(BaseSchema):
+    added: int
+    skipped: int  # without an answer, or images that cannot be read
+    left_out: int  # more than a flow can have
+
+
+class ExamplesTriedResponse(BaseSchema):
+    """How the flow as it is now does with its examples, and the version in use."""
+
+    problem: str | None = None  # why they could not be tried
+    now: dict[str, Any] | None = None  # ``total``, and ``right`` or ``off``
+    before: dict[str, Any] | None = None  # the same with ``number``, or its ``problem``
+    # By example: ``said``, ``right`` or ``off``, and the same of that version in ``before``.
+    answers: dict[str, dict[str, Any]] = {}
+
+
 class InferenceCheckResponse(BaseSchema):
     """What publishing the flow as it is now would do and say."""
 
@@ -276,6 +300,7 @@ class InferenceCheckResponse(BaseSchema):
     changed: bool  # since the latest version
     problems: list[str]
     warnings: list[str]
+    tried: ExamplesTriedResponse | None  # null without examples
 
 
 class TrainedResponse(BaseSchema):

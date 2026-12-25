@@ -27,3 +27,5 @@ class InferenceVersion(SQLAlchemyBase, TimestampMixin):
     number = Column(Integer, nullable=False)
     note = Column(Text, nullable=False, default="")
     nodes = Column(JsonB, nullable=False)
+    # With the examples there were when it was published, see ``services/inference/examples.py``.
+    score = Column(JsonB, nullable=True)

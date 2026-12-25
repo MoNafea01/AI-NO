@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core import catalog
 from app.core.ids import new_id
 from app.core.storage import versions_dir
+from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
@@ -26,6 +27,7 @@ from app.engine.other.inference import takes_image
 from app.engine.repositories import formats, saved
 from app.engine.repositories.db import get_sync_session
 
+from . import examples
 from .answer import Answerer
 
 
@@ -37,6 +39,7 @@ class Check:
     problems: list[str] = field(default_factory=list)  # why it cannot be published
     warnings: list[str] = field(default_factory=list)  # what is probably wrong
     files: dict[str, str] = field(default_factory=dict)  # Trained node -> where its result is
+    tried: dict | None = None  # how it did with its examples, if it has any
 
 
 class PublishError(Exception):
@@ -142,6 +145,7 @@ def _loader(held: dict[str, SavedNode], files: dict[str, str]):
         if not os.path.isfile(file):
             raise ValidationError([f"What {title(node)} holds was deleted. Choose another one"])
         files[node.id] = file
+        node.saved = {"trained_on": row.trained_on}  # as in the nodes of a version
         return formats.read_file(file)[0]
 
     return load
@@ -149,17 +153,14 @@ def _loader(held: dict[str, SavedNode], files: dict[str, str]):
 
 def classes(flow_id: str) -> dict[str, str]:
     """The classes that the flow as it is now can answer with, and their names in the training data."""
-    nodes, held = _read(flow_id)
-    if problems := _drawn_wrong(nodes, flow_id):
-        raise ValidationError(problems)
-    answerer = Answerer(nodes, _loader(held, {}))
+    answerer = _open_canvas(flow_id)
     found = answerer.classes
     if found is None:
         raise ValidationError(
             ["This flow does not answer with classes, so there is nothing to name"]
         )
     _, source, _ = answerer.steps[-1]
-    names = saved.class_names(held[source.id])
+    names = examples.trained_names(source)
     return {str(c): names.get(str(c), "") for c in found}
 
 
@@ -190,7 +191,87 @@ def check(flow_id: str) -> Check:
         made.problems.append(str(e))
     if not made.problems:
         made.warnings = _probably_wrong(answerer, held)
+        made.tried = _tried(flow_id, answerer)
+        if worse := _worse(made.tried):
+            made.warnings.append(worse)
     return made
+
+
+# ── Its examples ──
+
+
+def _in_use(flow_id: str) -> InferenceVersion | None:
+    """The version that answers now, or else the latest."""
+    with get_sync_session() as session:
+        endpoint = session.query(Endpoint).filter_by(project_id=flow_id).first()
+        if endpoint and endpoint.version_id:
+            return session.get(InferenceVersion, endpoint.version_id)
+        return _latest(session, flow_id)
+
+
+def _tried(flow_id: str, answerer: Answerer) -> dict | None:
+    """Both are tried now, with the same examples, as those can have changed since."""
+    mine = examples.of_flow(flow_id)
+    if not mine:
+        return None
+    try:
+        judged = examples.judge(answerer, mine)
+    except ConfigurationError:  # no PyTorch
+        raise
+    except EngineError as e:
+        return {"problem": str(e)}
+    tried = {
+        "now": examples.score(judged),
+        "answers": {e.id: j for e, j in zip(mine, judged, strict=True)},
+    }
+    if version := _in_use(flow_id):
+        tried["before"] = {"number": version.number}
+        try:
+            earlier = examples.judge(opened(version), mine)
+        except ConfigurationError:
+            raise
+        except (EngineError, OSError) as e:
+            tried["before"]["problem"] = str(e)
+        else:
+            tried["before"] |= examples.score(earlier)
+            for own, other in zip(judged, earlier, strict=True):
+                own["before"] = other
+    return tried
+
+
+def _worse(tried: dict | None) -> str | None:
+    if tried is None:
+        return None
+    if problem := tried.get("problem"):
+        return f"The examples could not be tried. {problem}"
+    before = tried.get("before") or {}
+    if not examples.is_worse(tried["now"], before):
+        return None
+    now, then = examples.in_words(tried["now"]), examples.in_words(before)
+    return f"It does worse with your examples than version {before['number']}: {now}, not {then}"
+
+
+def _open_canvas(flow_id: str) -> Answerer:
+    nodes, held = _read(flow_id)
+    if problems := _drawn_wrong(nodes, flow_id):
+        raise ValidationError(problems)
+    return Answerer(nodes, _loader(held, {}))
+
+
+def try_examples(flow_id: str) -> dict:
+    """How the canvas does with the examples, without publishing."""
+    if not examples.of_flow(flow_id):
+        return {}
+    try:
+        return _tried(flow_id, _open_canvas(flow_id)) or {}
+    except ConfigurationError:
+        raise
+    except EngineError as e:
+        return {"problem": str(e)}
+
+
+def add_examples(flow_id: str, path: str, extension: str, answer: str) -> dict:
+    return examples.add(flow_id, _open_canvas(flow_id), path, extension, answer)
 
 
 def is_changed(nodes: list[dict], latest: InferenceVersion | None) -> bool:
@@ -216,6 +297,7 @@ def preview(flow_id: str) -> dict:
         "changed": changed,
         "problems": found.problems,
         "warnings": found.warnings,
+        "tried": found.tried,
     }
 
 
@@ -237,6 +319,7 @@ def publish(flow_id: str, note: str, anyway: bool) -> str:
             project_id=flow_id,
             number=max(deleted, latest.number if latest else 0) + 1,
             note=note,
+            score=(found.tried or {}).get("now"),
         )
         folder = version_dir(version)
         try:

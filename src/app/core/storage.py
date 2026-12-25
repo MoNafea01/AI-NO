@@ -31,6 +31,11 @@ def versions_dir(project_id: str) -> str:
     return os.path.join(SAVING_DIR, "_endpoints", str(project_id))
 
 
+def examples_dir(project_id: str) -> str:
+    """The images that an inference flow is tried with."""
+    return os.path.join(versions_dir(project_id), "examples")
+
+
 def sha256_of(path: str) -> str:
     with open(path, "rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
