@@ -24,6 +24,7 @@ import { SubflowUses } from "./SubflowUses";
 import { Publish } from "./Publish";
 import { EndpointPage } from "./Endpoint";
 import { ExamplesPage } from "./Examples";
+import { MonitoringPage } from "./Monitoring";
 import { PublishInference } from "./PublishInference";
 import { RunPlaceMenu, SendFiles, useRunPlace } from "./RunPlace";
 import { useWorkflow, type WorkflowStore } from "./useWorkflow";
@@ -114,7 +115,7 @@ function Bench(props: {
   const [search] = useSearchParams();
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */
-  const onPage = page === "endpoint" || page === "examples";
+  const onPage = page === "endpoint" || page === "examples" || page === "monitoring";
   const flow = useReactFlow();
   const [chosen, setChosen] = useState<string[]>([]);
   // The canvas tells it on every render, so the same selection must stay the same array.
@@ -306,7 +307,7 @@ function Bench(props: {
           {project.kind === "project" && <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
           {hasEndpoint && (
             <nav className="workflow-tabs" aria-label="Parts of the flow">
-              {[["Flow", ""], ["Examples", "?tab=examples"], ["Endpoint", "?tab=endpoint"]].map(([name, at]) => {
+              {[["Flow", ""], ["Examples", "?tab=examples"], ["Endpoint", "?tab=endpoint"], ["Monitoring", "?tab=monitoring"]].map(([name, at]) => {
                 const current = at === (onPage ? `?tab=${page}` : "") ? "page" : undefined;
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
@@ -362,7 +363,7 @@ function Bench(props: {
           )}
         </div>
       </header>
-      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : <EndpointPage key={pid} id={pid} name={project.name} />) : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
+      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : page === "monitoring" ? <MonitoringPage key={pid} id={pid} /> : <EndpointPage key={pid} id={pid} name={project.name} />) : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
         {showPalette && (
           <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
         )}

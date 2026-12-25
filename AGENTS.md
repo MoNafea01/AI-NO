@@ -376,6 +376,8 @@ src/server/            # Not in what users install
     rows to `POST /predict/{name}`. `services/inference/serving.py` answers them in a process of its own, `aino-serving`, which
     holds the version each endpoint uses and is started again if it stops or hangs. The database says what should run, and
     `endpoint.py::_follow` tells `serving` after each change. `params.names` of the Response names the classes. Only the serving process opens models, always on the CPU.
+  - `services/inference/monitoring.py` counts what programs ask (`predict`, not `try`): numbers for each hour and version in
+    `EndpointHour`, never what was sent. New numbers must be ones that can be added up (`Counts.add`).
   - `engine/lineage.py` follows data back over the connections. A saved model keeps in `SavedNode.trained_on` which
     preprocessors its data went through, by the fingerprint of what is in them, and publishing warns if the flow differs.
     A new node that a request can pass goes in `lineage.STEPS` and `answer._DOES`.

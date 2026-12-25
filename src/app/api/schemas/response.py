@@ -270,6 +270,36 @@ class PredictResponse(BaseSchema):
     version: int
 
 
+class EndpointCounts(BaseSchema):
+    requests: int
+    rows: int
+    failed: int
+    errors: dict[str, int]  # "wrong", "key", "stopped", "unavailable" or "other"
+    usual_ms: float | None  # half of the answers were faster
+    slow_ms: float | None  # 95 % were
+    classes: dict[str, int]  # how many rows got each answer
+    sure: float | None  # the mean of the highest probability
+    mean: float | None  # these three are of answers that are numbers
+    least: float | None
+    most: float | None
+
+
+class EndpointVersionCounts(EndpointCounts):
+    number: int
+
+
+class EndpointBar(EndpointCounts):
+    start: datetime
+    versions: list[int]  # that answered then
+
+
+class MonitoringResponse(BaseSchema):
+    step: int  # the hours of one bar
+    total: EndpointCounts
+    versions: list[EndpointVersionCounts]
+    bars: list[EndpointBar]
+
+
 class ExampleResponse(BaseSchema):
     id: Id
     row: dict[str, Any] | None  # null for an image

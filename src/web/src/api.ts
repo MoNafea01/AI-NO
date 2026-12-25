@@ -70,6 +70,33 @@ export interface Added {
   already: number;
   left_out: number;
 }
+/** What an endpoint did in some time. */
+export interface Counts {
+  requests: number;
+  rows: number;
+  failed: number;
+  /** Requests by what went wrong: "wrong", "key", "stopped", "unavailable" or "other". */
+  errors: Record<string, number>;
+  usual_ms: number | null;
+  /** 95 % of the answers were faster. */
+  slow_ms: number | null;
+  /** Rows by the class they got. */
+  classes: Record<string, number>;
+  /** The mean of the highest probability. */
+  sure: number | null;
+  /** Of answers that are numbers. */
+  mean: number | null;
+  least: number | null;
+  most: number | null;
+}
+export type Bar = Counts & { start: string; versions: number[] };
+export interface Monitoring {
+  /** The hours that a bar stands for. */
+  step: number;
+  total: Counts;
+  versions: (Counts & { number: number })[];
+  bars: Bar[];
+}
 /** What the endpoint answers. */
 export interface Predicted {
   predictions: { value: Cell; name?: string | null }[];
@@ -830,6 +857,7 @@ export const api = {
     json<InferenceCopied>("POST", `/inference/${id}/versions/${number}/copy`, { name }),
   updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
     json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
+  monitoring: (id: string, hours: number) => json<Monitoring>("GET", `/inference/${id}/endpoint/monitoring?hours=${hours}`),
   newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
   tryEndpoint: (id: string, rows: Cell[][]) => json<Predicted>("POST", `/inference/${id}/endpoint/try`, { rows }),
   /** Sends an image as it is, as a program would. */

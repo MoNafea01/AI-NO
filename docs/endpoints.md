@@ -108,6 +108,18 @@ Examples also come from two other places:
 
 What is there already is not added twice.
 
+## Monitoring
+
+The **Monitoring** tab shows the last 24 hours, 7 days or 30 days: requests, what failed and why, the usual time and that of the
+slowest 5%, the part that each answer has (or the average, if it is a number), how sure the model is, and the same for each version.
+
+- Only requests of programs count, not what is tried on the page.
+- Only numbers are kept, never what was sent: one row for each hour and version (`endpoint_hours`), for 90 days. The names of the
+  answers are among them.
+- Requests are counted in memory and written every 5 seconds, so an answer does not wait for the database. A crash loses at most those.
+- Times are counted in steps of 10%, so they can be added up over hours and still give the usual and the slowest time.
+- Requests that failed have no version. A wrong key counts for the endpoint with that name.
+
 ## Requests
 
 ```
@@ -174,7 +186,7 @@ everything else and stays as it is.
 - Trained models of a version are in `_endpoints/<flow id>/<version id>/`, next to the other results.
 
 The key is shown once, after the first Publish, and only its hash is kept; a new one can be made. The version that an endpoint
-answers with cannot be deleted until it is stopped or uses another one. Requests are not stored in phase 1.
+answers with cannot be deleted until it is stopped or uses another one. What is in the requests is not stored.
 The flows and endpoints are not synced in phase 1. Deleting a training project leaves them working.
 
 ## Pages
@@ -197,6 +209,6 @@ Each is a branch and a pull request of its own:
 
 ## Not in phase 1
 
-Monitoring (3), MLflow (4), LLMs and guardrails (5), endpoints on a public
+MLflow (4), LLMs and guardrails (5), endpoints on a public
 server, models trained somewhere else, and data drift, which needs numbers about the training data. A public server also
 needs isolation, limits and a host that keeps processes running, which Vercel does not.
