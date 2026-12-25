@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { api, type Endpoint } from "../api";
-import { imageOf, parseCell } from "../graph";
+import { api, type Endpoint, type Predicted } from "../api";
+import { type Cell, formatValue, imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
 import { EndpointVersions } from "./EndpointVersions";
@@ -145,12 +145,14 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
 }
 
 function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
-  const [answer, setAnswer] = useState<{ text: string; ms: number }>();
+  const [answer, setAnswer] = useState<{ made: Predicted; sent?: Cell[] | File; ms: number }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const image = imageOf(endpoint.columns);
   const [file, setFile] = useState<{ file: File; src: string }>();
   useEffect(() => () => URL.revokeObjectURL(file?.src ?? ""), [file]);
+
+  const isSample = (row: Cell[]) => row.every((value, i) => value === (endpoint.sample[i] ?? null));
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -173,7 +175,7 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
     const started = performance.now();
     try {
       const made = await (file ? api.tryEndpointImage(id, file.file) : api.tryEndpoint(id, [row]));
-      setAnswer({ text: JSON.stringify(made, null, 2), ms: Math.round(performance.now() - started) });
+      setAnswer({ made, sent: file?.file ?? (isSample(row) ? undefined : row), ms: Math.round(performance.now() - started) });
     } catch (e) {
       setError(errorText(e));
     }
@@ -222,10 +224,79 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
       {answer && (
         <div role="status">
           <p className="hint">Answered in {answer.ms} ms</p>
-          <pre dir="ltr" tabIndex={0}>{answer.text}</pre>
+          <pre dir="ltr" tabIndex={0}>{JSON.stringify(answer.made, null, 2)}</pre>
+          {answer.sent ? (
+            <SaveExample id={id} made={answer.made} sent={answer.sent} />
+          ) : (
+            <p className="hint">
+              This is the sample of the flow, which the model may have seen in its training. Try something else to save it as
+              an example.
+            </p>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+/** Keeps what was just tried, with the answer that is right, for the versions to come. */
+function SaveExample({ id, made, sent }: { id: string; made: Predicted; sent: Cell[] | File }) {
+  const queryClient = useQueryClient();
+  const { data, error: unknown } = useQuery({
+    queryKey: ["right-answers", id, made.version],
+    queryFn: () => api.rightAnswers(id),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const [state, setState] = useState<"" | "busy" | "saved">("");
+  const [error, setError] = useState("");
+  const [given] = made.predictions;
+  const said = given?.name || formatValue(given?.value);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const answer = String(new FormData(event.currentTarget).get("answer") ?? "");
+    setError("");
+    setState("busy");
+    try {
+      await api.addTriedExample(id, sent, answer);
+      setState("saved");
+      void queryClient.invalidateQueries({ queryKey: ["examples", id] });
+      void queryClient.invalidateQueries({ queryKey: ["tried", id] });
+    } catch (e) {
+      setError(errorText(e));
+      setState("");
+    }
+  }
+
+  if (unknown || !data) return null;
+  if (state === "saved") return <p className="hint">Saved to the Examples tab. The next versions are tried with it.</p>;
+  return (
+    <form className="save-example" onSubmit={save} onChange={() => setError("")}>
+      <div className="with-action">
+        <label className="field">
+          <span>Right answer</span>
+          {data.classes ? (
+            <select name="answer" dir="auto" defaultValue={data.classes.includes(said) ? said : ""} required>
+              {!data.classes.includes(said) && <option value="">Choose one</option>}
+              {data.classes.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          ) : (
+            <input name="answer" inputMode="decimal" required defaultValue={String(given?.value ?? "")} />
+          )}
+        </label>
+        <button className="button" disabled={state === "busy"}>
+          {state === "busy" ? "Saving…" : "Save as example"}
+        </button>
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 

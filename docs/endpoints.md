@@ -97,7 +97,16 @@ Each version keeps the score it had when it was published. Without examples noth
 An answer is kept as the user wrote it. It can be the name of a class in the Response, its name in the training data, or
 its value, so naming the classes again, or training again with another order of them, does not make it wrong.
 
-Later: saving an example from Try, and taking examples from the test part of the training.
+Examples also come from two other places:
+
+- **Take from training** takes what the Train Test Splitter kept apart from the model, with its answers. It finds the rows
+  again by splitting their numbers in the same way, and takes them as they were loaded, so it also works if the data was
+  scaled before it was split. It refuses if it cannot be sure that the model has not seen them: there is no splitter, the
+  splitter has no random state, or the workflow was trained again and the flow was not updated.
+- After **Try it** on the Endpoint page, the user says which answer was right and saves what was sent. The sample of the
+  flow is not offered, as it comes from the training data.
+
+What is there already is not added twice.
 
 ## Requests
 

@@ -12,9 +12,9 @@ test("a score in words", () => {
 });
 
 test("what was added", () => {
-  expect(addedText({ added: 1, skipped: 0, left_out: 0 }, false)).toBe("Added 1 example");
-  expect(addedText({ added: 200, skipped: 2, left_out: 30 }, true)).toBe(
-    "Added 200 examples. 2 could not be read. 30 left out, as there is no room for more",
+  expect(addedText({ added: 1, skipped: 0, already: 0, left_out: 0 }, false)).toBe("Added 1 example");
+  expect(addedText({ added: 200, skipped: 2, already: 1, left_out: 30 }, true)).toBe(
+    "Added 200 examples. 2 could not be read. 1 was there already. 30 left out, as there is no room for more",
   );
 });
 

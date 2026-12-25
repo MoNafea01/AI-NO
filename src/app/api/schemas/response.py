@@ -280,7 +280,12 @@ class ExampleResponse(BaseSchema):
 class ExamplesAddedResponse(BaseSchema):
     added: int
     skipped: int  # without an answer, or images that cannot be read
+    already: int  # among the examples
     left_out: int  # more than a flow can have
+
+
+class ExampleAnswersResponse(BaseSchema):
+    classes: list[str] | None  # null if the flow answers with numbers
 
 
 class ExamplesTriedResponse(BaseSchema):

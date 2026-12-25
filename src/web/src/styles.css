@@ -767,3 +767,5 @@ tr + tr td { border-top: 1px solid var(--line); }
 .tried .example-list.images { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; font-size: 13px; }
 .tried .example-picture { height: 72px; }
 .tried .images small { -webkit-line-clamp: 1; }
+.section-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.save-example .field { max-width: 280px; }
