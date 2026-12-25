@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Endpoint, type InferenceCopied, type InferenceVersion } from "../api";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
-import { scoreText } from "../golden";
+import { scoreText, seenText } from "../golden";
 import { KeyDialog } from "./Endpoint";
 import { NameField } from "./Saved";
 import type { WorkflowStore } from "./useWorkflow";
@@ -85,6 +85,12 @@ export function EndpointVersions({ id, name, endpoint, store }: { id: string; na
                   {v.takes_image ? "Takes an image" : v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
                 </small>
                 {v.score && <strong>{scoreText(v.score)}</strong>}
+                {v.score && <small>{seenText(v.seen, v.score.total)}.</small>}
+                {v.unseen && (
+                  <small>
+                    With the {v.unseen.total} that no version is known to be trained on: {scoreText(v.unseen)}.
+                  </small>
+                )}
                 {v.untried && !untriable.includes(v.number) && <small>Trying it with your examples…</small>}
                 {v.problem && <small>It could not be tried with your examples. {v.problem}</small>}
                 <small>{timeAgo(v.created_at)}</small>

@@ -81,6 +81,7 @@ def resolve_dataset_path(path: str, project_id: str | None) -> str:
 
 def remove_project_files(project_ids: Iterable[str]) -> None:
     """Delete the uploads and artifacts of projects that no longer exist."""
+    from app.engine import seen
     from app.engine.configs.const_ import SAVING_DIR
 
     for project_id in project_ids:
@@ -96,3 +97,4 @@ def remove_project_files(project_ids: Iterable[str]) -> None:
                 shutil.rmtree(folder, ignore_errors=True)
                 if os.path.exists(folder):
                     logger.warning("Could not fully remove %s", folder)
+    seen.remove_unused()

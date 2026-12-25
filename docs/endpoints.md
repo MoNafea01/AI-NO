@@ -103,6 +103,16 @@ Without examples nothing changes.
 The Endpoint page shows the score of every version with the examples there are now. AI-NO keeps what each version answered to
 each example, so after examples are added it only tries the new ones, when the page is opened.
 
+A model does better with examples it was trained on, so AI-NO also says how many of them those are: "160 of 200 right. It was
+trained on 35 of them". Versions are compared with the examples that none of them was trained on, and the warning about a version
+that does worse only counts those. For this it keeps a fingerprint of 8 bytes of each image file, or of the values of each row,
+that went into a training: 6.4 MB for 800,000 images. Versions trained on the same data share them.
+
+- An image that was changed or saved again is another one to it, even if it looks the same.
+- A row is the same if all its values are, so two flowers with the same measures count as one.
+- It says "Not known" for a model that was saved before AI-NO kept this, for data that a node such as a Joiner made, for images
+  that did not come from files, and if the splitter has no random state. Train again, then update the flow.
+
 An answer is kept as the user wrote it. It can be the name of a class in the Response, its name in the training data, or
 its value, so naming the classes again, or training again with another order of them, does not make it wrong.
 

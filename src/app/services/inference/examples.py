@@ -6,7 +6,6 @@ the classes can change with a new training, and their names in the Response.
 """
 
 import base64
-import hashlib
 import json
 import os
 import random
@@ -16,17 +15,20 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from app.core.ids import new_id
 from app.core.storage import examples_dir
 from app.db.sql.models.inference_example import InferenceExample
+from app.engine import seen
 from app.engine.exceptions import DataLoadError, ValidationError
 from app.engine.images import (
     MAX_FILE_BYTES,
     UNREADABLE,
     choose_images,
     file_of_pixels,
+    mark,
     read_image,
     sample_of_file,
 )
@@ -41,6 +43,7 @@ from .held_out import held_out
 MAX_IMAGES, MAX_ROWS = 200, 1000
 _AT_ONCE = 32  # images are answered in parts, as a network needs memory for each
 _SEED = 42
+FROM_TRAINING = " of the data"  # how the names of those end
 
 
 def limit_of(columns: list[dict]) -> int:
@@ -185,6 +188,38 @@ def in_words(score: dict) -> str:
     return f"off by {score['off']:.4g} on average"
 
 
+# ── Which of them a model was trained on ──
+
+
+def _mark_of(example, names: list[str]) -> int | None:
+    """Its fingerprint, as in ``engine/seen.py``; None if it is not known."""
+    if example.row is not None:
+        if any(n not in example.row for n in names):
+            return None
+        return seen.of_row([example.row[n] for n in names])
+    if example.fingerprint:
+        return int(example.fingerprint, 16)
+    # Kept before AI-NO knew this. One from the training is a copy, which does not tell.
+    if FROM_TRAINING in (example.name or "") or not os.path.exists(file_of(example)):
+        return None
+    with open(file_of(example), "rb") as file:
+        return mark(file.read())
+
+
+def seen_in(trainings: list[np.ndarray], examples: list, columns: list[dict]) -> set[str] | None:
+    """The ids of those that are in one of these trainings (``seen.read``); None if not known."""
+    names = [c["name"] for c in columns]
+    mine = [_mark_of(e, names) for e in examples]
+    if None in mine:
+        return None
+    return {
+        e.id
+        for marks in trainings
+        for e, was in zip(examples, seen.among(mine, marks), strict=True)
+        if was
+    }
+
+
 # ── Adding ──
 
 
@@ -268,7 +303,7 @@ class _Found:
                 self._here.add(_row_key(example.row))
             elif os.path.exists(file_of(example)):
                 with open(file_of(example), "rb") as file:
-                    self._here.add(_digest(file.read()))
+                    self._here |= {_digest(file.read()), example.fingerprint}
 
     def rows(self, examples: list, skipped: int = 0) -> None:
         self.count, self.skipped = len(examples) + skipped, skipped
@@ -280,9 +315,16 @@ class _Found:
         self.made = new
 
     def images(
-        self, everything: list[tuple[Any, str]], read: Callable[[Any], tuple[bytes, str]]
+        self,
+        everything: list[tuple[Any, str]],
+        read: Callable[[Any], tuple[bytes, str]],
+        made_from: Callable[[Any], str | None] | None = None,
     ) -> None:
-        """``everything`` has the answer and what ``read`` takes to give ``(content, name)``."""
+        """``everything`` has the answer and what ``read`` takes to give ``(content, name)``.
+
+        ``made_from`` gives the fingerprint of the file that an image was made from, if it is not
+        that file itself.
+        """
         self.count = len(everything)
         os.makedirs(self._folder, exist_ok=True)
         for answer, item in _in_turns(everything, self.room):
@@ -293,10 +335,13 @@ class _Found:
             except (ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
                 self.skipped += 1
                 continue
-            if _digest(content) in self._here:
+            digest = _digest(content)
+            fingerprint = made_from(item) if made_from else digest
+            if digest in self._here or (fingerprint and fingerprint in self._here):
                 self.already += 1
                 continue
             example = SimpleNamespace(row=None, name=name[-255:], answer=answer, id=new_id())
+            example.fingerprint = fingerprint
             example.path = os.path.join(self._folder, example.id)
             with open(example.path, "wb") as file:
                 file.write(content)
@@ -309,7 +354,7 @@ class _Found:
 
 
 def _digest(content: bytes) -> str:
-    return hashlib.sha256(content).hexdigest()
+    return f"{mark(content):016x}"
 
 
 def _row_key(row: dict) -> str:
@@ -381,6 +426,7 @@ def _add(flow_id: str, answerer: Answerer, find: Callable[[_Found], None]) -> di
                     row=e.row,
                     name=e.name,
                     answer=e.answer,
+                    fingerprint=getattr(e, "fingerprint", None),
                 )
                 for e in found.made
             )
@@ -442,7 +488,7 @@ def add_one(flow_id: str, answerer: Answerer, sent: list | bytes, name: str, ans
 
 def add_held_out(flow_id: str, answerer: Answerer) -> dict:
     """Those that the training kept apart from the model."""
-    data, answers, rows = held_out(flow_id, answerer)
+    data, answers, rows, marks = held_out(flow_id, answerer)
     columns = answerer.columns
     image = takes_image(columns)
     if (data.ndim == 4) != image or (not image and data.shape[1:] != (len(columns),)):
@@ -451,14 +497,18 @@ def add_held_out(flow_id: str, answerer: Answerer) -> dict:
     def find(found: _Found) -> None:
         known = [(answers[i], int(i)) for i in rows if not pd.isna(answers[i])]
         if image:
-            found.images(known, lambda i: (file_of_pixels(data[i]), f"Image {i + 1} of the data"))
+            found.images(
+                known,
+                lambda i: (file_of_pixels(data[i]), f"Image {i + 1}{FROM_TRAINING}"),
+                lambda i: None if marks is None else f"{int(marks[i]):016x}",
+            )
             found.count, found.skipped = len(rows), found.skipped + len(rows) - len(known)
             return
         made = []
         for answer, i in known:
             values = zip(columns, data[i], strict=True)
             row = {c["name"]: _plain(value, c["type"]) for c, value in values}
-            made.append(SimpleNamespace(row=row, name=f"Row {i + 1} of the data", answer=answer))
+            made.append(SimpleNamespace(row=row, name=f"Row {i + 1}{FROM_TRAINING}", answer=answer))
         found.rows(made, len(rows) - len(known))
 
     return _add(flow_id, answerer, find)
@@ -495,7 +545,12 @@ def copy(flow_id: str, to_id: str) -> None:
     with get_sync_session() as session:
         for e in of_flow(flow_id):
             made = InferenceExample(
-                id=new_id(), project_id=to_id, row=e.row, name=e.name, answer=e.answer
+                id=new_id(),
+                project_id=to_id,
+                row=e.row,
+                name=e.name,
+                answer=e.answer,
+                fingerprint=e.fingerprint,
             )
             if e.row is None and os.path.exists(file_of(e)):
                 os.makedirs(examples_dir(to_id), exist_ok=True)

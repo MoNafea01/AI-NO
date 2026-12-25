@@ -17,8 +17,9 @@ from app.core.storage import versions_dir
 from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.project import Project
 from app.db.sql.models.saved_node import SavedNode
+from app.engine import seen
 from app.engine.exceptions import ConfigurationError, EngineError, SavedNodeError
-from app.engine.lineage import PREPROCESSOR
+from app.engine.lineage import MODEL, PREDICTOR, PREPROCESSOR
 from app.engine.repositories import formats, saved
 from app.engine.repositories.db import get_sync_session
 
@@ -99,6 +100,49 @@ def try_version(flow_id: str, number: int) -> None:
         raise
     except (EngineError, OSError):
         pass  # it is kept as the ``problem``
+
+
+# ── Which examples it was trained on ──
+
+
+def seen_by(nodes: list[dict], mine: list) -> set[str] | None:
+    """The ids of the examples that the models of a version learned from; None if it is not known."""
+    learned, whole = [], False
+    for node in nodes:
+        for key, ref in node["in_ports"].items():
+            if key != MODEL:
+                continue
+            holder = next((n for n in nodes if n["id"] == ref_node_id(ref)), {})
+            about = (holder.get("saved") or {}).get("trained_on") or {}
+            marks = seen.read(about.get("seen"))
+            if marks is not None:
+                learned.append(marks)
+            elif node["node_name"] == PREDICTOR:  # another one may only have prepared the data
+                return None
+            whole = whole or node["node_name"] == PREDICTOR
+    request = next(n for n in nodes if n["node_name"] == catalog.REQUEST)
+    if not whole:
+        return None
+    return examples.seen_in(learned, mine, request["params"]["columns"])
+
+
+def results(versions: list[InferenceVersion], mine: list) -> list[dict]:
+    """``result`` of each, and how many of the examples were ``seen`` in its training.
+
+    If any were, ``unseen`` is the score with those that none of the versions has seen.
+    """
+    found = [result(v, mine) for v in versions]
+    known = [seen_by(v.nodes, mine) if "score" in r else None for v, r in zip(versions, found)]
+    everything = set().union(*(k for k in known if k is not None))
+    rest = [e for e in mine if e.id not in everything]
+    for version, made, was in zip(versions, found, known, strict=True):
+        if was is None:
+            continue
+        made["seen"] = len(was)
+        if everything and rest:
+            answers = version.tried["answers"]
+            made["unseen"] = examples.score([answers[e.id] for e in rest])
+    return found
 
 
 # ── What was trained ──

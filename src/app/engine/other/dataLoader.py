@@ -4,6 +4,7 @@ import pandas as pd
 
 from app.core.storage import resolve_dataset_path
 
+from .. import seen
 from ..base_node import SAVING_DIR, BaseNode, build_save_path
 from ..cancellation import cancel_check
 from ..configs.defaults import DATASETS as datasets
@@ -25,6 +26,7 @@ class BaseDataLoader:
     columns: tuple[list[str] | None, list[str] | None] = (None, None)  # of X and of y
     classes: list[str] | None = None  # what the numbers in y stand for
     note = ""
+    marks = None  # the fingerprint of each image
 
     def load(self):
         raise NotImplementedError("Subclasses must implement the load method.")
@@ -96,7 +98,7 @@ class CustomDataLoader(BaseDataLoader):
                     seed=self.random_state,
                 )
                 X, y = found.images, found.labels
-                self.classes = found.classes
+                self.classes, self.marks = found.classes, found.marks
                 self.note = _describe(len(X), found.classes)
                 if found.unreadable:
                     self.note += f" ({found.unreadable} could not be read)"
@@ -208,9 +210,10 @@ class DataLoader(BaseNode):
                 classes={"y": self.loader.classes} if self.loader.classes else None,
             )
 
-            EnginePersistence.save_result(
+            kept = EnginePersistence.save_result(
                 payload, path=build_save_path(SAVING_DIR, self.project_id, self.workflow_id)
             )
+            seen.keep_beside(kept["node_data"], self.loader.marks)
             payload.pop("node_data", None)
             return payload
         except Exception as e:

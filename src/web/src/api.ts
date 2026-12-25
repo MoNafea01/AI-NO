@@ -54,6 +54,10 @@ export interface InferenceVersion {
   problem: string | null;
   /** It has yet to be tried with some of them. */
   untried: boolean;
+  /** How many of them it was trained on; null if that is not known. */
+  seen: number | null;
+  /** The score without those that any version was trained on, if there are some. */
+  unseen: Score | null;
 }
 /** How a flow does with its examples: `right` of `total`, or `off` by that much on average if it gives numbers. */
 export interface Score {
@@ -118,8 +122,12 @@ export interface Tried {
   problem: string | null;
   /** The flow as it is now; null without examples. */
   now: Score | null;
+  /** How many of them it was trained on; null if that is not known. */
+  seen: number | null;
   /** The version in use, or why it could not be tried. */
-  before: (Partial<Score> & { number: number; problem?: string }) | null;
+  before: (Partial<Score> & { number: number; problem?: string; seen?: number | null }) | null;
+  /** Without those that one of the two was trained on. Null if there are none, or no others. */
+  unseen: { now: Score; before: Score } | null;
   /** By example. */
   answers: Record<string, Judged & { before?: Judged }>;
 }

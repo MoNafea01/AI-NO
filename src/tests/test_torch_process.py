@@ -72,9 +72,12 @@ def test_it_stays_and_says_what_went_wrong(processes):
 def test_it_closes_when_it_is_not_needed(active):
     processes = TorchProcesses(stays=0.3)
     processes.run(_who)
-    helper = processes._idle[0].process
-    helper.join(10)
-    assert not helper.is_alive() and not processes._idle
+    [helper] = processes._idle
+    # Not with ``join``: on Linux only one thread hears that a process ended, and that is the timer's.
+    end = time.monotonic() + 10
+    while not helper.connection.closed and time.monotonic() < end:
+        time.sleep(0.02)
+    assert helper.connection.closed and not helper.process.is_alive() and not processes._idle
 
 
 def test_closing_while_it_works(processes):

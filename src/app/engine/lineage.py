@@ -21,6 +21,7 @@ from .repositories.db import get_sync_session
 from .repositories.execution import EnginePersistence
 
 joblib = lazy("joblib")
+np = lazy("numpy")
 logger = logging.getLogger(__name__)
 
 PREDICTOR, TRANSFORMER = "predictor", "preprocessor_transformer"
@@ -153,7 +154,8 @@ def trained_on(ref: str, project_id: str) -> dict | None:
     ``{"steps": [{name, node_name, fingerprint}], "whole": bool}``, with the node that does the same in an
     inference flow; not ``whole`` if the way back
     ends at a node that is not understood, such as a Joiner.  Also ``classes``, the names of the
-    classes 0, 1, … if the data had them.  None if nothing is known.
+    classes 0, 1, … if the data had them, and ``seen``, which rows a model learned from: see
+    ``seen.py``.  None if nothing is known.
     """
     from .repositories import saved
 
@@ -185,11 +187,62 @@ def trained_on(ref: str, project_id: str) -> dict | None:
         target = (node.in_ports or {}).get("y")
         if target and (classes := class_names_of(target, project_id)):
             known["classes"] = classes
+        if TRAINERS[node.node_name][0] != PREPROCESSOR and (seen := _seen(graph, node, project_id)):
+            known["seen"] = seen
         return known
     except TorchMissingError:
         raise  # tried again where there is PyTorch
     except Exception:  # not a reason to refuse saving
         logger.warning("Could not tell what %s was trained on", ref, exc_info=True)
+        return None
+
+
+def _marks(graph: Graph, node, project_id: str):
+    """The fingerprint of each row that a model was fitted on, or None if that cannot be told."""
+    from . import seen
+    from .other.train_test_split import is_random, split_rows
+
+    way = list(graph.back(graph.input(node, TRAINERS[node.node_name][1])))
+    splits = [p for p in reversed(way) if p.what == "split"]
+    if way[-1].what != "start" or any(is_random(p.node.params or {}) for p in splits):
+        return None
+    marks = seen.of_rows(way[-1].node, way[-1].ref, project_id)
+    if marks is None:
+        return None
+    for split in splits:
+        train, test = split_rows(len(marks), split.node.params or {})
+        marks = marks[train if split.ref.endswith(":x_train") else test]
+    if node.node_name != "nn_fitter":
+        return marks
+
+    # A network that was trained before goes on from there.
+    before, _ = graph.source(graph.input(node, "model"))
+    while before.node_name == COMPILER:
+        before, _ = graph.source(graph.input(before, "model"))
+    if before.node_name in TRAINERS:
+        earlier = _marks(graph, before, project_id)
+    elif before.node_name == catalog.RESULT_LOADER:
+        from .repositories import saved
+
+        row = saved.find(project_id, before.params)
+        if row and row.port_type != "fitted_model":
+            return marks
+        earlier = seen.read(((row.trained_on if row else None) or {}).get("seen"))
+    else:
+        return marks
+    return None if earlier is None else np.concatenate([marks, earlier])
+
+
+def _seen(graph: Graph, node, project_id: str) -> str | None:
+    from . import seen
+
+    try:
+        marks = _marks(graph, node, project_id)
+        return None if marks is None else seen.keep(marks)
+    except TorchMissingError:
+        raise
+    except Exception:  # the rest is still worth knowing
+        logger.warning("Could not tell which rows %s was trained on", node.id, exc_info=True)
         return None
 
 

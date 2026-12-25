@@ -10,6 +10,12 @@ _SPLIT_DEFAULTS = {"test_size": 0.2, "random_state": 42}
 _SPLIT_PARAMS = {"test_size", "train_size", "random_state", "shuffle"}
 
 
+def is_random(params: dict) -> bool:
+    """Whether it splits in another way each time."""
+    given = {**_SPLIT_DEFAULTS, **params}
+    return given["random_state"] is None and given.get("shuffle") is not False
+
+
 def split_rows(count: int, params: dict) -> tuple:
     """The numbers of the rows that a node with these params puts in each part."""
     given = {k: v for k, v in params.items() if k in _SPLIT_PARAMS}

@@ -11,6 +11,7 @@ import numpy as np
 from app.core.ports import ref_node_id
 from app.db.sql.models.node import Node
 from app.db.sql.models.project import Project
+from app.engine import seen as fingerprints
 from app.engine.columns import class_names_of
 from app.engine.exceptions import ValidationError
 from app.engine.lineage import SPLIT, TRAINERS, Graph, fingerprint, title
@@ -27,6 +28,7 @@ class HeldOut(NamedTuple):
     data: np.ndarray  # all of it, as it was loaded
     answers: list  # of all rows, as the user calls them
     rows: np.ndarray  # the numbers of those that were kept apart
+    marks: np.ndarray | None  # the fingerprint of each image, if there was a file of it
 
 
 def _training(flow_id: str, source) -> tuple[Graph, Node, str]:
@@ -151,4 +153,5 @@ def held_out(flow_id: str, answerer: Answerer) -> HeldOut:
             ]
         )
     names = class_names_of(answers_ref, project_id)
-    return HeldOut(data, [_called(a, names) for a in answers], rows)
+    marks = fingerprints.of_images(way[-1].node, project_id) if data.ndim == 4 else None
+    return HeldOut(data, [_called(a, names) for a in answers], rows, marks)
