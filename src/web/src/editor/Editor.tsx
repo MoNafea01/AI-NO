@@ -5,13 +5,14 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { AccountMenu } from "../Account";
 import { useAccount } from "../App";
 import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
-import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle } from "../graph";
+import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
 import { errorText, Mark } from "../ui";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
+import { Elapsed } from "./Progress";
 import { SubflowInspector } from "./SubflowInspector";
 import { Inspector } from "./Inspector";
 import { SelectionInspector } from "./SelectionInspector";
@@ -467,13 +468,24 @@ function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
     .map((n) => placeTitle(nodes ?? [], n));
   const failed = run.steps.filter((s) => s.status === "failed").length;
   let text = RUN_WORDS[run.status];
+  const active = isActive(run.status);
+  const over = run.steps.length - names.length;
   if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;
   if (run.status === "completed_with_errors" && failed) {
     text = `${failed} ${failed === 1 ? "node" : "nodes"} failed`;
   }
   return (
-    <span className={`run-word ${run.status}`} role="status" title={run.error ?? undefined}>
-      {text}
-    </span>
+    <>
+      <span className={`run-word ${run.status}`} role="status" title={run.error ?? undefined}>
+        {text}
+      </span>
+      {active && run.started_at && (
+        <span className="run-time">
+          {!!run.to_run && `${over} of ${run.to_run} · `}
+          <Elapsed since={run.started_at} run={run} />
+        </span>
+      )}
+      {!active && run.seconds != null && <span className="run-time">{timeText(run.seconds)}</span>}
+    </>
   );
 }

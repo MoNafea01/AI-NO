@@ -25,6 +25,10 @@ _STALE_GRACE_SECONDS = 60
 ACTIVE_RUN = ("pending", "running", "cancelling")
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def _lock_workflow(workflow_id: str):
     """A statement that makes transactions starting runs of a workflow take turns.
 
@@ -275,7 +279,10 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
                 result = await session.execute(
                     update(WorkflowRun)
                     .where(WorkflowRun.id == run_id, WorkflowRun.status == source)
-                    .values(status=target)
+                    .values(
+                        status=target,
+                        **({"finished_at": _now()} if source == "cancelling" else {}),
+                    )
                 )
                 if result.rowcount:
                     if source == "cancelling":
@@ -315,6 +322,14 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
             return set(session.query(WorkflowRun.node_ids).filter_by(id=run_id).scalar() or [])
 
     @staticmethod
+    def sync_set_to_run(run_id: str, count: int) -> None:
+        from app.engine.repositories.db import get_sync_session
+
+        with get_sync_session() as session:
+            session.query(WorkflowRun).filter_by(id=run_id).update({"to_run": count})
+            session.commit()
+
+    @staticmethod
     def sync_start(run_id: str) -> bool:
         """Claim a run for execution; False if it was cancelled or has finished.
 
@@ -343,7 +358,15 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
                     WorkflowRun.id == run_id,
                     WorkflowRun.status.in_(("pending", "running", "failed")),
                 )
-                .update({"status": "running", "error": None}, synchronize_session=False)
+                .update(
+                    {
+                        "status": "running",
+                        "error": None,
+                        "started_at": _now(),
+                        "finished_at": None,
+                    },
+                    synchronize_session=False,
+                )
             )
             session.commit()
             return bool(changed)
@@ -351,9 +374,12 @@ class WorkflowRunRepository(BaseRepository[WorkflowRun]):
     @staticmethod
     def sync_finish(run_id: str, status: str, error: str | None = None) -> str:
         """Record the outcome, unless the run was cancelled; returns the final status."""
-        if WorkflowRunRepository._sync_transition(run_id, ("running",), status, error=error):
+        over = {"finished_at": _now()}
+        if WorkflowRunRepository._sync_transition(
+            run_id, ("running",), status, error=error, **over
+        ):
             return status
-        WorkflowRunRepository._sync_transition(run_id, ("cancelling",), "cancelled")
+        WorkflowRunRepository._sync_transition(run_id, ("cancelling",), "cancelled", **over)
         return "cancelled"
 
     @staticmethod
@@ -422,19 +448,37 @@ class WorkflowStepRepository(BaseRepository[WorkflowStep]):
     # ── Sync (Celery engine layer) ────────────────────────────────────
 
     @staticmethod
-    def sync_create(run_id: str, node_id: str, node_type: str):
-        """Create a pending workflow step synchronously."""
+    def sync_create(run_id: str, node_id: str, node_type: str, starts: bool = False):
+        """Create a pending workflow step synchronously; with ``starts``, its time runs."""
         from app.engine.repositories.db import get_sync_session
 
         try:
             with get_sync_session() as session:
                 step = WorkflowStep(
-                    run_id=run_id, node_id=node_id, node_type=node_type, status="pending"
+                    run_id=run_id,
+                    node_id=node_id,
+                    node_type=node_type,
+                    status="pending",
+                    started_at=_now() if starts else None,
                 )
                 session.add(step)
                 session.commit()
         except Exception:
             logger.exception("Failed to create step for node %s", node_id)
+
+    @staticmethod
+    def sync_progress(run_id: str, node_id: str, progress: dict) -> None:
+        """How far a node is. Not worth failing it for."""
+        from app.engine.repositories.db import get_sync_session
+
+        try:
+            with get_sync_session() as session:
+                session.query(WorkflowStep).filter_by(
+                    run_id=run_id, node_id=node_id, status="pending"
+                ).update({"progress": progress}, synchronize_session=False)
+                session.commit()
+        except Exception:
+            logger.warning("Failed to keep the progress of node %s", node_id, exc_info=True)
 
     @staticmethod
     def sync_update(run_id: str, node_id: str, status: str, error: str = None, result: dict = None):
@@ -451,6 +495,9 @@ class WorkflowStepRepository(BaseRepository[WorkflowStep]):
                 )
                 if step:
                     step.status = status
+                    step.progress = None
+                    if step.started_at:
+                        step.finished_at = _now()
                     if error is not None:
                         step.error = error
                     if result is not None:

@@ -7,6 +7,7 @@ every workflow, node, run and snapshot beneath it — belongs to the caller.
 
 import asyncio
 import json
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -76,6 +77,20 @@ async def _require_run_owner(request: Request, run_id: Id, user: dict):
     return run
 
 
+def _times(of) -> dict:
+    """When a run or a step began, and how long it took once it is over."""
+    began, ended = of.started_at, of.finished_at
+    return {
+        "started_at": began.isoformat() if began else None,
+        "seconds": round((ended - began).total_seconds(), 2) if began and ended else None,
+    }
+
+
+def _now() -> dict:
+    """The clock of this computer, by which those who follow a run count: theirs can be wrong."""
+    return {"now": datetime.now(timezone.utc).isoformat()}
+
+
 def _run_state(run) -> dict:
     return {
         "id": run.id,
@@ -84,6 +99,8 @@ def _run_state(run) -> dict:
         "changed_node_ids": run.changed_node_ids,
         "node_ids": run.node_ids or [],
         "error": run.error,
+        "to_run": run.to_run,
+        **_times(run),
         "steps": [
             {
                 "id": s.id,
@@ -91,6 +108,8 @@ def _run_state(run) -> dict:
                 "node_type": s.node_type,
                 "status": s.status,
                 "error": s.error,
+                "progress": s.progress,
+                **_times(s),
                 "reused": bool(isinstance(s.result, dict) and s.result.get("reused")),
                 "reason": s.result.get("reason") if isinstance(s.result, dict) else None,
             }
@@ -114,7 +133,7 @@ async def get_run_status(request: Request, run_id: Id, user: dict = Depends(get_
     """Get the current status of a workflow run."""
     run = await _require_run_owner(request, run_id, user)
     repo = WorkflowRunRepository(request.app.state.db_client)
-    return _run_state(await _current_run(repo, run))
+    return _run_state(await _current_run(repo, run)) | _now()
 
 
 async def _run_updates(repo: WorkflowRunRepository, run):
@@ -126,9 +145,9 @@ async def _run_updates(repo: WorkflowRunRepository, run):
     run = await _current_run(repo, run)
     last, silent = None, 0.0
     while run is not None:
-        state = json.dumps(_run_state(run))
+        state = _run_state(run)
         if state != last:
-            yield f"data: {state}\n\n"
+            yield f"data: {json.dumps(state | _now())}\n\n"
             last, silent = state, 0.0
         elif silent >= _STREAM_HEARTBEAT_SECONDS:
             yield ": still here\n\n"  # keeps proxies from closing an idle connection
@@ -405,6 +424,7 @@ async def list_runs(
             "status": r.status,
             "changed_node_ids": r.changed_node_ids,
             "error": r.error,
+            "seconds": _times(r)["seconds"],
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
         for r in runs

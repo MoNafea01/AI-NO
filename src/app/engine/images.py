@@ -83,12 +83,13 @@ def load_images(
     path: str,
     size: int,
     per_class: int = 0,
-    on_image: Callable[[], None] | None = None,
+    on_part: Callable[[int, int], None] | None = None,
     seed: int | None = _SEED,
 ) -> ImageSet:
     """Read a folder or zip file of class folders; ``per_class`` 0 means every image.
 
     ``seed`` picks which images are kept when there are more than ``per_class``.
+    ``on_part`` gets how many images were read, and of how many.
     """
     size, per_class = int(size), int(per_class or 0)
     if not 8 <= size <= 1024:
@@ -133,8 +134,8 @@ def load_images(
                     if pixels is not None:
                         images[len(kept)] = pixels / np.float32(255)
                         kept.append(label)
-                if on_image:
-                    on_image()
+                if on_part:
+                    on_part(start + len(part), len(chosen))
     finally:
         if archive:
             archive.close()

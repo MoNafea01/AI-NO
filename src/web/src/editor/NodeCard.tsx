@@ -1,7 +1,8 @@
 import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
-import type { ApiNode, Direction, NodeResult } from "../api";
-import { answerOf, type Carries, describe, directionOf, isInferenceEnd, isSubflowPort, isVertical, type Port, portLabel, type Turn } from "../graph";
+import type { ApiNode, Direction, NodeResult, Run, RunStep } from "../api";
+import { answerOf, type Carries, describe, directionOf, doing, isInferenceEnd, isSubflowPort, isVertical, type Port, portLabel, timeText, type Turn } from "../graph";
+import { Bar, Elapsed } from "./Progress";
 import { TurnButtons } from "./Turning";
 
 export type CardData = {
@@ -21,6 +22,8 @@ export type CardData = {
   recomputed: string | undefined;
   /** How many of a subflow's nodes are done. */
   progress: string | undefined;
+  /** While it runs, its step in that run. */
+  working: { step: RunStep; run: Run } | undefined;
   /** The last run went wrong and its problems are on show: the failed node stands out. */
   alert: boolean;
   onTurn: (ids: string[], turn: Turn) => void;
@@ -44,8 +47,8 @@ export const WORDS: Record<ApiNode["status"], string> = {
   cancelled: "Stopped",
 };
 
-function reading({ node, result, todo, outdated, progress, outputs: ports }: CardData): string {
-  if (node.status === "running") return progress ? `Running, ${progress}` : WORDS.running;
+function reading({ node, result, todo, outdated, progress, working, outputs: ports }: CardData): string {
+  if (node.status === "running") return progress ? `Running, ${progress}` : doing(working?.step.progress) || WORDS.running;
   if (node.status === "failed" || node.status === "skipped") return WORDS[node.status];
   if (todo) return todo;
   const ran = node.status === "completed" || (node.status === "pending" && !!result?.outputs.length);
@@ -124,6 +127,18 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
       </ul>
       <output className={todo && node.status === "pending" ? "reading todo" : "reading"}>
         {reading(data)}
+        {data.working && (
+          <>
+            {" "}
+            <Elapsed since={data.working.step.started_at} run={data.working.run} />
+            <Bar progress={data.working.step.progress} />
+          </>
+        )}
+        {state === "completed" && data.result?.seconds != null && (
+          <small className="took" title={reused ? "How long it took when it was computed" : "How long it took"}>
+            {timeText(data.result.seconds)}
+          </small>
+        )}
         {reused && (
           <small className="reused" title="Nothing it depends on changed, so the last run's result was kept">
             Reused

@@ -454,10 +454,19 @@ button.sync-mark .cloud { color: var(--bad); }
 .undo-buttons .icon-button:disabled { opacity: 0.4; cursor: default; }
 .undo-buttons svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .save-state { font-size: 0.88rem; color: var(--on-bar-muted); white-space: nowrap; }
-.run-word:is(.pending, .running, .cancelling) + .save-state.saved { display: none; }
+.workflow-state:has(> .run-word:is(.pending, .running, .cancelling)) > .save-state.saved { display: none; }
 .save-state.failed { color: var(--bar-bad); font-weight: 600; }
 .run-word { font-weight: 600; font-size: 14px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-word.completed { color: var(--ok); }
+.run-time { font-size: 0.88rem; color: var(--on-bar-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.elapsed { font-variant-numeric: tabular-nums; }
+.run-progress { display: block; width: 100%; height: 5px; margin-top: 5px; accent-color: var(--busy); }
+.reading .elapsed { float: inline-end; margin-inline-start: 8px; }
+.reading .took { float: inline-end; margin-inline-start: 8px; font: inherit; font-size: 10px; line-height: 1.6; color: var(--muted); }
+.step-state { padding: 12px 0; }
+.step-state p { margin: 0; }
+.step-state p:first-child { display: flex; justify-content: space-between; gap: 12px; color: var(--busy); }
+.step-state .hint { margin-top: 8px; }
 .run-word.pending, .run-word.running, .run-word.cancelling { color: var(--busy); }
 .run-word.failed, .run-word.completed_with_errors { color: var(--bad); }
 

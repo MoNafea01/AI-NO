@@ -21,7 +21,7 @@ import { api, type ApiNode, type Component } from "../api";
 import {
   componentOf, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   mainOutput, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
-  cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel,
+  cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel, runningSteps,
   realConnection, roomAround, savedKindsOf, toFillIn, WHOLE_CANVAS, whyNot,
 } from "../graph";
 import { useToast } from "../ui";
@@ -190,6 +190,7 @@ export function Canvas(props: {
     };
     const reused = reusedIn(store.run, nodes);
     const recomputed = recomputedIn(store.run);
+    const working = runningSteps(store.run);
     const used = new Map(nodes.map((n) => [n.id, new Set<string>()]));
     for (const c of links) used.get(c.source)!.add(c.sourcePort);
     const shownLayout = new Map(
@@ -229,6 +230,7 @@ export function Canvas(props: {
             reused: all.every((n) => reused.has(n.id)),
             recomputed: undefined,
             progress: `${steps.filter((n) => n.status === "completed").length} of ${steps.length}`,
+            working: undefined,
             alert: props.alerting,
             onTurn: turn,
           },
@@ -264,6 +266,7 @@ export function Canvas(props: {
             reused: reused.has(node.id),
             recomputed: recomputed.get(node.id),
             progress: undefined,
+            working: working.has(node.id) ? { step: working.get(node.id)!, run: store.run! } : undefined,
             alert: props.alerting,
             onTurn: turn,
           },

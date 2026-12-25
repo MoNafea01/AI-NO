@@ -287,6 +287,9 @@ def test_images_from_a_zip_and_from_a_folder(tmp_path):
         assert found.unreadable == 1
         np.testing.assert_allclose(found.images[0, 8, 8], [0, 0, 1], atol=0.02)
 
+    parts = []
+    load_images(str(tmp_path / "set.zip"), 16, on_part=lambda *part: parts.append(part))
+    assert parts[-1][0] == parts[-1][1] > 0
     few = load_images(str(tmp_path / "set.zip"), 16, per_class=1)
     assert few.labels.tolist().count(1) == 1
     picks = {

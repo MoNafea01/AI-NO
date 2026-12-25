@@ -11,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from app.core.ids import new_id
-from app.db.sql.column_types import IdType, JsonB
+from app.db.sql.column_types import IdType, JsonB, UtcDateTime
 
 from .base import SQLAlchemyBase, TimestampMixin
 
@@ -51,6 +51,9 @@ class WorkflowRun(SQLAlchemyBase, TimestampMixin):
     changed_node_ids = Column(JSON, default=list)
     # Every node of the flows it runs, see ``dag.flows_to_run``. They cannot be edited meanwhile.
     node_ids = Column(JSON, default=list)
+    to_run = Column(Integer, nullable=True)  # how many of them; known once it has started
+    started_at = Column(UtcDateTime, nullable=True)
+    finished_at = Column(UtcDateTime, nullable=True)
     result = Column(JsonB, nullable=True)
     error = Column(Text, nullable=True)
 
@@ -71,6 +74,10 @@ class WorkflowStep(SQLAlchemyBase, TimestampMixin):
     node_type = Column(String(255), nullable=True)
     status = Column(String(32), nullable=False, default="pending")
     # pending | running | completed | failed | skipped | cancelled
+    # Both empty if there was nothing to do: it was skipped, or its last result was reused.
+    started_at = Column(UtcDateTime, nullable=True)
+    finished_at = Column(UtcDateTime, nullable=True)
+    progress = Column(JSON, nullable=True)  # while it runs, see ``engine/progress.py``
     result = Column(JsonB, nullable=True)
     error = Column(Text, nullable=True)
 

@@ -169,6 +169,7 @@ class NodeResultResponse(BaseSchema):
     error: str | None = None
     # True when ``outputs`` come from an earlier run than the node's current state.
     stale: bool = False
+    seconds: float | None = None  # how long making it took, whichever run that was
     outputs: list[dict[str, Any]] = []
 
 
