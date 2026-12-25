@@ -1,29 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type Example, type Tried } from "../api";
+import { api, type ByAnswer, type Example, type Tried } from "../api";
 import { formatValue, imageOf, requestOf } from "../graph";
 import {
   addedText,
   byAnswer,
   changesByAnswer,
-  type ByAnswer,
   filtered,
   type Filter,
   gotWorse,
-  insteadText,
-  namesIn,
   offText,
   scoreText,
   seenText,
   worstFirst,
 } from "../golden";
 import { errorText, FormDialog, useToast } from "../ui";
+import { AnswerBars } from "./AnswerBars";
 import type { WorkflowStore } from "./useWorkflow";
 
 const SHOWN = 24;
-const ANSWERS_SHOWN = 10;
-/** A larger table cannot be read. */
-const MOST_IN_TABLE = 15;
 
 /** The examples of an inference flow, and how it does with them. */
 export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }) {
@@ -205,91 +200,15 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
 
 /** How it does with each right answer, and what it takes for what. Choosing one shows its examples. */
 function Answers({ groups, filter, onFilter }: { groups: ByAnswer[]; filter: Filter; onFilter: (filter: Filter) => void }) {
-  const [more, setMore] = useState(false);
-  const names = namesIn(groups);
-  const rows = [...groups].sort((a, b) => names.indexOf(a.answer) - names.indexOf(b.answer));
-  const isShown = (wanted: string, said?: string) => filter.wanted === wanted && filter.said === said;
   return (
     <section>
       <h2>By right answer</h2>
       <p className="hint">The ones it gets wrong most come first. Choose one to see its examples.</p>
-      <p className="legend">
-        <span>
-          <i /> Right
-        </span>
-        <span>
-          <i className="failed" /> Wrong
-        </span>
-      </p>
-      <ul className="by-answer">
-        {(more ? groups : groups.slice(0, ANSWERS_SHOWN)).map((g) => (
-          <li key={g.answer}>
-            <button aria-pressed={isShown(g.answer)} onClick={() => onFilter({ wanted: g.answer })}>
-              <strong dir="auto">{g.answer}</strong>
-              <div className="parts" aria-hidden="true">
-                {g.right > 0 && <i style={{ flex: g.right }} />}
-                {g.right < g.total && <i className="failed" style={{ flex: g.total - g.right }} />}
-              </div>
-              <span>
-                {g.right} of {g.total}
-              </span>
-              {g.instead.length > 0 && <small dir="auto">{insteadText(g)}</small>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!more && groups.length > ANSWERS_SHOWN && (
-        <button className="button" onClick={() => setMore(true)}>
-          Show all {groups.length}
-        </button>
-      )}
-      {groups.some((g) => g.instead.length) && names.length <= MOST_IN_TABLE && (
-        <details className="mixed">
-          <summary>Show what it takes for what</summary>
-          <p className="hint">Each row is a right answer, and each column is what the flow answered.</p>
-          <div className="numbers" tabIndex={0} role="region" aria-label="What it takes for what">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Right answer</th>
-                  {names.map((n) => (
-                    <th key={n} scope="col" dir="auto">
-                      {n}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((g) => (
-                  <tr key={g.answer}>
-                    <th scope="row" dir="auto">
-                      {g.answer}
-                    </th>
-                    {names.map((said) => {
-                      const right = said === g.answer;
-                      const count = right ? g.right : (g.instead.find(([n]) => n === said)?.[1] ?? 0);
-                      return (
-                        <td key={said}>
-                          {count > 0 && (
-                            <button
-                              className={right ? "right" : undefined}
-                              aria-pressed={isShown(g.answer, said)}
-                              aria-label={`${g.answer} answered ${said}: ${count}`}
-                              onClick={() => onFilter({ wanted: g.answer, said })}
-                            >
-                              {count}
-                            </button>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
+      <AnswerBars
+        groups={groups}
+        isChosen={(wanted, said) => filter.wanted === wanted && filter.said === said}
+        onChoose={(wanted, said) => onFilter(said === undefined ? { wanted } : { wanted, said })}
+      />
     </section>
   );
 }

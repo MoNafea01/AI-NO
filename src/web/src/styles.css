@@ -771,17 +771,23 @@ tr + tr td { border-top: 1px solid var(--line); }
 .tried .example-picture { height: 72px; }
 .tried .images small { -webkit-line-clamp: 1; }
 .by-answer { list-style: none; margin: 8px 0 12px; padding: 0; }
-.by-answer button { display: grid; grid-template-columns: minmax(80px, 160px) 1fr minmax(90px, auto); gap: 4px 14px; align-items: center; width: 100%; padding: 8px; background: none; border: 1px solid transparent; border-radius: var(--radius-s); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.by-answer li > * { display: grid; grid-template-columns: minmax(80px, 160px) 1fr minmax(90px, auto); gap: 4px 14px; align-items: center; width: 100%; padding: 8px; background: none; border: 1px solid transparent; border-radius: var(--radius-s); color: inherit; font: inherit; text-align: start; }
+.by-answer button { cursor: pointer; }
 .by-answer button:hover { background: var(--sunken); }
 .by-answer [aria-pressed="true"], .mixed [aria-pressed="true"] { background: var(--sunken); border-color: var(--accent); }
 .by-answer strong { overflow-wrap: anywhere; }
 .by-answer span { font-variant-numeric: tabular-nums; text-align: end; }
 .by-answer small { grid-column: 2 / -1; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .by-answer button { grid-template-columns: 1fr auto; }
+  .by-answer li > * { grid-template-columns: 1fr auto; }
   .by-answer .parts { grid-row: 2; }
   .by-answer :is(.parts, small) { grid-column: 1 / -1; }
 }
+/* The panel of a node is as narrow as a phone. */
+.output .by-answer li > div { grid-template-columns: 1fr auto; padding: 6px 0; }
+.output .by-answer .parts { grid-row: 2; }
+.output .by-answer :is(.parts, small) { grid-column: 1 / -1; }
+.mixed td b.wrong { color: var(--bad); }
 .parts { display: flex; gap: 2px; height: 12px; }
 .parts i { min-width: 3px; background: var(--accent); border-radius: 3px; }
 .parts i.failed { background: var(--bad); }

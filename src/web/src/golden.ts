@@ -1,6 +1,6 @@
 /** What is said about the examples of an inference flow: pure functions. */
 
-import type { Added, Example, InferenceVersion, Judged, Score, Trained, Tried } from "./api";
+import type { Added, ByAnswer, Example, InferenceVersion, Judged, Score, Trained, Tried } from "./api";
 import { formatValue } from "./graph";
 
 export function scoreText(score: Score): string {
@@ -53,15 +53,6 @@ export function worstFirst(examples: Example[], tried: Tried | undefined): Examp
     return gotWorse(tried, e.id) ? 2 : isWrong(judged) ? 1 : judged?.off !== undefined ? judged.off : 0;
   };
   return examples.map((e) => [rank(e), e] as const).sort((a, b) => b[0] - a[0]).map(([, e]) => e);
-}
-
-/** The examples with one right answer, and what was said instead. */
-export interface ByAnswer {
-  answer: string;
-  total: number;
-  right: number;
-  /** What it was mistaken for, the most often first. */
-  instead: [said: string, count: number][];
 }
 
 /** By right answer, the worst first. Empty if the answers are numbers, which are not right or wrong. */
