@@ -2,6 +2,19 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.11.0
+
+Compare the versions of your endpoint fairly, go back to any of them, and wait less when you publish.
+
+- Every version shows how many of your examples it gets right. When you add or remove examples, the scores follow
+- Each version also says how many of those examples it was trained on. Publish compares versions with the examples that none of them is known to have learned from, so a model gets no credit for answers it has already seen
+- For models trained before this version it says "Not known". Train again, update the flow and publish to know. Delete the images that Take from training added before, and take them again
+- Open on the canvas, next to a version, brings back its nodes and trained models. You can undo it, and programs notice nothing until you publish
+- When you choose a saved result for a Trained node, the list says which versions use it and when it was saved
+- Creating, updating and publishing a flow with a neural network is faster in the installed app
+- When X and y do not belong together, the message says so clearly. The text of the Publish button is easy to read again
+- History keeps the last 50 runs of each workflow and shows them all. Older runs are deleted when the next one ends; your results and saved versions stay
+
 ## 0.10.0
 
 Know if a new version is better before programs use it, and see how your endpoint is doing.
