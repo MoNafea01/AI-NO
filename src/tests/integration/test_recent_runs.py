@@ -76,3 +76,40 @@ async def test_a_network_without_an_evaluator_says_how_it_trained(make_flow):
     await flow.run()
     [run] = await _recent(flow)
     assert [s["name"] for s in run["scores"]] == ["val_accuracy"]
+
+
+async def test_only_the_last_runs_are_kept(make_flow, monkeypatch):
+    """And the reason of a node that failed before those, while it is still failed."""
+    from app.db.sql.models.workflow import WorkflowRun, WorkflowStep
+    from app.db.sql.repositories import workflow
+    from app.engine.repositories.db import get_sync_session
+
+    monkeypatch.setattr(workflow, "KEPT_RUNS", 3)
+    flow, other = await make_flow(), await make_flow()
+    await other.add("load", "data_loader", params={"dataset_name": "iris"})
+    await other.run()
+    await flow.add("load", "data_loader", params={"dataset_name": "iris"})
+    await flow.add("fit", "model_fitter")
+    await flow.run()
+
+    async def runs(flow):
+        r = await flow.c.get(f"/api/v1/workflows/{flow.pid}/{flow.wid}/runs", headers=flow.h)
+        assert r.status_code == 200, r.text
+        return [run["id"] for run in r.json()]
+
+    [failed] = await runs(flow)
+    for _ in range(5):
+        await flow.run("load")
+    kept = await runs(flow)
+    assert len(kept) == 4 and kept[-1] == failed
+    r = await flow.c.get(
+        f"/api/v1/nodes/{flow.ids['fit']}/result?project_id={flow.pid}", headers=flow.h
+    )
+    assert "Connect" in r.json()["error"], r.text
+    with get_sync_session() as session:
+        assert session.query(WorkflowRun).count() == 5  # with the one of the other workflow
+        there = {run_id for (run_id,) in session.query(WorkflowStep.run_id)}
+        assert there <= {*kept, *await runs(other)}
+
+    await flow.run("fit")  # it fails again, so the first reason is not needed
+    assert failed not in await runs(flow) and len(await runs(flow)) == 3

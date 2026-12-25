@@ -951,7 +951,7 @@ export const api = {
   run: (pid: string, wid: string, nodeIds: string[], place: RunPlace, sendFiles = false) =>
     json<{ run_id: string }>("POST", `${at(place)}/workflows/${pid}/${wid}/run${sendFiles ? "?send_files=true" : ""}`, nodeIds),
   runs: (pid: string, wid: string, place: RunPlace) =>
-    json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs?limit=20`),
+    json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs`),
   clearRuns: (pid: string, wid: string, only: "all" | "with_errors", place: RunPlace) =>
     json<{ deleted: number }>("DELETE", `${at(place)}/workflows/${pid}/${wid}/runs${query({ only })}`),
   recentRuns: (place: RunPlace) => json<{ runs: RecentRun[]; now: string }>("GET", `${at(place)}/workflows/runs/recent`),

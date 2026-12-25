@@ -142,6 +142,8 @@ npm test                      # Tests of the graph logic
   reused). `payload.seconds` of a node is how long its result took, so a reused one keeps it. The editor counts by the
   clock of where it runs (`now` in each message). A long job says how far it is with `engine/progress.py::progress_report`,
   kept in `WorkflowStep.progress` at most once a second; a scikit-learn `fit` cannot say.
+- When a run ends, `sync_finish` deletes all but the last 50 runs of its workflow (`KEPT_RUNS`), with their steps. One that
+  says why a node is failed or skipped stays until that node runs again.
 - The bell lists the runs of all projects (`GET /workflows/runs/recent`, and through `/server` those there); it has no
   table of its own. `engine/outcome.py` keeps what a run came to in `WorkflowRun.result["scores"]` when it ends, as a
   later run replaces the results of the nodes. What was seen is kept in the browser. The rules of what to say, and when

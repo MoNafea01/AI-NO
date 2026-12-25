@@ -249,6 +249,7 @@ export function History(props: {
             )}
           </div>
           {runs.error && <p className="error">{errorText(runs.error)}</p>}
+          {(runs.data?.length ?? 0) >= 50 && <p className="hint">The last 50 are kept. Older ones are deleted.</p>}
           {runs.data?.length === 0 && <p className="hint">This workflow has not run yet.</p>}
           <ul className="history-list">
             {runs.data?.map((r) => {
