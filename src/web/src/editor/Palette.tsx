@@ -61,7 +61,7 @@ export function Palette(props: {
       )}
       {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
       {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.kind === "subflow"} onAdd={props.onAdd} />}
-      {tab === "trained" && <TrainedTab onAdd={props.onAdd} />}
+      {tab === "trained" && <TrainedTab pid={props.pid} onAdd={props.onAdd} />}
     </aside>
   );
 }

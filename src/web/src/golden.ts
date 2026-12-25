@@ -1,10 +1,24 @@
 /** What is said about the examples of an inference flow: pure functions. */
 
-import type { Added, Example, Judged, Score, Tried } from "./api";
+import type { Added, Example, InferenceVersion, Judged, Score, Trained, Tried } from "./api";
 import { formatValue } from "./graph";
 
 export function scoreText(score: Score): string {
   return score.right === undefined ? `Off by ${formatValue(score.off ?? 0)} on average` : `${score.right} of ${score.total} right`;
+}
+
+const WHEN = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/** Tells a saved result from others of the same name: its versions in this flow, or where it is kept, and when. */
+export function whichText(t: Trained, versions: InferenceVersion[] = []): string {
+  const parts = [];
+  if (t.here) {
+    const [last, ...others] = t.versions;
+    parts.push(last === undefined ? "Not published" : others.length ? `Versions ${t.versions.join(", ")}` : `Version ${last}`);
+    const score = versions.find((v) => v.number === last)?.score;
+    if (score) parts.push(scoreText(score));
+  } else parts.push(t.project ?? "All projects");
+  return [...parts, WHEN.format(new Date(t.saved_at))].join(" · ");
 }
 
 /** What `/examples` adds and leaves, in words. */

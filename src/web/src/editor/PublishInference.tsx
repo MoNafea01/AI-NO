@@ -66,6 +66,7 @@ function PublishDialog({
         const made = await api.publishInference(id, note, warnings.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["inference"] });
         void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
+        void queryClient.invalidateQueries({ queryKey: ["trained"] });
         void queryClient.invalidateQueries({ queryKey: ["endpoint", id] });
         void queryClient.invalidateQueries({ queryKey: ["tried", id] });
         if (made.key) onFirst(made);

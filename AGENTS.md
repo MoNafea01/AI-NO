@@ -362,15 +362,19 @@ src/server/            # Not in what users install
   - `services/inference/draft.py` (`/inference/from-training`, "Create inference flow") makes the first draft: it follows the data
     back from a predictor or fitter, and everything behind it must be up to date. The flow gets its own copies of what was trained,
     saved at the level of its project. `params.source` of a Trained node is the output in the training it is a copy of; `PUT` uses
-    it to give the flow a newer training. The UI drops it when the user chooses another result.
+    it to give the flow a newer training. The UI drops it when the user chooses a result from elsewhere.
   - `services/inference/copies.py` makes a new flow from a version and publishes it at once; `PATCH …/endpoint` with `version`
     lets another version answer.
   - `services/inference/publish.py` keeps a flow as a numbered `InferenceVersion`, with its own copies of what was trained in
     `core/storage.py::versions_dir`. `Answerer` (`answer.py`) answers rows from memory, with the same functions as the nodes;
     publishing tries the sample row with it, and serving uses it.
+  - `services/inference/versions.py`: `InferenceVersion.tried` keeps what a version answered to each example, as neither ever
+    changes. So its score is always with the examples of now, and `POST …/versions/{n}/try` only tries the new ones (the UI asks
+    for it). `POST …/versions/{n}/open` puts a version on the canvas under its own node ids. `take` makes its results saved ones
+    again; `saved_at` tells whether one is still there, and `publish._essence` compares by it.
   - `services/inference/examples.py` keeps the golden set of a flow (`InferenceExample`; images in `examples_dir`) and
     judges any `Answerer` with it. `publish.check` tries the canvas and the version in use, and a worse score is one of its
-    warnings; `InferenceVersion.score` is the score at publishing. Local edition only, like the endpoint.
+    warnings. Local edition only, like the endpoint.
     `held_out.py` finds the part of the training data that the model did not see.
   - Publishing also makes the flow's `Endpoint` (local edition only): a name in the address and the hash of a key. Programs send
     rows to `POST /predict/{name}`. `services/inference/serving.py` answers them in a process of its own, `aino-serving`, which

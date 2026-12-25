@@ -107,7 +107,10 @@ async def test_versions_are_compared_with_the_same_examples(make_flow):  # noqa:
     assert r.status_code == 409 and "worse" in r.text
     r = await flow.c.post(f"{at}/publish", json={"anyway": True})
     assert r.status_code == 201 and r.json()["score"] == now
-    assert [v["score"] for v in await _get(flow, "versions")] == [now, None]
+    assert [v["score"] for v in await _get(flow, "versions")] == [
+        now,
+        {"total": 49, "right": good},
+    ]
 
     # Back at the first version, the comparison is with that one.
     await flow.c.patch(f"{at}/endpoint", json={"version": 1})

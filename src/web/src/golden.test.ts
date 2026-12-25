@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Example, Tried } from "./api";
-import { addedText, gotWorse, scoreText, worstFirst } from "./golden";
+import type { Example, InferenceVersion, Trained, Tried } from "./api";
+import { addedText, gotWorse, scoreText, whichText, worstFirst } from "./golden";
 
 const example = (id: string): Example => ({ id, row: null, name: id, answer: "red" });
 const all = ["a", "b", "c", "d"].map(example);
@@ -9,6 +9,18 @@ const tried = (answers: Tried["answers"]): Tried => ({ problem: null, now: null,
 test("a score in words", () => {
   expect(scoreText({ total: 50, right: 46 })).toBe("46 of 50 right");
   expect(scoreText({ total: 50, off: 0.25 })).toBe("Off by 0.25 on average");
+});
+
+test("which of the saved results of one name it is", () => {
+  const saved = (about: Partial<Trained>) =>
+    ({ project: "Colours", versions: [], here: true, saved_at: "2026-12-25T10:00:00Z", ...about }) as Trained;
+  const versions = [{ number: 4, score: { total: 200, right: 48 } }, { number: 2, score: null }] as InferenceVersion[];
+  const said = (about: Partial<Trained>) => whichText(saved(about), versions).split(" · ").slice(0, -1).join(" · ");
+  expect(said({ versions: [4] })).toBe("Version 4 · 48 of 200 right");
+  expect(said({ versions: [2, 1] })).toBe("Versions 2, 1");
+  expect(said({})).toBe("Not published");
+  expect(said({ here: false })).toBe("Colours");
+  expect(said({ here: false, project: null })).toBe("All projects");
 });
 
 test("what was added", () => {

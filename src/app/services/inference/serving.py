@@ -43,7 +43,7 @@ def _open(version_id: str):
     from app.db.sql.models.inference_version import InferenceVersion
     from app.engine.repositories.db import get_sync_session
 
-    from .publish import opened
+    from .versions import opened
 
     with get_sync_session() as session:
         version = session.get(InferenceVersion, version_id)

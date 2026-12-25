@@ -30,7 +30,7 @@ async def _versions(flow):
 
 
 def _opened(flow, number=1):
-    from app.services.inference.publish import opened
+    from app.services.inference.versions import opened
 
     with get_sync_session() as session:
         found = session.query(InferenceVersion).filter_by(project_id=flow.pid, number=number)
@@ -232,17 +232,132 @@ async def test_examples_are_not_tried_again_right_after(make_flow, monkeypatch, 
     r = await _publish(flow, anyway=True)
     assert r.status_code == 201 and r.json()["score"] == shown and len(tries) == 1
 
-    publish.try_examples(flow.pid)  # there is a version to compare with now
-    assert len(tries) == 3
+    publish.try_examples(flow.pid)  # the version it is compared with keeps its answers
+    assert len(tries) == 2
     add(rows[10:])
     tries.clear()  # adding them tries them too
     assert publish.try_examples(flow.pid)["now"]["total"] == shown["total"] + 2
     assert len(tries) == 2
 
 
+async def test_every_version_is_tried_with_the_examples_of_now(make_flow, monkeypatch, tmp_path):
+    from app.services.inference import examples, publish
+
+    training = await make_flow()
+    await _iris(training)
+    flow = await _create(training, "predict")
+    names = [c["name"] for c in (await flow.get("Request"))["params"]["columns"]]
+    rows = [",".join(map(str, row)) for row in _raw_test_rows(training)[:12]]
+
+    def add(some, answer=0):
+        content = "\n".join([",".join([*names, "kind"]), *(f"{row},{answer}" for row in some)])
+        (tmp_path / "a.csv").write_text(content)
+        publish.add_examples(flow.pid, str(tmp_path / "a.csv"), ".csv", "")
+
+    async def post(tail):
+        return await flow.c.post(f"/api/v1/inference/{flow.pid}/versions/{tail}", headers=flow.h)
+
+    await _publish(flow)
+    [version] = await _versions(flow)
+    assert (version["score"], version["problem"], version["untried"]) == (None, None, False)
+    add(rows[:10])
+    [version] = await _versions(flow)
+    assert version["score"] is None and version["untried"]
+
+    judge, tried = examples.judge, []
+    monkeypatch.setattr(examples, "judge", lambda a, mine: tried.append(len(mine)) or judge(a, mine))
+    r = await post("1/try")
+    assert r.status_code == 200, r.text
+    score = r.json()["score"]
+    assert score["total"] == 10 and not r.json()["untried"] and [r.json()] == await _versions(flow)
+    add(rows[10:])
+    tried.clear()
+    assert (await _versions(flow))[0]["untried"]
+    assert (await post("1/try")).json()["score"]["total"] == 12
+    assert (await post("1/try")).json()["score"]["total"] == 12 and tried == [2]
+
+    # Deleting one needs no trying at all.
+    examples.delete(flow.pid, examples.of_flow(flow.pid)[-1].id)
+    [version] = await _versions(flow)
+    assert version["score"]["total"] == 11 and not version["untried"]
+
+    def broken(*_):
+        raise ValidationError(["It cannot"])
+
+    add(rows[11:])
+    monkeypatch.setattr(examples, "judge", broken)
+    shown = (await post("1/try")).json()
+    assert (shown["score"], shown["problem"], shown["untried"]) == (None, "It cannot", False)
+    assert (await post("9/try")).status_code == 404
+
+
+async def test_going_back_to_a_version(make_flow):
+    training = await make_flow()
+    await _iris(training)
+    flow = await _create(training, "predict")
+    assert (await _publish(flow, anyway=True)).status_code == 201
+    first = {n["id"]: n for n in await _nodes(flow)}
+    here = f"/api/v1/inference/from-training?project_id={training.pid}&workflow_id={training.wid}"
+    body = {"node_id": training.ids["predict"], "flow_id": flow.pid}
+
+    async def offered():
+        url = f"/api/v1/inference/trained?flow_id={flow.pid}"
+        return (await flow.c.get(url, headers=flow.h)).json()
+
+    async def post(tail):
+        return await flow.c.post(f"/api/v1/inference/{flow.pid}/versions/{tail}", headers=flow.h)
+
+    assert all(t["id"] and t["versions"] == [1] and t["here"] for t in await offered())
+    kept = len(await offered())
+    # Another training takes the place of the results, which are then only left in the version.
+    await training.put("split", params={"test_size": 0.9, "random_state": 1})
+    await training.run()
+    assert (await flow.c.put(here, json=body, headers=flow.h)).status_code == 200
+    now = await offered()
+    assert [bool(t["id"]) for t in now] == [True] * kept + [False] * kept
+    assert [t["versions"] for t in now] == [[]] * kept + [[1]] * kept
+    assert {t["name"] for t in now[:kept]} == {t["name"] for t in now[kept:]}
+    assert (await _publish(flow, anyway=True)).json()["number"] == 2
+    second = {n["id"]: n["params"].get("saved_id") for n in await _nodes(flow)}
+
+    # One of them for a node, which is copied once.
+    model = next(t for t in now if t["port_type"] == "fitted_model" and not t["id"])
+    r = await post(f"1/trained/{model['node']}")
+    assert r.status_code == 200, r.text
+    assert (await post(f"1/trained/{model['node']}")).json() == r.json()
+    assert (await post(f"1/trained/{flow.ids['Request']}")).status_code == 404
+
+    r = await post("1/open")
+    assert r.status_code == 200, r.text
+    drawn = {n["id"]: n for n in await _nodes(flow)}
+    assert drawn.keys() == first.keys()
+    for node_id, node in drawn.items():
+        assert node["in_ports"] == first[node_id]["in_ports"]
+        assert node["gui_meta"] == first[node_id]["gui_meta"]
+    assert drawn[model["node"]]["params"]["saved_id"] == r_id(await offered(), 1, "fitted_model")
+    status, steps = await flow.run()
+    assert status == "completed", steps
+    assert (await _check(flow))["changed"]  # version 2 is the latest
+
+    # What version 2 uses is still there, so that going back again copies nothing.
+    many = len(await offered())
+    assert (await post("2/open")).status_code == 200
+    assert not (await _check(flow))["changed"] and len(await offered()) == many
+    assert {n["id"]: n["params"].get("saved_id") for n in await _nodes(flow)} == second
+    assert (await post("7/open")).status_code == 404
+
+
+def r_id(offered, version, kind):
+    return next(t["id"] for t in offered if version in t["versions"] and t["port_type"] == kind)
+
+
+async def _nodes(flow):
+    return (await flow.c.get(f"/api/v1/nodes/?project_id={flow.pid}", headers=flow.h)).json()
+
+
 async def test_only_the_owner_and_only_an_inference_flow(client, user_b, make_flow, make_inference):  # noqa: F811
     flow, training = await make_inference(), await make_flow()
-    for method, tail in (("get", "check"), ("get", "versions"), ("post", "publish"), ("delete", "versions/1")):  # fmt: skip
+    for method, tail in (("get", "check"), ("get", "versions"), ("post", "publish"), ("delete", "versions/1"), ("post", "versions/1/open"), ("post", "versions/1/try")):  # fmt: skip
         body = {"json": {}} if method == "post" else {}
         for who, where in ((user_b["headers"], flow), (flow.h, training)):
             r = await client.request(

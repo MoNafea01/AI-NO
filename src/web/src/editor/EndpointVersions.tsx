@@ -1,14 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Endpoint, type InferenceCopied, type InferenceVersion } from "../api";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
 import { scoreText } from "../golden";
 import { KeyDialog } from "./Endpoint";
 import { NameField } from "./Saved";
+import type { WorkflowStore } from "./useWorkflow";
 
 /** What was published: which version answers, and what can be done with the others. */
-export function EndpointVersions({ id, name, endpoint }: { id: string; name: string; endpoint: Endpoint }) {
+export function EndpointVersions({ id, name, endpoint, store }: { id: string; name: string; endpoint: Endpoint; store: WorkflowStore }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -16,7 +17,34 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
   const [copying, setCopying] = useState<InferenceVersion>();
   const [copied, setCopied] = useState<InferenceCopied>();
   const [deleting, setDeleting] = useState<InferenceVersion>();
-  const { data, error } = useQuery({ queryKey: ["inference-versions", id], queryFn: () => api.inferenceVersions(id) });
+  const { data, error } = useQuery({
+    queryKey: ["inference-versions", id],
+    queryFn: () => api.inferenceVersions(id),
+    staleTime: 0,
+  });
+
+  // One after another: each can open a large model.
+  const [untriable, setUntriable] = useState<number[]>([]);
+  const next = data?.find((v) => v.untried && !untriable.includes(v.number))?.number;
+  useEffect(() => {
+    if (next === undefined) return;
+    api.tryInferenceVersion(id, next).then(
+      (made) =>
+        queryClient.setQueryData<InferenceVersion[]>(["inference-versions", id], (now) =>
+          now?.map((v) => (v.number === next ? made : v)),
+        ),
+      (e: unknown) => {
+        setUntriable((now) => [...now, next]);
+        toast(errorText(e), { tone: "bad" });
+      },
+    );
+  }, [id, next, queryClient, toast]);
+
+  async function open(version: number) {
+    setBusy(true);
+    if (await store.openVersion(version)) void navigate(`/inference/${id}`);
+    else setBusy(false);
+  }
 
   async function use(version: number) {
     setBusy(true);
@@ -32,7 +60,10 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
   return (
     <section>
       <h2>Versions</h2>
-      <p className="hint">Any of them can answer at this address, with the same key. The canvas stays as it is.</p>
+      <p className="hint">
+        Any of them can answer at this address, with the same key. The canvas stays as it is.
+        {data?.some((v) => v.score) && " The scores are with the examples you have now."}
+      </p>
       {error && (
         <p className="error" role="alert">
           {errorText(error)}
@@ -53,7 +84,9 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
                   Uses {v.trained.join(", ")}.{" "}
                   {v.takes_image ? "Takes an image" : v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
                 </small>
-                {v.score && <small>{scoreText(v.score)} when it was published</small>}
+                {v.score && <strong>{scoreText(v.score)}</strong>}
+                {v.untried && !untriable.includes(v.number) && <small>Trying it with your examples…</small>}
+                {v.problem && <small>It could not be tried with your examples. {v.problem}</small>}
                 <small>{timeAgo(v.created_at)}</small>
               </div>
               <div className="snapshot-actions">
@@ -62,6 +95,9 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
                     Use this version
                   </button>
                 )}
+                <button className="button quiet" disabled={busy || store.running} onClick={() => void open(v.number)}>
+                  Open on the canvas
+                </button>
                 <button className="button quiet" onClick={() => setCopying(v)}>
                   Copy to a new flow
                 </button>
@@ -111,6 +147,7 @@ export function EndpointVersions({ id, name, endpoint }: { id: string; name: str
             await api.deleteInferenceVersion(id, deleting.number);
             void queryClient.invalidateQueries({ queryKey: ["inference"] });
             void queryClient.invalidateQueries({ queryKey: ["endpoint", id] });
+            void queryClient.invalidateQueries({ queryKey: ["trained"] });
             await queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
           }}
         >

@@ -20,7 +20,14 @@ export interface Project {
 
 /** A saved result that an inference flow can use. */
 export interface Trained {
-  id: string;
+  /** Null if it is only left in a version, which has it at `node`. */
+  id: string | null;
+  node: string | null;
+  saved_at: string;
+  /** Those of the flow that asks with it, newest first. */
+  versions: number[];
+  /** Whether it belongs to that flow. */
+  here: boolean;
   name: string;
   node_name: string;
   port_type: "fitted_model" | "fitted_preprocessor";
@@ -41,8 +48,12 @@ export interface InferenceVersion {
   columns: string[];
   takes_image: boolean;
   trained: string[];
-  /** With the examples there were when it was published; null without any. */
+  /** With the examples there are now; null without any. */
   score: Score | null;
+  /** Why it could not be tried with them. */
+  problem: string | null;
+  /** It has yet to be tried with some of them. */
+  untried: boolean;
 }
 /** How a flow does with its examples: `right` of `total`, or `off` by that much on average if it gives numbers. */
 export interface Score {
@@ -825,6 +836,8 @@ export const api = {
   publishInference: (id: string, note: string, anyway: boolean) =>
     json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
   inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
+  tryInferenceVersion: (id: string, number: number) => json<InferenceVersion>("POST", `/inference/${id}/versions/${number}/try`),
+  openInferenceVersion: (id: string, number: number) => json("POST", `/inference/${id}/versions/${number}/open`),
   deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
   /** What the model of a flow can answer, if it classifies, and the names in its training data. */
   examples: (id: string) => json<Example[]>("GET", `/inference/${id}/examples`),
@@ -867,7 +880,10 @@ export const api = {
   sampleImage: async (id: string, image: File): Promise<string> =>
     (await (await send(`/inference/${id}/sample-image`, sentImage(image))).json()).sample,
   /** What was trained in any project, and saved. */
-  trained: () => json<Trained[]>("GET", "/inference/trained"),
+  trained: (flow: string) => json<Trained[]>("GET", `/inference/trained${query({ flow_id: flow })}`),
+  /** Makes what a version has a saved result again. */
+  takeTrained: (id: string, version: number, node: string) =>
+    json<{ id: string }>("POST", `/inference/${id}/versions/${version}/trained/${node}`),
   subflows: () => json<Subflow[]>("GET", "/subflows/"),
   subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),
   createSubflow: (name: string, description = "") => json<Subflow>("POST", "/subflows/", { name, description }),

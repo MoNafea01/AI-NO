@@ -8,8 +8,12 @@ from fastapi import HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 
 from app.core.ids import Id
+from app.core.ports import remap_port_refs
+from app.db.sql.repositories.node import NodeRepository
 from app.db.sql.repositories.workflow import WorkflowRunRepository, WorkflowStepRepository
 from app.engine.configs.ports import key_of
+from app.engine.repositories.execution import EnginePersistence
+from app.services.subflows.update import unpack_strays
 
 from ...schemas.response import NodeResponse, NodeResultResponse
 
@@ -151,6 +155,35 @@ async def create_pending_node(
     response = node_response(node)
     response.message = message
     return response
+
+
+async def replace_canvas(
+    request: Request, project_id: str, workflow_id: str, entries: list[dict], ids: dict[str, str]
+) -> None:
+    """Put these nodes (as of ``build_snapshot``) in the place of a workflow's, under these ``ids``.
+
+    Those there now are deleted with their results.
+    """
+    node_repo = NodeRepository(request.app.state.db_client)
+    for node in await node_repo.get_by_project(project_id):
+        if node.workflow_id == workflow_id:
+            await node_repo.delete_with_files(node.id, project_id)
+    # A subflow's frame goes first, as the nodes in it refer to it.
+    for entry in sorted(entries, key=lambda e: e.get("parent_id") is not None):
+        await node_repo.create(
+            id=ids[entry["id"]],
+            node_name=entry["node_name"],
+            params=entry.get("params", {}),
+            project_id=project_id,
+            workflow_id=workflow_id,
+            in_ports=remap_port_refs(entry.get("in_ports", {}), ids),
+            gui_meta=entry.get("gui_meta", {}),
+            parent_id=ids.get(entry.get("parent_id")),
+            origin_id=entry.get("origin_id"),
+            status="pending",
+        )
+    await unpack_strays(request.app.state.db_client, project_id)
+    await asyncio.to_thread(EnginePersistence.cache_invalidate_workflow, workflow_id)
 
 
 async def nodes_in_use(request: Request, project_id: str) -> set[str]:

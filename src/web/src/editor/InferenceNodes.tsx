@@ -1,20 +1,29 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ApiNode, type Trained } from "../api";
 import { carries, type Cell, type Column, imageOf, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
+import { whichText } from "../golden";
 import { errorText } from "../ui";
 import { dragged, type NewNode } from "./dnd";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
 // Something may have been saved in another flow since the last look.
-export const trainedQuery = { queryKey: ["trained"], queryFn: api.trained, staleTime: 0 };
+export const trainedQuery = (flow: string) => ({ queryKey: ["trained", flow], queryFn: () => api.trained(flow), staleTime: 0 });
 
-const GROUPS: [Trained["port_type"], string][] = [
+const KINDS: [Trained["port_type"], string][] = [
   ["fitted_model", "Models"],
   ["fitted_preprocessor", "Preprocessors"],
 ];
-const placeOf = (t: Trained) => t.project ?? "All projects";
+
+/** Those of this flow first, as they are the ones that are mixed up. */
+const groupsOf = (all: Trained[]) =>
+  [true, false].flatMap((here) =>
+    KINDS.map(([type, title]) => ({
+      title: `${title} ${here ? "of this flow" : "saved elsewhere"}`,
+      items: all.filter((t) => t.here === here && t.port_type === type),
+    })),
+  ).filter((group) => group.items.length);
 
 function NothingTrained() {
   return (
@@ -25,55 +34,70 @@ function NothingTrained() {
   );
 }
 
+function useTrained(flow: string) {
+  const { data, error } = useQuery(trainedQuery(flow));
+  const versions = useQuery({ queryKey: ["inference-versions", flow], queryFn: () => api.inferenceVersions(flow) }).data;
+  return { data, error, versions };
+}
+
 /** What was trained in any project. Adding one makes a node that holds it. */
-export function TrainedTab({ onAdd }: { onAdd: (item: NewNode) => void }) {
-  const { data, error } = useQuery(trainedQuery);
+export function TrainedTab({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) {
+  const { data, error, versions } = useTrained(pid);
   return (
     <div className="palette-body">
       {error && <p className="error">{errorText(error)}</p>}
       {data?.length === 0 && <NothingTrained />}
-      {GROUPS.map(([type, title]) => {
-        const items = (data ?? []).filter((t) => t.port_type === type);
-        if (!items.length) return null;
-        return (
-          <details key={type} open>
-            <summary>
-              {title} <small>{items.length}</small>
-            </summary>
-            {items.map((t) => {
-              const item: NewNode = { kind: "trained", id: t.id, name: t.name };
-              return (
-                <button
-                  key={t.id}
-                  className={`palette-item ${carries(type)}`}
-                  onClick={() => onAdd(item)}
-                  {...dragged(item)}
-                >
-                  <span dir="auto">{t.name}</span> <small dir="auto">{placeOf(t)}</small>
-                </button>
-              );
-            })}
-          </details>
-        );
-      })}
+      {groupsOf((data ?? []).filter((t) => t.id)).map(({ title, items }) => (
+        <details key={title} open>
+          <summary>
+            {title} <small>{items.length}</small>
+          </summary>
+          {items.map((t) => {
+            const item: NewNode = { kind: "trained", id: t.id!, name: t.name };
+            return (
+              <button
+                key={t.id}
+                className={`palette-item ${carries(t.port_type)}`}
+                onClick={() => onAdd(item)}
+                {...dragged(item)}
+              >
+                <span dir="auto">{t.name}</span> <small className="which" dir="auto">{whichText(t, versions)}</small>
+              </button>
+            );
+          })}
+        </details>
+      ))}
     </div>
   );
 }
 
 /** Which trained thing a node holds. */
 export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowStore }) {
-  const { data, error } = useQuery(trainedQuery);
+  const { data, error, versions } = useTrained(store.pid);
+  const queryClient = useQueryClient();
+  const [problem, setProblem] = useState("");
   const value = String(node.params?.saved_id ?? "");
   const chosen = data?.find((t) => t.id === value);
+  const keyOf = (t: Trained) => t.id ?? `${t.versions[0]} ${t.node}`;
 
-  function choose(id: string) {
-    const next = data?.find((t) => t.id === id);
+  async function choose(key: string) {
+    const next = data?.find((t) => keyOf(t) === key);
     if (!next) return;
-    // The card is called after what it holds, unless the user gave it a name.
-    const named = node.gui_meta?.displayed_name && ![chosen?.name, "Trained"].includes(nodeTitle(node));
-    // It no longer comes from the training that the flow was made from.
-    const { source: _source, ...params } = node.params ?? {};
-    store.patch(node.id, { params: { ...params, saved_id: id }, ...(named ? {} : { displayed_name: next.name }) });
+    setProblem("");
+    try {
+      const id = next.id ?? (await api.takeTrained(store.pid, next.versions[0]!, next.node!)).id;
+      // The card is called after what it holds, unless the user gave it a name.
+      const named = node.gui_meta?.displayed_name && ![chosen?.name, "Trained"].includes(nodeTitle(node));
+      // One from elsewhere does not come from the training that the flow was made from.
+      const { source, ...params } = node.params ?? {};
+      store.patch(node.id, {
+        params: { ...params, ...(next.here && source ? { source } : {}), saved_id: id },
+        ...(named ? {} : { displayed_name: next.name }),
+      });
+      if (!next.id) await queryClient.invalidateQueries({ queryKey: ["trained"] });
+    } catch (e) {
+      setProblem(errorText(e));
+    }
   }
 
   return (
@@ -81,28 +105,29 @@ export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowS
       <Section title="What was trained">
         <label className="field">
           Saved result
-          <select value={value} onChange={(e) => choose(e.target.value)}>
+          <select value={value} onChange={(e) => void choose(e.target.value)}>
             <option value="" disabled>
               Choose…
             </option>
             {value && data && !chosen && <option value={value}>Deleted</option>}
-            {GROUPS.map(([type, title]) => {
-              const items = (data ?? []).filter((t) => t.port_type === type);
-              return (
-                items.length > 0 && (
-                  <optgroup key={type} label={title}>
-                    {items.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({placeOf(t)})
-                      </option>
-                    ))}
-                  </optgroup>
-                )
-              );
-            })}
+            {/* A model cannot take the place of a preprocessor. */}
+            {groupsOf((data ?? []).filter((t) => !chosen || t.port_type === chosen.port_type)).map(({ title, items }) => (
+              <optgroup key={title} label={title}>
+                {items.map((t) => (
+                  <option key={keyOf(t)} value={keyOf(t)}>
+                    {t.here ? `${whichText(t, versions)} · ${t.name}` : `${t.name} · ${whichText(t, versions)}`}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
+          {chosen && <small dir="auto">{whichText(chosen, versions)}</small>}
         </label>
-        {error && <p className="error">{errorText(error)}</p>}
+        {(problem || error) && (
+          <p className="error" role="alert">
+            {problem || errorText(error)}
+          </p>
+        )}
         {data?.length === 0 && <NothingTrained />}
       </Section>
     </fieldset>

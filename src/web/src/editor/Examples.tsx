@@ -35,6 +35,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   const changed = () => {
     void queryClient.invalidateQueries({ queryKey: ["examples", id] });
     void queryClient.invalidateQueries({ queryKey: ["tried", id] });
+    void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
   };
 
   async function remove(example: Example) {
