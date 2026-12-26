@@ -879,16 +879,32 @@ tr + tr td { border-top: 1px solid var(--line); }
 .save-example .field { max-width: 280px; }
 
 /* ── Monitoring of an endpoint ── */
-.monitoring .section-title { flex-wrap: wrap; margin-bottom: 12px; }
-.monitoring .section-title h2 { margin: 0; }
-.periods { display: flex; gap: 4px; }
-.periods [aria-pressed="true"] { background: var(--sunken); border-color: var(--line); }
-.monitoring .scores { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 12px; }
+.monitoring > div { max-width: 1120px; padding-top: 0; }
+/* The period stays in reach, as every number below belongs to it. */
+.monitoring header { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 0 12px; background: var(--canvas); }
+.monitoring header h2 { margin: 0; font-size: 22px; }
+.periods { display: flex; padding: 3px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-m); }
+.periods button { padding: 5px 14px; border: 0; border-radius: calc(var(--radius-m) - 4px); background: none; color: var(--muted); font-weight: 600; }
+.periods button:hover { color: var(--ink); }
+.periods [aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.monitoring .scores { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.monitoring .scores > div { padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.monitoring .scores dd:not(.hint) { font-size: 26px; line-height: 1.25; }
 .monitoring .scores .hint { font-size: 13px; font-weight: 400; margin: 0; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.charts section { min-width: 0; margin: 0; }
+.charts .wide { grid-column: 1 / -1; }
 .chart { position: relative; margin: 0; }
 .chart figcaption { display: flex; gap: 14px; margin-bottom: 6px; font-size: 13px; }
 .chart i { display: inline-block; width: 10px; height: 10px; margin-inline-end: 4px; border-radius: 3px; background: var(--accent); }
 .chart i.failed { background: var(--bad); }
+.chart i.key { width: 14px; height: 0; border-top: 2px solid var(--accent); border-radius: 0; background: none; vertical-align: middle; }
+.chart i.key.second { border-color: var(--muted); }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.plot svg path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.plot svg.second path { stroke: var(--muted); }
+.plot .dot { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 50%; pointer-events: none; }
+.plot .dot.second { background: var(--muted); }
 .chart-top, .chart-times { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .plot { position: relative; display: flex; height: 140px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--muted); }
 .chart:not(.small) .changed { margin-top: 20px; }
@@ -908,9 +924,13 @@ tr + tr td { border-top: 1px solid var(--line); }
 .answer-shares li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr; gap: 14px; align-items: center; padding: 8px 0; }
 .answer-shares li > div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
 .answer-shares strong { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .answer-shares li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 .numbers { overflow-x: auto; }
 .numbers table { font: 14px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
 .numbers :is(th, td) { position: static; padding: 7px 10px; background: none; border-top: 1px solid var(--line); font-weight: 400; }
+.numbers :is(th, td) { text-align: right; } /* also for a class with an Arabic name */
 .numbers :is(th, td):first-child { text-align: start; padding-inline-start: 0; }
 .numbers thead th { border: 0; color: var(--muted); font-size: 13px; }
 .monitoring summary { cursor: pointer; }
