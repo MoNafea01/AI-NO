@@ -112,7 +112,7 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
     <li className="project-card">
       <Link to={`/subflows/${subflow.id}`}>
         <Schematic nodes={nodes.data ?? []} />
-        <strong dir="auto">{subflow.name}</strong>
+        <strong dir="auto" title={subflow.name}>{subflow.name}</strong>
         {subflow.description && <p dir="auto">{subflow.description}</p>}
         <small>
           {version
