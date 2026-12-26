@@ -16,8 +16,6 @@ from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.project import Project
 from app.engine.repositories.db import get_sync_session
 
-from .versions import answers_learned
-
 logger = logging.getLogger(__name__)
 
 KEPT = timedelta(days=90)
@@ -215,6 +213,8 @@ def _trained(session, flow_id: str, versions: dict[int, Counts]) -> dict | None:
 
     Each version counts as much as it answered. None if the training of one of them is not known.
     """
+    from .versions import answers_learned  # it loads scikit-learn, which starting does not wait for
+
     classes, mean = Counter(), 0.0
     with_classes = sum(c.classes.total() for c in versions.values())
     with_numbers = sum(c.numbers[0] for c in versions.values())
