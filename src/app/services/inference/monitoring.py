@@ -12,8 +12,11 @@ from dataclasses import dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 
 from app.db.sql.models.endpoint_hour import EndpointHour
+from app.db.sql.models.inference_version import InferenceVersion
 from app.db.sql.models.project import Project
 from app.engine.repositories.db import get_sync_session
+
+from .versions import answers_learned
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +210,33 @@ def _bar_of(hour: datetime, step: int) -> datetime:
     return here.replace(hour=here.hour // step * step, minute=0)
 
 
+def _trained(session, flow_id: str, versions: dict[int, Counts]) -> dict | None:
+    """What the answers would be if they were like those in the training, to compare them with.
+
+    Each version counts as much as it answered. None if the training of one of them is not known.
+    """
+    classes, mean = Counter(), 0.0
+    with_classes = sum(c.classes.total() for c in versions.values())
+    with_numbers = sum(c.numbers[0] for c in versions.values())
+    if not with_classes and not with_numbers:
+        return None
+    query = session.query(InferenceVersion.number, InferenceVersion.nodes)
+    nodes = dict(query.filter_by(project_id=flow_id).all())
+    for number, counts in versions.items():
+        known = answers_learned(nodes[number]) if number in nodes else None
+        if rows := counts.classes.total():
+            if not known or not known["classes"]:
+                return None
+            learned = sum(known["classes"].values())
+            for name, n in known["classes"].items():
+                classes[name] += n / learned * rows / with_classes
+        if rows := counts.numbers[0]:
+            if not known or known["mean"] is None:
+                return None
+            mean += known["mean"] * rows / with_numbers
+    return {"classes": dict(classes), "mean": mean if with_numbers else None}
+
+
 def shown(flow_id: str, period: int) -> dict:
     """The numbers of the last ``period`` hours: all, for each version, and over time."""
     monitor.write()
@@ -235,9 +265,11 @@ def shown(flow_id: str, period: int) -> dict:
                 versions.setdefault(row.version, Counts()).add(counts)
                 if bar:
                     bar[1].add(row.version)
+        trained = _trained(session, flow_id, versions)
     return {
         "step": step,
         "total": total.shown(),
+        "trained": trained,
         "versions": [{"number": n, **versions[n].shown()} for n in sorted(versions, reverse=True)],
         "bars": [
             {"start": start, "versions": sorted(used), **counts.shown()}

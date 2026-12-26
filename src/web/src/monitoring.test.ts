@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Bar } from "./api";
-import { answersOf, changesOf, shareIn, shareText, timeText, whenText } from "./monitoring";
+import { answersOf, changesOf, furthest, shareIn, shareText, timeText, whenText } from "./monitoring";
 
 const bar = (versions: number[], classes: Record<string, number> = {}): Bar => ({
   start: "2026-12-25T14:00:00+02:00", versions, classes, requests: 1, rows: 1, failed: 0, errors: {},
@@ -29,4 +29,13 @@ test("the answers given most", () => {
   expect(many[7]).toMatchObject({ label: "5 others", rows: 13 + 12 + 11 + 10 + 9 });
   expect(shareIn(bar([], { a: 1, b: 3 }), ["b"])).toBe(0.75);
   expect(shareIn(bar([]), ["b"])).toBeNull();
+});
+
+test("compared with the training", () => {
+  const trained = { a: 0.5, b: 0.3, c: 0.2 };
+  expect(answersOf(bar([], { a: 1, b: 3 }), trained).map((a) => [a.label, a.rows])).toEqual([["b", 3], ["a", 1], ["c", 0]]);
+  expect(furthest(bar([], { a: 50, b: 30, c: 19 }), trained)).toBeNull(); // too few
+  expect(furthest(bar([], { a: 55, b: 32, c: 13 }), trained)).toBeNull();
+  expect(furthest(bar([], { a: 60, b: 40 }), trained)).toEqual({ name: "c", now: 0, then: 0.2 });
+  expect(furthest(bar([], { a: 50, b: 30, d: 20 }), { a: 0.5, b: 0.5 })?.name).toBe("b");
 });

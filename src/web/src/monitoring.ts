@@ -50,14 +50,29 @@ export function changesOf(bars: Bar[]): Map<number, number> {
 
 const MOST_SHOWN = 8;
 
-/** The answers given most, the rest as one. */
-export function answersOf({ classes }: Counts): { names: string[]; label: string; rows: number }[] {
-  const all = Object.entries(classes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+/** The answers given most, the rest as one. Also those of the training that were never given. */
+export function answersOf({ classes }: Counts, trained: Record<string, number> = {}): { names: string[]; label: string; rows: number }[] {
+  const never = Object.keys(trained).filter((name) => !(name in classes));
+  const all = [...Object.entries(classes), ...never.map((name): [string, number] => [name, 0])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const rest = all.length > MOST_SHOWN ? all.splice(MOST_SHOWN - 1) : [];
   const shown = all.map(([name, rows]) => ({ names: [name], label: name, rows }));
   if (rest.length)
     shown.push({ names: rest.map(([n]) => n), label: `${rest.length} others`, rows: rest.reduce((sum, [, n]) => sum + n, 0) });
   return shown;
+}
+
+// Of fewer answers, the parts say little.
+const ENOUGH = 100;
+const FAR = 0.1;
+
+/** The answer whose part is furthest from its part in the training, if it is far; both as parts of 1. */
+export function furthest({ classes }: Counts, trained: Record<string, number>): { name: string; now: number; then: number } | null {
+  const rows = Object.values(classes).reduce((sum, n) => sum + n, 0);
+  if (rows < ENOUGH) return null;
+  const all = [...new Set([...Object.keys(classes), ...Object.keys(trained)])];
+  const compared = all.map((name) => ({ name, now: (classes[name] ?? 0) / rows, then: trained[name] ?? 0 }));
+  const most = compared.sort((a, b) => Math.abs(b.now - b.then) - Math.abs(a.now - a.then))[0];
+  return most && Math.abs(most.now - most.then) >= FAR ? most : null;
 }
 
 /** The part of the rows of a bar that got one of these answers; null if it has no classes. */
