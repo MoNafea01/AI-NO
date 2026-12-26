@@ -81,12 +81,33 @@ function UsedIn({ id }: { id: string }) {
   );
 }
 
+export function DeleteSubflow(props: {
+  subflow: { id: string; name: string };
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <DeleteProject
+      project={props.subflow}
+      what="subflow"
+      onClose={props.onClose}
+      onDeleted={() => {
+        props.onDeleted();
+        refreshWorkflows(queryClient);
+      }}
+    >
+      Its versions, results and uploaded files are deleted too. This can't be undone.
+      <UsedIn id={props.subflow.id} />
+    </DeleteProject>
+  );
+}
+
 function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "copy" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", subflow.id], queryFn: () => api.projectNodes(subflow.id) });
   const { version } = subflow;
   const sync = useSyncItem(subflow, "subflow");
-  const queryClient = useQueryClient();
   return (
     <li className="project-card">
       <Link to={`/subflows/${subflow.id}`}>
@@ -125,18 +146,7 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
       )}
       {dialog === "copy" && <CopySubflow subflow={subflow} onClose={() => setDialog(null)} />}
       {dialog === "delete" && (
-        <DeleteProject
-          project={subflow}
-          what="subflow"
-          onClose={() => setDialog(null)}
-          onDeleted={() => {
-            onChanged();
-            refreshWorkflows(queryClient);
-          }}
-        >
-          Its versions, results and uploaded files are deleted too. This can't be undone.
-          <UsedIn id={subflow.id} />
-        </DeleteProject>
+        <DeleteSubflow subflow={subflow} onClose={() => setDialog(null)} onDeleted={onChanged} />
       )}
     </li>
   );

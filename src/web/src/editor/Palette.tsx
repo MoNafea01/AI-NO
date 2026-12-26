@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type DragEvent, useRef, useState } from "react";
 import { useAccount } from "../App";
-import { api, ApiError, type Component, type DataFile, type Project } from "../api";
+import { api, ApiError, type Component, type Project } from "../api";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, sizeText, useToast } from "../ui";
-import { dragged, type NewNode } from "./dnd";
+import { DRAG_TYPE, dragged, type NewNode } from "./dnd";
 import { TrainedTab } from "./InferenceNodes";
+import { RemoveDialog } from "./Remove";
 import { SavedTab } from "./Saved";
 
 const SECTIONS = new Map([
@@ -42,8 +43,21 @@ export function Palette(props: {
   onAdd: (item: NewNode) => void;
 }) {
   const [tab, setTab] = useState<keyof typeof TABS>("nodes");
+  /** Something of the user's that is on its way, to the canvas or the bin. */
+  const [moving, setMoving] = useState<NewNode | null>(null);
+  const [removing, setRemoving] = useState<NewNode | null>(null);
   return (
-    <aside className="palette" aria-label="Add to the workflow">
+    <aside
+      className="palette"
+      aria-label="Add to the workflow"
+      onDragStart={(e) => {
+        const text = e.dataTransfer.getData(DRAG_TYPE);
+        const item: NewNode | null = text ? JSON.parse(text) : null;
+        // Later, as Chrome ends a drag if the page changes while it starts.
+        if (item && item.kind !== "component") setTimeout(() => setMoving(item));
+      }}
+      onDragEnd={() => setMoving(null)}
+    >
       <div className="tabs" role="tablist">
         {TABS_OF[props.kind].map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
@@ -59,10 +73,48 @@ export function Palette(props: {
           onAdd={props.onAdd}
         />
       )}
-      {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} />}
-      {tab === "saved" && <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.kind === "subflow"} onAdd={props.onAdd} />}
-      {tab === "trained" && <TrainedTab pid={props.pid} onAdd={props.onAdd} />}
+      {tab === "files" && <Files pid={props.pid} onAdd={props.onAdd} onRemove={setRemoving} />}
+      {tab === "saved" && (
+        <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.kind === "subflow"} onAdd={props.onAdd} onRemove={setRemoving} />
+      )}
+      {tab === "trained" && <TrainedTab pid={props.pid} onAdd={props.onAdd} onRemove={setRemoving} />}
+      {moving && (
+        <Bin
+          onDrop={() => {
+            setRemoving(moving);
+            setMoving(null);
+          }}
+        />
+      )}
+      {removing && <RemoveDialog item={removing} pid={props.pid} wid={props.wid} onClose={() => setRemoving(null)} />}
     </aside>
+  );
+}
+
+/** Only there while something is dragged. The menus have Delete too, for the keyboard and for touch. */
+function Bin({ onDrop }: { onDrop: () => void }) {
+  const [over, setOver] = useState(false);
+  const enter = (e: DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setOver(true);
+  };
+  return (
+    <div
+      className={`bin${over ? " over" : ""}`}
+      onDragEnter={enter}
+      onDragOver={enter}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDrop();
+      }}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" />
+      </svg>
+      Drop here to delete
+    </div>
   );
 }
 
@@ -131,14 +183,14 @@ function Nodes({ components, titles, onAdd }: {
   );
 }
 
-function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) {
+function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (item: NewNode) => void }) {
+  const { pid, onAdd, onRemove } = props;
   const { canUpload } = useAccount();
   const files = useQuery({ queryKey: ["files", pid], queryFn: () => api.files(pid), enabled: canUpload });
   const queryClient = useQueryClient();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState<File | null>(null);
-  const [deleting, setDeleting] = useState<DataFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["files", pid] });
@@ -211,7 +263,7 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
           </button>
           <Menu
             label={`Actions for ${f.name}`}
-            items={[{ label: "Delete", danger: true, run: () => setDeleting(f) }]}
+            items={[{ label: "Delete", danger: true, run: () => onRemove({ kind: "file", name: f.name }) }]}
           />
         </div>
       ))}
@@ -226,20 +278,6 @@ function Files({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) 
           }}
         >
           <p>This project already has a file with that name. Nodes that use it will read the new one.</p>
-        </FormDialog>
-      )}
-      {deleting && (
-        <FormDialog
-          title={`Delete ${deleting.name}?`}
-          submit="Delete file"
-          danger
-          onClose={() => setDeleting(null)}
-          onSubmit={async () => {
-            await api.deleteFile(pid, deleting.name);
-            await refresh();
-          }}
-        >
-          <p>Nodes that use it will fail the next time they run.</p>
         </FormDialog>
       )}
     </div>

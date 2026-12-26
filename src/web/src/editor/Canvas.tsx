@@ -372,7 +372,9 @@ export function Canvas(props: {
         remove([...gone]);
       }}
       onDragOver={(event: DragEvent) => {
-        if (event.dataTransfer.types.includes(DRAG_TYPE)) event.preventDefault();
+        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
       }}
       onDrop={(event: DragEvent) => {
         const item = event.dataTransfer.getData(DRAG_TYPE);

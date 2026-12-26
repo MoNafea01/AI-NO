@@ -414,7 +414,7 @@ def listing(user_id: str, project_id: str, workflow_id: str | None = None) -> li
 
 def trained(user_id: str) -> list[dict]:
     """What an inference flow can use, newest first: all that was trained, whatever its level."""
-    fields = "id name node_name port_type saved_at project_id"
+    fields = "id name node_name port_type path saved_at project_id"
     with get_sync_session() as session:
         rows = (
             session.query(SavedNode, Project.name)
@@ -424,9 +424,11 @@ def trained(user_id: str) -> list[dict]:
                 SavedNode.port_type.in_(("fitted_model", "fitted_preprocessor")),
             )
             .order_by(SavedNode.saved_at.desc())
-        )
+        ).all()
+        uses = _uses(session, user_id) if rows else []
         return [
-            {f: getattr(row, f) for f in fields.split()} | {"project": project}
+            {f: getattr(row, f) for f in fields.split()}
+            | {"project": project, "used_in": _used_in(row, uses)}
             for row, project in rows
             if not row.outputs and os.path.isfile(file_of(row))
         ]
