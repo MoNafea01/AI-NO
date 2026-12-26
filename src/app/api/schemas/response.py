@@ -361,7 +361,9 @@ class TrainedResponse(BaseSchema):
     versions: list[int] = []  # of the flow that asks, newest first
     here: bool = False  # whether it belongs to that flow
     project: str | None = None  # where it is kept; null if it is in all the user's projects
+    path: str | None = None  # a full one is a file in a folder of the user's own
     saved_at: datetime | None = None
+    used_in: list[dict[str, Any]] = []  # the versions of flows have copies, so they do not count
 
 
 class SavedIdResponse(BaseSchema):

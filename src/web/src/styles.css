@@ -535,6 +535,13 @@ button.sync-mark .cloud { color: var(--bad); }
 .palette-item.model { --c: var(--model); }
 .palette-item.any { --c: var(--muted); }
 .palette-item.done { --c: var(--done); }
+.bin {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; height: 84px; margin: 8px 12px 12px;
+  border: 1.5px dashed var(--bad); border-radius: var(--radius-s); color: var(--bad); font-size: 14px; font-weight: 550;
+}
+.bin.over { border-style: solid; background: color-mix(in srgb, var(--bad) 16%, var(--surface)); }
+.bin > * { pointer-events: none; }
+.bin svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .palette-row { display: flex; align-items: center; gap: 2px; }
 .palette-family { margin-inline-start: 10px; }
 .palette-family > summary { font-weight: 550; font-size: 14px; color: var(--muted); }

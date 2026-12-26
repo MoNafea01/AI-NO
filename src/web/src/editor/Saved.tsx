@@ -65,14 +65,20 @@ export function NameField({ value, onChange }: { value: string; onChange?: (name
 }
 
 /** Everything saved that this workflow can use, by level. Adding one makes a Loader that reads it. */
-export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; onAdd: (item: NewNode) => void }) {
-  const { pid, wid, onAdd } = props;
+export function SavedTab(props: {
+  pid: string;
+  wid: string;
+  isSubflow: boolean;
+  onAdd: (item: NewNode) => void;
+  onRemove: (item: NewNode) => void;
+}) {
+  const { pid, wid, onAdd, onRemove } = props;
   const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: !props.isSubflow });
   const published = props.isSubflow ? [] : (subflows.data ?? []).filter((f) => f.version);
   const saved = useQuery(savedQuery(pid, wid));
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<{ kind: "move" | "copy" | "delete"; item: Saved } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "move" | "copy"; item: Saved } | null>(null);
   const refresh = async () => {
     void queryClient.invalidateQueries({ queryKey: ["nodes"] }); // moving one also sets it in its Saver
     await queryClient.invalidateQueries({ queryKey: ["saved"] });
@@ -99,15 +105,17 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
           {published.map((f) => {
             const item: NewNode = { kind: "subflow", id: f.id, name: f.name };
             return (
-              <button
-                key={f.id}
-                className={`palette-item ${carries(f.version!.outputs[0]?.type ?? "data")}`}
-                title={f.description || undefined}
-                onClick={() => onAdd(item)}
-                {...dragged(item)}
-              >
-                <span dir="auto">{f.name}</span> <small>version {f.version!.number}</small>
-              </button>
+              <div className="palette-row" key={f.id}>
+                <button
+                  className={`palette-item ${carries(f.version!.outputs[0]?.type ?? "data")}`}
+                  title={f.description || undefined}
+                  onClick={() => onAdd(item)}
+                  {...dragged(item)}
+                >
+                  <span dir="auto">{f.name}</span> <small>version {f.version!.number}</small>
+                </button>
+                <Menu label={`Actions for ${f.name}`} items={[{ label: "Delete", danger: true, run: () => onRemove(item) }]} />
+              </div>
             );
           })}
         </details>
@@ -156,7 +164,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
                       {
                         label: outside ? "Remove from list" : "Delete",
                         danger: true,
-                        run: () => setDialog({ kind: "delete", item: s }),
+                        run: () => onRemove(item),
                       },
                     ]}
                   />
@@ -166,10 +174,7 @@ export function SavedTab(props: { pid: string; wid: string; isSubflow: boolean; 
           </details>
         );
       })}
-      {dialog?.kind === "delete" && (
-        <DeleteDialog item={dialog.item} onClose={() => setDialog(null)} onDone={refresh} />
-      )}
-      {dialog && dialog.kind !== "delete" && (
+      {dialog && (
         <PlaceDialog
           item={dialog.item}
           copying={dialog.kind === "copy"}
@@ -219,34 +224,8 @@ function PlaceDialog(props: {
   );
 }
 
-const placeNames = (places: Saved["used_in"]) =>
+export const placeNames = (places: Saved["used_in"]) =>
   [...new Set(places.map((u) => (u.workflow ? `${u.project} / ${u.workflow}` : u.project)))].join(", ");
-
-function DeleteDialog(props: { item: Saved; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const { item } = props;
-  const outside = isFullPath(item.path ?? "");
-  return (
-    <FormDialog
-      title={outside ? `Remove ${item.name} from the list?` : `Delete ${item.name}?`}
-      submit={outside ? "Remove from list" : "Delete saved result"}
-      danger
-      onClose={props.onClose}
-      onSubmit={async () => {
-        await api.deleteSaved(item.id);
-        await props.onDone();
-      }}
-    >
-      {outside && <p>The file stays at {item.path}.</p>}
-      {item.used_in.length > 0 && (
-        <p>
-          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. What uses it there will fail the
-          next time it runs.
-        </p>
-      )}
-      {!outside && <p>This can't be undone.</p>}
-    </FormDialog>
-  );
-}
 
 /**
  * What happens to the nodes saved in a workflow or project that is being deleted. They go with

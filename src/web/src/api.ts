@@ -33,6 +33,8 @@ export interface Trained {
   port_type: "fitted_model" | "fitted_preprocessor";
   /** Null if it is kept for all projects. */
   project: string | null;
+  path: string | null;
+  used_in: Saved["used_in"];
 }
 
 export interface InferenceFlow extends Project {

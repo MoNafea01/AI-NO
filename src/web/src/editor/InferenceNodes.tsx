@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type ApiNode, type Trained } from "../api";
-import { carries, type Cell, type Column, imageOf, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
+import { carries, type Cell, type Column, imageOf, isFullPath, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
 import { whichText } from "../golden";
-import { errorText } from "../ui";
+import { errorText, Menu } from "../ui";
 import { dragged, type NewNode } from "./dnd";
 import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
@@ -41,13 +41,15 @@ function useTrained(flow: string) {
 }
 
 /** What was trained in any project. Adding one makes a node that holds it. */
-export function TrainedTab({ pid, onAdd }: { pid: string; onAdd: (item: NewNode) => void }) {
+export function TrainedTab(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (item: NewNode) => void }) {
+  const { pid, onAdd, onRemove } = props;
   const { data, error, versions } = useTrained(pid);
+  const kept = data?.filter((t) => t.id); // the others are only left in a version
   return (
     <div className="palette-body">
       {error && <p className="error">{errorText(error)}</p>}
-      {data?.length === 0 && <NothingTrained />}
-      {groupsOf((data ?? []).filter((t) => t.id)).map(({ title, items }) => (
+      {kept?.length === 0 && <NothingTrained />}
+      {groupsOf(kept ?? []).map(({ title, items }) => (
         <details key={title} open>
           <summary>
             {title} <small>{items.length}</small>
@@ -55,14 +57,17 @@ export function TrainedTab({ pid, onAdd }: { pid: string; onAdd: (item: NewNode)
           {items.map((t) => {
             const item: NewNode = { kind: "trained", id: t.id!, name: t.name };
             return (
-              <button
-                key={t.id}
-                className={`palette-item ${carries(t.port_type)}`}
-                onClick={() => onAdd(item)}
-                {...dragged(item)}
-              >
-                <span dir="auto">{t.name}</span> <small className="which" dir="auto">{whichText(t, versions)}</small>
-              </button>
+              <div className="palette-row" key={t.id}>
+                <button className={`palette-item ${carries(t.port_type)}`} onClick={() => onAdd(item)} {...dragged(item)}>
+                  <span dir="auto">{t.name}</span> <small className="which" dir="auto">{whichText(t, versions)}</small>
+                </button>
+                <Menu
+                  label={`Actions for ${t.name}`}
+                  items={[
+                    { label: isFullPath(t.path ?? "") ? "Remove from list" : "Delete", danger: true, run: () => onRemove(item) },
+                  ]}
+                />
+              </div>
             );
           })}
         </details>

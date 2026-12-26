@@ -16,6 +16,6 @@ export const dragged = (item: NewNode) => ({
   draggable: true,
   onDragStart: (event: DragEvent) => {
     event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
-    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.effectAllowed = "copyMove"; // onto the canvas, or into the bin
   },
 });

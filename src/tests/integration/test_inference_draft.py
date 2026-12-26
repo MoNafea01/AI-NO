@@ -287,6 +287,19 @@ async def test_the_flow_outlives_the_training_and_takes_its_copies_along(client,
     assert (await client.get("/api/v1/inference/trained", headers=flow.h)).json() == []
 
 
+async def test_what_was_trained_says_who_uses_it_and_can_be_deleted(client, make_flow):
+    flow = await make_flow()
+    await _iris(flow)
+    made = await _create(flow, "fit")
+    offered = (await client.get("/api/v1/inference/trained", headers=flow.h)).json()
+    assert [[u["project_id"] for u in t["used_in"]] for t in offered] == [[made.pid]] * 2
+    gone = offered[0]["id"]
+    r = await client.delete(f"/api/v1/nodes/saved/{gone}", headers=flow.h)
+    assert r.status_code == 200, r.text
+    left = (await client.get("/api/v1/inference/trained", headers=flow.h)).json()
+    assert [t["id"] for t in left] == [offered[1]["id"]]
+
+
 async def test_nothing_stays_if_it_cannot_be_made(client, make_flow, monkeypatch):
     from app.services.inference import draft
 
