@@ -138,7 +138,7 @@ export function EndpointVersions({ id, name, endpoint, store }: { id: string; na
       {copied?.key && (
         <KeyDialog
           title="Copied to a new flow"
-          address={copied.endpoint?.path}
+          endpoint={copied.endpoint ?? undefined}
           secret={copied.key}
           onClose={() => navigate(`/inference/${copied.id}?tab=endpoint`)}
         />

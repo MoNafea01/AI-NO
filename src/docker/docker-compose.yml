@@ -8,15 +8,37 @@ services:
     container_name: aino-fastapi
     networks: [ backend ]
     restart: always
-    # Only nginx (port 8080) faces the network. The API trusts the client address it
-    # forwards, which anyone reaching port 8000 directly could forge.
-    ports: [ "127.0.0.1:8000:8000" ]
+    # Reached through nginx only. The API trusts the client address it forwards, which
+    # anyone reaching this directly could forge.
     env_file: [ ./env/app/.env ]
-    environment:
+    environment: &api
       FORWARDED_ALLOW_IPS: "*"
+      SERVES_MODELS: "true"
     volumes: [ aino_data:/app/data ]
     depends_on:
       postgres: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/api/v1/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Answers programs with published models ──
+  # The same application with the endpoints of inference flows. Never more than one process of
+  # it, because the models are in its memory.
+  serving:
+    build:
+      context: ..
+      dockerfile: docker/aino/Dockerfile
+    container_name: aino-serving
+    networks: [ backend ]
+    restart: always
+    env_file: [ ./env/app/.env ]
+    environment: *api
+    volumes: [ aino_data:/app/data ]
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: [ "uvicorn", "server.serving:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers" ]
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8000/api/v1/health" ]
       interval: 30s
@@ -119,9 +141,10 @@ services:
   nginx:
     image: nginx:stable-alpine
     container_name: aino-nginx
-    ports: [ "8080:80" ]
+    # 8000 is where AI-NO on this computer looks for a server.
+    ports: [ "8080:80", "127.0.0.1:8000:80" ]
     volumes: [ ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro ]
-    depends_on: [ fastapi ]
+    depends_on: [ fastapi, serving ]
     networks: [ backend ]
     restart: always
 

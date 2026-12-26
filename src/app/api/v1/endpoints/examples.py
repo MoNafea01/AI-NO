@@ -1,4 +1,4 @@
-"""Examples with known answers, which an inference flow is tried with (local edition only)."""
+"""Examples with known answers, which an inference flow is tried with (where they can answer programs)."""
 
 import asyncio
 import json

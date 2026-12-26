@@ -33,7 +33,7 @@ npm test                      # Tests of the graph logic
   library that only the server needs goes in `src/server`; `tests/test_server_split.py` and `installer/build.py` refuse
   it anywhere else. Code of the local app that *talks* to the server (sign-in, sync) belongs in `app`.
 - `server/__init__.py` replaces `app.core.config.settings`, so import `server` before any other part of `app`.
-  `server/main.py` puts its own functions in place of `get_current_user` and `may_start_run` (`core/auth.py`), and
+  `server/application.py` puts its own functions in place of `get_current_user` and `may_start_run` (`core/auth.py`), and
   gives `build_application` the function that hands a run to Celery (`app.state.submit_run`).
 - **Development and installed copies are apart**: `python -m app.local` uses `~/.aino-dev` and the server at
   `http://localhost:8000` (the defaults in `core/config.py`). `--installed` uses `~/.aino` and the public server
@@ -382,17 +382,24 @@ src/server/            # Not in what users install
     again; `saved_at` tells whether one is still there, and `publish._essence` compares by it.
   - `services/inference/examples.py` keeps the golden set of a flow (`InferenceExample`; images in `examples_dir`) and
     judges any `Answerer` with it. `publish.check` tries the canvas and the version in use, and a worse score is one of its
-    warnings. Local edition only, like the endpoint.
+    warnings.
     `held_out.py` finds the part of the training data that the model did not see.
   - `engine/seen.py` keeps a fingerprint (8 bytes of the SHA-256) of each image file or table row that a model learned from, in
     `ARTIFACT_DIR/_seen`. `trained_on["seen"]` names the file, and all that was trained on the same rows shares it; it goes when
     nothing names it. The rows are found by splitting their numbers again, so a splitter without a random state gives "not
     known", as does what was saved before this. `versions.results` and `publish._try` leave out what one of the versions has seen
     when they compare.
-  - Publishing also makes the flow's `Endpoint` (local edition only): a name in the address and the hash of a key. Programs send
+  - Publishing also makes the flow's `Endpoint`: a name in the address and the hash of a key. Programs send
     rows to `POST /predict/{name}`. `services/inference/serving.py` answers them in a process of its own, `aino-serving`, which
     holds the version each endpoint uses and is started again if it stops or hangs. The database says what should run, and
     `endpoint.py::_follow` tells `serving` after each change. `params.names` of the Response names the classes. Only the serving process opens models, always on the CPU.
+  - **On a server** (`settings.can_serve`: `ALLOW_RUNS` and `SERVES_MODELS`, which Docker sets) `server/serving.py` is the
+    application of `main.py` plus `answers_router`, the endpoints of `endpoint.py` and `examples.py`. It is always **one**
+    process, as `serving` and `monitor` live in its memory, while `main.py` has several. So nginx sends `/api/v1/inference` and
+    `/api/v1/predict` to it, and a path that needs those two must be under them. Its process for models starts in
+    `server/model_process.py`, or it would have the settings of the local edition. A flow deleted by the other application is
+    looked for every minute. Names of endpoints are unique for a user only: the key says whose it is.
+    `ENDPOINTS_PER_USER` and `REQUESTS_PER_ENDPOINT` are the limits. Nothing of this is on Vercel.
   - `services/inference/monitoring.py` counts what programs ask (`predict`, not `try`): numbers for each hour and version in
     `EndpointHour`, never what was sent. New numbers must be ones that can be added up (`Counts.add`).
     They are compared with `trained_on["answers"]`, how often the model saw each answer in its training
@@ -501,7 +508,7 @@ src/server/            # Not in what users install
 - `limiter.per_minute(...)` (`server/security.py`) is applied to `/auth/login|register|refresh` and, through
   `limit_runs`, to `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
   Behind nginx the IP comes from `X-Forwarded-For`, which nginx overwrites and the API trusts
-  (`FORWARDED_ALLOW_IPS`), so port 8000 must stay bound to localhost.
+  (`FORWARDED_ALLOW_IPS`), so the containers of the API must have no port of their own.
 
 ## Key Conventions
 

@@ -443,6 +443,11 @@ AI-NO is then at http://127.0.0.1:8080.
 A server does not run workflows unless it is told to: it keeps and edits them, and users run them on their own
 computers. To let it run them, put `ALLOW_RUNS=true` in `src/docker/env/app/.env` and run `docker compose up -d` again.
 
+A server that runs workflows can also answer programs with what was trained on it: its page then has **Inference**, as
+AI-NO on your computer does. The `serving` container keeps the published models in memory and uses the CPU. A user can have
+5 endpoints running, and each takes 8 requests at the same time; `ENDPOINTS_PER_USER` and `REQUESTS_PER_ENDPOINT` change
+that. On a server that others reach, put HTTPS in front of nginx, or the keys can be read on the way.
+
 To let the worker train on an NVIDIA GPU (the first build downloads a few gigabytes):
 
 ```bash
@@ -498,7 +503,8 @@ without ids of projects. Only a build on Vercel contains this: installed copies 
 **Services:**
 | Service | Port | Purpose |
 |---------|------|---------|
-| fastapi | 8000 (this computer only) | API server |
+| fastapi | — | API server |
+| serving | — | The API of inference flows, and the published models |
 | celery-worker | — | Background task execution |
 | celery-beat | — | Periodic task scheduler (no periodic tasks yet) |
 | flower | 5555 | Celery monitoring |
@@ -506,7 +512,7 @@ without ids of projects. Only a build on Vercel contains this: installed copies 
 | rabbitmq | 5672/15672 | Message broker |
 | redis | 6379 | Celery result backend (runs keep their status in PostgreSQL) |
 | qdrant | 6333/6334 | Vector database (not used yet) |
-| nginx | 8080 | Reverse proxy: the address to use |
+| nginx | 8080, and 8000 (this computer only) | Reverse proxy: the address to use |
 
 ## Development
 

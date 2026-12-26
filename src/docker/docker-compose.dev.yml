@@ -18,6 +18,10 @@ services:
     <<: *reloading
     command: [ "watchfiles", "--filter", "python", "/entrypoint.sh uvicorn server.main:app --host 0.0.0.0 --port 8000 --proxy-headers", "app", "server" ]
 
+  serving:
+    <<: *reloading
+    command: [ "watchfiles", "--filter", "python", "/entrypoint.sh uvicorn server.serving:app --host 0.0.0.0 --port 8000 --proxy-headers", "app", "server" ]
+
   celery-worker:
     <<: *reloading
     command: [ "watchfiles", "--filter", "python", "/entrypoint.sh celery -A server.celery_app worker --loglevel=info -Q default,workflow_queue", "app", "server" ]

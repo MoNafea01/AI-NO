@@ -50,7 +50,7 @@ export function Inspector(props: {
   inferenceName?: string;
 }) {
   const { node, component, store } = props;
-  const { canRun, isLocal } = useAccount();
+  const { canRun, canServe } = useAccount();
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const result = store.results.get(node.id);
@@ -131,7 +131,7 @@ export function Inspector(props: {
             Run from here
           </button>
         )}
-        {props.inferenceName && isLocal && store.place === "here" && CAN_START_INFERENCE.includes(node.node_name) && (
+        {props.inferenceName && canServe && store.place === "here" && CAN_START_INFERENCE.includes(node.node_name) && (
           <button
             className="button"
             disabled={store.running}

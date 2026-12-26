@@ -18,12 +18,14 @@ interface Account {
   isLocal: boolean;
   /** A server may only keep and edit workflows. */
   canRun: boolean;
+  /** Inference flows can be published here, for other programs to ask. */
+  canServe: boolean;
   /** A server without a disk of its own takes no files. */
   canUpload: boolean;
   /** The local edition has one implicit user, so there is nothing to sign out of. */
   signOut: (() => void) | null;
 }
-const AccountContext = createContext<Account>({ isLocal: false, canRun: false, canUpload: false, signOut: null });
+const AccountContext = createContext<Account>({ isLocal: false, canRun: false, canServe: false, canUpload: false, signOut: null });
 export const useAccount = () => use(AccountContext);
 
 export function App() {
@@ -39,6 +41,7 @@ export function App() {
   const closed = useQuery({ queryKey: ["closed"], queryFn: (): boolean | "updating" => false, initialData: false, staleTime: Infinity });
   const isCloud = health.data?.mode === "cloud";
   const canRun = health.data?.can_run ?? false;
+  const canServe = health.data?.can_serve ?? false;
   const canUpload = health.data?.can_upload ?? false;
 
   const leave = useCallback(() => {
@@ -52,8 +55,8 @@ export function App() {
   }, [leave]);
 
   const account = useMemo<Account>(
-    () => ({ isLocal: !isCloud, canRun, canUpload, signOut: isCloud ? () => void sendAppearance().then(api.logout).then(leave) : null }),
-    [isCloud, canRun, canUpload, leave],
+    () => ({ isLocal: !isCloud, canRun, canServe, canUpload, signOut: isCloud ? () => void sendAppearance().then(api.logout).then(leave) : null }),
+    [isCloud, canRun, canServe, canUpload, leave],
   );
 
   // The look is kept with the account: fetch it at the start and on coming back to this tab.
@@ -85,8 +88,8 @@ export function App() {
           <Route path="/subflows" element={<Subflows />} />
           <Route path="/projects/:projectId/:workflowId?" element={<Editor />} />
           <Route path="/subflows/:projectId" element={<Editor />} />
-          <Route path="/inference" element={<Inference />} />
-          <Route path="/inference/:projectId" element={<Editor />} />
+          {canServe && <Route path="/inference" element={<Inference />} />}
+          {canServe && <Route path="/inference/:projectId" element={<Editor />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

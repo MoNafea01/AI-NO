@@ -18,5 +18,6 @@ async def health_check():
         "version": settings.app_version,
         "build": settings.build,
         "can_run": settings.can_run,
+        "can_serve": settings.can_serve,
         "can_upload": settings.can_upload,
     }

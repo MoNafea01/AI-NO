@@ -41,7 +41,7 @@ function useView() {
 
 /** The page around the lists of projects, subflows and inference flows. */
 export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
-  const { isLocal } = useAccount();
+  const { canServe } = useAccount();
   const [view, setView] = useView();
   return (
     <div className="projects">
@@ -61,7 +61,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
               Projects
             </NavLink>
             <NavLink to="/subflows">Subflows</NavLink>
-            {isLocal && <NavLink to="/inference">Inference</NavLink>}
+            {canServe && <NavLink to="/inference">Inference</NavLink>}
           </nav>
           <div className="views" role="group" aria-label="Show as">
             {(Object.keys(VIEWS) as View[]).map((v) => (
@@ -405,7 +405,7 @@ export function DeleteProject(props: {
       {synced?.needed && (
         <p>It is synced, because a synced project uses it. So it is deleted from the server and all your computers.</p>
       )}
-      {!isLocal && <p>If it is synced to a computer of yours, it is deleted there too.</p>}
+      {!isLocal && props.what !== "inference flow" && <p>If it is synced to a computer of yours, it is deleted there too.</p>}
       {saved.fields}
     </FormDialog>
   );
