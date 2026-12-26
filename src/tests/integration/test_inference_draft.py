@@ -224,18 +224,18 @@ async def test_a_table_with_text_and_gaps(client, make_flow):
     with pytest.MonkeyPatch.context() as m:
         m.setattr(draft.EnginePersistence, "load_output", lambda ref, pid: table)
         m.setattr(draft, "columns_of", lambda ref, pid: ["city", "size", "n"])
-        found = draft._request(flow.pid, "x:X")
+        found = draft.request_of(flow.pid, "x:X")
         assert [c["type"] for c in found["columns"]] == ["text", "number", "number"]
         assert found["sample"] == ["Giza", 2.5, 2]  # the first row without a gap
         m.setattr(draft, "columns_of", lambda ref, pid: ["a", "a", "b"])
-        assert draft._request(flow.pid, "x:X")["columns"][2]["name"] == "column 3"
+        assert draft.request_of(flow.pid, "x:X")["columns"][2]["name"] == "column 3"
         m.setattr(draft.EnginePersistence, "load_output", lambda ref, pid: np.zeros((2, 8, 8, 3)))
-        params = draft._request(flow.pid, "x:X")
+        params = draft.request_of(flow.pid, "x:X")
         assert params["columns"] == [{"name": "image", "type": "image", "shape": [8, 8, 3]}]
         for wrong in (np.zeros((2, 8, 8)), np.full((2, 8, 8, 3), 2.0), np.zeros((2, 8, 8, 5))):
             m.setattr(draft.EnginePersistence, "load_output", lambda ref, pid: wrong)
             with pytest.raises(Exception, match="shape|from 0 to 1|only take"):
-                draft._request(flow.pid, "x:X")
+                draft.request_of(flow.pid, "x:X")
 
 
 async def test_a_new_training_updates_the_flow_made_before(client, make_flow):
@@ -309,7 +309,7 @@ async def test_nothing_stays_if_it_cannot_be_made(client, make_flow, monkeypatch
     def broken(*args):
         raise draft.ValidationError(["no room"])
 
-    monkeypatch.setattr(draft, "_drawn", broken)
+    monkeypatch.setattr(draft, "drawn", broken)
     body = {"node_id": flow.ids["predict"], "name": "x"}
     r = await client.post(_here(flow), json=body, headers=flow.h)
     assert r.status_code == 400, r.text

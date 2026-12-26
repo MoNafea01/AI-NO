@@ -215,8 +215,19 @@ a container, `serving`, with the same process for the models:
 
 The app on the user's computer shows the flows of the server too, first in the Inference tab, and everything about them can be
 done from there: they stay on the server, and the app only passes on what the page asks. A result that is on the server
-becomes a flow on the server. A model that was trained on this computer is used on this computer: sending it to the server is
-the next step, and needs a file format that cannot run code when it is opened.
+becomes a flow on the server.
+
+A model that was trained on this computer can become a flow on the server too: Create inference flow asks where to make it.
+The server gets:
+
+- a copy of the model and of the preprocessors before it. Nearest neighbors, SVC, SVR and the KNN Imputer keep rows of the
+  training data in them, and the app says so before it sends them;
+- the names of the columns and classes, how many rows had each answer, one row or image as the sample, and a fingerprint of
+  each row that was learned from, to tell which examples the model has seen.
+
+The data file stays here. The server does not trust the file: it takes only the kinds of models that AI-NO trains, opens them
+without running code from them, checks them in a process of its own, and compares its answer to the sample with the one of the
+computer. A server can refuse a model that is larger than `FILE_MAX_SIZE_MB`, 50 MB in Docker.
 
 ## Storage
 

@@ -92,6 +92,13 @@ npm test                      # Tests of the graph logic
   path is in `_ALLOWED`: a new call that the pages of a flow make must be added there. `web/src/where.tsx` decides whom these
   pages ask: inside `<OnServer>`, `useApi()` puts `/on-server` in front of every path. So what is in `editor/` uses `useApi()`,
   and the imported `api` only for what is always of this computer, such as the components. Their address is `/server/inference/…`.
+- **Sending what was trained here** (`/api/v1/on-server/from-here`): `services/inference/sending.py` packs a draft and its
+  results into a zip, `server/received.py` (`/api/v1/received`) makes the flow. Never let the server open a joblib file or
+  pickle of a user's computer. Models go as skops, networks as `.pth`, and `server/opening.py` opens them in a process of
+  its own. skops stops code, but scikit-learn follows the numbers in a model without checking them (a damaged tree crashes
+  the process), so `opening.py` checks them, and refuses every class it does not know. **A new model or preprocessor in
+  the catalog needs a look there**: `tests/engine/test_opening.py` tries every one, but only you can tell whether it has
+  native code that trusts its attributes. The server must give the same answer to the sample as the computer did.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with

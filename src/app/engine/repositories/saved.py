@@ -269,6 +269,32 @@ def save(
     return saved_id
 
 
+def receive(flow_id: str, name: str, file: str, *, replace: bool = False, **about) -> str:
+    """Keep a file that was made elsewhere, in a project; returns the saved result's id.
+
+    ``about`` is the rest of the row: ``node_name``, ``params``, ``port_type`` and ``trained_on``.
+    """
+    place = _place("project", flow_id, None)
+    with _lock, get_sync_session() as session:
+        owner = _owner(session, flow_id)
+        row = _taken(session, owner, name, place, replace)
+        if row is None:
+            row = SavedNode(id=new_id(), user_id=owner, name=name, **place)
+            session.add(row)
+        before = [_own_file(row)] if row.format else []
+        row.format, row.kind, row.description = formats.extension(file), "model", ""
+        row.columns = row.outputs = row.path = row.saver_id = None
+        for key, value in about.items():
+            setattr(row, key, value)
+        row.saved_at = datetime.now(timezone.utc)
+        target = _own_file(row)
+        formats.written(target, lambda part: shutil.copyfile(file, part))
+        session.commit()
+        saved_id = row.id
+    remove_files([old for old in before if old != target])
+    return saved_id
+
+
 def class_names(row: SavedNode | None) -> dict[str, str]:
     """What the classes of a saved model are called in the data it was trained on."""
     names = ((row.trained_on if row else None) or {}).get("classes") or []

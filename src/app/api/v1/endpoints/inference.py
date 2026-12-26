@@ -97,7 +97,7 @@ async def list_trained(
     return await asyncio.to_thread(versions.trained, user["id"], flow.id)
 
 
-async def _require_training(project=Depends(require_project)):
+async def require_training(project=Depends(require_project)):
     if project.kind != "project":
         raise HTTPException(
             status_code=400, detail="An inference flow is made from a workflow of a project"
@@ -107,7 +107,7 @@ async def _require_training(project=Depends(require_project)):
 
 @inference_router.post("/from-training/preview", response_model=InferenceDraftResponse)
 async def preview_from_training(
-    body: InferenceSource, workflow_id: Id, project=Depends(_require_training)
+    body: InferenceSource, workflow_id: Id, project=Depends(require_training)
 ):
     """What ``/from-training`` would make and leave out. Changes nothing."""
     from app.services.inference import draft
@@ -124,7 +124,7 @@ async def create_from_training(
     request: Request,
     body: InferenceFromTraining,
     workflow_id: Id,
-    project=Depends(_require_training),
+    project=Depends(require_training),
     user: dict = Depends(get_current_user),
 ):
     """A new flow with only what a request needs, and copies of what was trained."""
@@ -147,7 +147,7 @@ async def update_from_training(
     request: Request,
     body: InferenceUpdate,
     workflow_id: Id,
-    project=Depends(_require_training),
+    project=Depends(require_training),
     user: dict = Depends(get_current_user),
 ):
     """Give a flow that was made here the results of a new training, and change nothing else."""

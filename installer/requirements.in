@@ -13,6 +13,7 @@ pandas
 openpyxl
 pillow
 joblib
+skops
 pydantic
 pydantic-settings
 python-dotenv
