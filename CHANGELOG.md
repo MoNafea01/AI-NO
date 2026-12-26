@@ -2,6 +2,13 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.15.1
+
+Small fixes to the charts of a training.
+
+- A very small loss was rounded until it looked as if the network had stopped learning. It now keeps its digits. A network trained before shows them after you train it again
+- The scores on the rows kept aside are now called Validation everywhere
+
 ## 0.15.0
 
 Watch your neural network learn.
