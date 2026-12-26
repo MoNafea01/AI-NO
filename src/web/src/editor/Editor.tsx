@@ -5,7 +5,8 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { AccountMenu } from "../Account";
 import { RunsBell } from "../Notifications";
 import { useAccount } from "../App";
-import { api, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
+import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
+import { useApi, useFlowPlace } from "../where";
 import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
@@ -40,11 +41,13 @@ const HOMES = {
 const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
 
 export default function Editor() {
+  const api = useApi();
   const { projectId = "", workflowId } = useParams();
   const { pathname } = useLocation();
+  const { path: flowPath } = useFlowPlace();
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
-  const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(projectId) });
-  const components = useQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
+  const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(api, projectId) });
+  const components = useQuery({ queryKey: ["components"], queryFn: here.components, staleTime: Infinity });
   useEffect(() => {
     if (project.data) document.title = `${project.data.name} – AI-NO`;
     return () => {
@@ -65,7 +68,8 @@ export default function Editor() {
   const workflow = workflows.data.find((w) => w.id === workflowId) ?? workflows.data[0]!;
   // The others are projects with one workflow, but their address does not say so.
   const { kind } = project.data;
-  const address = kind === "project" ? `/projects/${projectId}/${workflow.id}` : `${HOMES[kind].path}/${projectId}`;
+  const home = kind === "inference" ? flowPath : HOMES[kind].path;
+  const address = kind === "project" ? `/projects/${projectId}/${workflow.id}` : `${home}/${projectId}`;
   if (pathname !== address) return <Navigate to={address} replace />;
 
   return (
@@ -83,7 +87,7 @@ export default function Editor() {
 const opening = new Map<string, Promise<Workflow[]>>();
 
 /** A project always has a workflow to show. */
-function openWorkflows(pid: string): Promise<Workflow[]> {
+function openWorkflows(api: Api, pid: string): Promise<Workflow[]> {
   const open = async () => {
     const all = await api.workflows(pid);
     return all.length ? all : [await api.createWorkflow(pid, "Workflow 1")];
@@ -100,6 +104,7 @@ function Bench(props: {
   workflows: Workflow[];
   catalog: Component[];
 }) {
+  const api = useApi();
   const { workflow, catalog, project } = props;
   const isSubflow = project.kind === "subflow";
   const isInference = project.kind === "inference";
@@ -109,8 +114,10 @@ function Bench(props: {
   const runPlace = useRunPlace(pid);
   const store = useWorkflow(pid, wid, runPlace.place);
   const { add, nodes, running, start } = store;
-  const { canRun, canServe } = useAccount();
+  const { canRun, canServe, isLocal } = useAccount();
   const hasEndpoint = isInference && canServe;
+  const { path: flowPath, isHere } = useFlowPlace();
+  const onServer = isInference && isLocal && !isHere;
   const [search] = useSearchParams();
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */
@@ -295,6 +302,7 @@ function Bench(props: {
             {project.name}
           </strong>
           {home.mark && <span className="subflow-mark">{home.mark}</span>}
+          {onServer && <span className="subflow-mark">On the server</span>}
           {!isInference && <SyncMark project={project} />}
           <div className="header-end">
             <RunsBell />
@@ -310,7 +318,7 @@ function Bench(props: {
                 const current = at === (onPage ? `?tab=${page}` : "") ? "page" : undefined;
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
-                    <Link to={`${home.path}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
+                    <Link to={`${flowPath}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
                       {name}
                     </Link>
                   </div>

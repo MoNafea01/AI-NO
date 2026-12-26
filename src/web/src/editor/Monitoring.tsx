@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { api, type Bar, type Counts, type Monitoring } from "../api";
+import { type Bar, type Counts, type Monitoring } from "../api";
+import { useApi } from "../where";
 import { formatValue } from "../graph";
 import { answersOf, changesOf, countText, furthest, PERIODS, shareIn, shareText, timeText, whenText } from "../monitoring";
 import { errorText } from "../ui";
@@ -17,6 +18,7 @@ const percent = (value: number | null) => (value === null ? "–" : `${Math.roun
 
 /** How an endpoint does: how much it is asked, how fast it is, and what it answers. */
 export function MonitoringPage({ id }: { id: string }) {
+  const api = useApi();
   const [hours, setHours] = useState(24);
   const { data, error } = useQuery({
     queryKey: ["monitoring", id, hours],

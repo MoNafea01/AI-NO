@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type ApiNode, type ImageClass, type SmallImage } from "../api";
+import { type ApiNode, type ImageClass, type SmallImage } from "../api";
+import { useApi } from "../where";
 import { imagesText, unevenText } from "../images";
 import { errorText } from "../ui";
 
@@ -18,6 +19,7 @@ export function ViewImages({ node }: { node: ApiNode }) {
 }
 
 function ImagesDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) {
+  const api = useApi();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [chosen, setChosen] = useState<ImageClass>();
@@ -90,6 +92,7 @@ function ImagesDialog({ node, onClose }: { node: ApiNode; onClose: () => void })
 }
 
 function OneClass({ node, file, of, onBack }: { node: ApiNode; file: string; of: ImageClass; onBack: () => void }) {
+  const api = useApi();
   const pages = useInfiniteQuery({
     queryKey: ["images", node.id, file, of.name],
     queryFn: ({ pageParam }) => api.imagesOf(node.id, of.name, pageParam),

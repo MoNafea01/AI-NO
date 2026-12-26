@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type ApiNode, type TableColumn } from "../api";
+import { type ApiNode, type TableColumn } from "../api";
+import { useApi } from "../where";
 import { allDifferent, missingText, othersText, rangeText, short, tableText } from "../table";
 import { errorText } from "../ui";
 
@@ -20,6 +21,7 @@ export function ViewTable({ node }: { node: ApiNode }) {
 }
 
 function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) {
+  const api = useApi();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const file = String(node.params?.dataset_path ?? "");

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { api, ApiError, type Level, type Place, type Saved } from "../api";
+import { type Api, ApiError, type Level, type Place, type Saved } from "../api";
+import { useApi } from "../where";
 import { carries, isFullPath, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "../ui";
 import { dragged, type NewNode } from "./dnd";
@@ -13,7 +14,7 @@ export const LEVELS: Record<Level, string> = {
 const ORDER = Object.keys(LEVELS) as Level[];
 
 /** What a workflow can use, or without one, what belongs anywhere in the project. */
-export const savedQuery = (pid: string, wid = "") => ({
+export const savedQuery = (api: Api, pid: string, wid = "") => ({
   queryKey: ["saved", pid, wid],
   queryFn: () => api.saved(pid, wid),
 });
@@ -72,10 +73,11 @@ export function SavedTab(props: {
   onAdd: (item: NewNode) => void;
   onRemove: (item: NewNode) => void;
 }) {
+  const api = useApi();
   const { pid, wid, onAdd, onRemove } = props;
   const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: !props.isSubflow });
   const published = props.isSubflow ? [] : (subflows.data ?? []).filter((f) => f.version);
-  const saved = useQuery(savedQuery(pid, wid));
+  const saved = useQuery(savedQuery(api, pid, wid));
   const queryClient = useQueryClient();
   const toast = useToast();
   const [dialog, setDialog] = useState<{ kind: "move" | "copy"; item: Saved } | null>(null);
@@ -195,6 +197,7 @@ function PlaceDialog(props: {
   onClose: () => void;
   onDone: () => Promise<unknown>;
 }) {
+  const api = useApi();
   const { item, here } = props;
   const [refused, setRefused] = useState(false);
   const copying = props.copying || refused;
@@ -232,7 +235,8 @@ export const placeNames = (places: Saved["used_in"]) =>
  * it, unless the user clears the checkbox and says how far up to move them.
  */
 export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
-  const list = useQuery({ ...savedQuery(pid, wid), staleTime: 0 });
+  const api = useApi();
+  const list = useQuery({ ...savedQuery(api, pid, wid), staleTime: 0 });
   const ofHere = (all: Saved[]) => all.filter((s) => (wid ? s.level === "workflow" : s.level !== "user"));
   const items = ofHere(list.data ?? []);
   const [deleting, setDeleting] = useState(true);

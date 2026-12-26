@@ -44,6 +44,7 @@ class SyncState(BaseSchema):
     deleted: list[Id]
     compute: ComputeResponse  # what runs of the server can use
     can_run: bool  # whether it runs workflows at all
+    can_serve: bool  # whether inference flows can be published there
 
 
 class SyncedDesign(BaseSchema):
@@ -148,6 +149,7 @@ async def list_synced(
         "deleted": await store.deleted_projects(db, user["id"]),
         "compute": compute,
         "can_run": settings.can_run,
+        "can_serve": settings.can_serve,
     }
 
 

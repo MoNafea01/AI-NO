@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useRef, useState } from "react";
 import { useAccount } from "../App";
-import { api, ApiError, type Component, type Project } from "../api";
+import { ApiError, type Component, type Project } from "../api";
+import { useApi } from "../where";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
 import { errorText, FormDialog, Menu, sizeText, useToast } from "../ui";
 import { DRAG_TYPE, dragged, type NewNode } from "./dnd";
@@ -184,6 +185,7 @@ function Nodes({ components, titles, onAdd }: {
 }
 
 function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (item: NewNode) => void }) {
+  const api = useApi();
   const { pid, onAdd, onRemove } = props;
   const { canUpload } = useAccount();
   const files = useQuery({ queryKey: ["files", pid], queryFn: () => api.files(pid), enabled: canUpload });

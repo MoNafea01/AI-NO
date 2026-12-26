@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type ApiNode } from "../api";
+import { type ApiNode } from "../api";
+import { useApi } from "../where";
 import { isSubflow, nodeTitle } from "../graph";
 import { ProjectFields } from "../Projects";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -14,6 +15,7 @@ export function SelectionInspector(props: {
   inSubflow: boolean;
   onShow: (id: string) => void;
 }) {
+  const api = useApi();
   const { nodes, store } = props;
   const [saving, setSaving] = useState(false);
   const queryClient = useQueryClient();
@@ -83,6 +85,7 @@ export function SelectionInspector(props: {
 
 /** What the subflow would take and give, with the reason for each. */
 function FuturePortList({ ids, store }: { ids: string[]; store: WorkflowStore }) {
+  const api = useApi();
   const { data, error } = useQuery({
     queryKey: ["future-ports", store.wid, ids],
     queryFn: async () => {

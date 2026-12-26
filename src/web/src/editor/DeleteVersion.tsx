@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type SubflowVersion } from "../api";
+import { type SubflowVersion } from "../api";
+import { useApi } from "../where";
 import { errorText, FormDialog, useToast } from "../ui";
 
 /** Deletes a published version, unless a workflow uses it. */
@@ -11,6 +12,7 @@ export function DeleteVersion(props: {
   only: boolean;
   onClose: () => void;
 }) {
+  const api = useApi();
   const { id, version, onClose } = props;
   const queryClient = useQueryClient();
   const toast = useToast();

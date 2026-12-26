@@ -9,6 +9,7 @@ import { Subflows } from "./Subflows";
 import { RunsWatcher } from "./Notifications";
 import { Projects } from "./Projects";
 import { ServerWatcher, SyncWatcher } from "./Sync";
+import { OnServer, SERVER_FLOWS } from "./where";
 import { UpdateNotice } from "./Updates";
 
 const Editor = lazy(() => import("./editor/Editor"));
@@ -90,6 +91,7 @@ export function App() {
           <Route path="/subflows/:projectId" element={<Editor />} />
           {canServe && <Route path="/inference" element={<Inference />} />}
           {canServe && <Route path="/inference/:projectId" element={<Editor />} />}
+          {!isCloud && <Route path={`${SERVER_FLOWS}/:projectId`} element={<OnServer><Editor /></OnServer>} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

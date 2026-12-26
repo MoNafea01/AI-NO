@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
+import { ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
+import { useApi } from "../where";
 import { timeText } from "../graph";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
 import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
@@ -30,6 +31,7 @@ export function History(props: {
   onClose: () => void;
   onShowNode: (id: string) => void;
 }) {
+  const api = useApi();
   const { store, subflow, onClose } = props;
   const { pid, wid, place } = store;
   const [opened, setOpened] = useState<string | null>(null);

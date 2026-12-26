@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  api, type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Params, type Run, type RunPlace, type Snapshot,
-} from "../api";
+import { type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Params, type Run, type RunPlace, type Snapshot } from "../api";
+import { useApi } from "../where";
 import { Edits } from "../edits";
 import {
   type Connection, connections, hasOutput, inputLayout, isMarked, layouts, lookOf, nodeTitle, outputLayout, savedName, whyNot, withoutRefs, withRun,
@@ -46,6 +45,7 @@ const marking = (node: ApiNode, input: string, on: boolean): string[] => [
  * single copy of them.
  */
 export function useWorkflow(pid: string, wid: string, place: RunPlace) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   const key = useMemo(() => ["nodes", wid], [wid]);
@@ -573,6 +573,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
           },
           controller.signal,
           place,
+          api,
         );
       } catch (e) {
         toast(errorText(e), { tone: "bad" });

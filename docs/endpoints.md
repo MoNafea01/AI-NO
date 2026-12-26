@@ -213,8 +213,10 @@ a container, `serving`, with the same process for the models:
 - All models share a process. One that hangs or crashes it interrupts the others for as long as it takes to start again.
 - A server without PyTorch or a worker, such as the one on Vercel, has none of this and does not show it.
 
-Publishing on the server from AI-NO on the user's computer is the next step. Sending a model that was trained on the
-computer comes after it, and needs a file format that cannot run code when it is opened.
+The app on the user's computer shows the flows of the server too, first in the Inference tab, and everything about them can be
+done from there: they stay on the server, and the app only passes on what the page asks. A result that is on the server
+becomes a flow on the server. A model that was trained on this computer is used on this computer: sending it to the server is
+the next step, and needs a file format that cannot run code when it is opened.
 
 ## Storage
 

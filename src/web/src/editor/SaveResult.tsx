@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, ApiError, type Level, type Place, type RunPlace } from "../api";
+import { ApiError, type Level, type Place, type RunPlace } from "../api";
+import { useApi } from "../where";
 import { type Port, portLabel } from "../graph";
 import { errorText, FormDialog, saveBlob, useToast } from "../ui";
 import { LevelField, NameField } from "./Saved";
@@ -24,6 +25,7 @@ function OutputField({ ports, all }: { ports: Port[]; all?: string }) {
 
 /** Downloads a node's result to the computer of whoever looks at the page, also from a server. */
 export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string; title: string; ports: Port[]; place: RunPlace }) {
+  const api = useApi();
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -70,6 +72,7 @@ export function SaveResult(props: {
   here: Omit<Place, "level">;
   onClose: () => void;
 }) {
+  const api = useApi();
   const { ports } = props;
   const [name, setName] = useState(props.title);
   // The name and level that were refused, but can be replaced.

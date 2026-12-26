@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, type Workflow } from "../api";
+import { type Workflow } from "../api";
+import { useApi } from "../where";
 import { FormDialog, Menu } from "../ui";
 import { useSavedFate } from "./Saved";
 
 export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; workflows: Workflow[] }) {
+  const api = useApi();
   const pid = workflow.project_id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -112,6 +114,7 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
 }
 
 function DeleteWorkflow(props: { target: Workflow; onClose: () => void; onDeleted: () => Promise<unknown> }) {
+  const api = useApi();
   const { target } = props;
   const saved = useSavedFate(target.project_id, target.id);
   return (

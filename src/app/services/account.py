@@ -79,6 +79,14 @@ def _reason(answer: bytes) -> str | None:
         return None
 
 
+def _says_why(answer: bytes) -> bool:
+    """Whether AI-NO itself refused, and not something in front of it."""
+    try:
+        return "detail" in json.loads(answer)
+    except (ValueError, TypeError):
+        return False
+
+
 class AccountLink:
     def __init__(self):
         self._lock = threading.RLock()  # a refresh token works once
@@ -199,6 +207,30 @@ class AccountLink:
             return status, {"detail": "This project is too large for the server"}
         return status, self._parsed(answer)
 
+    def pass_on(self, who: tuple[str, str], method: str, path: str, body, content_type: str | None):
+        """``(status, headers, answer)`` to what the open file ``body`` has, all of it as it is."""
+        size = body.seek(0, os.SEEK_END)
+        given = {}
+
+        def send(auth: dict):
+            body.seek(0)
+            if size:
+                auth |= {"Content-Length": str(size)}
+                auth |= {"Content-Type": content_type or "application/octet-stream"}
+            given.clear()
+            return self._open(
+                method, path, body if size else None, auth, timeout=_LONG, given=given
+            )
+
+        status, answer = self._as(who, send)
+        if status >= 400 and not _says_why(answer):
+            text = (
+                "This is too large for the server" if status == 413 else "The server refused this"
+            )
+            answer = json.dumps({"detail": text}).encode()
+            given["content-type"] = "application/json"
+        return status, given, answer
+
     def upload(self, who: tuple[str, str], path: str, file: str):
         """Send a file as a form does, piece by piece; answers like :meth:`request`."""
         name, size = os.path.basename(file), os.path.getsize(file)
@@ -296,7 +328,12 @@ class AccountLink:
         headers: dict,
         timeout=30,
         read=lambda answer: answer.read(),
+        given: dict | None = None,
     ) -> tuple[int, bytes]:
+        """``given`` gets the headers of the answer, in small letters.
+
+        With it, a 5xx that says why is an answer too.
+        """
         self._require_online()
         if not _is_safe(self._url):
             raise AccountError(f"{self._url} is not a safe address: it has to start with https://")
@@ -305,13 +342,18 @@ class AccountLink:
         try:
             with urllib.request.urlopen(request, timeout=timeout) as answer:
                 self._version = answer.headers.get("X-API-Version")
+                if given is not None:
+                    given.update((k.lower(), v) for k, v in answer.headers.items())
                 return answer.status, read(answer)
         except urllib.error.HTTPError as e:
             if e.code == 429:
                 raise AccountError("Too many tries. Wait a minute and try again", 429) from None
-            if e.code >= 500:
+            said = e.read()
+            if e.code >= 500 and (given is None or not _says_why(said)):
                 raise _OfflineError() from None
-            return e.code, e.read()
+            if given is not None:
+                given.update((k.lower(), v) for k, v in e.headers.items())
+            return e.code, said
         except (OSError, http.client.HTTPException):
             raise _OfflineError() from None
 

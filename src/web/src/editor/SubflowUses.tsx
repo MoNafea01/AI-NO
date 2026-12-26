@@ -1,7 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, type CutConnection, type LostParams } from "../api";
+import { type CutConnection, type LostParams } from "../api";
+import { useApi } from "../where";
 import { portLabel } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 
@@ -48,6 +49,7 @@ export function LostList({ lost }: { lost: LostParams[] }) {
 
 /** On a subflow's page: where it is used, and moving all of those to the latest version. */
 export function SubflowUses({ id }: { id: string }) {
+  const api = useApi();
   const [open, setOpen] = useState(false);
   const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
   if (!uses.data?.length) return null;
@@ -62,6 +64,7 @@ export function SubflowUses({ id }: { id: string }) {
 }
 
 function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });

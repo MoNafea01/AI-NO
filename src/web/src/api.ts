@@ -446,6 +446,8 @@ export interface Sync {
   server_compute: Compute | null;
   /** Workflows can be run there. */
   server_runs: boolean;
+  /** Inference flows can be published there. */
+  server_serves: boolean;
 }
 export type SyncChoice = "here" | "server" | "both";
 
@@ -763,7 +765,7 @@ async function renewSession(): Promise<boolean> {
   return true;
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
+async function fetchFrom(path: string, init: RequestInit = {}): Promise<Response> {
   const attempt = async () => {
     const headers = new Headers(init.headers);
     const tokens = session.get();
@@ -791,8 +793,8 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
   return response;
 }
 
-async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await send(path, {
+async function jsonFrom<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetchFrom(path, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -804,270 +806,282 @@ const sentImage = (image: File) => ({ method: "POST", body: image, headers: { "C
 
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
 
-export const api = {
-  compute: () => json<Compute>("GET", "/compute/"),
-  device: (place: RunPlace) => json<{ device: Device }>("GET", `${at(place)}/compute/device`),
-  setDevice: (device: Device, place: RunPlace) => json<{ device: Device }>("PUT", `${at(place)}/compute/device`, { device }),
-  account: () => json<Me>("GET", "/account/"),
-  accountName: (name: AccountName) => json<Me>("PUT", "/account/name", name),
-  accountPassword: (values: ChangePassword) => json<Me>("PUT", "/account/password", values),
-  accountRecovery: (values: ChangeRecovery) => json<Me>("PUT", "/account/recovery", values),
-  me: () => json<Me>("GET", "/auth/me"),
-  setMe: (name: AccountName) => json<Me>("PUT", "/auth/me", name),
-  accountSignIn: (email: string, password: string) =>
-    json<Me>("POST", "/account/sign-in", { email, password }),
-  accountSignUp: (account: NewAccount) => json<Me>("POST", "/account/sign-up", account),
-  accountQuestion: (email: string) => json<{ question: string }>("POST", "/account/recovery-question", { email }),
-  accountReset: (email: string, answer: string, password: string) =>
-    json<Me>("POST", "/account/reset-password", { email, answer, password }),
-  workOffline: (on: boolean) => json<Me>("PUT", "/account/offline", { on }),
-  accountSignOut: () => json<Me>("POST", "/account/sign-out"),
-  sync: () => json<Sync>("GET", "/sync/"),
-  syncNow: () => json("POST", "/sync/now"),
-  switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
-  syncNew: (on: boolean) => json<Sync>("PUT", "/sync/", { on }),
-  syncAll: () => json<Sync>("POST", "/sync/all"),
-  /** Leaves a project to the account that has it, and syncs a copy with this one. */
-  syncCopy: (id: string) => json<Sync>("POST", `/sync/${id}/copy`),
-  resolveSync: (id: string, keep: SyncChoice) => json<Sync>("POST", `/sync/${id}/resolve`, { keep }),
-  installation: () => json<Installation>("GET", "/installation/"),
-  /** Installs a version in the background, or removes the one there is. */
-  setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),
-  cancelTorch: () => json<Installation>("DELETE", "/installation/torch/download"),
-  checkForUpdate: () => json<Installation>("POST", "/installation/update/check"),
-  downloadUpdate: () => json<Installation>("POST", "/installation/update/download"),
-  cancelUpdate: () => json<Installation>("DELETE", "/installation/update/download"),
-  /** AI-NO closes, and opens again as the new version. */
-  installUpdate: () => json<Installation>("POST", "/installation/update/install"),
-  quit: () => json("POST", "/installation/quit"),
-  health: () => json<{ mode: "local" | "cloud"; version: string; build: string; can_run: boolean; can_serve: boolean; can_upload: boolean }>("GET", "/health"),
+/**
+ * Everything the pages ask for. `prefix` is put in front of each path: with "/on-server" the same calls
+ * are about the inference flows that are on the server, see `useApi`.
+ */
+const calls = (prefix: string) => {
+  const send = (path: string, init?: RequestInit) => fetchFrom(prefix + path, init);
+  const json = <T,>(method: string, path: string, body?: unknown) => jsonFrom<T>(method, prefix + path, body);
+  return {
+    compute: () => json<Compute>("GET", "/compute/"),
+    device: (place: RunPlace) => json<{ device: Device }>("GET", `${at(place)}/compute/device`),
+    setDevice: (device: Device, place: RunPlace) => json<{ device: Device }>("PUT", `${at(place)}/compute/device`, { device }),
+    account: () => json<Me>("GET", "/account/"),
+    accountName: (name: AccountName) => json<Me>("PUT", "/account/name", name),
+    accountPassword: (values: ChangePassword) => json<Me>("PUT", "/account/password", values),
+    accountRecovery: (values: ChangeRecovery) => json<Me>("PUT", "/account/recovery", values),
+    me: () => json<Me>("GET", "/auth/me"),
+    setMe: (name: AccountName) => json<Me>("PUT", "/auth/me", name),
+    accountSignIn: (email: string, password: string) =>
+      json<Me>("POST", "/account/sign-in", { email, password }),
+    accountSignUp: (account: NewAccount) => json<Me>("POST", "/account/sign-up", account),
+    accountQuestion: (email: string) => json<{ question: string }>("POST", "/account/recovery-question", { email }),
+    accountReset: (email: string, answer: string, password: string) =>
+      json<Me>("POST", "/account/reset-password", { email, answer, password }),
+    workOffline: (on: boolean) => json<Me>("PUT", "/account/offline", { on }),
+    accountSignOut: () => json<Me>("POST", "/account/sign-out"),
+    sync: () => json<Sync>("GET", "/sync/"),
+    syncNow: () => json("POST", "/sync/now"),
+    switchSync: (id: string, on: boolean) => json<Sync>("PUT", `/sync/${id}`, { on }),
+    syncNew: (on: boolean) => json<Sync>("PUT", "/sync/", { on }),
+    syncAll: () => json<Sync>("POST", "/sync/all"),
+    /** Leaves a project to the account that has it, and syncs a copy with this one. */
+    syncCopy: (id: string) => json<Sync>("POST", `/sync/${id}/copy`),
+    resolveSync: (id: string, keep: SyncChoice) => json<Sync>("POST", `/sync/${id}/resolve`, { keep }),
+    installation: () => json<Installation>("GET", "/installation/"),
+    /** Installs a version in the background, or removes the one there is. */
+    setTorch: (version: Torch["version"]) => json<Installation>("PUT", "/installation/torch", { version }),
+    cancelTorch: () => json<Installation>("DELETE", "/installation/torch/download"),
+    checkForUpdate: () => json<Installation>("POST", "/installation/update/check"),
+    downloadUpdate: () => json<Installation>("POST", "/installation/update/download"),
+    cancelUpdate: () => json<Installation>("DELETE", "/installation/update/download"),
+    /** AI-NO closes, and opens again as the new version. */
+    installUpdate: () => json<Installation>("POST", "/installation/update/install"),
+    quit: () => json("POST", "/installation/quit"),
+    health: () => json<{ mode: "local" | "cloud"; version: string; build: string; can_run: boolean; can_serve: boolean; can_upload: boolean }>("GET", "/health"),
 
-  async login(email: string, password: string) {
-    const body = new URLSearchParams({ username: email, password });
-    session.set(await (await send("/auth/login", { method: "POST", body })).json());
-  },
-  register: (account: NewAccount) => json("POST", "/auth/register", account),
-  recoveryQuestion: (email: string) => json<{ question: string }>("POST", "/auth/recovery/question", { email }),
-  resetPassword: (email: string, answer: string, password: string) =>
-    json("POST", "/auth/recovery/reset", { email, answer, password }),
-  /** Every other device is signed out; this one goes on with new tokens. */
-  async changePassword(values: ChangePassword) {
-    session.set(await (await send("/auth/password", { method: "PUT", body: JSON.stringify(values) })).json());
-  },
-  changeRecovery: (values: ChangeRecovery) => json("PUT", "/auth/recovery", values),
-  async logout() {
-    const tokens = session.get();
-    if (tokens) {
-      await json("POST", "/auth/logout", { refresh_token: tokens.refresh_token }).catch(() => {});
-    }
-    session.set(null);
-  },
+    async login(email: string, password: string) {
+      const body = new URLSearchParams({ username: email, password });
+      session.set(await (await send("/auth/login", { method: "POST", body })).json());
+    },
+    register: (account: NewAccount) => json("POST", "/auth/register", account),
+    recoveryQuestion: (email: string) => json<{ question: string }>("POST", "/auth/recovery/question", { email }),
+    resetPassword: (email: string, answer: string, password: string) =>
+      json("POST", "/auth/recovery/reset", { email, answer, password }),
+    /** Every other device is signed out; this one goes on with new tokens. */
+    async changePassword(values: ChangePassword) {
+      session.set(await (await send("/auth/password", { method: "PUT", body: JSON.stringify(values) })).json());
+    },
+    changeRecovery: (values: ChangeRecovery) => json("PUT", "/auth/recovery", values),
+    async logout() {
+      const tokens = session.get();
+      if (tokens) {
+        await json("POST", "/auth/logout", { refresh_token: tokens.refresh_token }).catch(() => {});
+      }
+      session.set(null);
+    },
 
-  /** On a server: a text for each project that is another one after a change. */
-  changes: () => json<Record<string, string>>("GET", "/sync/changes"),
-  components: () => json<Component[]>("GET", "/components/"),
+    /** On a server: a text for each project that is another one after a change. */
+    changes: () => json<Record<string, string>>("GET", "/sync/changes"),
+    components: () => json<Component[]>("GET", "/components/"),
 
-  projects: () => json<ListedProject[]>("GET", "/projects/?limit=1000"),
-  project: (id: string) => json<Project>("GET", `/projects/${id}`),
-  projectNodes: (id: string) => json<ApiNode[]>("GET", `/nodes/${query({ project_id: id })}`),
-  createProject: (name: string, description = "") =>
-    json<Project>("POST", "/projects/", { name, description }),
-  updateProject: (id: string, patch: { name?: string; description?: string }) =>
-    json<Project>("PUT", `/projects/${id}`, patch),
-  /** What is saved in it is deleted too, unless it moves up to the level `keep`. */
-  deleteProject: (id: string, keep?: Level) =>
-    json("DELETE", `/projects/${id}${keep ? query({ keep_saved: keep }) : ""}`),
-  exportProject: async (id: string) =>
-    (await send("/io/export-project", {
-      method: "POST",
-      body: JSON.stringify({ project_id: id, format: "json" }),
-    })).blob(),
-  importProject: (data: unknown, name: string) =>
-    json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
+    projects: () => json<ListedProject[]>("GET", "/projects/?limit=1000"),
+    project: (id: string) => json<Project>("GET", `/projects/${id}`),
+    projectNodes: (id: string) => json<ApiNode[]>("GET", `/nodes/${query({ project_id: id })}`),
+    createProject: (name: string, description = "") =>
+      json<Project>("POST", "/projects/", { name, description }),
+    updateProject: (id: string, patch: { name?: string; description?: string }) =>
+      json<Project>("PUT", `/projects/${id}`, patch),
+    /** What is saved in it is deleted too, unless it moves up to the level `keep`. */
+    deleteProject: (id: string, keep?: Level) =>
+      json("DELETE", `/projects/${id}${keep ? query({ keep_saved: keep }) : ""}`),
+    exportProject: async (id: string) =>
+      (await send("/io/export-project", {
+        method: "POST",
+        body: JSON.stringify({ project_id: id, format: "json" }),
+      })).blob(),
+    importProject: (data: unknown, name: string) =>
+      json<{ project_id: string }>("POST", "/io/import-project", { data, name }),
 
-  inferenceFlows: () => json<InferenceFlow[]>("GET", "/inference/"),
-  createInference: (name: string, description = "") => json<Project>("POST", "/inference/", { name, description }),
-  inferenceDraft: (pid: string, wid: string, node_id: string) =>
-    json<InferenceDraft>("POST", `/inference/from-training/preview${query({ project_id: pid, workflow_id: wid })}`, { node_id }),
-  inferenceFromTraining: (pid: string, wid: string, node_id: string, name: string) =>
-    json<Project>("POST", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, name }),
-  /** Gives a flow made here before what was trained since. */
-  updateInference: (pid: string, wid: string, node_id: string, flow_id: string) =>
-    json<Project>("PUT", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
-  /** What publishing it now would say. It tries the flow, which can take some seconds. */
-  checkInference: (id: string) => json<InferenceCheck>("GET", `/inference/${id}/check`),
-  publishInference: (id: string, note: string, anyway: boolean) =>
-    json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
-  inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
-  tryInferenceVersion: (id: string, number: number) => json<InferenceVersion>("POST", `/inference/${id}/versions/${number}/try`),
-  openInferenceVersion: (id: string, number: number) => json("POST", `/inference/${id}/versions/${number}/open`),
-  deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
-  /** What the model of a flow can answer, if it classifies, and the names in its training data. */
-  examples: (id: string) => json<Example[]>("GET", `/inference/${id}/examples`),
-  tryExamples: (id: string) => json<Tried>("GET", `/inference/${id}/examples/tried`),
-  /** From the file that a Data Loader is set to read. */
-  imageClasses: (node: string) => json<ImageClasses>("GET", `/nodes/${node}/images`),
-  imagesOf: (node: string, of: string, start: number) =>
-    json<{ count: number; images: SmallImage[] }>("GET", `/nodes/${node}/images?${new URLSearchParams({ of, start: String(start) })}`),
-  table: (node: string) => json<TableSummary>("GET", `/nodes/${node}/table`),
-  tableRows: (node: string, start: number) => json<(string | null)[][]>("GET", `/nodes/${node}/table/rows?start=${start}`),
-  exampleImage: async (id: string, example: string): Promise<Blob> =>
-    (await send(`/inference/${id}/examples/${example}/image`)).blob(),
-  addExamples: async (id: string, file: File, answer: string): Promise<Added> => {
-    const body = new FormData();
-    body.append("file", file);
-    return (await send(`/inference/${id}/examples${query({ answer })}`, { method: "POST", body })).json();
-  },
-  /** Those that the training kept apart from the model. */
-  addHeldOut: (id: string) => json<Added>("POST", `/inference/${id}/examples/held-out`),
-  /** What the version in use can answer with; null if it gives numbers. */
-  rightAnswers: (id: string) => json<{ classes: string[] | null }>("GET", `/inference/${id}/examples/answers`),
-  /** What was sent to the endpoint, and the answer that is right. */
-  addTriedExample: async (id: string, sent: Cell[] | File, answer: string): Promise<Added> => {
-    const body = new FormData();
-    body.append("answer", answer);
-    if (sent instanceof File) body.append("file", sent);
-    else body.append("row", JSON.stringify(sent));
-    return (await send(`/inference/${id}/examples/one`, { method: "POST", body })).json();
-  },
-  deleteExample: (id: string, example: string) => json("DELETE", `/inference/${id}/examples/${example}`),
-  deleteExamples: (id: string) => json("DELETE", `/inference/${id}/examples`),
-  inferenceClasses: (id: string) => json<Record<string, string>>("GET", `/inference/${id}/classes`),
-  endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
-  /** A new flow from a version, published at once, so it has an address and a key of its own. */
-  copyInferenceVersion: (id: string, number: number, name: string) =>
-    json<InferenceCopied>("POST", `/inference/${id}/versions/${number}/copy`, { name }),
-  updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
-    json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
-  monitoring: (id: string, hours: number) => json<Monitoring>("GET", `/inference/${id}/endpoint/monitoring?hours=${hours}`),
-  newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
-  tryEndpoint: (id: string, rows: Cell[][]) => json<Predicted>("POST", `/inference/${id}/endpoint/try`, { rows }),
-  /** Sends an image as it is, as a program would. */
-  tryEndpointImage: async (id: string, image: File): Promise<Predicted> =>
-    (await send(`/inference/${id}/endpoint/try`, sentImage(image))).json(),
-  /** The image, made small enough to be kept in the Request. */
-  sampleImage: async (id: string, image: File): Promise<string> =>
-    (await (await send(`/inference/${id}/sample-image`, sentImage(image))).json()).sample,
-  /** What was trained in any project, and saved. */
-  trained: (flow: string) => json<Trained[]>("GET", `/inference/trained${query({ flow_id: flow })}`),
-  /** Makes what a version has a saved result again. */
-  takeTrained: (id: string, version: number, node: string) =>
-    json<{ id: string }>("POST", `/inference/${id}/versions/${version}/trained/${node}`),
-  subflows: () => json<Subflow[]>("GET", "/subflows/"),
-  subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),
-  createSubflow: (name: string, description = "") => json<Subflow>("POST", "/subflows/", { name, description }),
-  copySubflow: (id: string, name: string, description: string, source: SubflowSource) =>
-    json<Subflow>("POST", `/subflows/${id}/copy`, { name, description, ...source }),
-  /** Its "subflow" node, then the nodes in it. */
-  useSubflow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
-    json<ApiNode[]>("POST", `/subflows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
-  /** Make a published subflow of nodes in a workflow, and use it in their place if `replace`. */
-  /** The inputs and outputs that a subflow of these nodes would have, and what each is for. */
-  subflowPorts: (pid: string, wid: string, node_ids: string[]) =>
-    json<FuturePorts>("POST", `/subflows/from-nodes/ports${query({ project_id: pid, workflow_id: wid })}`, { node_ids }),
-  subflowFromNodes: (
-    pid: string,
-    wid: string,
-    body: { name: string; description: string; node_ids: string[]; replace: boolean },
-  ) => json<Subflow & { node_id: string | null }>("POST", `/subflows/from-nodes${query({ project_id: pid, workflow_id: wid })}`, body),
-  subflowUses: (id: string) => json<SubflowUse[]>("GET", `/subflows/${id}/uses`),
-  /** Move every older use to this version; gives the places left out because they are running. */
-  updateSubflowUses: (id: string, version: number) =>
-    json<{ updated: number; running: string[] }>("POST", `/subflows/${id}/update-uses`, { version }),
-  subflowUpdate: (nodeId: string) => json<SubflowUpdate>("GET", `/nodes/${nodeId}/subflow-update`),
-  updateSubflow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/subflow-update`, { version }),
-  /** Turn a subflow in a workflow into ordinary nodes. */
-  unpackSubflow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
-  /** A published version with its nodes. */
-  subflowVersion: (id: string, number: number) =>
-    json<SubflowVersion & { nodes: { id: string; params: Params }[] }>("GET", `/subflows/${id}/versions/${number}`),
-  /** In a used subflow: make parameters that were changed here follow the subflow again. */
-  resetParams: (nodeId: string, params: string[]) => json<ApiNode>("POST", `/nodes/${nodeId}/reset-params`, { params }),
-  deleteVersion: (id: string, number: number) => json("DELETE", `/subflows/${id}/versions/${number}`),
-  publishSubflow: (id: string, note: string, untested: boolean) =>
-    json<SubflowVersion>("POST", `/subflows/${id}/publish`, { note, untested }),
+    inferenceFlows: () => json<InferenceFlow[]>("GET", "/inference/"),
+    createInference: (name: string, description = "") => json<Project>("POST", "/inference/", { name, description }),
+    inferenceDraft: (pid: string, wid: string, node_id: string) =>
+      json<InferenceDraft>("POST", `/inference/from-training/preview${query({ project_id: pid, workflow_id: wid })}`, { node_id }),
+    inferenceFromTraining: (pid: string, wid: string, node_id: string, name: string) =>
+      json<Project>("POST", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, name }),
+    /** Gives a flow made here before what was trained since. */
+    updateInference: (pid: string, wid: string, node_id: string, flow_id: string) =>
+      json<Project>("PUT", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
+    /** What publishing it now would say. It tries the flow, which can take some seconds. */
+    checkInference: (id: string) => json<InferenceCheck>("GET", `/inference/${id}/check`),
+    publishInference: (id: string, note: string, anyway: boolean) =>
+      json<InferencePublished>("POST", `/inference/${id}/publish`, { note, anyway }),
+    inferenceVersions: (id: string) => json<InferenceVersion[]>("GET", `/inference/${id}/versions`),
+    tryInferenceVersion: (id: string, number: number) => json<InferenceVersion>("POST", `/inference/${id}/versions/${number}/try`),
+    openInferenceVersion: (id: string, number: number) => json("POST", `/inference/${id}/versions/${number}/open`),
+    deleteInferenceVersion: (id: string, number: number) => json("DELETE", `/inference/${id}/versions/${number}`),
+    /** What the model of a flow can answer, if it classifies, and the names in its training data. */
+    examples: (id: string) => json<Example[]>("GET", `/inference/${id}/examples`),
+    tryExamples: (id: string) => json<Tried>("GET", `/inference/${id}/examples/tried`),
+    /** From the file that a Data Loader is set to read. */
+    imageClasses: (node: string) => json<ImageClasses>("GET", `/nodes/${node}/images`),
+    imagesOf: (node: string, of: string, start: number) =>
+      json<{ count: number; images: SmallImage[] }>("GET", `/nodes/${node}/images?${new URLSearchParams({ of, start: String(start) })}`),
+    table: (node: string) => json<TableSummary>("GET", `/nodes/${node}/table`),
+    tableRows: (node: string, start: number) => json<(string | null)[][]>("GET", `/nodes/${node}/table/rows?start=${start}`),
+    exampleImage: async (id: string, example: string): Promise<Blob> =>
+      (await send(`/inference/${id}/examples/${example}/image`)).blob(),
+    addExamples: async (id: string, file: File, answer: string): Promise<Added> => {
+      const body = new FormData();
+      body.append("file", file);
+      return (await send(`/inference/${id}/examples${query({ answer })}`, { method: "POST", body })).json();
+    },
+    /** Those that the training kept apart from the model. */
+    addHeldOut: (id: string) => json<Added>("POST", `/inference/${id}/examples/held-out`),
+    /** What the version in use can answer with; null if it gives numbers. */
+    rightAnswers: (id: string) => json<{ classes: string[] | null }>("GET", `/inference/${id}/examples/answers`),
+    /** What was sent to the endpoint, and the answer that is right. */
+    addTriedExample: async (id: string, sent: Cell[] | File, answer: string): Promise<Added> => {
+      const body = new FormData();
+      body.append("answer", answer);
+      if (sent instanceof File) body.append("file", sent);
+      else body.append("row", JSON.stringify(sent));
+      return (await send(`/inference/${id}/examples/one`, { method: "POST", body })).json();
+    },
+    deleteExample: (id: string, example: string) => json("DELETE", `/inference/${id}/examples/${example}`),
+    deleteExamples: (id: string) => json("DELETE", `/inference/${id}/examples`),
+    inferenceClasses: (id: string) => json<Record<string, string>>("GET", `/inference/${id}/classes`),
+    endpoint: (id: string) => json<Endpoint | null>("GET", `/inference/${id}/endpoint`),
+    /** A new flow from a version, published at once, so it has an address and a key of its own. */
+    copyInferenceVersion: (id: string, number: number, name: string) =>
+      json<InferenceCopied>("POST", `/inference/${id}/versions/${number}/copy`, { name }),
+    updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
+      json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
+    monitoring: (id: string, hours: number) => json<Monitoring>("GET", `/inference/${id}/endpoint/monitoring?hours=${hours}`),
+    newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
+    tryEndpoint: (id: string, rows: Cell[][]) => json<Predicted>("POST", `/inference/${id}/endpoint/try`, { rows }),
+    /** Sends an image as it is, as a program would. */
+    tryEndpointImage: async (id: string, image: File): Promise<Predicted> =>
+      (await send(`/inference/${id}/endpoint/try`, sentImage(image))).json(),
+    /** The image, made small enough to be kept in the Request. */
+    sampleImage: async (id: string, image: File): Promise<string> =>
+      (await (await send(`/inference/${id}/sample-image`, sentImage(image))).json()).sample,
+    /** What was trained in any project, and saved. */
+    trained: (flow: string) => json<Trained[]>("GET", `/inference/trained${query({ flow_id: flow })}`),
+    /** Makes what a version has a saved result again. */
+    takeTrained: (id: string, version: number, node: string) =>
+      json<{ id: string }>("POST", `/inference/${id}/versions/${version}/trained/${node}`),
+    subflows: () => json<Subflow[]>("GET", "/subflows/"),
+    subflow: (id: string) => json<SubflowDetails>("GET", `/subflows/${id}`),
+    createSubflow: (name: string, description = "") => json<Subflow>("POST", "/subflows/", { name, description }),
+    copySubflow: (id: string, name: string, description: string, source: SubflowSource) =>
+      json<Subflow>("POST", `/subflows/${id}/copy`, { name, description, ...source }),
+    /** Its "subflow" node, then the nodes in it. */
+    useSubflow: (id: string, pid: string, wid: string, place: { version?: number; location_x: number; location_y: number }) =>
+      json<ApiNode[]>("POST", `/subflows/${id}/use${query({ project_id: pid, workflow_id: wid })}`, place),
+    /** Make a published subflow of nodes in a workflow, and use it in their place if `replace`. */
+    /** The inputs and outputs that a subflow of these nodes would have, and what each is for. */
+    subflowPorts: (pid: string, wid: string, node_ids: string[]) =>
+      json<FuturePorts>("POST", `/subflows/from-nodes/ports${query({ project_id: pid, workflow_id: wid })}`, { node_ids }),
+    subflowFromNodes: (
+      pid: string,
+      wid: string,
+      body: { name: string; description: string; node_ids: string[]; replace: boolean },
+    ) => json<Subflow & { node_id: string | null }>("POST", `/subflows/from-nodes${query({ project_id: pid, workflow_id: wid })}`, body),
+    subflowUses: (id: string) => json<SubflowUse[]>("GET", `/subflows/${id}/uses`),
+    /** Move every older use to this version; gives the places left out because they are running. */
+    updateSubflowUses: (id: string, version: number) =>
+      json<{ updated: number; running: string[] }>("POST", `/subflows/${id}/update-uses`, { version }),
+    subflowUpdate: (nodeId: string) => json<SubflowUpdate>("GET", `/nodes/${nodeId}/subflow-update`),
+    updateSubflow: (nodeId: string, version: number) => json("POST", `/nodes/${nodeId}/subflow-update`, { version }),
+    /** Turn a subflow in a workflow into ordinary nodes. */
+    unpackSubflow: (nodeId: string) => json("POST", `/nodes/${nodeId}/unpack`),
+    /** A published version with its nodes. */
+    subflowVersion: (id: string, number: number) =>
+      json<SubflowVersion & { nodes: { id: string; params: Params }[] }>("GET", `/subflows/${id}/versions/${number}`),
+    /** In a used subflow: make parameters that were changed here follow the subflow again. */
+    resetParams: (nodeId: string, params: string[]) => json<ApiNode>("POST", `/nodes/${nodeId}/reset-params`, { params }),
+    deleteVersion: (id: string, number: number) => json("DELETE", `/subflows/${id}/versions/${number}`),
+    publishSubflow: (id: string, note: string, untested: boolean) =>
+      json<SubflowVersion>("POST", `/subflows/${id}/publish`, { note, untested }),
 
-  workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
-  createWorkflow: (pid: string, name: string, description = "") =>
-    json<Workflow>("POST", `/workflows/${pid}/`, { name, description }),
-  updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string; current_version?: number | null }) =>
-    json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
-  cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
-    json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),
-  deleteWorkflow: (pid: string, wid: string, keep?: Level) =>
-    json("DELETE", `/workflows/${pid}/${wid}${keep ? query({ keep_saved: keep }) : ""}`),
+    workflows: (pid: string) => json<Workflow[]>("GET", `/workflows/${pid}/`),
+    createWorkflow: (pid: string, name: string, description = "") =>
+      json<Workflow>("POST", `/workflows/${pid}/`, { name, description }),
+    updateWorkflow: (pid: string, wid: string, patch: { name?: string; description?: string; current_version?: number | null }) =>
+      json<Workflow>("PUT", `/workflows/${pid}/${wid}`, patch),
+    cloneWorkflow: (pid: string, wid: string, name: string, description?: string) =>
+      json<Workflow>("POST", `/workflows/${pid}/${wid}/clone`, { name, description }),
+    deleteWorkflow: (pid: string, wid: string, keep?: Level) =>
+      json("DELETE", `/workflows/${pid}/${wid}${keep ? query({ keep_saved: keep }) : ""}`),
 
-  nodes: (pid: string, wid: string) =>
-    json<ApiNode[]>("GET", `/nodes/${query({ project_id: pid, workflow_id: wid })}`),
-  createNode: (pid: string, wid: string, node: { node_name: string } & NodePatch) =>
-    json<ApiNode>("POST", `/nodes/${query({ project_id: pid, workflow_id: wid })}`, node),
-  /** Save edits of several nodes; those that are gone are missing from the answer. */
-  updateNodes: (pid: string, edits: (NodePatch & { id: string })[]) =>
-    json<{ updated: string[] }>("PUT", `/nodes/${query({ project_id: pid })}`, edits),
-  deleteNode: (id: string) => json("DELETE", `/nodes/${id}`),
+    nodes: (pid: string, wid: string) =>
+      json<ApiNode[]>("GET", `/nodes/${query({ project_id: pid, workflow_id: wid })}`),
+    createNode: (pid: string, wid: string, node: { node_name: string } & NodePatch) =>
+      json<ApiNode>("POST", `/nodes/${query({ project_id: pid, workflow_id: wid })}`, node),
+    /** Save edits of several nodes; those that are gone are missing from the answer. */
+    updateNodes: (pid: string, edits: (NodePatch & { id: string })[]) =>
+      json<{ updated: string[] }>("PUT", `/nodes/${query({ project_id: pid })}`, edits),
+    deleteNode: (id: string) => json("DELETE", `/nodes/${id}`),
 
-  results: (pid: string, wid: string, place: RunPlace) =>
-    json<NodeResult[]>("GET", `${at(place)}/workflows/${pid}/${wid}/results`),
-  /** On the server it can need files that are only here. See `filesNeeded`. */
-  run: (pid: string, wid: string, nodeIds: string[], place: RunPlace, sendFiles = false) =>
-    json<{ run_id: string }>("POST", `${at(place)}/workflows/${pid}/${wid}/run${sendFiles ? "?send_files=true" : ""}`, nodeIds),
-  runs: (pid: string, wid: string, place: RunPlace) =>
-    json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs`),
-  clearRuns: (pid: string, wid: string, only: "all" | "with_errors", place: RunPlace) =>
-    json<{ deleted: number }>("DELETE", `${at(place)}/workflows/${pid}/${wid}/runs${query({ only })}`),
-  recentRuns: (place: RunPlace) => json<{ runs: RecentRun[]; now: string }>("GET", `${at(place)}/workflows/runs/recent`),
-  runDetails: (id: string, place: RunPlace) => json<Run>("GET", `${at(place)}/workflows/runs/${id}`),
-  cancelRun: (id: string, place: RunPlace) => json<{ status: RunStatus }>("POST", `${at(place)}/workflows/runs/${id}/cancel`),
+    results: (pid: string, wid: string, place: RunPlace) =>
+      json<NodeResult[]>("GET", `${at(place)}/workflows/${pid}/${wid}/results`),
+    /** On the server it can need files that are only here. See `filesNeeded`. */
+    run: (pid: string, wid: string, nodeIds: string[], place: RunPlace, sendFiles = false) =>
+      json<{ run_id: string }>("POST", `${at(place)}/workflows/${pid}/${wid}/run${sendFiles ? "?send_files=true" : ""}`, nodeIds),
+    runs: (pid: string, wid: string, place: RunPlace) =>
+      json<RunSummary[]>("GET", `${at(place)}/workflows/${pid}/${wid}/runs`),
+    clearRuns: (pid: string, wid: string, only: "all" | "with_errors", place: RunPlace) =>
+      json<{ deleted: number }>("DELETE", `${at(place)}/workflows/${pid}/${wid}/runs${query({ only })}`),
+    recentRuns: (place: RunPlace) => json<{ runs: RecentRun[]; now: string }>("GET", `${at(place)}/workflows/runs/recent`),
+    runDetails: (id: string, place: RunPlace) => json<Run>("GET", `${at(place)}/workflows/runs/${id}`),
+    cancelRun: (id: string, place: RunPlace) => json<{ status: RunStatus }>("POST", `${at(place)}/workflows/runs/${id}/cancel`),
 
-  snapshots: (pid: string, wid: string) =>
-    json<Snapshot[]>("GET", `/workflows/${pid}/${wid}/snapshots`),
-  saveSnapshot: (pid: string, wid: string, label: string, evictId?: string) =>
-    json<Snapshot>(
-      "POST",
-      `/workflows/${pid}/${wid}/snapshots${query({ label, ...(evictId ? { evict_id: evictId } : {}) })}`,
-    ),
-  restoreSnapshot: (pid: string, wid: string, id: string) =>
-    json("POST", `/workflows/${pid}/${wid}/snapshots/${id}/restore`),
-  deleteSnapshot: (pid: string, wid: string, id: string) =>
-    json("DELETE", `/workflows/${pid}/${wid}/snapshots/${id}`),
+    snapshots: (pid: string, wid: string) =>
+      json<Snapshot[]>("GET", `/workflows/${pid}/${wid}/snapshots`),
+    saveSnapshot: (pid: string, wid: string, label: string, evictId?: string) =>
+      json<Snapshot>(
+        "POST",
+        `/workflows/${pid}/${wid}/snapshots${query({ label, ...(evictId ? { evict_id: evictId } : {}) })}`,
+      ),
+    restoreSnapshot: (pid: string, wid: string, id: string) =>
+      json("POST", `/workflows/${pid}/${wid}/snapshots/${id}/restore`),
+    deleteSnapshot: (pid: string, wid: string, id: string) =>
+      json("DELETE", `/workflows/${pid}/${wid}/snapshots/${id}`),
 
-  saved: (pid: string, wid = "") =>
-    json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
-  /** `node` is an output, as "node_id:key". */
-  /** One output of a node, or several kept together. */
-  saveResult: (place: Place, node: string, ports: string[], name: string, description: string, replace: boolean) =>
-    json<Saved>("POST", "/nodes/saved", { ...place, node, ports, name, description, replace }),
-  moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),
-  copySaved: (id: string, place: Place, name: string) =>
-    json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
-  downloadSaved: async (id: string) => (await send(`/nodes/saved/${id}/download`)).blob(),
-  /** Outputs of a node as a file, and its format: the one that suits the output, or a zip file of several. */
-  downloadResult: async (node: string, ports: string[], place: RunPlace) => {
-    const wanted = new URLSearchParams(ports.map((port) => ["port", port]));
-    const response = await send(`${at(place)}/nodes/${node}/download?${wanted}`);
-    const format = /\.(\w+)"?$/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "bin";
-    return { blob: await response.blob(), format };
-  },
-  deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
-  /** What is in a zip file of outputs on this computer. */
-  outputsIn: (path: string) => json<PortDef[]>("GET", `/folders/outputs${query({ path })}`),
-  folder: (path: string, extensions = "") =>
-    json<Folder>("GET", `/folders/${query({ path, extensions })}`),
+    saved: (pid: string, wid = "") =>
+      json<Saved[]>("GET", `/nodes/saved${query({ project_id: pid, ...(wid ? { workflow_id: wid } : {}) })}`),
+    /** `node` is an output, as "node_id:key". */
+    /** One output of a node, or several kept together. */
+    saveResult: (place: Place, node: string, ports: string[], name: string, description: string, replace: boolean) =>
+      json<Saved>("POST", "/nodes/saved", { ...place, node, ports, name, description, replace }),
+    moveSaved: (id: string, place: Place) => json<Saved>("POST", `/nodes/saved/${id}/move`, place),
+    copySaved: (id: string, place: Place, name: string) =>
+      json<Saved>("POST", `/nodes/saved/${id}/copy`, { ...place, name }),
+    downloadSaved: async (id: string) => (await send(`/nodes/saved/${id}/download`)).blob(),
+    /** Outputs of a node as a file, and its format: the one that suits the output, or a zip file of several. */
+    downloadResult: async (node: string, ports: string[], place: RunPlace) => {
+      const wanted = new URLSearchParams(ports.map((port) => ["port", port]));
+      const response = await send(`${at(place)}/nodes/${node}/download?${wanted}`);
+      const format = /\.(\w+)"?$/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "bin";
+      return { blob: await response.blob(), format };
+    },
+    deleteSaved: (id: string) => json("DELETE", `/nodes/saved/${id}`),
+    /** What is in a zip file of outputs on this computer. */
+    outputsIn: (path: string) => json<PortDef[]>("GET", `/folders/outputs${query({ path })}`),
+    folder: (path: string, extensions = "") =>
+      json<Folder>("GET", `/folders/${query({ path, extensions })}`),
 
-  preferences: () => json<Preferences>("GET", "/preferences/"),
-  savePreferences: (preferences: Preferences) =>
-    json<Preferences>("PUT", "/preferences/", preferences),
+    preferences: () => json<Preferences>("GET", "/preferences/"),
+    savePreferences: (preferences: Preferences) =>
+      json<Preferences>("PUT", "/preferences/", preferences),
 
-  files: (pid: string) => json<DataFile[]>("GET", `/files/${query({ project_id: pid })}`),
-  async uploadFile(pid: string, file: File, overwrite: boolean) {
-    const body = new FormData();
-    body.append("file", file);
-    const path = `/files/${query({ project_id: pid, overwrite: String(overwrite) })}`;
-    return (await (await send(path, { method: "POST", body })).json()) as DataFile;
-  },
-  deleteFile: (pid: string, name: string) =>
-    json("DELETE", `/files/${encodeURIComponent(name)}${query({ project_id: pid })}`),
+    files: (pid: string) => json<DataFile[]>("GET", `/files/${query({ project_id: pid })}`),
+    async uploadFile(pid: string, file: File, overwrite: boolean) {
+      const body = new FormData();
+      body.append("file", file);
+      const path = `/files/${query({ project_id: pid, overwrite: String(overwrite) })}`;
+      return (await (await send(path, { method: "POST", body })).json()) as DataFile;
+    },
+    deleteFile: (pid: string, name: string) =>
+      json("DELETE", `/files/${encodeURIComponent(name)}${query({ project_id: pid })}`),
+  };
 };
+export type Api = ReturnType<typeof calls>;
+export const api = calls("");
+/** For what is only on the server that this computer syncs with. */
+export const serverApi: Api = calls("/on-server");
 
 /** Split a server-sent event stream into messages; returns the unfinished rest. */
 export function readEvents(buffer: string, onData: (data: string) => void): string {
@@ -1089,12 +1103,12 @@ export function readEvents(buffer: string, onData: (data: string) => void): stri
  * reconnecting after a lost connection is all it takes to be up to date again.
  * (`EventSource` cannot send the Authorization header, hence `fetch`.)
  */
-export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal, place: RunPlace) {
+export async function followRun(id: string, onState: (run: Run) => void, signal: AbortSignal, place: RunPlace, api: Api) {
   let finished = false;
   const received = (run: Run) => onState({ ...run, ahead: run.now ? new Date(run.now).getTime() - Date.now() : 0 });
   for (let failures = 0; !finished && !signal.aborted; ) {
     try {
-      if (place === "there") {
+      if (place === "there" || api === serverApi) {
         const run = await api.runDetails(id, place);
         if (signal.aborted) return;
         failures = 0;
@@ -1103,7 +1117,7 @@ export async function followRun(id: string, onState: (run: Run) => void, signal:
         if (!finished) await new Promise((resolve) => setTimeout(resolve, 1000));
         continue;
       }
-      const response = await send(`/workflows/runs/${id}/stream`, { signal });
+      const response = await fetchFrom(`/workflows/runs/${id}/stream`, { signal });
       const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       for (;;) {

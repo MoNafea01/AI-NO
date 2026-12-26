@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type ApiNode, type Trained } from "../api";
+import { type Api, type ApiNode, type Trained } from "../api";
+import { useApi } from "../where";
 import { carries, type Cell, type Column, imageOf, isFullPath, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
 import { whichText } from "../golden";
 import { errorText, Menu } from "../ui";
@@ -9,7 +10,7 @@ import { Section } from "./Section";
 import type { WorkflowStore } from "./useWorkflow";
 
 // Something may have been saved in another flow since the last look.
-export const trainedQuery = (flow: string) => ({ queryKey: ["trained", flow], queryFn: () => api.trained(flow), staleTime: 0 });
+export const trainedQuery = (api: Api, flow: string) => ({ queryKey: ["trained", flow], queryFn: () => api.trained(flow), staleTime: 0 });
 
 const KINDS: [Trained["port_type"], string][] = [
   ["fitted_model", "Models"],
@@ -35,7 +36,8 @@ function NothingTrained() {
 }
 
 function useTrained(flow: string) {
-  const { data, error } = useQuery(trainedQuery(flow));
+  const api = useApi();
+  const { data, error } = useQuery(trainedQuery(api, flow));
   const versions = useQuery({ queryKey: ["inference-versions", flow], queryFn: () => api.inferenceVersions(flow) }).data;
   return { data, error, versions };
 }
@@ -78,6 +80,7 @@ export function TrainedTab(props: { pid: string; onAdd: (item: NewNode) => void;
 
 /** Which trained thing a node holds. */
 export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowStore }) {
+  const api = useApi();
   const { data, error, versions } = useTrained(store.pid);
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState("");
@@ -168,6 +171,7 @@ export function RequestTakes({ node, store }: { node: ApiNode; store: WorkflowSt
 }
 
 function RequestImage(props: { flow: string; column: Column; sample: Cell; save: SaveRequest }) {
+  const api = useApi();
   const { column, sample } = props;
   const [height, width, channels] = column.shape ?? NEW_IMAGE.shape!;
   const [error, setError] = useState("");
@@ -303,6 +307,7 @@ function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: 
 
 /** What the user calls the classes that the model answers with. */
 export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStore }) {
+  const api = useApi();
   const names = (node.params?.names ?? {}) as Record<string, string>;
   const classes = Object.keys(names);
   const [busy, setBusy] = useState(false);

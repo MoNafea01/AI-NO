@@ -87,6 +87,11 @@ npm test                      # Tests of the graph logic
   the server; the page asks for them through the same paths with `/server` in front (`RunPlace` in `web/src/api.ts`), and only
   the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved results are not sent.
   The GPU or CPU there is a choice of the account, apart from the one of this computer (`/server/compute/device`).
+- **Inference flows of the server** (`endpoints/flows_there.py`, `/api/v1/on-server/…`, local edition only): shown in the app
+  when the sync answer says `can_serve`. They are only there and are never synced. The request is passed on as it is, if its
+  path is in `_ALLOWED`: a new call that the pages of a flow make must be added there. `web/src/where.tsx` decides whom these
+  pages ask: inside `<OnServer>`, `useApi()` puts `/on-server` in front of every path. So what is in `editor/` uses `useApi()`,
+  and the imported `api` only for what is always of this computer, such as the components. Their address is `/server/inference/…`.
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
@@ -409,7 +414,7 @@ src/server/            # Not in what users install
     A new node that a request can pass goes in `lineage.STEPS` and `answer._DOES`.
   - It uses saved results of any project. Deleting that project, or its workflow, moves what is used to the level `user`
     (`saved.release`).
-  - They are only on this computer: `store.designs` and `sync._only_here` leave them out, and the web version hides the tab.
+  - They are not synced: each is only where it was made, and `store.designs` and `sync._only_here` leave them out.
 - Nodes that work for their side effect (`node_saver`) have `"outputs": null` in the catalog.
 - A node runs only if every upstream node has `completed`; otherwise it becomes `skipped`
   with the reason in `step.error`. Independent branches keep running.

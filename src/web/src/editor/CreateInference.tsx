@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api } from "../api";
+import { api as here, serverApi } from "../api";
 import { errorText, FormDialog } from "../ui";
+import { SERVER_FLOWS } from "../where";
 import { NameField } from "./Saved";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -17,6 +18,9 @@ export function CreateInference({ nodeId, name, store, onClose }: {
   store: WorkflowStore;
   onClose: () => void;
 }) {
+  // It is made where the results are.
+  const onServer = store.place === "there";
+  const api = onServer ? serverApi : here;
   const [into, setInto] = useState("");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -45,7 +49,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
         for (const key of ["inference", "trained", "nodes", "results", "project-nodes"]) {
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
-        navigate(`/inference/${flow.id}`);
+        navigate(`${onServer ? SERVER_FLOWS : "/inference"}/${flow.id}`);
       }}
     >
       {error && (
@@ -56,7 +60,10 @@ export function CreateInference({ nodeId, name, store, onClose }: {
       {!data && !error && <p className="hint">Following the data back to where it was loaded…</p>}
       {data && (
         <>
-          <p>A flow that uses what was trained here to answer new data. This workflow stays as it is.</p>
+          <p>
+            A flow that uses what was trained {onServer ? "on the server, and is on the server too," : "here"} to answer new
+            data. This workflow stays as it is.
+          </p>
           {data.flows.length > 0 && (
             <label className="field">
               Put it in

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, type Folder, type Level, type PortDef } from "../api";
+import { type Folder, type Level, type PortDef } from "../api";
+import { useApi } from "../where";
 import { useAccount } from "../App";
 import { isFullPath, kindOfFile, kindOfSaved, SAVED_FILES } from "../graph";
 import { errorText, useToast } from "../ui";
@@ -53,11 +54,12 @@ export function SavedPicker(props: {
   outputs: PortDef[];
   onChange: (id: string, path: string, outputs: PortDef[] | null, kind?: string) => void;
 }) {
+  const api = useApi();
   const { value, onChange } = props;
   const toast = useToast();
   const { isLocal } = useAccount();
   const [browsing, setBrowsing] = useState(false);
-  const saved = useQuery(savedQuery(props.pid, props.wid));
+  const saved = useQuery(savedQuery(api, props.pid, props.wid));
   const items = saved.data ?? [];
   const chosen = items.find((s) => s.id === value || (isFullPath(value) && s.path === value));
   const isPath = /[\\/]/.test(value);
@@ -125,6 +127,7 @@ export function SavedPicker(props: {
 
 /** Walks through this computer's folders, to pick one of them or a saved file. */
 function FolderDialog(props: { file?: boolean; start: string; onPick: (path: string) => void; onClose: () => void }) {
+  const api = useApi();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [path, setPath] = useState(props.start);

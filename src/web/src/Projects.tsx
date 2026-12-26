@@ -11,6 +11,7 @@ import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
+import { useApi } from "./where";
 
 const VIEWS = {
   cards: ["Cards", "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z"],
@@ -362,6 +363,7 @@ export function DeleteProject(props: {
   onDeleted: () => void;
   children: ReactNode;
 }) {
+  const api = useApi();
   const { project } = props;
   const queryClient = useQueryClient();
   const { isLocal } = useAccount();

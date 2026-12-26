@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useAccount } from "../App";
 import { api, type Endpoint, type Predicted } from "../api";
+import { useApi, useFlowPlace } from "../where";
 import { type Cell, formatValue, imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -16,16 +17,24 @@ const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
   stopped: { word: "Stopped", look: "" },
 };
 
-// By number: on Windows, a program that asks "localhost" can wait two seconds for each answer.
-const addressOf = (path: string) => window.location.origin.replace("//localhost", "//127.0.0.1") + path;
+/** The whole address of an endpoint: of this page, or of the server that has the flow. */
+function useAddress() {
+  const { isLocal } = useAccount();
+  const { isHere } = useFlowPlace();
+  const server = useQuery({ queryKey: ["account"], queryFn: api.account, enabled: isLocal && !isHere }).data?.server;
+  const place = isLocal && !isHere ? (server ?? "").replace(/\/+$/, "") : window.location.origin;
+  // By number: on Windows, a program that asks "localhost" can wait two seconds for each answer.
+  return (path: string) => place.replace("//localhost", "//127.0.0.1") + path;
+}
 
 /** Which programs can ask, after "Programs" or "programs". */
 function useReach() {
-  return useAccount().isLocal ? " on this computer" : " that reach this server";
+  return useFlowPlace().isHere ? " on this computer" : " that reach the server";
 }
 
 /** Where other programs reach an inference flow, and a way to try that. */
 export function EndpointPage({ id, name, store }: { id: string; name: string; store: WorkflowStore }) {
+  const api = useApi();
   const reach = useReach();
   const { data, error } = useQuery({
     queryKey: ["endpoint", id],
@@ -56,13 +65,15 @@ export function EndpointPage({ id, name, store }: { id: string; name: string; st
 }
 
 function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"rename" | "key" | null>(null);
   const [key, setKey] = useState("");
   const state = STATES[endpoint.state];
-  const { isLocal } = useAccount();
+  const { isHere } = useFlowPlace();
+  const addressOf = useAddress();
 
   async function change(what: { name?: string; running?: boolean }) {
     queryClient.setQueryData(["endpoint", id], await api.updateEndpoint(id, what));
@@ -97,7 +108,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
             {endpoint.problem}
           </p>
         )}
-        <p className="hint">{isLocal ? "It answers programs on this computer, while AI-NO is open." : "It answers programs that reach this server, also while this page is closed."}</p>
+        <p className="hint">{isHere ? "It answers programs on this computer, while AI-NO is open." : "It answers programs that reach the server, also while AI-NO is closed here."}</p>
         <div className="with-action">
           <Copied label="Address" value={addressOf(endpoint.path)} />
           <button className="button quiet" onClick={() => setDialog("rename")}>
@@ -154,6 +165,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
 }
 
 function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
+  const api = useApi();
   const [answer, setAnswer] = useState<{ made: Predicted; sent?: Cell[] | File; ms: number }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -250,6 +262,7 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
 
 /** Keeps what was just tried, with the answer that is right, for the versions to come. */
 function SaveExample({ id, made, sent }: { id: string; made: Predicted; sent: Cell[] | File }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const { data, error: unknown } = useQuery({
     queryKey: ["right-answers", id, made.version],
@@ -310,6 +323,7 @@ function SaveExample({ id, made, sent }: { id: string; made: Predicted; sent: Ce
 }
 
 function Examples({ endpoint }: { endpoint: Endpoint }) {
+  const addressOf = useAddress();
   const [language, setLanguage] = useState<Language>("Python");
   const text = exampleOf(language, addressOf(endpoint.path), endpoint.columns, endpoint.sample);
   const { copied, copy } = useCopy(text);
@@ -341,7 +355,8 @@ export function KeyDialog(props: { title: string; endpoint?: Endpoint; secret: s
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const reach = useReach();
-  const { isLocal } = useAccount();
+  const { isHere } = useFlowPlace();
+  const addressOf = useAddress();
   useEffect(() => ref.current?.showModal(), []);
   return (
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
@@ -350,8 +365,8 @@ export function KeyDialog(props: { title: string; endpoint?: Endpoint; secret: s
         <>
           <p>
             {props.endpoint.running
-              ? `Programs${reach} can now ask this flow for answers${isLocal ? ", while AI-NO is open" : ""}.`
-              : "It is stopped, because you have as many endpoints running as this server allows. Stop another one, then start this one."}
+              ? `Programs${reach} can now ask this flow for answers${isHere ? ", while AI-NO is open" : ""}.`
+              : "It is stopped, because you have as many endpoints running as the server allows. Stop another one, then start this one."}
           </p>
           <Copied label="Address" value={addressOf(props.endpoint.path)} />
         </>

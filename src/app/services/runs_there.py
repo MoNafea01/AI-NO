@@ -54,6 +54,14 @@ class RunsThere:
         who = await self._who()
         return await asyncio.to_thread(self._link.request, who, method, path, body)
 
+    async def pass_on(self, method: str, path: str, body, content_type: str | None):
+        """``(status, headers, answer)`` of the server, to bytes that are sent as they are."""
+        who = await self._who()
+        return await asyncio.to_thread(self._link.pass_on, who, method, path, body, content_type)
+
+    async def send_now(self, project_id: str) -> None:
+        await self._sync.send_now(project_id)
+
     async def download(self, path: str, into) -> tuple[int, str | None]:
         who = await self._who()
         return await asyncio.to_thread(self._link.download, who, path, into)
