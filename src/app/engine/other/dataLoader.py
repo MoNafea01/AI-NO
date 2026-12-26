@@ -1,7 +1,5 @@
 import os
 
-import pandas as pd
-
 from app.core.storage import resolve_dataset_path
 
 from .. import seen
@@ -12,6 +10,7 @@ from ..images import is_image_set, load_images
 from ..progress import progress_report
 from ..repositories import formats
 from ..repositories.execution import EnginePersistence
+from ..table import EXTENSIONS, read_table
 from ..utils import NodeNameHandler, PayloadBuilder
 
 
@@ -103,11 +102,8 @@ class CustomDataLoader(BaseDataLoader):
                 if found.unreadable:
                     self.note += f" ({found.unreadable} could not be read)"
 
-            elif extension in (".csv", ".tsv", ".xlsx"):
-                if extension == ".xlsx":
-                    data = pd.read_excel(path)
-                else:
-                    data = pd.read_csv(path, sep="\t" if extension == ".tsv" else ",")
+            elif extension in EXTENSIONS:
+                data = read_table(path)
                 # The last column is the target, unless it is the only one.
                 names = [str(name) for name in data.columns]
                 if data.shape[1] == 1:

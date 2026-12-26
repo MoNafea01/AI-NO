@@ -281,14 +281,40 @@ async def get_images(
     """
     from app.engine import gallery
 
+    if of is None:
+        return await _look(node, gallery.classes_of)
+    return await _look(node, gallery.images_of, of, start)
+
+
+@nodes_router.get("/{node_pk}/table")
+async def get_table(node_pk: Id, node=Depends(require_node)):
+    """What is in each column of the file that a Data Loader is set to read.
+
+    It comes from the file itself, so the node need not have run.
+    """
+    from app.engine import table
+
+    return await _look(node, table.summary_of)
+
+
+@nodes_router.get("/{node_pk}/table/rows")
+async def get_table_rows(
+    node_pk: Id, start: Annotated[int, Query(ge=0)] = 0, node=Depends(require_node)
+) -> list[list[str | None]]:
+    """A page of the rows of that file, as they are written in it."""
+    from app.engine import table
+
+    return await _look(node, table.rows_of, start)
+
+
+async def _look(node, read, *args):
+    """``read`` the file that a Data Loader is set to read."""
     given = (node.params or {}).get("dataset_path")
     if node.node_name != DATA_LOADER or not given:
-        raise HTTPException(status_code=400, detail="This node does not read images")
+        raise HTTPException(status_code=400, detail="This node does not read a file")
     try:
         path = resolve_dataset_path(str(given), node.project_id)
-        if of is None:
-            return await asyncio.to_thread(gallery.classes_of, path)
-        return await asyncio.to_thread(gallery.images_of, path, of, start)
+        return await asyncio.to_thread(read, path, *args)
     except OSError as exc:
         detail = "The file is missing, or AI-NO may not read it"
         raise HTTPException(status_code=400, detail=detail) from exc
