@@ -2,16 +2,28 @@
 
 They are only there: nothing of them is kept on this computer. What follows the prefix is the same as
 here, so the page opens such a flow with the pages it has, and puts the prefix in front.
+
+``/from-here`` makes one of what was trained on this computer: it is packed, and the server gets a copy.
 """
 
+import asyncio
+import json
+import os
 import re
+from io import BytesIO
 from tempfile import SpooledTemporaryFile
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from app.api.schemas.request import InferenceFromTraining, InferenceSource, InferenceUpdate
+from app.api.schemas.response import InferenceDraftResponse, ProjectResponse
+from app.core.ids import Id
 from app.services.account import AccountError
 from app.services.runs_there import runs_there
 from app.services.sync import SyncError
+
+from ._helpers import engine_call
+from .inference import require_training
 
 flows_there_router = APIRouter(prefix="/on-server", tags=["server"])
 
@@ -39,6 +51,58 @@ def _type_of(said: str) -> str:
     if kind in ("application/json", "image/jpeg", "image/png"):
         return kind
     return "application/octet-stream"
+
+
+async def _asked(path: str, body, content_type: str):
+    try:
+        status, _, answer = await runs_there.pass_on("POST", path, body, content_type)
+    except (AccountError, SyncError) as e:
+        raise HTTPException(e.status, str(e)) from None
+    answer = json.loads(answer or b"null")
+    if status == 404 and answer == {"detail": "Not Found"}:
+        raise HTTPException(
+            404, "The server is an older version, which can't take what is trained here"
+        )
+    if status >= 400:
+        raise HTTPException(status, answer["detail"])
+    return answer
+
+
+@flows_there_router.post("/from-here/preview", response_model=InferenceDraftResponse)
+async def preview_from_here(
+    body: InferenceSource, workflow_id: Id, project=Depends(require_training)
+):
+    """What ``/from-here`` would make and leave out. Sends only which results it is about."""
+    from app.services.inference import sending
+
+    made = await engine_call(sending.preview, project.id, workflow_id, body.node_id)
+    refs = BytesIO(json.dumps(made.pop("refs")).encode())
+    return {**made, "flows": await _asked("/received/flows", refs, "application/json")}
+
+
+async def _send(*what):
+    from app.services.inference import sending
+
+    file = await engine_call(sending.pack, *what)
+    try:
+        with open(file, "rb") as body:
+            return await _asked("/received/", body, "application/zip")
+    finally:
+        await asyncio.to_thread(os.remove, file)
+
+
+@flows_there_router.post("/from-here", response_model=ProjectResponse, status_code=201)
+async def create_from_here(
+    body: InferenceFromTraining, workflow_id: Id, project=Depends(require_training)
+):
+    return await _send(project.id, workflow_id, body.node_id, body.name, body.description)
+
+
+@flows_there_router.put("/from-here", response_model=ProjectResponse)
+async def update_from_here(
+    body: InferenceUpdate, workflow_id: Id, project=Depends(require_training)
+):
+    return await _send(project.id, workflow_id, body.node_id, "", "", body.flow_id)
 
 
 @flows_there_router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

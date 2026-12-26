@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api as here, serverApi } from "../api";
+import { api, serverApi } from "../api";
+import { useSync } from "../Sync";
 import { errorText, FormDialog } from "../ui";
 import { SERVER_FLOWS } from "../where";
 import { NameField } from "./Saved";
@@ -18,17 +19,24 @@ export function CreateInference({ nodeId, name, store, onClose }: {
   store: WorkflowStore;
   onClose: () => void;
 }) {
-  // It is made where the results are.
-  const onServer = store.place === "there";
-  const api = onServer ? serverApi : here;
+  const serverServes = useSync()?.server_serves ?? false;
+  const trainedThere = store.place === "there";
+  // What was trained on the server stays there. The rest goes where the user wants it.
+  const [toServer, setToServer] = useState(serverServes);
+  const onServer = trainedThere || toServer;
+  const calls = trainedThere
+    ? { draft: serverApi.inferenceDraft, create: serverApi.inferenceFromTraining, update: serverApi.updateInference }
+    : toServer
+      ? { draft: api.draftFromHere, create: api.inferenceFromHere, update: api.updateFromHere }
+      : { draft: api.inferenceDraft, create: api.inferenceFromTraining, update: api.updateInference };
   const [into, setInto] = useState("");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data, error } = useQuery({
-    queryKey: ["inference-draft", nodeId],
+    queryKey: ["inference-draft", nodeId, onServer],
     queryFn: async () => {
       await store.settled();
-      return api.inferenceDraft(store.pid, store.wid, nodeId);
+      return calls.draft(store.pid, store.wid, nodeId);
     },
     gcTime: 0,
     retry: false,
@@ -44,14 +52,33 @@ export function CreateInference({ nodeId, name, store, onClose }: {
       onClose={onClose}
       onSubmit={async (values) => {
         const flow = earlier
-          ? await api.updateInference(store.pid, store.wid, nodeId, earlier.id)
-          : await api.inferenceFromTraining(store.pid, store.wid, nodeId, values.name!.trim());
+          ? await calls.update(store.pid, store.wid, nodeId, earlier.id)
+          : await calls.create(store.pid, store.wid, nodeId, values.name!.trim());
         for (const key of ["inference", "trained", "nodes", "results", "project-nodes"]) {
           void queryClient.invalidateQueries({ queryKey: [key] });
         }
         navigate(`${onServer ? SERVER_FLOWS : "/inference"}/${flow.id}`);
       }}
     >
+      {!trainedThere && (serverServes || toServer) && (
+        <fieldset className="choices">
+          <legend>Make it on</legend>
+          {[true, false].map((there) => (
+            <label key={String(there)}>
+              <input
+                type="radio"
+                name="where"
+                checked={toServer === there}
+                onChange={() => {
+                  setToServer(there);
+                  setInto("");
+                }}
+              />
+              {there ? "The server. It answers also while AI-NO is closed here" : "This computer. It answers while AI-NO is open"}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {error && (
         <p className="error" role="alert">
           {errorText(error)}
@@ -61,9 +88,22 @@ export function CreateInference({ nodeId, name, store, onClose }: {
       {data && (
         <>
           <p>
-            A flow that uses what was trained {onServer ? "on the server, and is on the server too," : "here"} to answer new
-            data. This workflow stays as it is.
+            A flow that uses what was trained {trainedThere ? "on the server, and is on the server too," : "here"} to answer
+            new data. This workflow stays as it is.
           </p>
+          {toServer && !trainedThere && (
+            <p className="hint">
+              The server gets a copy of what was trained, the names of the columns and classes, one{" "}
+              {data.takes_image ? "image" : "row"} as a sample, and fingerprints of the rows it learned from, to tell which
+              examples it has seen. Your data file is not sent.
+            </p>
+          )}
+          {data.keeps_rows.length > 0 && (
+            <p className="todo-text">
+              <bdi>{data.keeps_rows.join(", ")}</bdi> works with rows of the training data that it keeps, so those go to
+              the server too.
+            </p>
+          )}
           {data.flows.length > 0 && (
             <label className="field">
               Put it in

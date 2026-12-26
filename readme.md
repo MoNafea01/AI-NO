@@ -77,7 +77,8 @@ all that are on this computer, and shows how many are done. Then its workflows, 
 on every computer where you sign in; results, models, history and data files are not sent. If the server runs workflows,
 **This computer** next to **Run** can be changed to **Server**: a run then sends the data files it needs, after asking you, and its
 results stay on the server, where you see and download them from the same editor. If the server also
-answers programs with its models, the **Inference** tab shows the flows that are there, before those of this computer. If a project was changed in two
+answers programs with its models, the **Inference** tab shows the flows that are there, before those of this computer. **Create inference flow** can also make one there of a model that was
+trained on this computer: the server gets a copy of the model, but not your data file. If a project was changed in two
 places before it could be synced, AI-NO asks which one to keep, or keeps both.
 
 The table at the top says which server it is. To use another, write its address in `server.env` in the folder of the

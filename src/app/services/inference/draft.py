@@ -8,6 +8,7 @@ Everything here is synchronous and can need PyTorch (``services/torch_process.py
 are opened before anything is written.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -157,7 +158,7 @@ class _Tracer:
         return {"id": node.id, "name": title(node), "reason": reason, "open": False}
 
 
-def _traced(project_id: str, workflow_id: str, node_id: str) -> Trace:
+def traced(project_id: str, workflow_id: str, node_id: str) -> Trace:
     with get_sync_session() as session:
         rows = session.query(Node).filter_by(project_id=project_id, workflow_id=workflow_id)
         nodes = rows.order_by(Node.id).all()
@@ -187,7 +188,7 @@ def _image_request(images: np.ndarray) -> dict:
     return {"columns": [column], "sample": [sample_of_pixels(images[0])]}
 
 
-def _request(project_id: str, ref: str | None) -> dict:
+def request_of(project_id: str, ref: str | None) -> dict:
     """The params of the Request: the columns of this data, and one of its rows."""
     if ref is None:
         return {}
@@ -228,18 +229,20 @@ def _request(project_id: str, ref: str | None) -> dict:
 # ── The flows made before ─────────────────────────────────────────────
 
 
-def _flows_with(session, user_id: str, trained: dict[str, str]) -> list[dict]:
+def flows_with(user_id: str, trained: dict[str, str]) -> list[dict]:
     """The user's inference flows that hold any of these results of the training, newest first."""
-    rows = (
-        session.query(Project, Node.params)
-        .join(Node, Node.project_id == Project.id)
-        .filter(
-            Project.user_id == user_id,
-            Project.kind == "inference",
-            Node.node_name == catalog.TRAINED,
+    with get_sync_session() as session:
+        rows = (
+            session.query(Project, Node.params)
+            .join(Node, Node.project_id == Project.id)
+            .filter(
+                Project.user_id == user_id,
+                Project.kind == "inference",
+                Node.node_name == catalog.TRAINED,
+            )
+            .order_by(Project.id.desc())
+            .all()
         )
-        .order_by(Project.id.desc())
-    )
     held: dict[str, set[str]] = {}
     names = {}
     for flow, params in rows:
@@ -259,10 +262,13 @@ def _flows_with(session, user_id: str, trained: dict[str, str]) -> list[dict]:
 
 def preview(user_id: str, project_id: str, workflow_id: str, node_id: str) -> dict:
     """What a draft would have, and what it would leave out. Changes nothing."""
-    trace = _traced(project_id, workflow_id, node_id)
-    request = _request(project_id, trace.data)
-    with get_sync_session() as session:
-        flows = _flows_with(session, user_id, trace.trained)
+    trace = traced(project_id, workflow_id, node_id)
+    request = request_of(project_id, trace.data)
+    return shown(trace, request) | {"flows": flows_with(user_id, trace.trained)}
+
+
+def shown(trace: Trace, request: dict) -> dict:
+    """What the user is told of a draft, but for the flows made before."""
     return {
         "columns": [c["name"] for c in request.get("columns", [])],
         "takes_image": takes_image(request.get("columns", [])),
@@ -270,14 +276,13 @@ def preview(user_id: str, project_id: str, workflow_id: str, node_id: str) -> di
         "trained": list(trace.trained.values()),
         "left_out": trace.left_out,
         "has_network": trace.has_network,
-        "flows": flows,
     }
 
 
 # ── Making and updating one ───────────────────────────────────────────
 
 
-def _opened(project_id: str, refs) -> dict[str, tuple]:
+def opened(project_id: str, refs) -> dict[str, tuple]:
     return {ref: saved.load_source(ref, project_id) for ref in refs}
 
 
@@ -293,10 +298,28 @@ def create(
     user_id: str, project_id: str, workflow_id: str, node_id: str, name: str, description: str
 ) -> str:
     """A new inference flow with its own copies of what was trained; returns its id."""
-    trace = _traced(project_id, workflow_id, node_id)
-    request = _request(project_id, trace.data)
-    results = _opened(project_id, trace.trained)
+    trace = traced(project_id, workflow_id, node_id)
+    request = request_of(project_id, trace.data)
+    results = opened(project_id, trace.trained)
 
+    def keep(flow_id: str, ref: str, title: str) -> str:
+        return saved.save(
+            project_id, ref, title, level="project", keep_in=flow_id,
+            port_type=trace.kinds[ref], source=results[ref],
+        )  # fmt: skip
+
+    return make(user_id, trace, request, keep, name, description)
+
+
+def make(
+    user_id: str,
+    trace: Trace,
+    request: dict,
+    keep: Callable[[str, str, str], str],
+    name: str,
+    description: str,
+) -> str:
+    """The flow of a draft; ``keep(flow_id, ref, title)`` saves what was trained in it."""
     flow_id, canvas_id = new_id(), new_id()
     with get_sync_session() as session:
         session.add(
@@ -308,16 +331,10 @@ def create(
         session.add(Workflow(id=canvas_id, project_id=flow_id, name="Inference"))
         session.commit()
     try:
-        kept = {
-            ref: saved.save(
-                project_id, ref, title, level="project", keep_in=flow_id,
-                port_type=trace.kinds[ref], source=results[ref],
-            )
-            for ref, title in trace.trained.items()
-        }  # fmt: skip
+        kept = {ref: keep(flow_id, ref, title) for ref, title in trace.trained.items()}
         with get_sync_session() as session:
             names = saved.class_names(_model(session, trace, kept))
-            session.add_all(_drawn(trace, request, kept, names, flow_id, canvas_id))
+            session.add_all(drawn(trace, request, kept, names, flow_id, canvas_id))
             session.commit()
     except BaseException:
         discard(user_id, flow_id)
@@ -344,7 +361,7 @@ def _model(session, trace: Trace, kept: dict[str, str]) -> SavedNode | None:
     return session.get(SavedNode, kept[ref]) if ref in kept else None
 
 
-def _drawn(
+def drawn(
     trace: Trace,
     request: dict,
     kept: dict[str, str],
@@ -403,26 +420,47 @@ def _drawn(
 
 def update(user_id: str, project_id: str, workflow_id: str, node_id: str, flow_id: str) -> str:
     """Give a flow made before what the training has now. Its nodes and cables stay as they are."""
-    trace = _traced(project_id, workflow_id, node_id)
-    request = _request(project_id, trace.data)
+    trace = traced(project_id, workflow_id, node_id)
+    request = request_of(project_id, trace.data)
+    held = held_by(flow_id, trace)
+    results = opened(project_id, held)
+
+    def keep(ref: str, name: str, replace: bool) -> str:
+        return saved.save(
+            project_id, ref, name, level="project", keep_in=flow_id,
+            port_type=trace.kinds[ref], source=results[ref], replace=replace,
+        )  # fmt: skip
+
+    return renew(user_id, flow_id, trace, request, held, keep)
+
+
+def held_by(flow_id: str, trace: Trace) -> dict[str, str]:
+    """What the flow has of what was trained now: the saved result by the output it was."""
     with get_sync_session() as session:
         nodes = session.query(Node).filter_by(project_id=flow_id, node_name=catalog.TRAINED).all()
         held = {(n.params or {}).get("source"): (n.params or {}).get("saved_id") for n in nodes}
         held = {ref: saved_id for ref, saved_id in held.items() if ref in trace.trained}
     if not held:
         raise ValidationError(["That flow does not use what was trained here"])
-    results = _opened(project_id, held)
+    return held
+
+
+def renew(
+    user_id: str,
+    flow_id: str,
+    trace: Trace,
+    request: dict,
+    held: dict[str, str],
+    keep: Callable[[str, str, bool], str],
+) -> str:
+    """Put what is trained now in place of what is ``held``; ``keep(ref, name, replace)`` saves it."""
     with get_sync_session() as session:
         before = saved.class_names(_model(session, trace, held))
     kept = {}
     for ref, saved_id in held.items():
         # Another flow can use the same copy, and must not change with this one.
         name = saved.only_used_in(user_id, saved_id, flow_id)
-        kept[ref] = saved.save(
-            project_id, ref, name or saved.free_name(flow_id, trace.trained[ref]),
-            level="project", keep_in=flow_id, port_type=trace.kinds[ref], source=results[ref],
-            replace=bool(name),
-        )  # fmt: skip
+        kept[ref] = keep(ref, name or saved.free_name(flow_id, trace.trained[ref]), bool(name))
     with get_sync_session() as session:
         for node in session.query(Node).filter_by(project_id=flow_id, node_name=catalog.TRAINED):
             if (ref := (node.params or {}).get("source")) in kept:

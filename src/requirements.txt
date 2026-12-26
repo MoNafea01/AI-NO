@@ -20,6 +20,7 @@ openpyxl==3.1.5
 torch==2.16.0  # to train on a GPU, or for a small CPU-only install, see the readme
 pillow>=10.0
 joblib==1.4.2
+skops==0.16.0
 langgraph==0.2.0
 
 # LLM Providers

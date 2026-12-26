@@ -231,6 +231,8 @@ export interface InferenceDraft {
   left_out: { name: string; reason: string; open: boolean }[];
   /** Those made here before, with what was trained that each does not use. */
   flows: { id: string; name: string; missing: string[] }[];
+  /** What was trained that has rows of the training data in it; only told before it is sent to the server. */
+  keeps_rows: string[];
 }
 
 /** A project in the list, with what the nodes of its workflows use. */
@@ -903,6 +905,13 @@ const calls = (prefix: string) => {
     /** Gives a flow made here before what was trained since. */
     updateInference: (pid: string, wid: string, node_id: string, flow_id: string) =>
       json<Project>("PUT", `/inference/from-training${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
+    /** The same three for a flow on the server, of what was trained on this computer. */
+    draftFromHere: (pid: string, wid: string, node_id: string) =>
+      json<InferenceDraft>("POST", `/on-server/from-here/preview${query({ project_id: pid, workflow_id: wid })}`, { node_id }),
+    inferenceFromHere: (pid: string, wid: string, node_id: string, name: string) =>
+      json<Project>("POST", `/on-server/from-here${query({ project_id: pid, workflow_id: wid })}`, { node_id, name }),
+    updateFromHere: (pid: string, wid: string, node_id: string, flow_id: string) =>
+      json<Project>("PUT", `/on-server/from-here${query({ project_id: pid, workflow_id: wid })}`, { node_id, flow_id }),
     /** What publishing it now would say. It tries the flow, which can take some seconds. */
     checkInference: (id: string) => json<InferenceCheck>("GET", `/inference/${id}/check`),
     publishInference: (id: string, note: string, anyway: boolean) =>

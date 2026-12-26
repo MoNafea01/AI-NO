@@ -224,6 +224,8 @@ class InferenceDraftResponse(BaseSchema):
     trained: list[str]
     left_out: list[LeftOutNode]
     flows: list[EarlierFlow]
+    # What would take rows of the training data to the server with it.
+    keeps_rows: list[str] = []
 
 
 class InferenceFlowResponse(ProjectResponse):

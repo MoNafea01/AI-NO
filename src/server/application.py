@@ -13,6 +13,7 @@ from app.core.web import mount_web_ui
 
 from .compute import gpu_of_the_worker
 from .endpoints import auth_router
+from .received import received_router
 from .security import limit_runs, signed_in_user
 from .sync import sync_router
 from .tasks import execute_workflow
@@ -33,6 +34,7 @@ def create_application(lifespan, *more: APIRouter) -> FastAPI:
     )
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(sync_router, prefix="/api/v1")
+    app.include_router(received_router, prefix="/api/v1")
     for router in more:
         app.include_router(router, prefix="/api")
     # Without the first one the app refuses every request, see ``app/core/auth.py``.
