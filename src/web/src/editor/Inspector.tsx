@@ -11,6 +11,7 @@ import { StepState } from "./Progress";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
 import { ViewImages } from "./Images";
+import { ViewTable } from "./Table";
 import { AnswerBars } from "./AnswerBars";
 import { ClassNames, RequestTakes, TrainedPicker } from "./InferenceNodes";
 import { SavedPicker, SavePlace } from "./Places";
@@ -355,6 +356,7 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
         </div>
       )}
       {canUpload && names.includes(value) && usesImages(props.node.params) && <ViewImages node={props.node} />}
+      {canUpload && names.includes(value) && /\.(csv|tsv|xlsx)$/i.test(value) && <ViewTable node={props.node} />}
       {replacing && (
         <FormDialog
           title={`Replace ${replacing.name}?`}

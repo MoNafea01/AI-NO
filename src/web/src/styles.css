@@ -838,6 +838,24 @@ tr + tr td { border-top: 1px solid var(--line); }
 .image-classes .strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .image-classes .example-picture { height: 90px; }
 .image-classes .parts i { display: block; }
+.table-dialog { width: min(1080px, calc(100vw - 24px)); }
+.table-dialog .table-scroll { max-height: min(62vh, 620px); margin: 12px 0; }
+.table-dialog table { font-size: 12px; }
+.table-dialog :is(th, td) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.table-dialog :is(th, td).text { text-align: start; }
+.table-dialog th { z-index: 1; font-size: 13px; }
+.table-dialog th small { margin-inline-start: 6px; color: var(--accent); font: 600 11px/1.4 var(--sans); }
+.table-dialog .about td { min-width: 150px; padding-block: 8px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: start; font-family: inherit; }
+.table-dialog .about small { display: block; color: var(--muted); font: 12.5px/1.45 var(--sans); white-space: normal; }
+.table-dialog .about .missing { color: var(--bad); }
+.table-dialog tbody tr:not(.about):hover { background: var(--sunken); }
+.table-dialog td em { color: var(--muted); }
+.spread { display: flex; align-items: end; gap: 2px; height: 44px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.spread i { flex: 1; min-width: 4px; background: var(--accent); border-radius: 2px 2px 0 0; }
+.often { list-style: none; margin: 0 0 4px; padding: 0; }
+.often li { position: relative; display: flex; justify-content: space-between; gap: 12px; margin-bottom: 2px; padding: 1px 5px; }
+.often i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 24%, transparent); border-radius: 3px; }
+.often span { position: relative; overflow: hidden; text-overflow: ellipsis; }
 .legend { display: flex; gap: 14px; margin: 0; font-size: 13px; }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-inline-end: 4px; border-radius: 3px; background: var(--accent); }
 .legend i.failed { background: var(--bad); }

@@ -146,6 +146,8 @@ npm test                      # Tests of the graph logic
   says why a node is failed or skipped stays until that node runs again.
 - **View images** on a Data Loader reads its zip or folder directly (`engine/gallery.py`, `GET /nodes/{id}/images`), so it
   works before a run and nothing is kept. It counts classes by the same rule as the training (`images.py::_class_of`).
+- **View table** does the same for a CSV, TSV or Excel file (`engine/table.py`, `GET /nodes/{id}/table` and `/table/rows`).
+  The Data Loader reads the file with the same `read_table`, so the columns and types are those of the training.
 - The bell lists the runs of all projects (`GET /workflows/runs/recent`, and through `/server` those there); it has no
   table of its own. `engine/outcome.py` keeps what a run came to in `WorkflowRun.result["scores"]` when it ends, as a
   later run replaces the results of the nodes. What was seen is kept in the browser. The rules of what to say, and when
@@ -198,6 +200,7 @@ src/app/
     compute.py         # CPU or GPU: what this computer has, what a node asked for
     finite.py          # NaN / infinite values in the data of a model
     images.py          # Image datasets (zip or folder with one folder per class), and the images of requests
+    table.py           # Tables in files: what the Data Loader reads, and what View table shows
     preview.py         # Bounded JSON-safe summaries of results
   db/sql/              # SQLAlchemy models + Alembic migrations
     models/

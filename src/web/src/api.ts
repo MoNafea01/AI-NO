@@ -98,6 +98,29 @@ export interface ImageClasses {
   /** Images that are in no folder. */
   outside: number;
 }
+/** What is in a column of a file. Without `bars` or `values` there is nothing to draw. */
+export interface TableColumn {
+  name: string;
+  kind: "number" | "text";
+  missing: number;
+  distinct: number;
+  min?: number;
+  max?: number;
+  mean?: number | null;
+  /** How many numbers are in each of the equal parts from `min` to `max`. */
+  bars?: number[];
+  /** The most frequent ones. */
+  values?: { value: string; count: number }[];
+}
+export interface TableSummary {
+  rows: number;
+  /** All of them: `columns` has only some of a very wide table. */
+  column_count: number;
+  missing: number;
+  columns: TableColumn[];
+  /** The last column is what a model learns to say. */
+  has_target: boolean;
+}
 /** The rows or examples with one right answer, and what was said instead. */
 export interface ByAnswer {
   answer: string;
@@ -884,6 +907,8 @@ export const api = {
   imageClasses: (node: string) => json<ImageClasses>("GET", `/nodes/${node}/images`),
   imagesOf: (node: string, of: string, start: number) =>
     json<{ count: number; images: SmallImage[] }>("GET", `/nodes/${node}/images?${new URLSearchParams({ of, start: String(start) })}`),
+  table: (node: string) => json<TableSummary>("GET", `/nodes/${node}/table`),
+  tableRows: (node: string, start: number) => json<(string | null)[][]>("GET", `/nodes/${node}/table/rows?start=${start}`),
   exampleImage: async (id: string, example: string): Promise<Blob> =>
     (await send(`/inference/${id}/examples/${example}/image`)).blob(),
   addExamples: async (id: string, file: File, answer: string): Promise<Added> => {

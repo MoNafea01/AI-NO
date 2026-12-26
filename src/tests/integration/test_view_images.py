@@ -74,7 +74,7 @@ async def test_what_has_no_images(make_flow):
     ways["bad"] = await _loader(flow, "bad.zip", b"not a zip")
     ways["table"] = await _loader(flow, "table.csv", b"a,b\n1,2\n")
     for name, why in {
-        "iris": "does not read images",
+        "iris": "does not read a file",
         "gone": "missing",
         "out": "missing",
         "flat": "one folder of images per class",
