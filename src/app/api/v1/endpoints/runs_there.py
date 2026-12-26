@@ -19,6 +19,8 @@ from app.services.account import AccountError
 from app.services.runs_there import FilesMissingError, runs_there
 from app.services.sync import SyncError
 
+from ...schemas.response import DeviceChoice
+
 runs_there_router = APIRouter(prefix="/server", tags=["server"])
 
 _ID = "[0-9a-f-]{36}"
@@ -26,11 +28,20 @@ _ID = "[0-9a-f-]{36}"
 _ALLOWED = re.compile(
     rf"GET workflows/{_ID}/{_ID}/(results|runs)|DELETE workflows/{_ID}/{_ID}/runs"
     rf"|GET workflows/runs/({_ID}|recent)|POST workflows/runs/{_ID}/cancel"
+    r"|GET compute/device"
 )
 
 
 def _error(e: Exception) -> HTTPException:
     return HTTPException(e.status, str(e))
+
+
+async def _ask(method: str, path: str, body=None) -> JSONResponse:
+    try:
+        status, answer = await runs_there.ask(method, path, body)
+    except AccountError as e:
+        raise _error(e) from None
+    return JSONResponse(answer, status)
 
 
 @runs_there_router.post("/workflows/{project_id}/{workflow_id}/run")
@@ -74,13 +85,15 @@ async def download_from_there(node_id: Id, port: Annotated[list[str], Query()] =
     return FileResponse(file.name, headers={"Content-Disposition": text or ""}, background=after)
 
 
+@runs_there_router.put("/compute/device", response_model=DeviceChoice)
+async def choose_device_there(body: DeviceChoice):
+    """What the networks of this account train on there, also when they are run on its own page."""
+    return await _ask("PUT", "/compute/device", body.model_dump())
+
+
 @runs_there_router.api_route("/{path:path}", methods=["GET", "POST", "DELETE"])
 async def pass_on(request: Request, path: str):
     if not _ALLOWED.fullmatch(f"{request.method} {path}"):
         raise HTTPException(404, "Not Found")
     query = f"?{request.url.query}" if request.url.query else ""
-    try:
-        status, answer = await runs_there.ask(request.method, f"/{path}{query}")
-    except AccountError as e:
-        raise _error(e) from None
-    return JSONResponse(answer, status)
+    return await _ask(request.method, f"/{path}{query}")

@@ -6,6 +6,7 @@ import io
 import httpx
 import pytest
 import pytest_asyncio
+from fastapi import FastAPI
 
 from app.api.v1.endpoints import runs_there as endpoint
 from app.core.ids import new_id
@@ -107,6 +108,28 @@ async def test_a_run_there_and_its_results(laptop):
     assert status == 200 and ".zip" in named
     status, why = await laptop.there.download(f"/nodes/{new_id()}/download?port=X", io.BytesIO())
     assert status == 404 and why == "Node not found"
+
+
+async def test_choosing_what_the_server_trains_on(laptop, monkeypatch):
+    from app.engine.compute import device_of
+
+    monkeypatch.setattr(endpoint, "runs_there", laptop.there)
+    app = FastAPI()
+    app.include_router(endpoint.runs_there_router)
+    pid, _, _ = await _flow(laptop)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as page:
+        assert (await page.get("/server/compute/device")).json() == {"device": "auto"}
+        r = await page.put("/server/compute/device", json={"device": "cpu"})
+        assert r.status_code == 200 and r.json() == {"device": "cpu"}
+        assert (await page.get("/server/compute/device")).json() == {"device": "cpu"}
+        r = await page.put("/server/compute/device", json={"device": "tpu"})
+        assert r.status_code == 422
+        assert (await page.get("/server/preferences/")).status_code == 404
+    await laptop.sync.send_now(pid)
+    laptop.use()
+    assert device_of(pid) is None  # this computer keeps its own choice
+    db._SyncSessionLocal = laptop.server_session
+    assert device_of(pid) == "cpu"  # what the worker asks for
 
 
 async def test_the_project_has_to_be_there(laptop):

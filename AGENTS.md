@@ -86,6 +86,7 @@ npm test                      # Tests of the graph logic
   (compared by SHA-256), only after the user agreed (409 with `files`, then `send_files=true`). Runs and results stay on
   the server; the page asks for them through the same paths with `/server` in front (`RunPlace` in `web/src/api.ts`), and only
   the ones in `_ALLOWED` are passed on. A result is fetched when the user downloads it. Saved results are not sent.
+  The GPU or CPU there is a choice of the account, apart from the one of this computer (`/server/compute/device`).
 - **Working offline** (`services/offline.py`): the user's choice, kept as a file in the data folder. Whatever contacts the
   internet without being asked must check `offline.is_on()`; `AccountLink` refuses every request to the server then.
 - **Updates** (`services/updates.py`): only an installed copy looks at `RELEASES_URL`, and only a published release with
