@@ -196,6 +196,8 @@ async def test_times_and_progress(make_flow, monkeypatch):
     assert said[3]["left"] is None and said[3]["scores"] is None
     assert said[4]["left"] >= 0 and "val_accuracy" in said[4]["scores"]
     assert said[-1]["left"] == 0
+    assert said[3]["history"] is None
+    assert said[-1]["history"]["at"] == [1, 2] and len(said[-1]["history"]["epochs"]) == 2
 
     took = (await result("fit"))["seconds"]
     assert took > 0

@@ -13,6 +13,8 @@ from typing import Any
 
 from app.core.lazy import lazy
 
+from .progress import epochs_shown
+
 np = lazy("numpy")
 
 logger = logging.getLogger(__name__)
@@ -71,7 +73,7 @@ def _describe(data: Any) -> dict:
         out = {"kind": "network", "class": name, "layers": layers}
         out["parameters"] = int(data.count_params())
         if data.training:
-            out["training"] = {**data.training, "epochs": data.training["epochs"][-MAX_ITEMS:]}
+            out["training"] = {**data.training, **epochs_shown(data.training["epochs"])}
         return out
     if hasattr(data, "get_params"):
         params = list(data.get_params(deep=False).items())[:MAX_ITEMS]

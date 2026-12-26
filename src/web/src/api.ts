@@ -385,6 +385,8 @@ export interface Training {
   seconds: number;
   rows: number;
   epochs: Record<string, number>[];
+  /** Which epochs those are, from 1: a long training shows only some. Not in results from before 0.15. */
+  at?: number[];
 }
 
 /** The GPU training can use; otherwise the reason there is none, if the server knows it. */
@@ -589,6 +591,8 @@ export interface StepProgress {
   epochs?: number;
   /** Of the last whole epoch. */
   scores?: Record<string, number> | null;
+  /** Of the epochs so far, or some of them if there are many. */
+  history?: Pick<Training, "epochs" | "at"> | null;
   /** About how many seconds, known after the first epoch. */
   left?: number | null;
 }
