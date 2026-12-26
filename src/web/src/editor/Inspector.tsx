@@ -8,7 +8,9 @@ import {
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
   runningSteps, timeText,
 } from "../graph";
+import { epochsAt } from "../training";
 import { StepState } from "./Progress";
+import { TrainingChart } from "./TrainingChart";
 import { useSync } from "../Sync";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
@@ -512,12 +514,16 @@ export function OutputView({ output, name }: { output: Output; name: string }) {
 
 function TrainingView({ training }: { training: Training }) {
   const names = Object.keys(training.epochs[0] ?? {});
+  const at = epochsAt(training);
+  const total = at.at(-1) ?? 0;
   return (
     <>
       <p className="hint">
-        {training.rows.toLocaleString("en")} rows, {training.epochs.length} epochs in {timeText(training.seconds)} on{" "}
+        {training.rows.toLocaleString("en")} rows, {total.toLocaleString("en")} {total === 1 ? "epoch" : "epochs"} in {timeText(training.seconds)} on{" "}
         {training.device}
       </p>
+      <TrainingChart training={training} />
+      {total > at.length && <p className="hint">The table shows {at.length} of the {total.toLocaleString("en")} epochs</p>}
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
         <table>
           <thead>
@@ -531,7 +537,7 @@ function TrainingView({ training }: { training: Training }) {
           <tbody>
             {training.epochs.map((scores, i) => (
               <tr key={i}>
-                <td>{i + 1}</td>
+                <td>{at[i]}</td>
                 {names.map((n) => (
                   <td key={n}>{formatValue(scores[n])}</td>
                 ))}

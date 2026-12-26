@@ -154,7 +154,8 @@ npm test                      # Tests of the graph logic
 - Times: `started_at` and `finished_at` of a run and of each step, both empty for a step that had nothing to do (skipped or
   reused). `payload.seconds` of a node is how long its result took, so a reused one keeps it. The editor counts by the
   clock of where it runs (`now` in each message). A long job says how far it is with `engine/progress.py::progress_report`,
-  kept in `WorkflowStep.progress` at most once a second; a scikit-learn `fit` cannot say.
+  kept in `WorkflowStep.progress` at most once a second; a scikit-learn `fit` cannot say. A network adds its `history`,
+  at most 50 epochs (`epochs_shown`, also used by the preview), which `editor/TrainingChart.tsx` draws.
 - When a run ends, `sync_finish` deletes all but the last 50 runs of its workflow (`KEPT_RUNS`), with their steps. One that
   says why a node is failed or skipped stays until that node runs again.
 - **View images** on a Data Loader reads its zip or folder directly (`engine/gallery.py`, `GET /nodes/{id}/images`), so it

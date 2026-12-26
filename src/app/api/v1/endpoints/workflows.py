@@ -157,6 +157,7 @@ async def recent_runs(
 
     def view(run, workflow: str, project) -> dict:
         step = shown[run.id]
+        progress = step.progress if step else None
         return {
             "id": run.id,
             "status": run.status,
@@ -171,7 +172,7 @@ async def recent_runs(
             "over": sum(s.status not in ("pending", "running") for s in run.steps),
             "failed": sum(s.status == "failed" for s in run.steps),
             "node": names.get(step.node_id) if step else None,
-            "progress": step.progress if step else None,
+            "progress": progress and {k: v for k, v in progress.items() if k != "history"},
             "error": run.error or (step.error if step else None),
             "scores": (run.result or {}).get("scores") or [],
             **_times(run),

@@ -71,7 +71,9 @@ async def test_a_run_that_goes_on(make_flow):
     WorkflowRunRepository.sync_start(args["run_id"])
     WorkflowStepRepository.sync_create(args["run_id"], flow.ids["load"], "x", starts=True)
     progress = {"done": 3, "total": 9, "unit": "images"}
-    WorkflowStepRepository.sync_progress(args["run_id"], flow.ids["load"], progress)
+    # The list is asked for again and again, so what only a chart needs is left out.
+    kept = {**progress, "history": {"at": [1], "epochs": [{"loss": 1.0}]}}
+    WorkflowStepRepository.sync_progress(args["run_id"], flow.ids["load"], kept)
     [run] = await _recent(flow)
     assert (run["status"], run["node"], run["progress"]) == ("running", "Data", progress)
     assert run["over"] == 0 and run["seconds"] is None and run["started_at"]

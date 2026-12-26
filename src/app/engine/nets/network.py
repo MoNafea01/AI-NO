@@ -17,6 +17,7 @@ from torch.nn import functional as F  # noqa: N812
 
 from ..compute import device_name, pick_device
 from ..finite import pair_problem
+from ..progress import epochs_shown
 
 _SEED = 42
 _PREDICT_BATCH = 64
@@ -444,7 +445,8 @@ class Network:
         ``seed`` fixes which rows are kept aside, the order of the batches and the dropout,
         so that a run can be repeated; None picks new ones on every run.
         ``on_progress`` gets ``done`` and ``total`` batches, the ``epoch`` of ``epochs``, the
-        ``scores`` of the last whole one, and about how many seconds are ``left`` after that.
+        ``scores`` of the last whole one, the ``history`` of those before (see ``epochs_shown``),
+        and about how many seconds are ``left`` after that.
         """
         if not self.loss:
             raise ValueError("Connect a Network Compiler before the fitter")
@@ -466,6 +468,7 @@ class Network:
         target = pick_device(training=True)
         started = time.monotonic()
         history = []
+        shown = None
         done = 0
         total = epochs * (
             len(_split(training, batch_size))
@@ -485,6 +488,7 @@ class Network:
                     epoch=min(len(history) + 1, epochs),
                     epochs=epochs,
                     scores=history[-1] if history else None,
+                    history=shown,
                     left=round(each * (total - done)) if history else None,
                 )
 
@@ -509,6 +513,7 @@ class Network:
                         checked = self._pass(module, x, y, batches, target, on_batch=after_batch)
                     scores |= {f"val_{name}": value for name, value in checked.items()}
                 history.append({name: round(value, 4) for name, value in scores.items()})
+                shown = epochs_shown(history)
             self._keep(module)
         except torch.cuda.OutOfMemoryError:
             raise ValueError(
