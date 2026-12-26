@@ -2,6 +2,13 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.15.0
+
+Watch your neural network learn.
+
+- Select a network that is training to see its loss and its other scores, such as accuracy, drawn epoch by epoch. If some rows are kept aside to check it, they have a line of their own. The charts stay with the result
+- The table of a training longer than 50 epochs numbered them wrong. It now shows some from the whole training, with their real numbers
+
 ## 0.14.0
 
 Put your models on your server, where they answer programs even while AI-NO is closed on your computer.
