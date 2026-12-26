@@ -3,7 +3,7 @@ import {
   type Appearance, isDark, MODES, setAppearance, setColour, setColours, THEMES, tokensOf, useAppearance, useUnsent,
 } from "./appearance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Device } from "./api";
+import { api, type Compute as Found, type Device, type RunPlace } from "./api";
 import { useAccount } from "./App";
 import { QuitButton, TorchSetting, useInstallation } from "./Installation";
 import { OnlineOnly, ProfileSetting, SecuritySetting, useMe } from "./Profile";
@@ -107,7 +107,7 @@ function Compute() {
   return (
     <>
       <TorchSetting />
-      {isLocal || canRun ? <DeviceSetting /> : <p className="hint">Workflows don't run on this server. They run in AI-NO on your computer.</p>}
+      {isLocal || canRun ? <DeviceHere /> : <p className="hint">Workflows don't run on this server. They run in AI-NO on your computer.</p>}
       <ServerCompute />
     </>
   );
@@ -119,52 +119,57 @@ const DEVICES: { id: Device; label: string }[] = [
   { id: "cpu", label: "CPU" },
 ];
 
-/** What runs that are started on the server's own page can use. It changes nothing about runs from here. */
+/** What runs on the server can use, if this computer is connected to one. */
 function ServerCompute() {
-  const found = useSync()?.server_compute;
+  const sync = useSync();
+  const found = sync?.server_compute;
   if (!found) return null;
+  if (sync.server_runs) return <DeviceSetting place="there" title="Neural networks on the server" found={found} />;
   return (
     <fieldset>
       <legend>On the server</legend>
       <p className="settings-value">{found.gpu ?? "No GPU"}</p>
-      <p className="hint">
-        {found.gpu ? "For workflows that you run on the server's page." : `${found.reason}.`} What you run here uses this computer.
-      </p>
+      <p className="hint">{found.reason && `${found.reason}. `}What you run here uses this computer.</p>
     </fieldset>
   );
 }
 
-/** What all networks train and predict on. */
-function DeviceSetting() {
+function DeviceHere() {
   const { isLocal } = useAccount();
-  const queryClient = useQueryClient();
-  const device = useQuery({ queryKey: ["device"], queryFn: api.device });
   const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const torch = useInstallation()?.torch;
+  if (torch?.changeable && !torch.version) return null; // nothing to choose yet
+  return <DeviceSetting place="here" title={isLocal ? "Neural networks on this computer" : "Neural networks run on"} found={found} isLoading={isLoading} />;
+}
+
+/** What all networks that run in this place train and predict on. */
+function DeviceSetting({ place, title, found, isLoading }: { place: RunPlace; title: string; found?: Found; isLoading?: boolean }) {
+  const queryClient = useQueryClient();
+  const queryKey = ["device", place];
+  const device = useQuery({ queryKey, queryFn: () => api.device(place) });
   const [error, setError] = useState("");
   const chosen = device.data?.device;
-  const torch = useInstallation()?.torch;
 
   async function choose(id: Device) {
     setError("");
-    queryClient.setQueryData(["device"], { device: id });
+    queryClient.setQueryData(queryKey, { device: id });
     try {
-      await api.setDevice(id);
+      await api.setDevice(id, place);
     } catch (e) {
       setError(errorText(e));
-      void queryClient.invalidateQueries({ queryKey: ["device"] });
+      void queryClient.invalidateQueries({ queryKey });
     }
   }
 
-  if (torch?.changeable && !torch.version) return null; // nothing to choose yet
   return (
     <fieldset>
-      <legend>{isLocal ? "Neural networks on this computer" : "Neural networks run on"}</legend>
+      <legend>{title}</legend>
       <div className="segments">
         {DEVICES.map(({ id, label }) => (
           <label key={id}>
             <input
               type="radio"
-              name="device"
+              name={`device-${place}`}
               checked={chosen === id}
               disabled={!device.data || (id === "gpu" && !!found?.reason && chosen !== "gpu")}
               onChange={() => void choose(id)}

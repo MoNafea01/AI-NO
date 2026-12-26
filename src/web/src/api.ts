@@ -806,8 +806,8 @@ const query = (values: Record<string, string>) => `?${new URLSearchParams(values
 
 export const api = {
   compute: () => json<Compute>("GET", "/compute/"),
-  device: () => json<{ device: Device }>("GET", "/compute/device"),
-  setDevice: (device: Device) => json<{ device: Device }>("PUT", "/compute/device", { device }),
+  device: (place: RunPlace) => json<{ device: Device }>("GET", `${at(place)}/compute/device`),
+  setDevice: (device: Device, place: RunPlace) => json<{ device: Device }>("PUT", `${at(place)}/compute/device`, { device }),
   account: () => json<Me>("GET", "/account/"),
   accountName: (name: AccountName) => json<Me>("PUT", "/account/name", name),
   accountPassword: (values: ChangePassword) => json<Me>("PUT", "/account/password", values),
