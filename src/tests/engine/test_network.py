@@ -42,6 +42,14 @@ def _on_the_cpu():
     use_device("auto")
 
 
+def test_a_small_loss_is_not_rounded_away():
+    x = np.linspace(-1, 1, 64).reshape(-1, 1)
+    net = network([1], dense(1, "linear"), loss="mean_squared_error", metrics=())
+    net.fit(x, net.predict(x)[:, 0] + 0.001, epochs=1)  # wrong by a thousandth
+    [scores] = net.training["epochs"]
+    assert 0 < scores["loss"] < 0.00005
+
+
 def blobs(classes=3, rows=240, columns=4):
     rng = np.random.default_rng(0)
     y = rng.integers(0, classes, rows)
