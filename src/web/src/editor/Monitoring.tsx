@@ -28,29 +28,35 @@ export function MonitoringPage({ id }: { id: string }) {
   return (
     <main className="endpoint monitoring">
       <div>
-        <section>
-          <div className="section-title">
-            <h2>Monitoring</h2>
-            <div className="periods" role="group" aria-label="Period">
-              {PERIODS.map((p) => (
-                <button key={p.hours} className="button quiet" aria-pressed={p.hours === hours} onClick={() => setHours(p.hours)}>
-                  {p.name}
-                </button>
-              ))}
-            </div>
+        <header>
+          <h2>Monitoring</h2>
+          <div className="periods" role="group" aria-label="Period">
+            {PERIODS.map((p) => (
+              <button key={p.hours} aria-pressed={p.hours === hours} onClick={() => setHours(p.hours)}>
+                {p.name}
+              </button>
+            ))}
           </div>
-          {error && (
-            <p className="error" role="alert">
-              {errorText(error)}
-            </p>
-          )}
-          {data && !data.total.requests && <p>No program asked this flow in this time.</p>}
-          {data && data.total.requests > 0 && <Tiles total={data.total} />}
-          <p className="hint">
-            Requests of programs, not what you try here. AI-NO keeps only these numbers, for 90 days, and never what was sent.
+        </header>
+        {error && (
+          <p className="error" role="alert">
+            {errorText(error)}
           </p>
-        </section>
-        {data && data.total.requests > 0 && <Charts data={data} />}
+        )}
+        {data && !data.total.requests && (
+          <section>
+            <p>No program asked this flow in this time.</p>
+          </section>
+        )}
+        {data && data.total.requests > 0 && (
+          <>
+            <Tiles total={data.total} />
+            <Charts data={data} />
+          </>
+        )}
+        <p className="hint">
+          Requests of programs, not what you try here. AI-NO keeps only these numbers, for 90 days, and never what was sent.
+        </p>
       </div>
     </main>
   );
@@ -80,10 +86,12 @@ function Charts({ data }: { data: Monitoring }) {
   const { bars, step, total, versions } = data;
   const answers = answersOf(total);
   const rows = answers.reduce((sum, a) => sum + a.rows, 0);
+  // One scale for all of them, so that they can be compared.
+  const largest = Math.max(0, ...bars.flatMap((b) => answers.map((a) => shareIn(b, a.names) ?? 0)));
   const errors = Object.entries(total.errors).sort((a, b) => b[1] - a[1]);
   return (
-    <>
-      <section>
+    <div className="charts">
+      <section className="wide">
         <h2>Requests</h2>
         <Chart bars={bars} step={step} value={(b) => b.requests} failed={(b) => b.failed} text={countText} name="Requests" />
         {errors.length > 0 && (
@@ -98,8 +106,8 @@ function Charts({ data }: { data: Monitoring }) {
       </section>
       {total.usual_ms !== null && (
         <section>
-          <h2>Usual time to answer</h2>
-          <Chart bars={bars} step={step} value={(b) => b.usual_ms} text={timeText} name="Usual time" />
+          <h2>Time to answer</h2>
+          <Chart line bars={bars} step={step} value={(b) => b.usual_ms} second={["Slowest 5%", (b) => b.slow_ms]} text={timeText} name="Usual time" />
         </section>
       )}
       {answers.length > 0 && (
@@ -113,7 +121,7 @@ function Charts({ data }: { data: Monitoring }) {
                   <strong dir="auto">{a.label}</strong>
                   <span>{shareText(a.rows, rows)}</span>
                 </div>
-                <Chart small bars={bars} step={step} value={(b) => shareIn(b, a.names)} text={percent} name={a.label} most={1} />
+                <Chart small bars={bars} step={step} value={(b) => shareIn(b, a.names)} text={percent} name={a.label} most={largest} />
               </li>
             ))}
           </ul>
@@ -125,14 +133,14 @@ function Charts({ data }: { data: Monitoring }) {
           <p>
             {formatValue(total.mean)} on average, from {formatValue(total.least)} to {formatValue(total.most)}
           </p>
-          <Chart bars={bars} step={step} value={(b) => b.mean} text={formatValue} name="Average answer" />
+          <Chart line bars={bars} step={step} value={(b) => b.mean} text={formatValue} name="Average answer" />
         </section>
       )}
       {total.sure !== null && (
         <section>
           <h2>How sure the model is</h2>
           <p className="hint">The probability of the answer it gave, on average: {percent(total.sure)}.</p>
-          <Chart bars={bars} step={step} value={(b) => b.sure} text={percent} name="How sure" most={1} />
+          <Chart line bars={bars} step={step} value={(b) => b.sure} text={percent} name="How sure" most={1} />
         </section>
       )}
       {versions.length > 0 && (
@@ -150,7 +158,7 @@ function Charts({ data }: { data: Monitoring }) {
           />
         </section>
       )}
-      <section>
+      <section className="wide">
         <details>
           <summary>Show the numbers as a table</summary>
           <Table
@@ -166,7 +174,7 @@ function Charts({ data }: { data: Monitoring }) {
           />
         </details>
       </section>
-    </>
+    </div>
   );
 }
 
@@ -185,7 +193,24 @@ const Table = ({ head, rows }: { head: string[]; rows: string[][] }) => (
   </div>
 );
 
-/** One bar for each part of the time. Null is no bar, as there was nothing to measure. */
+/** A line through the middle of each part of the time, with a gap where there was nothing to measure. */
+function Line({ values, place, className }: { values: (number | null)[]; place: (v: number) => number; className?: string }) {
+  const known = (i: number) => (values[i] ?? null) !== null;
+  return (
+    <>
+      <svg className={className} viewBox={`0 0 ${values.length} 100`} preserveAspectRatio="none" aria-hidden="true">
+        <path d={values.map((v, i) => (v === null ? "" : `${known(i - 1) ? "L" : "M"}${i + 0.5} ${100 - place(v)}`)).join("")} />
+      </svg>
+      {values.map((v, i) => // one alone would not be seen
+        v !== null && !known(i - 1) && !known(i + 1) ? (
+          <i key={i} className={`dot ${className ?? ""}`} style={{ left: `${((i + 0.5) / values.length) * 100}%`, bottom: `${place(v)}%` }} />
+        ) : null,
+      )}
+    </>
+  );
+}
+
+/** One bar for each part of the time, or a line for what is an average. Null is where nothing was measured. */
 function Chart(props: {
   bars: Bar[];
   step: number;
@@ -197,15 +222,20 @@ function Chart(props: {
   /** The top of the chart, if it is not the highest bar. */
   most?: number;
   small?: boolean;
+  line?: boolean;
+  /** Another line, with its name. */
+  second?: [string, (bar: Bar) => number | null];
 }) {
-  const { bars, step, value, failed, text, name, small } = props;
+  const { bars, step, value, failed, text, name, small, second } = props;
   const [at, setAt] = useState<number | null>(null);
   const values = bars.map(value);
-  const known = values.filter((v) => v !== null);
+  const others = second ? bars.map(second[1]) : [];
+  const known = [...values, ...others].filter((v) => v !== null);
   // Averages can be below zero, and then the bars hang from it.
   const top = props.most ?? Math.max(0, ...known);
   const bottom = Math.min(0, ...known);
   const range = top - bottom || 1;
+  const place = (v: number) => ((v - bottom) / range) * 100;
   const changes = changesOf(bars);
   const anyFailed = failed && bars.some((b) => failed(b));
   const tip = at !== null && bars[at];
@@ -225,6 +255,12 @@ function Chart(props: {
           <span><i className="failed" /> Failed</span>
         </figcaption>
       )}
+      {second && (
+        <figcaption>
+          <span><i className="key" /> {name}</span>
+          <span><i className="key second" /> {second[0]}</span>
+        </figcaption>
+      )}
       {!small && <span className="chart-top">{text(top)}</span>}
       <div className={changes.size ? "plot changed" : "plot"} onPointerLeave={() => setAt(null)}>
         {bars.map((b, i) => {
@@ -234,7 +270,7 @@ function Chart(props: {
           return (
             <div key={b.start} className={i === at ? "column on" : "column"} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}>
               {changes.has(i) && <span className="change">{!small && `v${changes.get(i)}`}</span>}
-              {v !== null && v !== 0 && (
+              {!props.line && v !== null && v !== 0 && (
                 <div className={v < 0 ? "bar below" : "bar"} style={{ height: height(v), bottom: `${((v < 0 ? v - bottom : -bottom) / range) * 100}%` }}>
                   {bad > 0 && <div className="failed" style={{ height: `${(bad / v) * 100}%` }} />}
                   {bad < v || v < 0 ? <div /> : null}
@@ -243,10 +279,13 @@ function Chart(props: {
             </div>
           );
         })}
+        {second && <Line values={others} place={place} className="second" />}
+        {props.line && <Line values={values} place={place} />}
         {tip && (
           <div className="chart-tip" style={at! < middle ? { left: `${((at! + 1) / bars.length) * 100}%` } : { right: `${(1 - at! / bars.length) * 100}%` }}>
             <strong>{whenText(tip.start, step)}</strong>
-            {values[at!] === null ? <span>No answers</span> : line(name, text(values[at!]!))}
+            {values[at!] === null ? <span>No answers</span> : line(name, text(values[at!]!), second && "key")}
+            {second && others[at!] != null && line(second[0], text(others[at!]!), "key second")}
             {anyFailed && line("Failed", text(failed(tip)), "failed")}
             {tip.versions.length > 0 && <span>Version {tip.versions.join(" and ")}</span>}
           </div>
