@@ -282,7 +282,7 @@ async def _published(request: Request, flow, version_id: str) -> dict:
     """A version that was just made, which the endpoint answers with from now on."""
     [version] = [v for v in await _repo(request).versions(flow.id) if v.id == version_id]
     made = next(v for v in await _shown(request, flow.id) if v["number"] == version.number)
-    if settings.is_local:
+    if settings.can_serve:
         from .endpoint import use_version
 
         made |= await use_version(request, flow, version_id)

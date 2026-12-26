@@ -137,3 +137,15 @@ async def test_there_is_no_process_without_an_endpoint(serving):
     await _said(serving)
     serving.stop()
     assert serving._process is None
+
+
+async def test_many_requests_for_one_model_do_not_keep_another_waiting(serving):
+    serving.start({"a": "v1", "b": "other7"})
+    await _said(serving)
+    await _said(serving, "b")
+    slow = [asyncio.create_task(serving.answer("a", ["sleep", 0.5])) for _ in range(8)]
+    await asyncio.sleep(0.1)
+    began = time.monotonic()
+    await _said(serving, "b")
+    assert time.monotonic() - began < 0.4
+    await asyncio.gather(*slow)

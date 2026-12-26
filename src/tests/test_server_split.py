@@ -1,5 +1,6 @@
 """What users install works without the server's code, and the server never runs without accounts."""
 
+import importlib
 import os
 import re
 import subprocess
@@ -99,11 +100,9 @@ def test_the_server_must_come_before_the_app():
     assert "Import 'server' before app.core.storage" in done.stderr
 
 
-@pytest.fixture
-def server_app():
-    from server.main import app
-
-    return app
+@pytest.fixture(params=["main", "serving"])
+def server_app(request):
+    return importlib.import_module(f"server.{request.param}").app
 
 
 def _requests(app):
@@ -125,7 +124,12 @@ def test_every_endpoint_of_the_server_asks_who_it_is(server_app):
         "/api/v1/auth/recovery/question",
         "/api/v1/auth/recovery/reset",
     }
-    asked = [(m, p) for m, p in _requests(server_app) if p not in open_to_all]
+    # Programs have a key instead of an account, see ``test_server_inference.py``.
+    asked = [
+        (m, p)
+        for m, p in _requests(server_app)
+        if p not in open_to_all and not p.startswith("/api/v1/predict/")
+    ]
     assert len(asked) > 50
     answers = {(m, p): client.request(m, p).status_code for m, p in asked}
     assert {k: v for k, v in answers.items() if v != 401} == {}
@@ -139,6 +143,17 @@ def test_a_server_without_its_sign_in_lets_nobody_in(server_app, monkeypatch):
 def test_the_server_shows_no_one_its_folders(server_app):
     paths = {p for _, p in _requests(server_app)}
     assert not [p for p in paths if "/folders" in p or "/installation" in p]
+
+
+def test_nginx_sends_what_only_the_serving_application_has_there():
+    from server.main import app as main
+    from server.serving import app as serving
+
+    conf = (SRC / "docker" / "nginx" / "default.conf").read_text("utf-8")
+    [there] = re.findall(r"location ~ (\S+) \{", conf)
+    only = {p for _, p in _requests(serving)} - {p for _, p in _requests(main)}
+    assert only and all(re.match(there, p) for p in only)
+    assert not re.match(there, "/api/v1/projects/")
 
 
 def test_a_worker_leaves_the_runs_it_cannot_start_to_others():

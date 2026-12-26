@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import local_router_v1
+from app.api import answers_router_v1, local_router_v1
 from app.application import build_application, open_database
 from app.core import storage
 from app.core.config import settings
@@ -62,6 +62,7 @@ def create_application() -> FastAPI:
         redoc_url="/redoc" if settings.debug else None,
     )
     app.include_router(local_router_v1, prefix="/api")
+    app.include_router(answers_router_v1, prefix="/api")
     app.add_middleware(LocalOnlyMiddleware)  # last added, so it runs first
     mount_web_ui(app)
     return app

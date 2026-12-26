@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # Seconds until a run is stopped. Nobody else is waiting for this computer.
     RUN_TIME_LIMIT: int = 24 * 60 * 60
 
+    # Endpoints that one user can have running, and requests to one of them at the same time.
+    ENDPOINTS_PER_USER: int | None = None
+    REQUESTS_PER_ENDPOINT: int | None = None
+
     # Other addresses whose pages may use the API, such as the web UI's development server.
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:8000"]
     cors_allow_credentials: bool = True
@@ -61,6 +65,11 @@ class Settings(BaseSettings):
     @property
     def can_run(self) -> bool:
         """Whether workflows can be run here, or only kept and edited."""
+        return True
+
+    @property
+    def can_serve(self) -> bool:
+        """Whether inference flows can be published here, to answer programs."""
         return True
 
     @property

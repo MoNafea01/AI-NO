@@ -35,13 +35,16 @@ api_router.include_router(io_router)
 api_router.include_router(files_router)
 api_router.include_router(preferences_router)
 
+# Where models answer programs: on the user's own computer, and on a server that can.
+answers_router = APIRouter(prefix="/v1", tags=["v1"])
+answers_router.include_router(endpoint_router)
+answers_router.include_router(examples_router)
+answers_router.include_router(predict_router)
+
 # Only on the user's own computer; a server shows no one its folders.
 local_router = APIRouter(prefix="/v1", tags=["v1"])
 local_router.include_router(account_router)
-local_router.include_router(endpoint_router)
-local_router.include_router(examples_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)
-local_router.include_router(predict_router)
 local_router.include_router(runs_there_router)
 local_router.include_router(sync_router)

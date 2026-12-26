@@ -109,9 +109,8 @@ function Bench(props: {
   const runPlace = useRunPlace(pid);
   const store = useWorkflow(pid, wid, runPlace.place);
   const { add, nodes, running, start } = store;
-  const { canRun, isLocal } = useAccount();
-  // Only a user's own computer answers requests.
-  const hasEndpoint = isInference && isLocal;
+  const { canRun, canServe } = useAccount();
+  const hasEndpoint = isInference && canServe;
   const [search] = useSearchParams();
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */

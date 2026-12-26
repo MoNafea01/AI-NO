@@ -200,6 +200,22 @@ One process of its own, `aino-serving`, next to the server and the training work
 **An endpoint answers only while AI-NO is open, and only programs on this computer.** `LocalOnlyMiddleware` refuses
 everything else and stays as it is.
 
+### On a server
+
+A server that runs workflows can do the same with what was trained there, on its own page. The program that answers is then
+a container, `serving`, with the same process for the models:
+
+- The API has several processes, and each would hold its own copy of the models. `serving` has one, and nginx sends it all
+  that is about inference.
+- An endpoint answers whoever reaches the server and has its key. It does not need the page or the user's computer.
+- A user can have 5 endpoints running, and each takes 8 requests at the same time. Every model has a thread of its own, so
+  many requests for one do not keep the others waiting.
+- All models share a process. One that hangs or crashes it interrupts the others for as long as it takes to start again.
+- A server without PyTorch or a worker, such as the one on Vercel, has none of this and does not show it.
+
+Publishing on the server from AI-NO on the user's computer is the next step. Sending a model that was trained on the
+computer comes after it, and needs a file format that cannot run code when it is opened.
+
 ## Storage
 
 - An inference flow is a project with `kind="inference"` and one workflow, as a subflow is one with `kind="subflow"`. The
@@ -233,6 +249,5 @@ Each is a branch and a pull request of its own:
 
 ## Not in phase 1
 
-MLflow (4), LLMs and guardrails (5), endpoints on a public
-server, models trained somewhere else, and data drift, which needs numbers about the training data. A public server also
-needs isolation, limits and a host that keeps processes running, which Vercel does not.
+MLflow (4), LLMs and guardrails (5), models trained somewhere else, and data drift, which needs numbers about the training
+data.

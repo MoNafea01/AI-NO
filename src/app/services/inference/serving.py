@@ -52,7 +52,7 @@ def _open(version_id: str):
         return version.number, opened(version)
 
 
-def _main(connection) -> None:
+def answer_in_process(connection) -> None:
     prepare_process()
     from app.engine.compute import use_device
 
@@ -63,7 +63,10 @@ def _main(connection) -> None:
 def _serve(connection, open_version: Callable) -> None:
     """``open_version(id)`` gives the number of a version and its ``Answerer``."""
     sending = threading.Lock()
-    models: dict = {}  # version -> (number, Answerer, lock)
+    # version -> (number, Answerer, its thread). With one thread for each model, many requests for
+    # one of them do not keep the others waiting.
+    models: dict = {}
+    answering = threading.BoundedSemaphore(_AT_ONCE)
 
     def send(*message) -> None:
         with sending:
@@ -76,7 +79,7 @@ def _serve(connection, open_version: Callable) -> None:
         problem = None
         try:
             number, answerer = open_version(version_id)
-            models[version_id] = (number, answerer, threading.Lock())
+            models[version_id] = (number, answerer, ThreadPoolExecutor(1))
         except EngineError as e:
             problem = str(e)
         except Exception:
@@ -84,10 +87,9 @@ def _serve(connection, open_version: Callable) -> None:
             problem = "The model could not be loaded"
         send("loaded", version_id, problem)
 
-    def answer(number: int, model, rows: list) -> None:
-        version, answerer, one_at_a_time = model
+    def answer(number: int, version: int, answerer, rows: list) -> None:
         try:
-            with one_at_a_time:
+            with answering:
                 predictions = answerer.respond(rows)
             send("answered", number, {"predictions": predictions, "version": version}, None)
         except EngineError as e:
@@ -96,7 +98,7 @@ def _serve(connection, open_version: Callable) -> None:
             logger.exception("Could not answer")
             send("answered", number, None, "The model could not answer these rows")
 
-    with ThreadPoolExecutor(1) as loading, ThreadPoolExecutor(_AT_ONCE) as answering:
+    with ThreadPoolExecutor(1) as loading:
         while True:
             try:
                 what, *values = connection.recv()
@@ -105,10 +107,12 @@ def _serve(connection, open_version: Callable) -> None:
             if what == "load":
                 loading.submit(load, *values)
             elif what == "drop":
-                models.pop(values[0], None)
+                if model := models.pop(values[0], None):
+                    model[2].shutdown(wait=False)  # after what it was already asked
             else:
                 number, version_id, rows = values
-                answering.submit(answer, number, models[version_id], rows)
+                version, answerer, thread = models[version_id]
+                thread.submit(answer, number, version, answerer, rows)
 
 
 # ── In the server ─────────────────────────────────────────────────────
@@ -126,8 +130,8 @@ def _pass_on(outbox: queue.SimpleQueue, connection) -> None:
 class Serving:
     """Each flow answers with the version it was given last, once that is loaded."""
 
-    def __init__(self, target: Callable = _main):
-        self._target = target
+    def __init__(self, target: Callable = answer_in_process):
+        self.target = target  # what the process does
         self._lock = threading.RLock()
         self._process = None
         self._outbox: queue.SimpleQueue = queue.SimpleQueue()
@@ -172,6 +176,11 @@ class Serving:
                 self._tidy()
             else:
                 self._end("The endpoint was stopped")
+
+    def flows(self) -> list[str]:
+        """Those that should answer."""
+        with self._lock:
+            return list(self._wanted)
 
     def state(self, flow_id: str) -> tuple[str, str | None]:
         """ "ready", "loading" or "failed" for the version it was given last, and why it failed."""
@@ -229,7 +238,7 @@ class Serving:
         context = multiprocessing.get_context("spawn")
         connection, child = context.Pipe()
         self._process = context.Process(
-            target=self._target, args=(child,), name="aino-serving", daemon=True
+            target=self.target, args=(child,), name="aino-serving", daemon=True
         )
         self._process.start()
         child.close()

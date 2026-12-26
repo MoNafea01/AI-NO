@@ -1,7 +1,10 @@
-"""The endpoint of an inference flow, and the requests of programs to it (local edition only)."""
+"""The endpoint of an inference flow, and the requests of programs to it.
+
+On a user's computer, and on a server in ``server/serving.py`` only."""
 
 import asyncio
 import time
+from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,6 +14,7 @@ from pydantic import ValidationError
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.core.catalog import REQUEST
+from app.core.config import settings
 from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.repositories.endpoint import EndpointError, EndpointRepository
 from app.services.inference.monitoring import monitor, shown
@@ -222,16 +226,35 @@ async def _rows(request: Request) -> list:
         raise RequestValidationError(problems) from None
 
 
+_at_once: Counter = Counter()  # flow -> requests
+
+
 async def _answer(request: Request, endpoint: Endpoint) -> dict:
     if not endpoint.running:
         raise HTTPException(status_code=409, detail="The endpoint is stopped")
+    flow_id, most = endpoint.project_id, settings.REQUESTS_PER_ENDPOINT
+    if most and _at_once[flow_id] >= most:
+        detail = (
+            f"The endpoint takes at most {most} requests at the same time. Try again in a moment"
+        )
+        raise HTTPException(status_code=503, detail=detail, headers={"Retry-After": "1"})
+    _at_once[flow_id] += 1
+    try:
+        return await _answer_now(request, flow_id)
+    finally:
+        _at_once[flow_id] -= 1
+        if not _at_once[flow_id]:
+            del _at_once[flow_id]
+
+
+async def _answer_now(request: Request, flow_id: str) -> dict:
     rows = await _rows(request)
     if len(rows) > MAX_ROWS:
         raise HTTPException(status_code=413, detail=f"Send at most {MAX_ROWS} rows at once")
     if not rows:
         raise HTTPException(status_code=422, detail="Send at least one row")
     try:
-        return await serving.answer(endpoint.project_id, rows)
+        return await serving.answer(flow_id, rows)
     except StoppedError:
         raise HTTPException(status_code=409, detail="The endpoint is stopped") from None
     except WrongRequestError as e:

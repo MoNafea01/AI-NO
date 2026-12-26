@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useAccount } from "../App";
 import { api, type Endpoint, type Predicted } from "../api";
 import { type Cell, formatValue, imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
@@ -18,8 +19,14 @@ const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
 // By number: on Windows, a program that asks "localhost" can wait two seconds for each answer.
 const addressOf = (path: string) => window.location.origin.replace("//localhost", "//127.0.0.1") + path;
 
+/** Which programs can ask, after "Programs" or "programs". */
+function useReach() {
+  return useAccount().isLocal ? " on this computer" : " that reach this server";
+}
+
 /** Where other programs reach an inference flow, and a way to try that. */
 export function EndpointPage({ id, name, store }: { id: string; name: string; store: WorkflowStore }) {
+  const reach = useReach();
   const { data, error } = useQuery({
     queryKey: ["endpoint", id],
     queryFn: () => api.endpoint(id),
@@ -38,7 +45,7 @@ export function EndpointPage({ id, name, store }: { id: string; name: string; st
         {data === null && (
           <section>
             <h2>Not published yet</h2>
-            <p>Publish the flow to get an address and a key. Other programs on this computer can then ask it for answers.</p>
+            <p>Publish the flow to get an address and a key. Other programs{reach} can then ask it for answers.</p>
           </section>
         )}
         {data && <Details id={id} endpoint={data} />}
@@ -55,6 +62,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   const [dialog, setDialog] = useState<"rename" | "key" | null>(null);
   const [key, setKey] = useState("");
   const state = STATES[endpoint.state];
+  const { isLocal } = useAccount();
 
   async function change(what: { name?: string; running?: boolean }) {
     queryClient.setQueryData(["endpoint", id], await api.updateEndpoint(id, what));
@@ -89,7 +97,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
             {endpoint.problem}
           </p>
         )}
-        <p className="hint">It answers programs on this computer, while AI-NO is open.</p>
+        <p className="hint">{isLocal ? "It answers programs on this computer, while AI-NO is open." : "It answers programs that reach this server, also while this page is closed."}</p>
         <div className="with-action">
           <Copied label="Address" value={addressOf(endpoint.path)} />
           <button className="button quiet" onClick={() => setDialog("rename")}>
@@ -329,17 +337,23 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
 }
 
 /** Shows a key for the only time. */
-export function KeyDialog(props: { title: string; address?: string; secret: string; onClose: () => void }) {
+export function KeyDialog(props: { title: string; endpoint?: Endpoint; secret: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const reach = useReach();
+  const { isLocal } = useAccount();
   useEffect(() => ref.current?.showModal(), []);
   return (
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
       <h2 id={titleId}>{props.title}</h2>
-      {props.address && (
+      {props.endpoint && (
         <>
-          <p>Programs on this computer can now ask this flow for answers, while AI-NO is open.</p>
-          <Copied label="Address" value={addressOf(props.address)} />
+          <p>
+            {props.endpoint.running
+              ? `Programs${reach} can now ask this flow for answers${isLocal ? ", while AI-NO is open" : ""}.`
+              : "It is stopped, because you have as many endpoints running as this server allows. Stop another one, then start this one."}
+          </p>
+          <Copied label="Address" value={addressOf(props.endpoint.path)} />
         </>
       )}
       <Copied label="Key" value={props.secret} />

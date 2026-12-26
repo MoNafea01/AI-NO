@@ -32,6 +32,10 @@ class ServerSettings(Settings):
     RUN_TIME_LIMIT: int = 600  # seconds
     # Off: the server keeps and edits workflows, and users run them on their own computers.
     ALLOW_RUNS: bool = False
+    # Whether ``server.serving`` runs next to this. Docker says so by itself.
+    SERVES_MODELS: bool = False
+    ENDPOINTS_PER_USER: int | None = 5
+    REQUESTS_PER_ENDPOINT: int | None = 8
     # The commit this server was built from: it can be newer than the release it is named after.
     BUILD: str = ""
     # Off where the disk does not last. Synced projects need no files.
@@ -92,6 +96,10 @@ class ServerSettings(Settings):
     @property
     def can_run(self) -> bool:
         return self.ALLOW_RUNS
+
+    @property
+    def can_serve(self) -> bool:
+        return self.ALLOW_RUNS and self.SERVES_MODELS
 
     @property
     def build(self) -> str:

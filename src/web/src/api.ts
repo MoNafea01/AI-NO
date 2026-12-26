@@ -840,7 +840,7 @@ export const api = {
   /** AI-NO closes, and opens again as the new version. */
   installUpdate: () => json<Installation>("POST", "/installation/update/install"),
   quit: () => json("POST", "/installation/quit"),
-  health: () => json<{ mode: "local" | "cloud"; version: string; build: string; can_run: boolean; can_upload: boolean }>("GET", "/health"),
+  health: () => json<{ mode: "local" | "cloud"; version: string; build: string; can_run: boolean; can_serve: boolean; can_upload: boolean }>("GET", "/health"),
 
   async login(email: string, password: string) {
     const body = new URLSearchParams({ username: email, password });

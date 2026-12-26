@@ -19,7 +19,7 @@ export function PublishInference({ id, store }: { id: string; store: WorkflowSto
       {first?.key && (
         <KeyDialog
           title={`Published version ${first.number}`}
-          address={first.endpoint?.path}
+          endpoint={first.endpoint ?? undefined}
           secret={first.key}
           onClose={() => setFirst(undefined)}
         />
