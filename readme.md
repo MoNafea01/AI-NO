@@ -3,6 +3,10 @@
 AI-NO lets you build, run and compare machine learning pipelines by connecting nodes in a visual editor. It is an
 application that runs on your own computer: no account, database server or Docker needed.
 
+[![Watch the video: from a photo to an answer with AI-NO](https://i.ytimg.com/vi/2kbdaurolvE/maxresdefault.jpg)](https://www.youtube.com/watch?v=2kbdaurolvE)
+
+[Watch the video](https://www.youtube.com/watch?v=2kbdaurolvE) (3:45) · [Download for Windows](https://github.com/MoNafea01/AI-NO/releases/latest)
+
 ## Overview
 
 - **Editor**: a React web UI, opened in your browser and served by the app itself (`src/web`)
