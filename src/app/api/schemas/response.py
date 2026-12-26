@@ -299,9 +299,15 @@ class EndpointBar(EndpointCounts):
     versions: list[int]  # that answered then
 
 
+class EndpointTrained(BaseSchema):
+    classes: dict[str, float]  # the part of the training rows that had each answer
+    mean: float | None
+
+
 class MonitoringResponse(BaseSchema):
     step: int  # the hours of one bar
     total: EndpointCounts
+    trained: EndpointTrained | None  # null if it is not known
     versions: list[EndpointVersionCounts]
     bars: list[EndpointBar]
 

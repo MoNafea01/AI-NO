@@ -923,7 +923,12 @@ tr + tr td { border-top: 1px solid var(--line); }
 .error-kinds { margin-top: 14px; font-size: 14px; }
 .answer-shares li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr; gap: 14px; align-items: center; padding: 8px 0; }
 .answer-shares li > div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.answer-shares li > div > span { text-align: end; }
 .answer-shares strong { overflow-wrap: anywhere; }
+.answer-shares small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.monitoring .far { padding: 8px 12px; background: var(--sunken); border-radius: var(--radius-s); }
+.plot .learned { position: absolute; inset-inline: 0; border-top: 2px dashed var(--ink); pointer-events: none; }
+.key-trained { display: inline-block; width: 16px; margin-inline-end: 4px; border-top: 2px dashed var(--ink); vertical-align: middle; }
 @media (max-width: 640px) {
   .answer-shares li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }

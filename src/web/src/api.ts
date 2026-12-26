@@ -160,6 +160,8 @@ export interface Monitoring {
   /** The hours that a bar stands for. */
   step: number;
   total: Counts;
+  /** What the answers were in the training: the part of each class, or the mean. Null if it is not known. */
+  trained: { classes: Record<string, number>; mean: number | null } | null;
   versions: (Counts & { number: number })[];
   bars: Bar[];
 }

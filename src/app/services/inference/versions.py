@@ -7,6 +7,7 @@ A version and an example never change, so what one answered to the other is kept
 import hashlib
 import os
 import shutil
+from collections import Counter
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -19,7 +20,7 @@ from app.db.sql.models.project import Project
 from app.db.sql.models.saved_node import SavedNode
 from app.engine import seen
 from app.engine.exceptions import ConfigurationError, EngineError, SavedNodeError
-from app.engine.lineage import MODEL, PREDICTOR, PREPROCESSOR
+from app.engine.lineage import MODEL, PREDICTOR, PREPROCESSOR, Graph
 from app.engine.repositories import formats, saved
 from app.engine.repositories.db import get_sync_session
 
@@ -124,6 +125,28 @@ def seen_by(nodes: list[dict], mine: list) -> set[str] | None:
     if not whole:
         return None
     return examples.seen_in(learned, mine, request["params"]["columns"])
+
+
+def answers_learned(nodes: list[dict]) -> dict | None:
+    """The answers in the training of the model that answers, see ``lineage.count_answers``.
+
+    The classes are called as the flow calls them. None for what was saved before AI-NO kept this.
+    """
+    graph = Graph([SimpleNamespace(**{"saved": None, **n}) for n in nodes])
+    response = next(n for n in graph.nodes.values() if n.node_name == catalog.RESPONSE)
+    node, _ = graph.source(graph.input(response, "Value"))
+    if node.node_name != PREDICTOR:
+        return None
+    source, _ = graph.source(graph.input(node, MODEL))
+    known = ((source.saved or {}).get("trained_on") or {}).get("answers")
+    if not known:
+        return None
+    given = (response.params or {}).get("names")
+    names = {k: str(v or "").strip() for k, v in given.items()} if isinstance(given, dict) else {}
+    classes = Counter()
+    for value, rows in (known.get("classes") or {}).items():
+        classes[(names.get(value) or value)[:100]] += rows
+    return {"classes": dict(classes), "mean": known.get("mean")}
 
 
 def results(versions: list[InferenceVersion], mine: list) -> list[dict]:

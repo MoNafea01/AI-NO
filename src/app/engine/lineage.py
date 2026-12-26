@@ -5,6 +5,8 @@ publishing compares the two.
 """
 
 import logging
+import math
+from collections import Counter
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
@@ -23,6 +25,8 @@ from .repositories.execution import EnginePersistence
 joblib = lazy("joblib")
 np = lazy("numpy")
 logger = logging.getLogger(__name__)
+
+_MOST_CLASSES = 100
 
 PREDICTOR, TRANSFORMER = "predictor", "preprocessor_transformer"
 SPLIT, FIT_TRANSFORM = "train_test_splitter", "fit_transform_preprocessor"
@@ -154,8 +158,8 @@ def trained_on(ref: str, project_id: str) -> dict | None:
     ``{"steps": [{name, node_name, fingerprint}], "whole": bool}``, with the node that does the same in an
     inference flow; not ``whole`` if the way back
     ends at a node that is not understood, such as a Joiner.  Also ``classes``, the names of the
-    classes 0, 1, … if the data had them, and ``seen``, which rows a model learned from: see
-    ``seen.py``.  None if nothing is known.
+    classes 0, 1, … if the data had them, ``answers``, how often a model saw each answer, and
+    ``seen``, which rows it learned from: see ``seen.py``.  None if nothing is known.
     """
     from .repositories import saved
 
@@ -187,7 +191,10 @@ def trained_on(ref: str, project_id: str) -> dict | None:
         target = (node.in_ports or {}).get("y")
         if target and (classes := class_names_of(target, project_id)):
             known["classes"] = classes
-        if TRAINERS[node.node_name][0] != PREPROCESSOR and (seen := _seen(graph, node, project_id)):
+        is_model = TRAINERS[node.node_name][0] != PREPROCESSOR
+        if target and is_model and (answers := _answers(target, project_id)):
+            known["answers"] = answers
+        if is_model and (seen := _seen(graph, node, project_id)):
             known["seen"] = seen
         return known
     except TorchMissingError:
@@ -195,6 +202,36 @@ def trained_on(ref: str, project_id: str) -> dict | None:
     except Exception:  # not a reason to refuse saving
         logger.warning("Could not tell what %s was trained on", ref, exc_info=True)
         return None
+
+
+def _answers(target: str, project_id: str) -> dict | None:
+    """Of the rows of this target: ``classes``, how many have each value, and ``mean``, if it has numbers."""
+    try:
+        return count_answers(EnginePersistence.load_output(target, project_id))
+    except Exception:  # the rest is still worth knowing
+        logger.warning("Could not count the answers of %s", target, exc_info=True)
+        return None
+
+
+def count_answers(target: Any) -> dict | None:
+    values = np.asarray(target)
+    if values.ndim == 2 and values.shape[1] == 1:
+        values = values.ravel()
+    elif values.ndim == 2 and (values.sum(axis=1) == 1).all() and np.isin(values, (0, 1)).all():
+        values = values.argmax(axis=1)  # one column for each class
+    if values.ndim != 1 or not len(values):
+        return None
+    counted = Counter(values.tolist())
+    known: dict[str, Any] = {}
+    if all(isinstance(v, int | float) and math.isfinite(v) for v in counted):
+        known["mean"] = sum(v * n for v, n in counted.items()) / len(values)
+    # As answers are given: a class that is a number is a whole one.
+    if all(not isinstance(v, float) or v.is_integer() for v in counted):
+        if len(counted) <= _MOST_CLASSES:
+            known["classes"] = {
+                str(int(v) if isinstance(v, float) else v): n for v, n in counted.items()
+            }
+    return known or None
 
 
 def _marks(graph: Graph, node, project_id: str):

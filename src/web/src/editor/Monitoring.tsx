@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api, type Bar, type Counts, type Monitoring } from "../api";
 import { formatValue } from "../graph";
-import { answersOf, changesOf, countText, PERIODS, shareIn, shareText, timeText, whenText } from "../monitoring";
+import { answersOf, changesOf, countText, furthest, PERIODS, shareIn, shareText, timeText, whenText } from "../monitoring";
 import { errorText } from "../ui";
 
 const ERRORS: Record<string, string> = {
@@ -83,11 +83,13 @@ function Tiles({ total }: { total: Counts }) {
 }
 
 function Charts({ data }: { data: Monitoring }) {
-  const { bars, step, total, versions } = data;
-  const answers = answersOf(total);
+  const { bars, step, total, trained, versions } = data;
+  const answers = total.mean === null || Object.keys(total.classes).length ? answersOf(total, trained?.classes) : [];
+  const learned = (names: string[]) => (trained ? names.reduce((sum, n) => sum + (trained.classes[n] ?? 0), 0) : undefined);
+  const far = trained && furthest(total, trained.classes);
   const rows = answers.reduce((sum, a) => sum + a.rows, 0);
   // One scale for all of them, so that they can be compared.
-  const largest = Math.max(0, ...bars.flatMap((b) => answers.map((a) => shareIn(b, a.names) ?? 0)));
+  const largest = Math.max(0, ...answers.flatMap((a) => [learned(a.names) ?? 0, ...bars.map((b) => shareIn(b, a.names) ?? 0)]));
   const errors = Object.entries(total.errors).sort((a, b) => b[1] - a[1]);
   return (
     <div className="charts">
@@ -113,15 +115,32 @@ function Charts({ data }: { data: Monitoring }) {
       {answers.length > 0 && (
         <section>
           <h2>Answers</h2>
-          <p className="hint">The part that each answer has, over time. If it changes much, what programs send may have changed.</p>
+          {far ? (
+            <p className="far">
+              <strong dir="auto">{far.name}</strong> is {percent(far.now)} of the answers, and was {percent(far.then)} of the training data. What programs send may
+              be different from what the model learned.
+            </p>
+          ) : (
+            <p className="hint">The part that each answer has, over time. If it changes much, what programs send may have changed.</p>
+          )}
+          {trained ? (
+            <p className="hint"><i className="key-trained" /> Its part of the training data</p>
+          ) : (
+            <p className="hint">
+              AI-NO does not know what was in the training of a version that answered here. For the next ones, update the flow from its training and publish it.
+            </p>
+          )}
           <ul className="answer-shares">
             {answers.map((a) => (
               <li key={a.label}>
                 <div>
                   <strong dir="auto">{a.label}</strong>
-                  <span>{shareText(a.rows, rows)}</span>
+                  <span>
+                    {shareText(a.rows, rows)}
+                    {trained && <small> training {percent(learned(a.names)!)}</small>}
+                  </span>
                 </div>
-                <Chart small bars={bars} step={step} value={(b) => shareIn(b, a.names)} text={percent} name={a.label} most={largest} />
+                <Chart small bars={bars} step={step} value={(b) => shareIn(b, a.names)} text={percent} name={a.label} most={largest} mark={learned(a.names)} />
               </li>
             ))}
           </ul>
@@ -132,6 +151,7 @@ function Charts({ data }: { data: Monitoring }) {
           <h2>Answers</h2>
           <p>
             {formatValue(total.mean)} on average, from {formatValue(total.least)} to {formatValue(total.most)}
+            {trained?.mean != null && <>. The average in the training data was {formatValue(trained.mean)}</>}
           </p>
           <Chart line bars={bars} step={step} value={(b) => b.mean} text={formatValue} name="Average answer" />
         </section>
@@ -222,6 +242,8 @@ function Chart(props: {
   /** The top of the chart, if it is not the highest bar. */
   most?: number;
   small?: boolean;
+  /** A value to compare the bars with, as a line across them. */
+  mark?: number;
   line?: boolean;
   /** Another line, with its name. */
   second?: [string, (bar: Bar) => number | null];
@@ -279,6 +301,7 @@ function Chart(props: {
             </div>
           );
         })}
+        {props.mark !== undefined && <span className="learned" style={{ bottom: `${place(props.mark)}%` }} />}
         {second && <Line values={others} place={place} className="second" />}
         {props.line && <Line values={values} place={place} />}
         {tip && (

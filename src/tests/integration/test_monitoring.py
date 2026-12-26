@@ -5,8 +5,12 @@ import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import pytest
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
 
+from app.engine.lineage import count_answers
 from app.services.inference.monitoring import OTHERS, Counts, _answered
 
 from .test_endpoints import (  # noqa: F401 - fixtures
@@ -32,6 +36,7 @@ async def test_requests_are_counted(make_flow, server):  # noqa: F811
     _, flow = await make_flow(True)  # a network, which gives probabilities
     empty = await _shown(flow)
     assert empty["total"]["requests"] == 0 and empty["versions"] == []
+    assert empty["trained"] is None
     assert len(empty["bars"]) == 24 and empty["step"] == 1
     made = await _publish(flow)
     name, key = made["endpoint"]["name"], made["key"]
@@ -58,6 +63,11 @@ async def test_requests_are_counted(make_flow, server):  # noqa: F811
     chances = [max(a["probabilities"].values()) for a in answers]
     assert total["sure"] == pytest.approx(sum(chances) / 3)
     assert total["mean"] is None
+    # Next to what was in the training, called as the flow calls it.
+    iris = load_iris()
+    learned, _ = train_test_split(iris.target, test_size=0.2, random_state=1)
+    parts = np.bincount(learned) / len(learned)
+    assert shown["trained"]["classes"] == pytest.approx(dict(zip(iris.target_names, parts)))
     [version] = shown["versions"]
     assert version["number"] == 1 and version["requests"] == 2 and version["failed"] == 0
     assert sum(b["requests"] for b in shown["bars"]) == 5
@@ -75,6 +85,12 @@ async def test_requests_are_counted(make_flow, server):  # noqa: F811
     shown = await _shown(flow)
     assert [v["number"] for v in shown["versions"]] == [2, 1]
     assert set(shown["versions"][0]["classes"]) <= {"A", "B", "C"}
+    both = shown["trained"]["classes"]
+    assert set(both) == {*iris.target_names, "A", "B", "C"} and sum(both.values()) == pytest.approx(
+        1
+    )
+    second = shown["versions"][0]["rows"] / shown["total"]["rows"]
+    assert both["A"] == pytest.approx(parts[0] * second)
     assert shown["total"]["errors"]["stopped"] == 1
     before = shown["total"]
 
@@ -133,3 +149,17 @@ def test_times():
     assert total.time_of(0.95) == pytest.approx(500, rel=0.06)
     assert Counts.of(json.loads(json.dumps(total.as_json()))) == total
     assert Counts().time_of(0.5) is None
+
+
+def test_the_answers_of_a_training():
+    assert count_answers(["b", "a", "b"]) == {"classes": {"b": 2, "a": 1}}
+    assert count_answers(np.array([[1.0], [0.0], [1.0]])) == {
+        "mean": pytest.approx(2 / 3),
+        "classes": {"1": 2, "0": 1},
+    }
+    assert count_answers(np.eye(3)[[2, 0, 2]])["classes"] == {"2": 2, "0": 1}
+    assert count_answers([1.5, 2.5]) == {"mean": 2.0}
+    assert count_answers(np.arange(200)) == {"mean": 99.5}
+    assert count_answers([str(i) for i in range(200)]) is None
+    assert count_answers([1.0, float("nan")]) is None
+    assert count_answers(np.ones((3, 2)) / 3) is None and count_answers([]) is None
