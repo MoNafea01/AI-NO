@@ -26,6 +26,9 @@ celery_app.conf.update(
     # and storing them would make every dispatch depend on Redis being up.
     task_ignore_result=True,
     worker_concurrency=settings.CELERY_WORKER_CONCURRENCY,
+    # A worker takes only the runs it can start now. More would wait behind long ones while
+    # another worker is free, and RabbitMQ gives back what is not acknowledged for 30 minutes.
+    worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
     broker_connection_retry=True,
     broker_connection_max_retries=10,
