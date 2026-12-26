@@ -12,9 +12,37 @@ import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 
+const VIEWS = {
+  cards: ["Cards", "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z"],
+  list: ["List", "M2.5 4h11M2.5 8h11M2.5 12h11"],
+} as const;
+type View = keyof typeof VIEWS;
+const VIEW_KEY = "aino.view";
+
+/** Cards or a list, as last chosen in this browser. */
+function useView() {
+  const [view, setView] = useState<View>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards";
+    } catch {
+      return "cards"; // storage is blocked
+    }
+  });
+  const choose = (next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // It lasts as long as the page.
+    }
+  };
+  return [view, choose] as const;
+}
+
 /** The page around the lists of projects, subflows and inference flows. */
 export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
   const { isLocal } = useAccount();
+  const [view, setView] = useView();
   return (
     <div className="projects">
       <header>
@@ -26,7 +54,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
           <AccountMenu />
         </div>
       </header>
-      <main>
+      <main className={view}>
         <div className="projects-head">
           <nav aria-label="Your work">
             <NavLink to="/" end>
@@ -35,6 +63,15 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
             <NavLink to="/subflows">Subflows</NavLink>
             {isLocal && <NavLink to="/inference">Inference</NavLink>}
           </nav>
+          <div className="views" role="group" aria-label="Show as">
+            {(Object.keys(VIEWS) as View[]).map((v) => (
+              <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d={VIEWS[v][1]} />
+                </svg>
+              </button>
+            ))}
+          </div>
           {actions}
         </div>
         {children}
@@ -278,7 +315,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
     <li className="project-card">
       <Link to={`/projects/${project.id}`}>
         <Schematic nodes={nodes.data ?? []} />
-        <strong dir="auto">{project.name}</strong>
+        <strong dir="auto" title={project.name}>{project.name}</strong>
         {project.description && <p dir="auto">{project.description}</p>}
         <small>
           {count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}
