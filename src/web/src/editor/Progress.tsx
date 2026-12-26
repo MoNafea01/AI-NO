@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Run, RunStep, StepProgress } from "../api";
-import { doing, leftText, timeText } from "../graph";
+import { doing, formatValue, leftText, timeText } from "../graph";
 import { TrainingChart } from "./TrainingChart";
 
 /** How long something has been running, counted on while it does. */
@@ -39,7 +39,7 @@ export function StepState({ step, run }: { step: RunStep; run: Run }) {
       {progress?.history && <TrainingChart training={progress.history} total={progress.epochs} />}
       {scores.length > 0 && (
         <p className="hint">
-          After epoch {progress!.epoch! - 1}: {scores.map(([name, value]) => `${name.replace("val_", "validation ").replaceAll("_", " ")} ${value}`).join(", ")}
+          After epoch {progress!.epoch! - 1}: {scores.map(([name, value]) => `${name.replace("val_", "validation ").replaceAll("_", " ")} ${formatValue(value)}`).join(", ")}
         </p>
       )}
     </section>

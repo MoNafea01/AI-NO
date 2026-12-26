@@ -38,7 +38,7 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
   );
   const end = learned.length - 1;
   const said = `${name} from epoch ${at[0]} to ${at[end]}: ${formatValue(learned[0])} to ${formatValue(learned[end])}`;
-  const checkSaid = checked ? `. On the rows kept aside: ${formatValue(checked[0])} to ${formatValue(checked[end])}` : "";
+  const checkSaid = checked ? `. Validation: ${formatValue(checked[0])} to ${formatValue(checked[end])}` : "";
   return (
     <figure className="chart" role="img" aria-label={said + checkSaid}>
       <figcaption>
@@ -49,7 +49,7 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
               <i className="key" /> Training
             </span>
             <span>
-              <i className="key second" /> Check
+              <i className="key second" /> Validation
             </span>
           </span>
         )}
@@ -66,7 +66,7 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
             </span>
             {checked && (
               <span>
-                Check <b>{formatValue(checked[near])}</b>
+                Validation <b>{formatValue(checked[near])}</b>
               </span>
             )}
           </div>

@@ -923,8 +923,8 @@ tr + tr td { border-top: 1px solid var(--line); }
 .chart-tip { position: absolute; top: 4px; z-index: 2; display: grid; margin: 0 6px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); font-size: 13px; white-space: nowrap; pointer-events: none; }
 .training-charts { display: grid; gap: 14px; margin: 12px 0; }
 .training-charts .plot { height: 110px; }
-.training-charts figcaption { justify-content: space-between; }
-.training-charts .lines { display: flex; gap: 12px; }
+.training-charts figcaption { flex-wrap: wrap; justify-content: space-between; gap: 0 14px; }
+.training-charts .lines { display: flex; gap: 12px; white-space: nowrap; }
 .training-charts .dot { background: var(--accent); }
 .training-charts .dot.second { background: var(--muted); }
 .training-charts .chart-tip { top: auto; bottom: 4px; }

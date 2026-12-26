@@ -512,7 +512,8 @@ class Network:
                         batches = _split(validation, _PREDICT_BATCH)
                         checked = self._pass(module, x, y, batches, target, on_batch=after_batch)
                     scores |= {f"val_{name}": value for name, value in checked.items()}
-                history.append({name: round(value, 4) for name, value in scores.items()})
+                # Four digits, not four decimals: a small loss would look as if it stopped changing.
+                history.append({name: float(f"{value:.4g}") for name, value in scores.items()})
                 shown = epochs_shown(history)
             self._keep(module)
         except torch.cuda.OutOfMemoryError:
