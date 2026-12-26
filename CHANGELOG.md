@@ -2,6 +2,17 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.13.0
+
+See if your endpoint answers like the data it was trained on, look at your tables before you train, and delete things faster.
+
+- Monitoring shows how often each answer was in the training data, next to how often your endpoint gives it now. It tells you when they are far apart: programs may send something else than the model learned
+- For models saved before this version it can't compare them. Train again, update the flow and publish to see it
+- Monitoring is easier to read: the charts are side by side, and the slowest answers show over time too
+- View table, on a Data Loader with a CSV, TSV or Excel file, shows its rows, how the values of each column are spread and how many are missing, even before the first run
+- To delete a file, saved result, subflow or trained model, drag it from the left panel to the bin that appears there. It asks first, and says what uses it. Delete is in the menu of each too
+- Projects, Subflows and Inference can be shown as cards or as a list, and fit the screen of a phone
+
 ## 0.12.0
 
 See which classes your model gets wrong, not only its score, and look at your images before you train.
