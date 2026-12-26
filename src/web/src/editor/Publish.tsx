@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type SubflowPort } from "../api";
+import { type SubflowPort } from "../api";
+import { useApi } from "../where";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
@@ -20,6 +21,7 @@ export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
 const names = (ports: SubflowPort[]) => ports.map((p) => p.name).join(", ") || "none";
 
 function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStore; onClose: () => void }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   // Asked again each time it opens: the answer is about what is drawn now.

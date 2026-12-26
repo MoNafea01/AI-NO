@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useAccount } from "../App";
-import { api, type ApiNode, type Component } from "../api";
+import { type ApiNode, type Component } from "../api";
+import { useApi } from "../where";
 import { componentOf, subflowParts, nodeTitle, outdated, portLabel, sameParam } from "../graph";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CutList, LostList } from "./SubflowUses";
@@ -17,6 +18,7 @@ export function SubflowInspector(props: {
   components: Map<string, Component>;
   onDuplicate: () => void;
 }) {
+  const api = useApi();
   const { node, store } = props;
   const { canRun } = useAccount();
   const [unpacking, setUnpacking] = useState(false);
@@ -203,6 +205,7 @@ function Step({ words, children }: { words: ReactNode; children: ReactNode }) {
 }
 
 function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: WorkflowStore; onClose: () => void }) {
+  const api = useApi();
   const toast = useToast();
   // Asked each time it opens: the answer is about the connections of now.
   const update = useQuery({

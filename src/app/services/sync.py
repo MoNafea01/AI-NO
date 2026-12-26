@@ -89,6 +89,7 @@ class ProjectSync:
         self._there: dict[str, dict] = {}  # what the server had last, by id
         self._compute: dict | None = None  # what runs of the server can use
         self._can_run = False  # the server, for its users
+        self._can_serve = False  # and answer programs with their models
         self._version = 0  # goes up when something here was changed from there
         self._received: dict[str, int] = {}  # the same for one project
 
@@ -209,6 +210,7 @@ class ProjectSync:
             "sync_new": bool(who and await self._new_since(who)),
             "server_compute": self._compute if who else None,
             "server_runs": bool(who and self._can_run and not offline.is_on()),
+            "server_serves": bool(who and self._can_serve and not offline.is_on()),
         }
 
     async def send_now(self, project_id: str) -> None:
@@ -358,7 +360,8 @@ class ProjectSync:
             if offline.is_on():
                 return
             if not who:
-                self._there, self._compute, self._can_run = {}, None, False
+                self._there, self._compute = {}, None
+                self._can_run = self._can_serve = False
                 return
             try:
                 await self._round(who)
@@ -371,6 +374,7 @@ class ProjectSync:
             raise AccountError(_reason(answer))
         there = self._there = {p["id"]: p for p in answer["projects"]}
         self._compute, self._can_run = answer.get("compute"), answer.get("can_run", False)
+        self._can_serve = answer.get("can_serve", False)
         gone = set(answer["deleted"])
         user = await self._user()
         found = await designs(self._db, user)

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api, type Saved } from "../api";
+import type { Saved } from "../api";
+import { useApi } from "../where";
 import { isFullPath, nodeTitle } from "../graph";
 import { DeleteSubflow } from "../Subflows";
 import { FormDialog } from "../ui";
@@ -29,6 +30,7 @@ function RemoveSubflow({ id, name, onClose }: { id: string; name: string; onClos
 }
 
 function DeleteFile({ pid, name, onClose }: { pid: string; name: string; onClose: () => void }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const nodes = useQuery({ queryKey: ["project-nodes", pid], queryFn: () => api.projectNodes(pid), staleTime: 0 });
   const users = nodes.data?.filter((n) => n.params?.dataset_path === name) ?? [];
@@ -55,12 +57,14 @@ function DeleteFile({ pid, name, onClose }: { pid: string; name: string; onClose
 }
 
 function DeleteSaved({ pid, wid, id, onClose }: { pid: string; wid: string; id: string; onClose: () => void }) {
-  const item = useQuery(savedQuery(pid, wid)).data?.find((s) => s.id === id);
+  const api = useApi();
+  const item = useQuery(savedQuery(api, pid, wid)).data?.find((s) => s.id === id);
   return item ? <DeleteResult item={item} onClose={onClose} /> : null;
 }
 
 function DeleteTrained({ flow, id, onClose }: { flow: string; id: string; onClose: () => void }) {
-  const item = useQuery(trainedQuery(flow)).data?.find((t) => t.id === id);
+  const api = useApi();
+  const item = useQuery(trainedQuery(api, flow)).data?.find((t) => t.id === id);
   if (!item) return null;
   return (
     <DeleteResult item={{ ...item, id }} onClose={onClose}>
@@ -74,6 +78,7 @@ function DeleteResult(props: {
   onClose: () => void;
   children?: ReactNode;
 }) {
+  const api = useApi();
   const { item } = props;
   const queryClient = useQueryClient();
   const outside = isFullPath(item.path ?? "");

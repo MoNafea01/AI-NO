@@ -8,6 +8,7 @@ from .endpoints.compute import compute_router
 from .endpoints.endpoint import endpoint_router, predict_router
 from .endpoints.examples import examples_router
 from .endpoints.files import files_router
+from .endpoints.flows_there import flows_there_router
 from .endpoints.folders import folders_router
 from .endpoints.health import health_router
 from .endpoints.inference import inference_router
@@ -44,6 +45,7 @@ answers_router.include_router(predict_router)
 # Only on the user's own computer; a server shows no one its folders.
 local_router = APIRouter(prefix="/v1", tags=["v1"])
 local_router.include_router(account_router)
+local_router.include_router(flows_there_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)
 local_router.include_router(runs_there_router)

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, type SubflowSource, type SubflowVersion, type Snapshot } from "../api";
+import { type SubflowSource, type SubflowVersion, type Snapshot } from "../api";
+import { useApi } from "../where";
 import { ProjectFields } from "../Projects";
 import { FormDialog, useToast } from "../ui";
 
@@ -15,6 +16,7 @@ export function CopySubflow(props: {
   from?: string;
   onClose: () => void;
 }) {
+  const api = useApi();
   const { subflow, source } = props;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -39,6 +41,7 @@ export function CopySubflow(props: {
 }
 
 function SourceField({ id }: { id: string }) {
+  const api = useApi();
   const details = useQuery({ queryKey: ["subflow", id], queryFn: () => api.subflow(id), staleTime: 0 });
   const saved = useQuery({
     queryKey: ["subflow-snapshots", id],

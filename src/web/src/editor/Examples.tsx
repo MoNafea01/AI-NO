@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type ByAnswer, type Example, type Tried } from "../api";
+import { type ByAnswer, type Example, type Tried } from "../api";
+import { useApi } from "../where";
 import { formatValue, imageOf, requestOf } from "../graph";
 import {
   addedText,
@@ -22,6 +23,7 @@ const SHOWN = 24;
 
 /** The examples of an inference flow, and how it does with them. */
 export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
@@ -220,6 +222,7 @@ function AddDialog(props: {
   onClose: () => void;
   onAdded: (text: string) => void;
 }) {
+  const api = useApi();
   const [file, setFile] = useState<File | null>(null);
   const { image } = props;
   return (
@@ -335,6 +338,7 @@ function Changes({ tried, version }: { tried: Tried; version: number }) {
 
 /** In the Publish dialog: both scores, and what was right before and is wrong now. */
 export function TriedSummary({ id, tried, next }: { id: string; tried: Tried; next: number }) {
+  const api = useApi();
   const worse = Object.keys(tried.answers).filter((e) => gotWorse(tried, e));
   const { data } = useQuery({ queryKey: ["examples", id], queryFn: () => api.examples(id), enabled: worse.length > 0 });
   const list = (data ?? []).filter((e) => worse.includes(e.id)).slice(0, 6);
@@ -390,6 +394,7 @@ function Row({ id, example, tried, onDelete }: { id: string; example: Example; t
 
 /** Loaded once it is on the screen: there can be many, and each is made small first. */
 function Picture({ id, example, name }: { id: string; example: string; name: string }) {
+  const api = useApi();
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   const { data } = useQuery({

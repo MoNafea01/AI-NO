@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type InferencePublished } from "../api";
+import { type InferencePublished } from "../api";
+import { useApi } from "../where";
 import { errorText, FormDialog, useToast } from "../ui";
 import { KeyDialog } from "./Endpoint";
 import { TriedSummary } from "./Examples";
@@ -40,6 +41,7 @@ function PublishDialog({
   onFirst: (made: InferencePublished) => void;
   onClose: () => void;
 }) {
+  const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
   // Asked again each time it opens: the answer is about what is drawn now.

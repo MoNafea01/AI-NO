@@ -38,6 +38,7 @@ class SyncResponse(BaseSchema):
     sync_new: bool  # every new project is synced by itself
     server_compute: ComputeResponse | None = None  # null until the server said it
     server_runs: bool  # workflows can be run there
+    server_serves: bool  # inference flows can be published there
 
 
 class SyncSwitch(BaseSchema):

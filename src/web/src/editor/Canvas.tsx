@@ -17,7 +17,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "../appearance";
-import { api, type ApiNode, type Component } from "../api";
+import { type ApiNode, type Component } from "../api";
+import { useApi } from "../where";
 import {
   componentOf, type Connection, connections, describe, directionOf, findOutput, inputLayout, inputPorts, missingInputs,
   mainOutput, outdated, outputLayout, outputPorts, recomputedIn, reusedIn, type Turn, turned,
@@ -79,6 +80,7 @@ export function Canvas(props: {
   /** The last run's problems are on show. */
   alerting: boolean;
 }) {
+  const api = useApi();
   const { store, components, onSelect, onDropNew } = props;
   const { theme } = useAppearance();
   const { connect, disconnect, patch, remove, results, showAsMarkers } = store;
@@ -89,9 +91,9 @@ export function Canvas(props: {
   const boxing = useRef(false);
   const [selecting, setSelecting] = useState(false);
   const toast = useToast();
-  const saved = useQuery(savedQuery(store.pid, store.wid)).data;
+  const saved = useQuery(savedQuery(api, store.pid, store.wid)).data;
   const usesTrained = nodes.some((n) => n.node_name === "inference_trained");
-  const trained = useQuery({ ...trainedQuery(store.pid), enabled: usesTrained }).data;
+  const trained = useQuery({ ...trainedQuery(api, store.pid), enabled: usesTrained }).data;
   const savedKinds = useMemo(
     () => new Map([...savedKindsOf(saved ?? []), ...(trained ?? []).flatMap((t) => (t.id ? [[t.id, t.port_type] as const] : []))]),
     [saved, trained],

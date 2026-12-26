@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useAccount } from "../App";
-import { api, ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
+import { ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
+import { useApi } from "../where";
 import {
   changedParams, describe, findOutput, formatValue, inOrder, isInferenceEnd, isSubflowPort, missingInputs, needsData, parseParam, portLabel, recomputedIn,
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
   runningSteps, timeText,
 } from "../graph";
 import { StepState } from "./Progress";
+import { useSync } from "../Sync";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
 import { ViewImages } from "./Images";
@@ -51,6 +53,7 @@ export function Inspector(props: {
 }) {
   const { node, component, store } = props;
   const { canRun, canServe } = useAccount();
+  const serverServes = useSync()?.server_serves ?? false;
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const result = store.results.get(node.id);
@@ -131,7 +134,7 @@ export function Inspector(props: {
             Run from here
           </button>
         )}
-        {props.inferenceName && canServe && store.place === "here" && CAN_START_INFERENCE.includes(node.node_name) && (
+        {props.inferenceName && (store.place === "here" ? canServe : serverServes) && CAN_START_INFERENCE.includes(node.node_name) && (
           <button
             className="button"
             disabled={store.running}
@@ -293,6 +296,7 @@ const usedBefore = (node: string, param: string) =>
   NEWER.has(param) || (param === "random_state" && SEEDED.has(node));
 
 function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChange: (value: string) => void }) {
+  const api = useApi();
   const { canUpload } = useAccount();
   const files = useQuery({ queryKey: ["files", props.pid], queryFn: () => api.files(props.pid), enabled: canUpload });
   const queryClient = useQueryClient();

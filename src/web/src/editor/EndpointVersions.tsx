@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, type Endpoint, type InferenceCopied, type InferenceVersion } from "../api";
+import { type Endpoint, type InferenceCopied, type InferenceVersion } from "../api";
+import { useApi, useFlowPlace } from "../where";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
 import { scoreText, seenText } from "../golden";
 import { KeyDialog } from "./Endpoint";
@@ -10,6 +11,8 @@ import type { WorkflowStore } from "./useWorkflow";
 
 /** What was published: which version answers, and what can be done with the others. */
 export function EndpointVersions({ id, name, endpoint, store }: { id: string; name: string; endpoint: Endpoint; store: WorkflowStore }) {
+  const api = useApi();
+  const { path } = useFlowPlace();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -42,7 +45,7 @@ export function EndpointVersions({ id, name, endpoint, store }: { id: string; na
 
   async function open(version: number) {
     setBusy(true);
-    if (await store.openVersion(version)) void navigate(`/inference/${id}`);
+    if (await store.openVersion(version)) void navigate(`${path}/${id}`);
     else setBusy(false);
   }
 
@@ -140,7 +143,7 @@ export function EndpointVersions({ id, name, endpoint, store }: { id: string; na
           title="Copied to a new flow"
           endpoint={copied.endpoint ?? undefined}
           secret={copied.key}
-          onClose={() => navigate(`/inference/${copied.id}?tab=endpoint`)}
+          onClose={() => navigate(`${path}/${copied.id}?tab=endpoint`)}
         />
       )}
       {deleting && (
