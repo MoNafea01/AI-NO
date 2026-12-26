@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.14.0
+
+Put your models on your server, where they answer programs even while AI-NO is closed on your computer.
+
+- This needs a server that can run workflows, such as your own with Docker. The free demo server can't do it
+- Create inference flow asks where to make it: on the server or on this computer. A model you trained here can go to the server too, and you can update a flow there with it
+- The server gets a copy of the model, the names of the columns and classes, how often each answer was in the data, one row or image as a sample, and fingerprints of the rows it learned from. Your data file stays here. A few models, such as KNN and SVC, keep rows of the training data in them, and AI-NO tells you before it sends one
+- The server takes only the kinds of models that AI-NO trains, and checks that a model gives the same answer there as on your computer
+- Inference shows the flows on your server first, then those on this computer. You edit, publish, try and monitor both in the same way
+- Settings lets you choose if your runs on the server use its GPU or its CPU
+- On a server with several workers, a run no longer waits behind a long one while another worker is free
+
 ## 0.13.0
 
 See if your endpoint answers like the data it was trained on, look at your tables before you train, and delete things faster.
