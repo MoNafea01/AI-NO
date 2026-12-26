@@ -141,6 +141,14 @@ def test_the_server_shows_no_one_its_folders(server_app):
     assert not [p for p in paths if "/folders" in p or "/installation" in p]
 
 
+def test_a_worker_leaves_the_runs_it_cannot_start_to_others():
+    from server.celery_app import celery_app
+
+    # Late acknowledgement: what runs counts too, so this is one message for each process.
+    assert celery_app.conf.task_acks_late is True
+    assert celery_app.conf.worker_prefetch_multiplier == 1
+
+
 def test_vercel_gets_the_versions_that_are_tested():
     root = Path(__file__).resolve().parents[2]
     tested = (root / "src" / "requirements.txt").read_text(encoding="utf-8").splitlines()
