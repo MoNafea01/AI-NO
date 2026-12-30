@@ -13,7 +13,7 @@ const VERSIONS: { id: "cpu" | "gpu"; label: string; size: string }[] = [
 export function useInstallation() {
   const { isLocal } = useAccount();
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const query = useQuery({
     queryKey: ["installation"],
     queryFn: api.installation,
     enabled: isLocal,
@@ -22,6 +22,7 @@ export function useInstallation() {
       return torch?.installing || update?.checking || update?.percent != null || update?.ready ? 1000 : false;
     },
   });
+  const { data } = query;
   // Another PyTorch may find a GPU that the last one could not use.
   const version = data?.torch.version;
   const before = useRef(version);
@@ -32,6 +33,11 @@ export function useInstallation() {
     before.current = version;
   }, [version, queryClient]);
   return data;
+}
+
+export function useInstallationStatus() {
+  const { isLocal } = useAccount();
+  return useQuery({ queryKey: ["installation"], queryFn: api.installation, enabled: isLocal });
 }
 
 function Progress({ torch }: { torch: Torch }) {

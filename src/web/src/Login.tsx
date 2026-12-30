@@ -175,16 +175,16 @@ export function Credentials(props: {
         {mode === "in" ? "Sign in" : mode === "up" ? "Create account" : asked === null ? "Continue" : "Save and sign in"}
       </button>
       {props.onCancel && (
-        <button type="button" className="button quiet" onClick={props.onCancel}>
+        <button type="button" className="button quiet" disabled={busy} onClick={props.onCancel}>
           Cancel
         </button>
       )}
       {mode === "in" && (
-        <button type="button" className="link" onClick={() => go("forgot")}>
+        <button type="button" className="link" disabled={busy} onClick={() => go("forgot")}>
           I forgot my password
         </button>
       )}
-      <button type="button" className="link" onClick={() => go(mode === "in" ? "up" : "in")}>
+      <button type="button" className="link" disabled={busy} onClick={() => go(mode === "in" ? "up" : "in")}>
         {mode === "in" ? "Create an account" : mode === "up" ? "I already have an account" : "Back to sign in"}
       </button>
     </form>

@@ -9,9 +9,15 @@ const WORDS: Record<RunPlace, string> = { here: "This computer", there: "Server"
 
 const keyOf = (pid: string) => `aino-run-place-${pid}`;
 const MOVED = "aino-run-place";
-export const placeOf = (pid: string): RunPlace => (localStorage.getItem(keyOf(pid)) === "there" ? "there" : "here");
+const remembered = new Map<string, RunPlace>();
+export const placeOf = (pid: string): RunPlace => {
+  if (remembered.has(pid)) return remembered.get(pid)!;
+  try { return localStorage.getItem(keyOf(pid)) === "there" ? "there" : "here"; }
+  catch { return "here"; }
+};
 export function choosePlace(pid: string, place: RunPlace) {
-  localStorage.setItem(keyOf(pid), place);
+  remembered.set(pid, place);
+  try { localStorage.setItem(keyOf(pid), place); } catch { /* Keep the choice in memory. */ }
   window.dispatchEvent(new Event(MOVED));
 }
 

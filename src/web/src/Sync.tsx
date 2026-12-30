@@ -1,3 +1,4 @@
+import { SignInDialog } from "./Account";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccount } from "./App";
@@ -229,6 +230,7 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
   const account = useQuery({ queryKey: ["account"], queryFn: api.account, enabled: !!sync }).data;
   const offline = account?.offline;
   const [asking, setAsking] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   if (!sync) return { items: [], dialog: null };
   const keep = (now: Sync) => queryClient.setQueryData(["sync"], now);
   const item = sync.projects.find((p) => p.id === project.id);
@@ -245,7 +247,9 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
   const items: MenuItem[] = item
     ? [{ label: item.needed ? "Synced with a project" : "Stop syncing", run: () => void stop(), disabled: item.needed || !sync.signed_in }]
     : [{ label: "Sync…", run: () => setAsking(true) }];
-  const dialog = asking && (
+  const dialog = asking && (signingIn ? (
+    <SignInDialog first="in" onClose={() => setSigningIn(false)} />
+  ) : (
     <FormDialog
       title={`Sync ${project.name}?`}
       submit="Start syncing"
@@ -265,10 +269,10 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
           <p className="hint">Results, models, history and data files stay on this computer.</p>
         </>
       ) : (
-        <p>Sign in first: choose Guest at the top of this page.</p>
+        <p>Sign in first. <button type="button" className="link" onClick={() => setSigningIn(true)}>Sign in?</button></p>
       )}
     </FormDialog>
-  );
+  ));
   return { items, dialog };
 }
 

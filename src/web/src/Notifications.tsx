@@ -26,7 +26,7 @@ function useRunsOf(place: RunPlace, enabled: boolean) {
       if (data?.runs.some((r) => isActive(r.status))) return place === "here" ? 1500 : 3000;
       return pace(place === "here" ? 15_000 : 30_000);
     },
-  }).data;
+  });
 }
 
 function useRecentRuns() {
@@ -36,20 +36,27 @@ function useRecentRuns() {
   const there = useRunsOf("there", !!sync?.signed_in && sync.server_runs);
   // What is not synced is not on this computer, so it could not be opened.
   const synced = sync?.projects;
+  const hereData = here.data;
+  const thereData = there.data;
   const runs = useMemo(() => {
     const ids = new Set(synced?.map((p) => p.id));
-    return [...(here?.runs ?? []), ...(there?.runs ?? []).filter((r) => ids.has(r.project_id))]
+    return [...(hereData?.runs ?? []), ...(thereData?.runs ?? []).filter((r) => ids.has(r.project_id))]
       .sort((a, b) => Number(isActive(b.status)) - Number(isActive(a.status)) || (a.created_at < b.created_at ? 1 : -1))
       .slice(0, 20);
-  }, [here, there, synced]);
-  return { runs, ahead: { here: here?.ahead ?? 0, there: there?.ahead ?? 0 }, ready: !!here };
+  }, [hereData, thereData, synced]);
+  return { runs, ahead: { here: hereData?.ahead ?? 0, there: thereData?.ahead ?? 0 }, ready: !!hereData, loading: here.isLoading || there.isLoading, errors: [here, there].filter((q) => q.isError), retry: () => { if (here.isError) void here.refetch(); if (there.isError) void there.refetch(); } };
 }
 
 // ── What was seen, in this browser ──
 
 const KEY = "aino-seen-runs";
 const listeners = new Set<() => void>();
-const readSeen = () => localStorage.getItem(KEY);
+let memorySeen: string | null = null;
+let storageFailed = false;
+export const readSeen = () => {
+  if (storageFailed) return memorySeen;
+  try { return localStorage.getItem(KEY); } catch { storageFailed = true; return memorySeen; }
+};
 const follow = (changed: () => void) => {
   listeners.add(changed);
   window.addEventListener("storage", changed);
@@ -58,10 +65,11 @@ const follow = (changed: () => void) => {
     window.removeEventListener("storage", changed);
   };
 };
-function keepSeen(seen: Seen) {
+export function keepSeen(seen: Seen) {
   const text = JSON.stringify(seen);
   if (text === readSeen()) return;
-  localStorage.setItem(KEY, text);
+  memorySeen = text;
+  try { localStorage.setItem(KEY, text); } catch { storageFailed = true; }
   listeners.forEach((changed) => changed());
 }
 function useSeen(): Seen | null {
@@ -118,10 +126,22 @@ export function RunsWatcher() {
   return null;
 }
 
+export function groupRuns(runs: Notice[]): Notice[][] {
+  const groups: Notice[][] = [];
+  for (const run of runs) {
+    const previous = groups.at(-1);
+    const first = previous?.[0];
+    if (first && wentWrong(run) && wentWrong(first) && run.place === first.place && run.project_id === first.project_id && run.workflow_id === first.workflow_id && run.status === first.status && saysOf(run) === saysOf(first)) previous!.push(run);
+    else groups.push([run]);
+  }
+  return groups;
+}
+
 /** The runs of all projects: those that run now, and how the last ones ended. */
 export function RunsBell() {
   const { canRun } = useAccount();
-  const { runs, ahead } = useRecentRuns();
+  const { runs, ahead, loading, errors, retry } = useRecentRuns();
+  const [expanded, setExpanded] = useState<string[]>([]);
   const seen = useSeen();
   const [open, setOpen] = useState(false);
   /** Those that were new when it was opened stay marked until it is closed. */
@@ -177,9 +197,14 @@ export function RunsBell() {
       {open && (
         <section className="runs-list" aria-label="Runs">
           <h2>Runs</h2>
-          {!runs.length && <p className="hint">Nothing has run yet. The runs of all your projects are shown here.</p>}
+          {loading && <p className="hint" role="status">Loading runs?</p>}
+          {errors.length > 0 && <p className="error" role="alert">Could not load all runs. <button className="button" onClick={retry}>Try again</button></p>}
+          {!loading && !errors.length && !runs.length && <p className="hint">Nothing has run yet. The runs of all your projects are shown here.</p>}
           <ul>
-            {runs.map((run) => (
+            {groupRuns(runs).flatMap((group) => {
+              const first = group[0]!;
+              const key = first.place + first.id;
+              return (expanded.includes(key) ? group : [first]).map((run) => (
               <li key={run.place + run.id} className={marked.includes(run.id) ? "new" : undefined}>
                 <button
                   onClick={() => {
@@ -211,8 +236,9 @@ export function RunsBell() {
                     )}
                   </small>
                 </button>
+                {run === first && group.length > 1 && <button className="button quiet" onClick={() => setExpanded((ids) => ids.includes(key) ? ids.filter((id) => id !== key) : [...ids, key])}>{expanded.includes(key) ? "Hide attempts" : `${group.length} attempts ? Show all`}</button>}
               </li>
-            ))}
+            )); })}
           </ul>
         </section>
       )}

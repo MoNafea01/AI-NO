@@ -136,10 +136,14 @@ function ServerCompute() {
 
 function DeviceHere() {
   const { isLocal } = useAccount();
-  const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const compute = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const { data: found, isLoading } = compute;
   const torch = useInstallation()?.torch;
   if (torch?.changeable && !torch.version) return null; // nothing to choose yet
-  return <DeviceSetting place="here" title={isLocal ? "Neural networks on this computer" : "Neural networks run on"} found={found} isLoading={isLoading} />;
+  return <>
+    {compute.isError && <p className="error" role="alert">Could not detect GPU: {errorText(compute.error)} <button className="button" onClick={() => void compute.refetch()}>Try again</button></p>}
+    <DeviceSetting place="here" title={isLocal ? "Neural networks on this computer" : "Neural networks run on"} found={found} isLoading={isLoading} />
+  </>;
 }
 
 /** What all networks that run in this place train and predict on. */

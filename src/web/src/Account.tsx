@@ -124,7 +124,7 @@ function NameDialog(props: { isLocal: boolean; onClose: () => void }) {
   );
 }
 
-function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
+export function SignInDialog(props: { first: SignInMode; onClose: () => void }) {
   const queryClient = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(props.first);

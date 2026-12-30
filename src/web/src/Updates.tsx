@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Installation } from "./api";
 import { useAccount } from "./App";
-import { sayClosed, useInstallation } from "./Installation";
+import { sayClosed, useInstallation, useInstallationStatus } from "./Installation";
 import { useMe } from "./Profile";
 import { errorText } from "./ui";
 
@@ -179,11 +179,13 @@ export function AboutSetting() {
 
 function UpdateSetting() {
   const installation = useInstallation();
+  const status = useInstallationStatus();
   const update = installation?.can_quit ? installation.update : null; // only an installed copy is updated
   const offline = !!useMe()?.offline;
   const { change, error, busy } = useChange();
   const [checked, setChecked] = useState(false);
   const [open, setOpen] = useState(false);
+  if (!update && status.isError) return <fieldset><legend>Updates</legend><p className="error" role="alert">Could not check installation: {errorText(status.error)}</p><button className="button" onClick={() => void status.refetch()}>Try again</button></fieldset>;
   if (!update) return null;
   return (
     <fieldset>
