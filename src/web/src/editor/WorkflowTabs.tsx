@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { type Workflow } from "../api";
 import { useApi } from "../where";
+import { Icon } from "../icons";
 import { FormDialog, Menu } from "../ui";
 import { useSavedFate } from "./Saved";
 
@@ -52,10 +53,11 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
             <Menu
               label={`Actions for ${w.name}`}
               items={[
-                { label: "Edit name and description", run: () => setDialog({ kind: "edit", target: w }) },
-                { label: "Make a copy", run: () => setDialog({ kind: "copy", target: w }) },
+                { label: "Edit name and description", icon: "pencil", run: () => setDialog({ kind: "edit", target: w }) },
+                { label: "Make a copy", icon: "copy", run: () => setDialog({ kind: "copy", target: w }) },
                 {
                   label: "Delete",
+                  icon: "trash",
                   danger: true,
                   disabled: workflows.length < 2, // a project keeps at least one
                   run: () => setDialog({ kind: "delete", target: w }),
@@ -71,7 +73,7 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
         title="New workflow"
         onClick={() => setDialog({ kind: "new", target: workflow })}
       >
-        +
+        <Icon name="plus" />
       </button>
       {dialog && dialog.kind !== "delete" && (
         <FormDialog

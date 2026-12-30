@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
@@ -159,13 +160,16 @@ export function SubflowInspector(props: {
             title="Runs what this needs and has not run yet, then this, then what comes after it"
             onClick={() => void store.start([node.id])}
           >
+            <Icon name="play" />
             Run from here
           </button>
         )}
         <button className="button quiet" onClick={props.onDuplicate}>
+          <Icon name="copy" />
           Duplicate
         </button>
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
+          <Icon name="trash" />
           Delete
         </button>
       </footer>

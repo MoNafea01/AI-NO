@@ -2,6 +2,7 @@ import "./editor/accessible-tabs.css";
 import "./editor/typography.css";
 import { createContext, type FormEvent, type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAppearance } from "./appearance";
+import { Icon, type IconName } from "./icons";
 
 // ── Toasts ──────────────────────────────────────────────────────────
 
@@ -135,6 +136,7 @@ export function saveBlob(blob: Blob, name: string) {
 
 export interface MenuItem {
   label: string;
+  icon?: IconName;
   run: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -179,7 +181,7 @@ export function Menu({ label, text, head, items }: { label: string; text?: React
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {text ?? "⋯"}
+        {text ?? <Icon name="more" />}
       </button>
       {open && (
         <div role="menu" className="menu-items">
@@ -196,6 +198,7 @@ export function Menu({ label, text, head, items }: { label: string; text?: React
                 item.run();
               }}
             >
+              {item.icon && <Icon name={item.icon} />}
               {item.label}
             </button>
           ))}
@@ -247,8 +250,8 @@ export function nextTab(key: string, index: number, count: number, rtl = false):
   return step ? (index + (rtl ? -step : step) + count) % count : null;
 }
 
-export function Tabs<T extends string>({ label, items, value, onChange, children }: {
-  label: string; items: readonly T[]; value: T; onChange: (value: T) => void; children: ReactNode;
+export function Tabs<T extends string>({ label, items, value, onChange, icons, children }: {
+  label: string; items: readonly T[]; value: T; onChange: (value: T) => void; icons?: Partial<Record<T, IconName>>; children: ReactNode;
 }) {
   const id = useId();
   return <>
@@ -262,7 +265,7 @@ export function Tabs<T extends string>({ label, items, value, onChange, children
     }}>
       {items.map((item, index) => <button key={item} id={`${id}-tab-${index}`} role="tab"
         aria-selected={item === value} aria-controls={`${id}-panel-${index}`}
-        tabIndex={item === value ? 0 : -1} onClick={() => onChange(item)}>{item}</button>)}
+        tabIndex={item === value ? 0 : -1} onClick={() => onChange(item)}>{icons?.[item] && <Icon name={icons[item]} />}{item}</button>)}
     </div>
     {items.map((item, index) => <div key={item} className="tab-panel" role="tabpanel" id={`${id}-panel-${index}`}
       aria-labelledby={`${id}-tab-${index}`} hidden={item !== value} tabIndex={0}>{item === value && children}</div>)}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { AccountMenu } from "../Account";
 import { RunsBell } from "../Notifications";
+import { Icon } from "../icons";
 import { useAccount } from "../App";
 import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { useApi, useFlowPlace } from "../where";
@@ -38,8 +39,6 @@ const HOMES = {
   subflow: { path: "/subflows", all: "All subflows", mark: "Subflow" },
   inference: { path: "/inference", all: "All inference flows", mark: "Inference" },
 };
-
-const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
 
 export default function Editor() {
   const api = useApi();
@@ -335,6 +334,7 @@ function Bench(props: {
               <button className="link save-state failed" onClick={() => setRecovering(true)}>Not saved</button>
             ) : (
               <span className={`save-state ${store.saveState}`} role="status">
+                {store.saveState !== "saving" && <Icon name="check" />}
                 {store.saveState === "saving" ? "Saving…" : "Saved"}
               </span>
             )}
@@ -342,15 +342,16 @@ function Bench(props: {
           {!onPage && <div className="undo-buttons" role="group" aria-label="Undo and redo">
             <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
               title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
+              <Icon name="undo" />
             </button>
             <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
               title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
-              <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
+              <Icon name="redo" />
             </button>
           </div>}
           {!onPage && (
             <button className="button quiet" onClick={() => setShowHistory(true)}>
+              <Icon name="history" />
               History
             </button>
           )}
@@ -359,6 +360,7 @@ function Bench(props: {
           {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
           {onPage ? null : running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
+              <Icon name="stop" />
               {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
             </button>
           ) : !canRun ? (
@@ -373,6 +375,7 @@ function Bench(props: {
               title={isInference ? "Answers the sample of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
               onClick={runNow}
             >
+              <Icon name="play" />
               {store.starting && store.place === "there" ? "Sending…" : isInference ? "Try" : "Run"}
             </button>
           )}
@@ -396,7 +399,7 @@ function Bench(props: {
             {showPalette ? (
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
             ) : (
-              <><span aria-hidden="true">+</span> <span className="add-label">Add node</span></>
+              <><Icon name="plus" /><span className="add-label">Add node</span></>
             )}
           </button>
           {store.error ? (

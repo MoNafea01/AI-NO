@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
@@ -169,14 +170,16 @@ export function History(props: {
                         className="button quiet"
                         onClick={() => setCopying({ source: { snapshot_id: s.id }, from: snapshotName(s) })}
                       >
+                        <Icon name="copy" />
                         Make a copy
                       </button>
                     )}
                     <button className="button" disabled={store.running} onClick={() => setRestoring(s)}>
+                      <Icon name="undo" />
                       Restore
                     </button>
                     <Menu label={`More actions for ${snapshotName(s)}`} items={[
-                      { label: "Delete", danger: true, disabled: store.running, run: () => setDeleting(s) },
+                      { label: "Delete", icon: "trash", danger: true, disabled: store.running, run: () => setDeleting(s) },
                     ]} />
                   </div>
                 </li>
@@ -202,9 +205,11 @@ export function History(props: {
                       className="button quiet"
                       onClick={() => setCopying({ source: { version: v.number }, from: `version ${v.number}` })}
                     >
+                      <Icon name="copy" />
                       Make a copy
                     </button>
                     <button className="button danger" onClick={() => setDropping(v)}>
+                      <Icon name="trash" />
                       Delete
                     </button>
                   </div>
@@ -239,6 +244,7 @@ export function History(props: {
                       Open on the canvas
                     </button>
                     <button className="button danger" onClick={() => setDroppingFlow(v)}>
+                      <Icon name="trash" />
                       Delete
                     </button>
                   </div>

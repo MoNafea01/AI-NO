@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ApiNode } from "../api";
@@ -31,6 +32,7 @@ export function SelectionInspector(props: {
       {!props.inSubflow && (
         <section>
           <button className="button primary" disabled={store.running || hasSubflow} onClick={() => setSaving(true)}>
+            <Icon name="subflows" />
             Save as subflow
           </button>
           <p className="hint after-button">
@@ -42,6 +44,7 @@ export function SelectionInspector(props: {
       )}
       <footer>
         <button className="button quiet danger-text" disabled={nodes.some((n) => store.locked.has(n.id))} onClick={() => store.remove(nodes.map((n) => n.id))}>
+          <Icon name="trash" />
           Delete {nodes.length} nodes
         </button>
       </footer>

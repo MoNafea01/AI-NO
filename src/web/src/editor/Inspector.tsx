@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useAccount } from "../App";
@@ -159,6 +160,7 @@ export function Inspector(props: {
             title="Runs what this needs and has not run yet, then this, then what comes after it"
             onClick={() => void store.start([node.id])}
           >
+            <Icon name="play" />
             Run from here
           </button>
         )}
@@ -174,6 +176,7 @@ export function Inspector(props: {
         )}
         {!isInferenceEnd(node) && (
           <button className="button quiet" onClick={props.onDuplicate}>
+            <Icon name="copy" />
             Duplicate
           </button>
         )}
@@ -181,6 +184,7 @@ export function Inspector(props: {
           <>
             {props.canSave && store.place === "here" && (
               <button className="button quiet" onClick={() => setSaving(true)}>
+                <Icon name="saved" />
                 Save result
               </button>
             )}
@@ -188,6 +192,7 @@ export function Inspector(props: {
           </>
         )}
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
+          <Icon name="trash" />
           Delete
         </button>
       </footer>
@@ -371,6 +376,7 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
       {canUpload && (
         <div className="upload-here">
           <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
+            <Icon name="upload" />
             {busy ? "Uploading…" : "Upload a file…"}
           </button>
           <small>CSV, TSV, Excel, or a zip of images or of X and y. It is added to the Data tab too.</small>

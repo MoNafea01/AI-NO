@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { type ByAnswer, type Example, type Tried } from "../api";
@@ -115,6 +116,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
             <div className="section-title">
               <h2>{all.length === 1 ? "1 example" : `${all.length} examples`}</h2>
               <button className="button quiet" onClick={() => setClearing(true)}>
+                <Icon name="trash" />
                 Delete all
               </button>
             </div>

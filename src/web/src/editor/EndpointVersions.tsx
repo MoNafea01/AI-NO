@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -108,10 +109,12 @@ export function EndpointVersions({ id, name, endpoint, store }: { id: string; na
                   Open on the canvas
                 </button>
                 <button className="button quiet" onClick={() => setCopying(v)}>
+                  <Icon name="copy" />
                   Copy to a new flow
                 </button>
                 {!(current && endpoint.running) && (
                   <button className="button danger" onClick={() => setDeleting(v)}>
+                    <Icon name="trash" />
                     Delete
                   </button>
                 )}

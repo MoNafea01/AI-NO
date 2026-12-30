@@ -4,6 +4,7 @@ import { useAccount } from "../App";
 import { ApiError, type Component, type Project } from "../api";
 import { useApi } from "../where";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
+import { Icon } from "../icons";
 import { errorText, FormDialog, Menu, sizeText, Tabs, useToast } from "../ui";
 import { DRAG_TYPE, dragged, type NewNode } from "./dnd";
 import { TrainedTab } from "./InferenceNodes";
@@ -25,7 +26,8 @@ const SECTIONS = new Map([
 const CLOSED = ["models", "networks", "preprocessors"];
 
 
-const TABS = { nodes: "Nodes", files: "Data", saved: "Saved", trained: "Trained" };
+const TABS = { nodes: "Nodes", files: "Data", saved: "Saved", trained: "Trained" } as const;
+const TAB_ICONS = { Nodes: "blocks", Data: "data", Saved: "saved", Trained: "trained" } as const;
 const TABS_OF: Record<Project["kind"], (keyof typeof TABS)[]> = {
   project: ["nodes", "files", "saved"],
   subflow: ["nodes", "files", "saved"],
@@ -59,7 +61,7 @@ export function Palette(props: {
       }}
       onDragEnd={() => setMoving(null)}
     >
-      <Tabs label="Add to the workflow" items={TABS_OF[props.kind].map((t) => TABS[t])}
+      <Tabs label="Add to the workflow" icons={TAB_ICONS} items={TABS_OF[props.kind].map((t) => TABS[t])}
         value={TABS[tab]} onChange={(label) => setTab(TABS_OF[props.kind].find((t) => TABS[t] === label)!)}>
       {tab === "nodes" && (
         <Nodes
@@ -235,6 +237,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
       }}
     >
       <button className="button" disabled={busy} onClick={() => input.current?.click()}>
+        <Icon name="upload" />
         {busy ? "Uploading…" : "Upload a file"}
       </button>
       <input
@@ -266,7 +269,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
           </button>
           <Menu
             label={`Actions for ${f.name}`}
-            items={[{ label: "Delete", danger: true, run: () => onRemove({ kind: "file", name: f.name }) }]}
+            items={[{ label: "Delete", icon: "trash", danger: true, run: () => onRemove({ kind: "file", name: f.name }) }]}
           />
         </div>
       ))}

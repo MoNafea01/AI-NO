@@ -1,4 +1,4 @@
-﻿.projects .project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+﻿.projects .project-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .projects .project-filter-toggle { display: none; }
 .projects .project-card > a { min-width: 0; }
 @media (max-width: 640px) {
@@ -12,4 +12,8 @@
   .projects .project-filter-area { margin-bottom: 12px; }
   .projects .project-filter-area .project-filters { margin: 8px 0 0; }
   .projects .cards .schematic { height: 76px; }
+}
+/* The three pages fit one line on the smallest phones. */
+@media (max-width: 400px) {
+  .projects .projects-head nav a { gap: 5px; padding-inline: 8px; font-size: 14px; }
 }

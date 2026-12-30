@@ -245,8 +245,8 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
   }
 
   const items: MenuItem[] = item
-    ? [{ label: item.needed ? "Synced with a project" : "Stop syncing", run: () => void stop(), disabled: item.needed || !sync.signed_in }]
-    : [{ label: "Sync…", run: () => setAsking(true) }];
+    ? [{ icon: "sync", label: item.needed ? "Synced with a project" : "Stop syncing", run: () => void stop(), disabled: item.needed || !sync.signed_in }]
+    : [{ label: "Sync…", icon: "sync", run: () => setAsking(true) }];
   const dialog = asking && (signingIn ? (
     <SignInDialog first="in" onClose={() => setSigningIn(false)} />
   ) : (

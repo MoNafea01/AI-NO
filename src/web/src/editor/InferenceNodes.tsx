@@ -67,7 +67,7 @@ export function TrainedTab(props: { pid: string; onAdd: (item: NewNode) => void;
                 <Menu
                   label={`Actions for ${t.name}`}
                   items={[
-                    { label: isFullPath(t.path ?? "") ? "Remove from list" : "Delete", danger: true, run: () => onRemove(item) },
+                    { label: isFullPath(t.path ?? "") ? "Remove from list" : "Delete", icon: "trash", danger: true, run: () => onRemove(item) },
                   ]}
                 />
               </div>

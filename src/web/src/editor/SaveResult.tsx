@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, type Level, type Place, type RunPlace } from "../api";
@@ -47,6 +48,7 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
   return (
     <>
       <button className="button quiet" disabled={busy} onClick={() => (ports.length > 1 ? setChoosing(true) : void now())}>
+        <Icon name="download" />
         {busy ? "Preparing…" : "Download"}
       </button>
       {choosing && (

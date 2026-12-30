@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ApiNode, type SubflowPort } from "../api";
@@ -25,6 +26,7 @@ export function Publish({ id, store, onShow }: PublishProps) {
           if (await store.ready()) setOpen(true);
         }}
       >
+        <Icon name="publish" />
         Publish
       </button>
       {open && <PublishDialog onShow={onShow} id={id} store={store} onClose={() => setOpen(false)} />}

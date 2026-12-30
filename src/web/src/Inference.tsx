@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type InferenceFlow, serverApi } from "./api";
+import { Icon } from "./icons";
 import { useMe } from "./Profile";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
 import { useSync } from "./Sync";
@@ -20,6 +21,7 @@ export function Inference() {
     <Home
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
+          <Icon name="plus" />
           New inference flow
         </button>
       }
@@ -145,8 +147,8 @@ function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => v
       <Menu
         label={`Actions for ${flow.name}`}
         items={[
-          { label: "Rename", run: () => setDialog("edit") },
-          { label: "Delete", run: () => setDialog("delete"), danger: true },
+          { label: "Rename", icon: "pencil", run: () => setDialog("edit") },
+          { label: "Delete", icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       {dialog === "edit" && (

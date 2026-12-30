@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { AccountMenu } from "./Account";
 import { RunsBell } from "./Notifications";
+import { Icon, type IconName } from "./icons";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
@@ -15,9 +16,9 @@ import { useApi } from "./where";
 import "./projects-layout.css";
 
 const VIEWS = {
-  cards: ["Cards", "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z"],
-  list: ["List", "M2.5 4h11M2.5 8h11M2.5 12h11"],
-} as const;
+  cards: ["Cards", "grid"],
+  list: ["List", "list"],
+} as const satisfies Record<string, readonly [string, IconName]>;
 type View = keyof typeof VIEWS;
 const VIEW_KEY = "aino.view";
 
@@ -64,17 +65,24 @@ export function Home({ actions, children, showViews = true }: { actions: ReactNo
         <div className="projects-head">
           <nav aria-label="Your work">
             <NavLink to="/" end>
+              <Icon name="projects" />
               Projects
             </NavLink>
-            <NavLink to="/subflows">Subflows</NavLink>
-            {canServe && <NavLink to="/inference">Inference</NavLink>}
+            <NavLink to="/subflows">
+              <Icon name="subflows" />
+              Subflows
+            </NavLink>
+            {canServe && (
+              <NavLink to="/inference">
+                <Icon name="inference" />
+                Inference
+              </NavLink>
+            )}
           </nav>
           {showViews && <div className="views" role="group" aria-label="Show as">
             {(Object.keys(VIEWS) as View[]).map((v) => (
               <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d={VIEWS[v][1]} />
-                </svg>
+                <Icon name={VIEWS[v][1]} />
               </button>
             ))}
           </div>
@@ -143,12 +151,15 @@ export function Projects() {
       actions={
         <>
           {(!projects.data || list.length > 0) && <button className="button quiet" onClick={() => setChoosing(true)}>
+            <Icon name="book" />
             Examples
           </button>}
           <button className="button quiet" onClick={() => fileInput.current?.click()}>
+            <Icon name="upload" />
             Import
           </button>
           <button className="button primary" onClick={() => setCreating(true)}>
+            <Icon name="plus" />
             New project
           </button>
           <input
@@ -180,6 +191,7 @@ export function Projects() {
             <h2>Start with something that works</h2>
             <p>Open a finished example, then change anything you like.</p>
             <button className="button primary" onClick={() => setChoosing(true)}>
+              <Icon name="book" />
               Choose an example
             </button>
           </section>
@@ -341,10 +353,10 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
       <Menu
         label={`Actions for ${project.name}`}
         items={[
-          { label: "Rename", run: () => setDialog("edit") },
-          { label: "Export", run: () => void download() },
+          { label: "Rename", icon: "pencil", run: () => setDialog("edit") },
+          { label: "Export", icon: "download", run: () => void download() },
           ...sync.items,
-          { label: "Delete", run: () => setDialog("delete"), danger: true },
+          { label: "Delete", icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       <SyncMark project={project} />

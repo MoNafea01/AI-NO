@@ -116,7 +116,7 @@ export function SavedTab(props: {
                 >
                   <span dir="auto">{f.name}</span> <small>version {f.version!.number}</small>
                 </button>
-                <Menu label={`Actions for ${f.name}`} items={[{ label: "Delete", danger: true, run: () => onRemove(item) }]} />
+                <Menu label={`Actions for ${f.name}`} items={[{ label: "Delete", icon: "trash", danger: true, run: () => onRemove(item) }]} />
               </div>
             );
           })}
@@ -160,11 +160,12 @@ export function SavedTab(props: {
                   <Menu
                     label={`Actions for ${s.name}`}
                     items={[
-                      { label: "Move to…", run: () => setDialog({ kind: "move", item: s }) },
-                      { label: "Make a copy…", run: () => setDialog({ kind: "copy", item: s }) },
-                      { label: `Download .${s.format}`, run: () => void download(s) },
+                      { label: "Move to…", icon: "projects", run: () => setDialog({ kind: "move", item: s }) },
+                      { label: "Make a copy…", icon: "copy", run: () => setDialog({ kind: "copy", item: s }) },
+                      { label: `Download .${s.format}`, icon: "download", run: () => void download(s) },
                       {
                         label: outside ? "Remove from list" : "Delete",
+                        icon: "trash",
                         danger: true,
                         run: () => onRemove(item),
                       },

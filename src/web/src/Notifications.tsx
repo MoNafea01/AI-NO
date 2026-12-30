@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useLocation, useNavigate } from "react-router";
 import { api, isActive, type RunPlace } from "./api";
 import { useAccount } from "./App";
+import { Icon } from "./icons";
 import { Bar, Elapsed } from "./editor/Progress";
 import { choosePlace, placeOf } from "./editor/RunPlace";
 import { timeText } from "./graph";
@@ -189,9 +190,7 @@ export function RunsBell() {
           setOpen(!open);
         }}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M4.5 14.5h11c-1.1-1.2-1.6-2.4-1.6-4.6V8.6a3.9 3.9 0 0 0-7.8 0v1.3c0 2.2-.5 3.4-1.6 4.6ZM8.4 17a1.8 1.8 0 0 0 3.2 0" />
-        </svg>
+        <Icon name="bell" />
         {fresh.length > 0 ? <span className="count">{fresh.length}</span> : active > 0 && <span className="count busy" />}
       </button>
       {open && (

@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import "./endpoint-layout.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -113,6 +114,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
         <div className="endpoint-address">
           <Copied label="Address" value={addressOf(endpoint.path)} />
           <button className="button quiet" onClick={() => setDialog("rename")}>
+            <Icon name="pencil" />
             Rename
           </button>
         </div>

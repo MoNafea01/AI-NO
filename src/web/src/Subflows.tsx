@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Subflow } from "./api";
+import { Icon } from "./icons";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
 import { CopySubflow } from "./editor/CopySubflow";
 import { refreshWorkflows } from "./editor/SubflowUses";
@@ -21,6 +22,7 @@ export function Subflows() {
     <Home
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
+          <Icon name="plus" />
           New subflow
         </button>
       }
@@ -126,10 +128,10 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
       <Menu
         label={`Actions for ${subflow.name}`}
         items={[
-          { label: "Rename", run: () => setDialog("edit") },
-          { label: "Make a copy…", run: () => setDialog("copy") },
+          { label: "Rename", icon: "pencil", run: () => setDialog("edit") },
+          { label: "Make a copy…", icon: "copy", run: () => setDialog("copy") },
           ...sync.items,
-          { label: "Delete", run: () => setDialog("delete"), danger: true },
+          { label: "Delete", icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       <SyncMark project={subflow} />

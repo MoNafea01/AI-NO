@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Me } from "./api";
 import { useAccount } from "./App";
+import { Icon } from "./icons";
 import { type Accounts, Credentials, modeTitle, NameFields, nameIn, type SignInMode } from "./Login";
 import { useWorkOffline } from "./Profile";
 import { SettingsDialog } from "./Settings";
@@ -52,23 +53,24 @@ export function AccountMenu() {
   const shown = data?.first_name || email || (isLocal ? "Guest" : "Account");
   const full = [data?.first_name, data?.last_name].filter(Boolean).join(" ");
   const light = isLocal && data && (email || data.offline) ? lightOf(data.online, sync, data.offline) : null;
-  const settings: MenuItem = { label: "Settings", run: () => setOpen("settings") };
+  const settings: MenuItem = { label: "Settings", icon: "settings", run: () => setOpen("settings") };
   const offline = !!data?.offline;
   const connection: MenuItem = {
     label: offline ? "Go online" : "Work offline",
+    icon: offline ? "online" : "offline",
     run: () => void workOffline(!offline).catch((e) => notify(errorText(e), { tone: "bad" })),
   };
   const items: MenuItem[] = email
     ? [
         settings,
         ...(isLocal ? [connection] : []),
-        { label: "Sign out", run: () => (signOut ? signOut() : void leave()) },
+        { label: "Sign out", icon: "signOut", run: () => (signOut ? signOut() : void leave()) },
       ]
     : isLocal
       ? offline
         ? [settings, connection]
-        : [settings, connection, { label: "Sign in…", run: () => setOpen("in") }, { label: "Create an account…", run: () => setOpen("up") }]
-      : [settings, { label: "Sign out", run: () => signOut?.() }];
+        : [settings, connection, { label: "Sign in…", icon: "signIn", run: () => setOpen("in") }, { label: "Create an account…", icon: "account", run: () => setOpen("up") }]
+      : [settings, { label: "Sign out", icon: "signOut", run: () => signOut?.() }];
 
   return (
     <>
@@ -76,12 +78,14 @@ export function AccountMenu() {
         label={[`Account: ${shown}`, light?.text].filter(Boolean).join(". ")}
         text={
           <span className="account" title={light?.text}>
+            <Icon name="account" />
             <span dir="auto">{shown}</span>
             {light?.kind === "off" ? (
               <small>Offline</small>
             ) : (
               light && <span className={`light ${light.kind}`} aria-hidden="true" />
             )}
+            <Icon name="chevron" />
           </span>
         }
         head={

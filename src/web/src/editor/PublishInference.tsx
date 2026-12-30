@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type InferencePublished } from "../api";
@@ -21,6 +22,7 @@ export function PublishInference({ id, store }: { id: string; store: WorkflowSto
           if (await store.ready()) setOpen(true);
         }}
       >
+        <Icon name="publish" />
         Publish
       </button>
       {open && <PublishDialog id={id} store={store} onFirst={setFirst} onClose={() => setOpen(false)} />}
