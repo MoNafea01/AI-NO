@@ -1,0 +1,13 @@
+.bench .workflow-state button.save-state.failed { min-height: 44px; text-decoration: underline; }
+.bench .button[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.bench .inspector { scroll-padding-top: 52px; }
+.bench .inspector > .node-title {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  margin: -16px -16px 0;
+  padding: 4px 16px;
+  background: var(--surface);
+}
+.bench .inspector .node-title .title-input { min-height: 44px; }
+.bench .inspector .result-status .button, .bench .inspector .choose-data { min-height: 44px; }

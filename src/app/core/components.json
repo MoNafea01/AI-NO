@@ -330,7 +330,7 @@
     {
       "component_id": 8,
       "display_name": "Logistic Regression",
-      "description": "A linear model for binary classification that uses the logistic function to model the probability of a binary outcome.",
+      "description": "A linear model that estimates the probability of each class. It works with two or more classes.",
       "name": "logistic_regression",
       "type": "model",
       "family": "linear_models",

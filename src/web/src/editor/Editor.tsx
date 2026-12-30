@@ -11,7 +11,8 @@ import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf,
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
-import { errorText, Mark } from "../ui";
+import { errorText, FormDialog, Mark } from "../ui";
+import "./Editor.css";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
 import { Elapsed } from "./Progress";
@@ -114,6 +115,7 @@ function Bench(props: {
   const runPlace = useRunPlace(pid);
   const store = useWorkflow(pid, wid, runPlace.place);
   const { add, nodes, running, start } = store;
+  const [recovering, setRecovering] = useState(false);
   const { canRun, canServe, isLocal } = useAccount();
   const hasEndpoint = isInference && canServe;
   const { path: flowPath, isHere } = useFlowPlace();
@@ -262,13 +264,13 @@ function Bench(props: {
   }, [start]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || store.starting || !canRun || onPage) return;
+      if (!nodes?.length || running || store.starting || !canRun || onPage || !runShortcut(event)) return;
       event.preventDefault();
       runNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canRun, onPage, running, runNow, store.starting]);
+  }, [canRun, nodes?.length, onPage, running, runNow, store.starting]);
 
   const { undo, redo } = store;
   useEffect(() => {
@@ -328,9 +330,13 @@ function Bench(props: {
           )}
           <div className="workflow-state">
             <RunState store={store} />
-            <span className={`save-state ${store.saveState}`} role="status">
-              {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
-            </span>
+            {store.saveState === "failed" ? (
+              <button className="link save-state failed" onClick={() => setRecovering(true)}>Not saved</button>
+            ) : (
+              <span className={`save-state ${store.saveState}`} role="status">
+                {store.saveState === "saving" ? "Saving…" : "Saved"}
+              </span>
+            )}
           </div>
           {!onPage && <div className="undo-buttons" role="group" aria-label="Undo and redo">
             <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
@@ -361,7 +367,8 @@ function Bench(props: {
           ) : (
             <button
               className="button primary"
-              disabled={!nodes?.length || store.starting}
+              disabled={!nodes?.length || store.starting || store.saveState === "failed"}
+              aria-disabled={store.invalid || undefined}
               title={isInference ? "Answers the sample of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
               onClick={runNow}
             >
@@ -455,8 +462,34 @@ function Bench(props: {
         )}
       </div>}
       <SendFiles store={store} />
+      {recovering && <RecoverChanges store={store} onClose={() => setRecovering(false)} />}
       {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference && !hasEndpoint} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
+  );
+}
+
+export function runShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return false;
+  return !document.querySelector("dialog[open], [role=dialog]") &&
+    !(event.target as Element | null)?.closest?.("textarea, input, select, [contenteditable], [role=textbox]");
+}
+
+function RecoverChanges({ store, onClose }: { store: WorkflowStore; onClose: () => void }) {
+  const [reload, setReload] = useState(false);
+  return (
+    <FormDialog
+      title="Changes not saved"
+      submit={reload ? "Reload" : "Retry"}
+      danger={reload}
+      onClose={onClose}
+      onSubmit={reload ? store.discard : store.retry}
+    >
+      <p role="alert">{store.saveError}</p>
+      <label className="field check">
+        <input type="checkbox" checked={reload} onChange={(e) => setReload(e.target.checked)} />
+        Discard unsaved changes and reload the saved workflow
+      </label>
+    </FormDialog>
   );
 }
 

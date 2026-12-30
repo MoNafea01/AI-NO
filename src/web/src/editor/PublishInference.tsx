@@ -13,7 +13,14 @@ export function PublishInference({ id, store }: { id: string; store: WorkflowSto
   const [first, setFirst] = useState<InferencePublished>();
   return (
     <>
-      <button className="button" disabled={store.running} onClick={() => setOpen(true)}>
+      <button
+        className="button"
+        disabled={store.running || store.starting || store.saveState === "failed"}
+        aria-disabled={store.invalid || undefined}
+        onClick={async () => {
+          if (await store.ready()) setOpen(true);
+        }}
+      >
         Publish
       </button>
       {open && <PublishDialog id={id} store={store} onFirst={setFirst} onClose={() => setOpen(false)} />}
@@ -47,10 +54,7 @@ function PublishDialog({
   // Asked again each time it opens: the answer is about what is drawn now.
   const { data, error } = useQuery({
     queryKey: ["inference-check", id],
-    queryFn: async () => {
-      await store.settled();
-      return api.checkInference(id);
-    },
+    queryFn: () => api.checkInference(id),
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -62,9 +66,10 @@ function PublishDialog({
     <FormDialog
       title={data ? (data.changed ? `Publish version ${data.next_version}` : "The latest version is up to date") : "Publish"}
       submit={warnings.length ? "Publish anyway" : "Publish"}
-      blocked={!ready}
+      blocked={!ready || store.running || store.invalid || store.saveState !== "saved"}
       onClose={onClose}
       onSubmit={async ({ note = "" }) => {
+        if (!ready || store.running || !(await store.ready())) throw new Error("Check your changes before publishing.");
         const made = await api.publishInference(id, note, warnings.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["inference"] });
         void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });

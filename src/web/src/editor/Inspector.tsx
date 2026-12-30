@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "../App";
 import { ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import { useApi } from "../where";
@@ -23,7 +23,7 @@ import { Layouts } from "./Layouts";
 import { LevelField } from "./Saved";
 import { DownloadResult, SaveResult } from "./SaveResult";
 import { Section } from "./Section";
-import type { WorkflowStore } from "./useWorkflow";
+import { focusField, type WorkflowStore } from "./useWorkflow";
 
 export function TitleInput({ title, onChange }: { title: string; onChange: (title: string) => void }) {
   return (
@@ -68,20 +68,43 @@ export function Inspector(props: {
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
   const working = runningSteps(store.run).get(node.id);
+  const chooseData = needsData(node) && (
+    <button className="link choose-data" onClick={(e) => {
+      const field = e.currentTarget.closest(".inspector")?.querySelector<HTMLElement>("[name=dataset_name]");
+      if (field) focusField(field);
+    }}>
+      Choose data
+    </button>
+  );
+  const metric = node.node_name === "evaluator"
+    ? result?.message?.match(/^(\w+) score$/)?.[1] ?? (stale ? undefined : String(node.params?.metric ?? "accuracy"))
+    : undefined;
 
   return (
     <aside className="inspector" aria-label="Selected node">
-      <header>
+      <div className="node-title">
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
-        {title !== kind && <small>{kind}</small>}
+      </div>
+      <header>
+        {title.trim().toLowerCase() !== kind.trim().toLowerCase() && <small>{kind}</small>}
         {component?.description && <p>{component.description}</p>}
       </header>
 
+      {store.resultsError ? (
+        <section className="problem result-status" role="alert">
+          <h3>Couldn’t load results</h3>
+          <p>{errorText(store.resultsError)}</p>
+          <button className="button" disabled={store.loadingResults} onClick={() => void store.refreshResults()}>
+            {store.loadingResults ? "Retrying…" : "Retry"}
+          </button>
+        </section>
+      ) : store.loadingResults && !result && <p role="status">Loading results…</p>}
       {working && <StepState step={working} run={store.run!} />}
       {error && (
         <section className="problem" role="alert">
           <h3>{node.status === "failed" ? "This node failed" : "This node was skipped"}</h3>
           <p>{error}</p>
+          {chooseData}
         </section>
       )}
       {missing.length > 0 && node.node_name === "subflow_input" && (
@@ -89,11 +112,12 @@ export function Inspector(props: {
       )}
       {missing.length > 0 && node.node_name !== "subflow_input" && (
         <p className="todo-text">
-          Needs {missing.join(", ")}. Drag a cable from another node's output to the matching input.
+          Needs {missing.join(", ")}. Drag from an output to the matching input, or tap the two ports in order.
+          Tap an empty input to choose a compatible marker if one is available.
         </p>
       )}
 
-      {needsData(node) && <p className="todo-text">Choose a built-in dataset or one of your files.</p>}
+      {!error && chooseData && <p className="todo-text">Choose a built-in dataset or one of your files. {chooseData}</p>}
 
       <Params node={node} component={component} store={store} />
       {node.node_name === "inference_request" && <RequestTakes node={node} store={store} />}
@@ -118,7 +142,7 @@ export function Inspector(props: {
               <p className="saved-to">{result.message}</p>
             ) : (
               inOrder(result.outputs, node.gui_meta?.output_order, (o) => o.port).map((o) => (
-                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
+                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} metric={metric} />
               ))
             )}
           </div>
@@ -129,7 +153,8 @@ export function Inspector(props: {
         {canRun && (
           <button
             className="button"
-            disabled={store.running || store.starting}
+            disabled={store.running || store.starting || store.saveState === "failed"}
+            aria-disabled={store.invalid || undefined}
             title="Runs what this needs and has not run yet, then this, then what comes after it"
             onClick={() => void store.start([node.id])}
           >
@@ -243,7 +268,7 @@ export function Params(props: {
     if (p.name === "level") {
       return <LevelField key={p.name} value={String(value) as Level} onChange={(v) => set(p.name, v)} />;
     }
-    return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
+    return <Param key={p.name} param={p} value={value} markInvalid={store.markInvalid} onChange={(v) => set(p.name, v)} />;
   };
 
   /** The field, and the way back if it was changed where the subflow is used. */
@@ -394,12 +419,29 @@ const EXPLAINED: Record<string, string> = {
   max_iter: "Raise it if training stops before it settles",
 };
 
-function Param({ param, value, onChange }: { param: ParamDef; value: unknown; onChange: (v: unknown) => void }) {
+function Param({ param, value, onChange, markInvalid }: {
+  param: ParamDef;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  markInvalid: WorkflowStore["markInvalid"];
+}) {
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (error) return markInvalid();
+  }, [error, markInvalid]);
   const label = portLabel(param.name);
   const shown = showParam(value);
   const isNumber = param.type === "int" || param.type === "float";
   const hint = EXPLAINED[param.name] ?? HINTS[param.type];
+  const validate = (text: string, commit = false) => {
+    try {
+      const next = parseParam(param.type, text);
+      setError("");
+      if (commit && showParam(next) !== shown) onChange(next);
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  };
 
   if (param.type === "bool") {
     return (
@@ -415,6 +457,7 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
       <label className="field">
         {label}
         <select
+          name={param.name}
           value={shown}
           onChange={(e) => onChange(param.type === "list_str" ? [e.target.value] : e.target.value)}
         >
@@ -436,15 +479,8 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
         inputMode={isNumber ? "decimal" : undefined}
         placeholder={isNumber ? "Automatic" : undefined}
         aria-invalid={!!error}
-        onBlur={(e) => {
-          try {
-            const next = parseParam(param.type, e.target.value);
-            setError("");
-            if (showParam(next) !== shown) onChange(next);
-          } catch (problem) {
-            setError((problem as Error).message);
-          }
-        }}
+        onChange={(e) => validate(e.target.value)}
+        onBlur={(e) => validate(e.target.value, true)}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
       {error ? (
@@ -458,13 +494,20 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
 
 // ── Results ─────────────────────────────────────────────────────────
 
-export function OutputView({ output, name }: { output: Output; name: string }) {
+const METRIC_NAMES: Record<string, string> = { f1: "F1", r2: "R²", mse: "MSE", mae: "MAE", rmse: "RMSE" };
+const RATIOS = new Set(["accuracy", "recall", "precision", "f1"]);
+
+export function OutputView({ output, name, metric }: { output: Output; name: string; metric?: string }) {
   if (output.kind === "none") return null;
   if (output.kind === "scalar") {
     return (
       <div className="output">
-        <h4>{name}</h4>
-        <output className="big-value">{formatValue(output.value)}</output>
+        <h4>{metric ? METRIC_NAMES[metric] ?? portLabel(metric) : name}</h4>
+        <output className="big-value">
+          {metric && RATIOS.has(metric) && typeof output.value === "number"
+            ? output.value.toLocaleString("en", { style: "percent", maximumFractionDigits: 1 })
+            : formatValue(output.value)}
+        </output>
         {output.by_class && (
           <>
             <h4>By right answer</h4>

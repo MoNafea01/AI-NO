@@ -10,7 +10,14 @@ export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="button" disabled={store.running} onClick={() => setOpen(true)}>
+      <button
+        className="button"
+        disabled={store.running || store.starting || store.saveState === "failed"}
+        aria-disabled={store.invalid || undefined}
+        onClick={async () => {
+          if (await store.ready()) setOpen(true);
+        }}
+      >
         Publish
       </button>
       {open && <PublishDialog id={id} store={store} onClose={() => setOpen(false)} />}
@@ -27,10 +34,7 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
   // Asked again each time it opens: the answer is about what is drawn now.
   const subflow = useQuery({
     queryKey: ["subflow", id],
-    queryFn: async () => {
-      await store.settled();
-      return api.subflow(id);
-    },
+    queryFn: () => api.subflow(id),
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
@@ -43,9 +47,10 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
     <FormDialog
       title={data ? (data.changed ? `Publish version ${data.next_version}` : `Version ${data.version?.number} is up to date`) : "Publish"}
       submit={untested.length ? "Publish anyway" : "Publish"}
-      blocked={!ready}
+      blocked={!ready || store.running || store.invalid || store.saveState !== "saved"}
       onClose={onClose}
       onSubmit={async ({ note = "" }) => {
+        if (!ready || store.running || !(await store.ready())) throw new Error("Check your changes before publishing.");
         const made = await api.publishSubflow(id, note, untested.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["subflows"] });
         await queryClient.invalidateQueries({ queryKey: ["subflow-uses", id] });
