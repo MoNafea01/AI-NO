@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Me } from "./api";
@@ -50,13 +51,13 @@ export function AccountMenu() {
   }
 
   const email = data?.email;
-  const shown = data?.first_name || email || (isLocal ? "Guest" : "Account");
+  const shown = data?.first_name || email || (isLocal ? msg.account.guest : msg.account.account);
   const full = [data?.first_name, data?.last_name].filter(Boolean).join(" ");
   const light = isLocal && data && (email || data.offline) ? lightOf(data.online, sync, data.offline) : null;
-  const settings: MenuItem = { label: "Settings", icon: "settings", run: () => setOpen("settings") };
+  const settings: MenuItem = { label: msg.account.settings, icon: "settings", run: () => setOpen("settings") };
   const offline = !!data?.offline;
   const connection: MenuItem = {
-    label: offline ? "Go online" : "Work offline",
+    label: offline ? msg.account.goOnline : msg.account.workOffline,
     icon: offline ? "online" : "offline",
     run: () => void workOffline(!offline).catch((e) => notify(errorText(e), { tone: "bad" })),
   };
@@ -64,24 +65,24 @@ export function AccountMenu() {
     ? [
         settings,
         ...(isLocal ? [connection] : []),
-        { label: "Sign out", icon: "signOut", run: () => (signOut ? signOut() : void leave()) },
+        { label: msg.account.signOut, icon: "signOut", run: () => (signOut ? signOut() : void leave()) },
       ]
     : isLocal
       ? offline
         ? [settings, connection]
-        : [settings, connection, { label: "Sign in…", icon: "signIn", run: () => setOpen("in") }, { label: "Create an account…", icon: "account", run: () => setOpen("up") }]
-      : [settings, { label: "Sign out", icon: "signOut", run: () => signOut?.() }];
+        : [settings, connection, { label: msg.account.signIn, icon: "signIn", run: () => setOpen("in") }, { label: msg.account.createAnAccount, icon: "account", run: () => setOpen("up") }]
+      : [settings, { label: msg.account.signOut, icon: "signOut", run: () => signOut?.() }];
 
   return (
     <>
       <Menu
-        label={[`Account: ${shown}`, light?.text].filter(Boolean).join(". ")}
+        label={[msg.account.account2(shown), light?.text].filter(Boolean).join(". ")}
         text={
           <span className="account" title={light?.text}>
             <Icon name="account" />
             <span dir="auto">{shown}</span>
             {light?.kind === "off" ? (
-              <small>Offline</small>
+              <small>{msg.account.offline}</small>
             ) : (
               light && <span className={`light ${light.kind}`} aria-hidden="true" />
             )}
@@ -115,8 +116,8 @@ function NameDialog(props: { isLocal: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   return (
     <FormDialog
-      title="What is your name?"
-      submit="Save"
+      title={msg.account.whatIsYourName}
+      submit={msg.account.save}
       onClose={props.onClose}
       onSubmit={async (values) => {
         const name = nameIn((key) => values[key] ?? "");
@@ -156,7 +157,7 @@ export function SignInDialog(props: { first: SignInMode; onClose: () => void }) 
       >
         <h2>{modeTitle[mode]}</h2>
         {mode !== "forgot" && (
-          <p className="hint">Nothing is uploaded by signing in: you choose which projects to sync. Those that are on the server already come to this computer.</p>
+          <p className="hint">{msg.account.nothingIsUploadedBy}</p>
         )}
       </Credentials>
     </dialog>

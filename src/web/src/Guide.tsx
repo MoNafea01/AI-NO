@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { Fragment, useEffect } from "react";
 import { EXAMPLES } from "./examples";
 import { Shell } from "./Shell";
@@ -5,11 +6,11 @@ import { Icon, type IconName } from "./icons";
 import "./guide.css";
 
 const TEXT = {
-  title: "How AI-NO works",
-  lead: "AI-NO builds, runs and compares machine learning pipelines: you connect blocks, called nodes, in a visual editor.",
-  back: "All projects",
-  examples: "The examples, under Examples on the projects page",
-  diagram: "A workflow: a data loader and a train test split give data to a model fitter, which trains an SVC that an evaluator measures.",
+  get title() { return msg.guide.howAiNoWorks; },
+  get lead() { return msg.guide.aiNoBuildsRuns; },
+  get back() { return msg.guide.allProjects; },
+  get examples() { return msg.guide.theExamplesUnderExamples; },
+  get diagram() { return msg.guide.aWorkflowAData; },
 };
 
 interface Section {
@@ -22,73 +23,73 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     icon: "account",
-    title: "Who it is for",
-    text: "For anyone who wants to try, compare and use machine learning without writing the pipeline code. The app you install needs no account, database server or Docker.",
+    get title() { return msg.guide.whoItIsFor; },
+    get text() { return msg.guide.forAnyoneWhoWants; },
   },
   {
     icon: "blocks",
-    title: "What you can do",
-    items: [
-      ["Load data", "Built-in datasets or your own files."],
-      ["Prepare data", "Scalers, encoders and imputers for missing values."],
-      ["Train models", "Linear and logistic regression, support vector machines, trees, random forests, boosting, naive Bayes and nearest neighbours."],
-      ["Build neural networks", "Put layers together, then compile and train the network."],
-      ["Measure and compare", "Split the data into training and test parts, and score each model."],
-      ["Split, join and save", "Route data between nodes and keep results for later."],
-    ],
+    get title() { return msg.guide.whatYouCanDo; },
+    get items(): [string, string][] { return [
+      [msg.guide.loadData, msg.guide.builtInDatasetsOr],
+      [msg.guide.prepareData, msg.guide.scalersEncodersAndImputers],
+      [msg.guide.trainModels, msg.guide.linearAndLogisticRegression],
+      [msg.guide.buildNeuralNetworks, msg.guide.putLayersTogetherThen],
+      [msg.guide.measureAndCompare, msg.guide.splitTheDataInto],
+      [msg.guide.splitJoinAndSave, msg.guide.routeDataBetweenNodes],
+    ]; },
   },
 ];
 
 const WORKFLOW: Section = {
   icon: "play",
-  title: "How a workflow works",
-  items: [
-    ["Nodes", "Each node does one step. Add it from the list beside the canvas, and select it to change its settings."],
-    ["Ports", "The inputs and outputs of a node. A circle carries data, a diamond a model, and a square only says a step is done."],
-    ["Cables", "Drag from an output to an input. The colour shows what the cable carries."],
-    ["Run", "Press Run, or Ctrl+Enter, to run everything that is new or has changed."],
-    ["Results", "Select a node to see what it gave. History keeps saved versions and earlier runs."],
-  ],
+  get title() { return msg.guide.howAWorkflowWorks; },
+  get items(): [string, string][] { return [
+    [msg.guide.nodes, msg.guide.eachNodeDoesOne],
+    [msg.guide.ports, msg.guide.theInputsAndOutputs],
+    [msg.guide.cables, msg.guide.dragFromAnOutput],
+    [msg.guide.run, msg.guide.pressRunOrCtrl],
+    [msg.guide.results, msg.guide.selectANodeTo],
+  ]; },
 };
 
 const MORE: Section[] = [
   {
     icon: "subflows",
-    title: "Subflows",
-    text: "A subflow is a group of nodes with its own inputs and outputs, such as cleaning a table and training a model on it. Build it once, try it, publish it as a version, then use it as one node in your workflows.",
+    get title() { return msg.guide.subflows; },
+    get text() { return msg.guide.aSubflowIsA; },
   },
   {
     icon: "inference",
-    title: "Inference flows",
-    text: "An inference flow answers other programs with what you trained, and never trains anything itself. In the app on your computer it answers while AI-NO is open.",
-    items: [
-      ["Make one", "Select the node that trained the model or predicts, choose Create inference flow, try the sample, then Publish."],
-      ["Endpoint", "Gives the address, the key and code to copy."],
-      ["Examples", "Rows or images with known answers: publishing tells you if a new version does worse."],
-      ["Monitoring", "How many requests came, how fast they were answered, what failed and what the model answered."],
-    ],
+    get title() { return msg.guide.inferenceFlows; },
+    get text() { return msg.guide.anInferenceFlowAnswers; },
+    get items(): [string, string][] { return [
+      [msg.guide.makeOne, msg.guide.selectTheNodeThat],
+      [msg.guide.endpoint, msg.guide.givesTheAddressThe],
+      [msg.guide.examples, msg.guide.rowsOrImagesWith],
+      [msg.guide.monitoring, msg.guide.howManyRequestsCame],
+    ]; },
   },
   {
     icon: "projects",
-    title: "On your computer and on a server",
-    items: [
-      ["Your computer", "Projects, data and results stay with you, and workflows run here. No account is needed."],
-      ["A server", "Sign in to sync the projects you choose. Results, models and data files are not sent. The hosted website edits workflows but does not run them."],
-    ],
+    get title() { return msg.guide.onYourComputerAnd; },
+    get items(): [string, string][] { return [
+      [msg.guide.yourComputer, msg.guide.projectsDataAndResults],
+      [msg.guide.aServer, msg.guide.signInToSync],
+    ]; },
   },
   {
     icon: "palette",
-    title: "Settings and themes",
-    items: [
-      ["Appearance", "The palette button, at the bottom of the side menu or at the top on a phone, changes the theme, and light or dark. More colours lets you choose your own."],
-      ["Settings", "In the side menu, or under More on a phone: your account, syncing, the CPU or GPU, and the version."],
-    ],
+    get title() { return msg.guide.settingsAndThemes; },
+    get items(): [string, string][] { return [
+      [msg.guide.appearance, msg.guide.thePaletteButtonAt],
+      [msg.guide.settings, msg.guide.inTheSideMenu],
+    ]; },
   },
 ];
 
 export function Guide() {
   useEffect(() => {
-    document.title = `${TEXT.title} – AI-NO`;
+    document.title = msg.guide.aiNo(TEXT.title);
     return () => {
       document.title = "AI-NO";
     };
@@ -150,11 +151,11 @@ function Part({ icon, title, text, items, children }: Section & { children?: Rea
 }
 
 const BOXES = [
-  { x: 4, y: 8, name: "Data Loader", carries: "data" },
-  { x: 196, y: 8, name: "Train Test Split", carries: "data" },
+  { x: 4, y: 8, get name() { return msg.guide.dataLoader; }, carries: "data" },
+  { x: 196, y: 8, get name() { return msg.guide.trainTestSplit; }, carries: "data" },
   { x: 4, y: 88, name: "SVC", carries: "model" },
-  { x: 196, y: 88, name: "Model Fitter", carries: "model" },
-  { x: 196, y: 168, name: "Model Evaluator", carries: "data" },
+  { x: 196, y: 88, get name() { return msg.guide.modelFitter; }, carries: "model" },
+  { x: 196, y: 168, get name() { return msg.guide.modelEvaluator; }, carries: "data" },
 ];
 const CABLES = [
   { d: "M144 30H196", carries: "data" },

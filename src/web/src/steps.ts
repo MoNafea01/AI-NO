@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import type { ApiNode, NodePatch } from "./api";
 import { nodeTitle, portLabel } from "./graph";
 
@@ -120,27 +121,27 @@ export const resultsChangedBy = ({ created, deleted, edits }: Step): string[] =>
 
 /** Says what a step did, as in "Move Split". */
 export function describeStep({ created, deleted, edits, restored }: Step, nodes: Shape[]): string {
-  if (restored) return `Restore ${restored.name}`;
-  const name = (all: Shape[]) => (all.length === 1 ? nodeTitle(all[0] as ApiNode) : `${all.length} nodes`);
+  if (restored) return msg.steps.restore(restored.name);
+  const name = (all: Shape[]) => (all.length === 1 ? nodeTitle(all[0] as ApiNode) : msg.steps.nodes(all.length));
   const cards = (all: Shape[]) => all.filter((n) => !all.some((frame) => frame.id === n.parent_id));
-  if (deleted.length) return `Delete ${name(cards(deleted))}`;
-  if (created.length) return `Add ${name(cards(created))}`;
+  if (deleted.length) return msg.steps.deleteText(name(cards(deleted)));
+  if (created.length) return msg.steps.add(name(cards(created)));
   const ids = new Set(edits.map((e) => e.id));
   const what = name(nodes.filter((n) => ids.has(n.id)));
   const all = (test: (edit: Edit) => boolean) => edits.every(test);
-  if (all((e) => e.key.startsWith("location_"))) return `Move ${what}`;
-  if (all((e) => e.key === "displayed_name")) return `Rename ${what}`;
-  if (all((e) => e.key === "direction")) return `Turn ${what}`;
+  if (all((e) => e.key.startsWith("location_"))) return msg.steps.move(what);
+  if (all((e) => e.key === "displayed_name")) return msg.steps.rename(what);
+  if (all((e) => e.key === "direction")) return msg.steps.turn(what);
   if (all((e) => e.part === "params")) {
-    return edits.length === 1 ? `Change ${portLabel(edits[0]!.key)} of ${what}` : `Change parameters of ${what}`;
+    return edits.length === 1 ? msg.steps.changeOf(portLabel(edits[0]!.key), what) : msg.steps.changeParametersOf(what);
   }
   const cabled = edits.filter((e) => e.part === "in_ports");
   if (cabled.length && all((e) => e.part === "in_ports" || e.key === "marked_inputs")) {
-    if (cabled.every((e) => e.from === undefined)) return `Connect ${what}`;
-    if (cabled.every((e) => e.to === undefined)) return `Disconnect ${what}`;
-    return `Change the cables of ${what}`;
+    if (cabled.every((e) => e.from === undefined)) return msg.steps.connect(what);
+    if (cabled.every((e) => e.to === undefined)) return msg.steps.disconnect(what);
+    return msg.steps.changeTheCablesOf(what);
   }
-  return `Change the ports of ${what}`;
+  return msg.steps.changeThePortsOf(what);
 }
 
 const isField = ({ part, key }: Edit) => part === "params" || key === "displayed_name";

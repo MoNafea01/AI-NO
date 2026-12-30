@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -12,13 +13,13 @@ import type { WorkflowStore } from "./useWorkflow";
 import "./history-layout.css";
 
 export const RUN_WORDS: Record<RunStatus, string> = {
-  pending: "Waiting for its turn",
-  running: "Running",
-  cancelling: "Stopping after this node",
-  completed: "Finished",
-  completed_with_errors: "Finished with errors",
-  failed: "Failed",
-  cancelled: "Stopped",
+  get pending() { return msg.history.waitingForItsTurn; },
+  get running() { return msg.history.running; },
+  get cancelling() { return msg.history.stoppingAfterThisNode; },
+  get completed() { return msg.history.finished; },
+  get completed_with_errors() { return msg.history.finishedWithErrors; },
+  get failed() { return msg.history.failed; },
+  get cancelled() { return msg.history.stopped; },
 };
 
 const wentWrong = (r: { status: RunStatus }) => r.status === "completed_with_errors" || r.status === "failed";
@@ -116,15 +117,15 @@ export function History(props: {
 
   return (
     <>
-      <dialog ref={ref} className="dialog side history-panel" aria-label="History" onClose={onClose}>
+      <dialog ref={ref} className="dialog side history-panel" aria-label={msg.history.history} onClose={onClose}>
         <header>
-          <h2>History</h2>
-          <button className="icon-button" aria-label="Close" onClick={() => ref.current?.close()}>
+          <h2>{msg.history.history}</h2>
+          <button className="icon-button" aria-label={msg.history.close} onClick={() => ref.current?.close()}>
             ×
           </button>
         </header>
         <section>
-          <h3>Saved versions</h3>
+          <h3>{msg.history.savedVersions}</h3>
           <form
             className="inline-form"
             onSubmit={(e) => {
@@ -133,14 +134,14 @@ export function History(props: {
             }}
           >
             <input
-              aria-label="Name of this version"
-              placeholder="Name this version"
+              aria-label={msg.history.nameOfThisVersion}
+              placeholder={msg.history.nameThisVersion}
               dir="auto"
               maxLength={255}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
-            <button className="button" disabled={saving}>{saving ? "Saving…" : "Save version"}</button>
+            <button className="button" disabled={saving}>{saving ? msg.history.saving : msg.history.saveVersion}</button>
           </form>
           {(error || snapshots.error) && (
             <p className="error" role="alert">
@@ -148,7 +149,7 @@ export function History(props: {
             </p>
           )}
           {snapshots.data?.length === 0 && (
-            <p className="hint">Save a version before a big change, and you can always come back to it.</p>
+            <p className="hint">{msg.history.saveAVersionBefore}</p>
           )}
           <ul className="history-list">
             {[...(snapshots.data ?? [])]
@@ -158,10 +159,10 @@ export function History(props: {
                   <div>
                     <span dir="auto">
                       {snapshotName(s)}
-                      {s.is_current ? " · Current" : ""}
+                      {s.is_current ? msg.history.current : ""}
                     </span>
                     <small>
-                      {s.node_count} {s.node_count === 1 ? "node" : "nodes"} · last used {timeAgo(s.last_used_at)}
+                      {msg.amount.node(s.node_count)} {msg.history.lastUsed(timeAgo(s.last_used_at))}
                     </small>
                   </div>
                   <div className="snapshot-actions">
@@ -171,15 +172,15 @@ export function History(props: {
                         onClick={() => setCopying({ source: { snapshot_id: s.id }, from: snapshotName(s) })}
                       >
                         <Icon name="copy" />
-                        Make a copy
+                        {msg.history.makeACopy}
                       </button>
                     )}
                     <button className="button" disabled={store.running} onClick={() => setRestoring(s)}>
                       <Icon name="undo" />
-                      Restore
+                      {msg.history.restore}
                     </button>
-                    <Menu label={`More actions for ${snapshotName(s)}`} items={[
-                      { label: "Delete", icon: "trash", danger: true, disabled: store.running, run: () => setDeleting(s) },
+                    <Menu label={msg.history.moreActionsFor(snapshotName(s))} items={[
+                      { label: msg.history.deleteText, icon: "trash", danger: true, disabled: store.running, run: () => setDeleting(s) },
                     ]} />
                   </div>
                 </li>
@@ -188,10 +189,10 @@ export function History(props: {
         </section>
         {!!subflow && (
           <section>
-            <h3>Published versions</h3>
-            {published.isLoading && <p className="hint">Loading versions…</p>}
-            {published.error && <p className="error" role="alert">{errorText(published.error)} <button className="button quiet" onClick={() => void published.refetch()}>Retry</button></p>}
-            {published.data?.versions.length === 0 && <p className="hint">No published versions yet.</p>}
+            <h3>{msg.history.publishedVersions}</h3>
+            {published.isLoading && <p className="hint">{msg.history.loadingVersions}</p>}
+            {published.error && <p className="error" role="alert">{errorText(published.error)} <button className="button quiet" onClick={() => void published.refetch()}>{msg.history.retry}</button></p>}
+            {published.data?.versions.length === 0 && <p className="hint">{msg.history.noPublishedVersionsYet}</p>}
             <ul className="history-list">
               {published.data?.versions.map((v) => (
                 <li key={v.number}>
@@ -203,14 +204,14 @@ export function History(props: {
                   <div className="snapshot-actions">
                     <button
                       className="button quiet"
-                      onClick={() => setCopying({ source: { version: v.number }, from: `version ${v.number}` })}
+                      onClick={() => setCopying({ source: { version: v.number }, from: msg.history.version(v.number) })}
                     >
                       <Icon name="copy" />
-                      Make a copy
+                      {msg.history.makeACopy}
                     </button>
                     <button className="button danger" onClick={() => setDropping(v)}>
                       <Icon name="trash" />
-                      Delete
+                      {msg.history.deleteText}
                     </button>
                   </div>
                 </li>
@@ -220,18 +221,18 @@ export function History(props: {
         )}
         {props.inference && (
           <section>
-            <h3>Published versions</h3>
-            {flowVersions.isLoading && <p className="hint">Loading versions…</p>}
-            {flowVersions.error && <p className="error" role="alert">{errorText(flowVersions.error)} <button className="button quiet" onClick={() => void flowVersions.refetch()}>Retry</button></p>}
-            {flowVersions.data?.length === 0 && <p className="hint">No published versions yet.</p>}
+            <h3>{msg.history.publishedVersions}</h3>
+            {flowVersions.isLoading && <p className="hint">{msg.history.loadingVersions}</p>}
+            {flowVersions.error && <p className="error" role="alert">{errorText(flowVersions.error)} <button className="button quiet" onClick={() => void flowVersions.refetch()}>{msg.history.retry}</button></p>}
+            {flowVersions.data?.length === 0 && <p className="hint">{msg.history.noPublishedVersionsYet}</p>}
             <ul className="history-list">
               {flowVersions.data?.map((v) => (
                 <li key={v.number}>
                   <div>
-                    <span>Version {v.number}</span>
+                    <span>{msg.history.version2(v.number)}</span>
                     {v.note && <small dir="auto">{v.note}</small>}
                     <small dir="auto">
-                      Uses {v.trained.join(", ")}. {v.takes_image ? "Takes an image" : v.columns.length === 1 ? "1 column" : `${v.columns.length} columns`}.
+                      {msg.history.uses(v.trained.join(", "))} {v.takes_image ? msg.history.takesAnImage : msg.amount.column(v.columns.length)}.
                     </small>
                     <small>{timeAgo(v.created_at)}</small>
                   </div>
@@ -241,11 +242,11 @@ export function History(props: {
                       disabled={store.running}
                       onClick={() => void store.openVersion(v.number).then((opened) => opened && onClose())}
                     >
-                      Open on the canvas
+                      {msg.history.openOnTheCanvas}
                     </button>
                     <button className="button danger" onClick={() => setDroppingFlow(v)}>
                       <Icon name="trash" />
-                      Delete
+                      {msg.history.deleteText}
                     </button>
                   </div>
                 </li>
@@ -255,15 +256,15 @@ export function History(props: {
         )}
         <section>
           <div className="section-title">
-            <h3>Recent runs</h3>
+            <h3>{msg.history.recentRuns}</h3>
             {finished.length > 0 && (
               <Menu
-                label="Clear recent runs"
-                text="Clear"
+                label={msg.history.clearRecentRuns}
+                text={msg.history.clear}
                 items={[
-                  { label: "Clear all runs", run: () => setClearing("all") },
+                  { label: msg.history.clearAllRuns, run: () => setClearing("all") },
                   {
-                    label: "Clear runs with errors",
+                    label: msg.history.clearRunsWithErrors,
                     run: () => setClearing("with_errors"),
                     disabled: !finished.some(wentWrong),
                   },
@@ -272,8 +273,8 @@ export function History(props: {
             )}
           </div>
           {runs.error && <p className="error">{errorText(runs.error)}</p>}
-          {(runs.data?.length ?? 0) >= 50 && <p className="hint">The last 50 are kept. Older ones are deleted.</p>}
-          {runs.data?.length === 0 && <p className="hint">This workflow has not run yet.</p>}
+          {(runs.data?.length ?? 0) >= 50 && <p className="hint">{msg.history.theLast50Are}</p>}
+          {runs.data?.length === 0 && <p className="hint">{msg.history.thisWorkflowHasNot}</p>}
           <ul className="history-list">
             {runs.data?.map((r) => {
               const words = (
@@ -281,9 +282,9 @@ export function History(props: {
                   <span className={`run-word ${r.status}`}>{RUN_WORDS[r.status]}</span>
                   <small>
                     {timeAgo(r.created_at)}
-                    {r.seconds != null && `, took ${timeText(r.seconds)}`}
+                    {r.seconds != null && msg.history.took(timeText(r.seconds))}
                   </small>
-                  {r.status === "completed" && r.to_run === 0 && <small>No new computation</small>}
+                  {r.status === "completed" && r.to_run === 0 && <small>{msg.history.noNewComputation}</small>}
                   {r.scores?.map((score, i) => (
                     <small key={i} dir="auto">{score.node}: {score.name.replaceAll("_", " ")} {formatValue(score.value)}</small>
                   ))}
@@ -330,8 +331,8 @@ export function History(props: {
       {/* Beside the panel, not inside it: a dialog's "close" event reaches its React parents. */}
       {clearing && (
         <FormDialog
-          title={clearing === "all" ? "Clear all runs?" : "Clear the runs with errors?"}
-          submit={clearing === "all" ? "Clear all runs" : "Clear runs with errors"}
+          title={clearing === "all" ? msg.history.clearAllRuns2 : msg.history.clearTheRunsWith}
+          submit={clearing === "all" ? msg.history.clearAllRuns : msg.history.clearRunsWithErrors}
           danger
           onClose={() => setClearing(null)}
           onSubmit={async () => {
@@ -342,9 +343,8 @@ export function History(props: {
         >
           <p>
             {clearing === "all"
-              ? "Every finished run is removed from this list, with what it recorded."
-              : "Runs that finished with errors or failed are removed from this list. The others stay."}{" "}
-            Saved versions, and the results now on the canvas, are kept. This can't be undone.
+              ? msg.history.everyFinishedRunIs
+              : msg.history.runsThatFinishedWith}{" "}{msg.history.savedVersionsAndThe}
           </p>
         </FormDialog>
       )}
@@ -359,8 +359,8 @@ export function History(props: {
       )}
       {droppingFlow && (
         <FormDialog
-          title={`Delete version ${droppingFlow.number}?`}
-          submit="Delete version"
+          title={msg.history.deleteVersion(droppingFlow.number)}
+          submit={msg.history.deleteVersion2}
           danger
           onClose={() => setDroppingFlow(null)}
           onSubmit={async () => {
@@ -370,15 +370,14 @@ export function History(props: {
           }}
         >
           <p>
-            Its copy of what was trained is deleted too. The canvas and the other versions stay as they are. This can't be
-            undone.
+            {msg.history.itsCopyOfWhat}
           </p>
         </FormDialog>
       )}
       {restoring && (
         <FormDialog
-          title={`Restore ${restoring.label || `version ${restoring.version}`}?`}
-          submit="Restore version"
+          title={msg.history.restore2(restoring.label || msg.history.version(restoring.version))}
+          submit={msg.history.restoreVersion}
           onClose={() => setRestoring(null)}
           onSubmit={async () => {
             await store.restore(restoring, snapshotName(restoring));
@@ -386,15 +385,14 @@ export function History(props: {
           }}
         >
           <p>
-            The workflow on the canvas is replaced, and its results are removed until you run it again.
-            Other saved versions stay available. Undo brings back what is there now, without its results.
+            {msg.history.theWorkflowOnThe}
           </p>
         </FormDialog>
       )}
       {deleting && (
         <FormDialog
-          title={`Delete ${deleting.label || `version ${deleting.version}`}?`}
-          submit="Delete version"
+          title={msg.history.deleteText2(deleting.label || msg.history.version(deleting.version))}
+          submit={msg.history.deleteVersion2}
           danger
           onClose={() => setDeleting(null)}
           onSubmit={async () => {
@@ -403,24 +401,24 @@ export function History(props: {
             await refresh();
           }}
         >
-          <p>This saved version will be permanently removed. Other saved versions will stay available.</p>
+          <p>{msg.history.thisSavedVersionWill}</p>
         </FormDialog>
       )}
       {pendingSave && (
         <FormDialog
-          title="Saved version limit reached"
-          submit="Save and delete version"
+          title={msg.history.savedVersionLimitReached}
+          submit={msg.history.saveAndDeleteVersion}
           danger
           onClose={() => setPendingSave(null)}
           onSubmit={saveWithEviction}
         >
           <p>
-            This workflow already has 10 saved versions. Saving will remove the least recently used version:
+            {msg.history.thisWorkflowAlreadyHas}
           </p>
           <p>
-            <strong dir="auto">{pendingSave.candidate.label || `Version ${pendingSave.candidate.version}`}</strong>
+            <strong dir="auto">{pendingSave.candidate.label || msg.history.version2(pendingSave.candidate.version)}</strong>
             <br />
-            Last used {timeAgo(pendingSave.candidate.last_used_at)}
+            {msg.history.lastUsed2(timeAgo(pendingSave.candidate.last_used_at))}
           </p>
         </FormDialog>
       )}

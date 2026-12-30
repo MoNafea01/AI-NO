@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -33,7 +34,7 @@ import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
 /** Where the lists are, and what a flow of each kind is called. */
-const PART_ICONS: Record<string, IconName> = { Flow: "blocks", Examples: "sparkle", Endpoint: "inference", Monitoring: "chart" };
+const PART_ICONS: Record<string, IconName> = { "": "blocks", "?tab=examples": "sparkle", "?tab=endpoint": "inference", "?tab=monitoring": "chart" };
 
 const HINT_KEY = "aino.hint.connect";
 
@@ -54,13 +55,13 @@ function ConnectHint({ connected }: { connected: boolean }) {
       // It is said again next time.
     }
   }, [connected]);
-  return done || connected ? null : <p className="connect-hint">Drag a node from the list, then connect ports of the same colour.</p>;
+  return done || connected ? null : <p className="connect-hint">{msg.editor.dragANodeFrom}</p>;
 }
 
 const HOMES = {
-  project: { name: "Projects", path: "/projects", all: "All projects", mark: "" },
-  subflow: { name: "Subflows", path: "/subflows", all: "All subflows", mark: "Subflow" },
-  inference: { name: "Inference", path: "/inference", all: "All inference flows", mark: "Inference" },
+  project: { get name() { return msg.editor.projects; }, path: "/projects", get all() { return msg.editor.allProjects; }, mark: "" },
+  subflow: { get name() { return msg.editor.subflows; }, path: "/subflows", get all() { return msg.editor.allSubflows; }, get mark() { return msg.editor.subflow; } },
+  inference: { get name() { return msg.editor.inference; }, path: "/inference", get all() { return msg.editor.allInferenceFlows; }, get mark() { return msg.editor.inference; } },
 };
 
 export default function Editor() {
@@ -76,11 +77,11 @@ export default function Editor() {
     return (
       <div className="notice">
         <p>{errorText(error)}</p>
-        <Link to="/projects">Back to projects</Link>
+        <Link to="/projects">{msg.editor.backToProjects}</Link>
       </div>
     );
   }
-  if (!project.data || !workflows.data || !components.data) return <p className="notice">Opening…</p>;
+  if (!project.data || !workflows.data || !components.data) return <p className="notice">{msg.editor.opening}</p>;
   const workflow = workflows.data.find((w) => w.id === workflowId) ?? workflows.data[0]!;
   // The others are projects with one workflow, but their address does not say so.
   const { kind } = project.data;
@@ -106,7 +107,7 @@ const opening = new Map<string, Promise<Workflow[]>>();
 function openWorkflows(api: Api, pid: string): Promise<Workflow[]> {
   const open = async () => {
     const all = await api.workflows(pid);
-    return all.length ? all : [await api.createWorkflow(pid, "Workflow 1")];
+    return all.length ? all : [await api.createWorkflow(pid, msg.editor.workflow1)];
   };
   // Shared, so that two simultaneous requests cannot create two workflows.
   const result = opening.get(pid) ?? open().finally(() => opening.delete(pid));
@@ -139,8 +140,8 @@ function Bench(props: {
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */
   const onPage = page === "endpoint" || page === "examples" || page === "monitoring";
-  const section = isInference ? (onPage ? page[0]!.toUpperCase() + page.slice(1) : "Flow")
-    : isSubflow ? "Subflow" : workflow.name;
+  const section = isInference ? (onPage ? page[0]!.toUpperCase() + page.slice(1) : msg.editor.flow)
+    : isSubflow ? msg.editor.subflow : workflow.name;
   useEffect(() => {
     document.title = [section, project.name, "AI-NO"].join(" – ");
     return () => {
@@ -206,7 +207,7 @@ function Bench(props: {
 
   /** A name for a new input or output of a subflow; each needs its own. */
   function portName(name: string): string | undefined {
-    const word = { subflow_input: "Input", subflow_output: "Output" }[name];
+    const word = { subflow_input: msg.editor.input, subflow_output: msg.editor.output }[name];
     if (!word) return;
     const taken = new Set((nodes ?? []).filter(isSubflowPort).map(nodeTitle));
     let number = 1;
@@ -261,7 +262,7 @@ function Bench(props: {
       location_y: (original.gui_meta?.location_y ?? 0) + 60,
     };
     if (isSubflowCard(original)) {
-      const again = await store.addSubflowAgain(original, beside, `${nodeTitle(original)} copy`);
+      const again = await store.addSubflowAgain(original, beside, msg.editor.copy(nodeTitle(original)));
       for (const n of nodes ?? []) {
         const copy = again?.copies.get(n.id);
         const source = n.node_name === "subflow_input" ? n.in_ports?.Value : undefined;
@@ -274,7 +275,7 @@ function Bench(props: {
         node_name: original.node_name,
         params: original.params ?? {},
         in_ports: original.in_ports ?? {},
-        displayed_name: `${nodeTitle(original)} copy`,
+        displayed_name: msg.editor.copy(nodeTitle(original)),
         ...beside,
         ...lookOf(original),
       }),
@@ -324,7 +325,7 @@ function Bench(props: {
             {project.name}
           </strong>
           {home.mark && <span className="subflow-mark">{home.mark}</span>}
-          {onServer && <span className="subflow-mark">On the server</span>}
+          {onServer && <span className="subflow-mark">{msg.editor.onTheServer}</span>}
           {!isInference && <SyncMark project={project} />}
           <HeaderEnd />
         </div>
@@ -332,13 +333,13 @@ function Bench(props: {
           {isSubflow && <SubflowUses id={pid} />}
           {project.kind === "project" && <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
           {hasEndpoint && (
-            <nav className="workflow-tabs" aria-label="Parts of the flow">
-              {[["Flow", ""], ["Examples", "?tab=examples"], ["Endpoint", "?tab=endpoint"], ["Monitoring", "?tab=monitoring"]].map(([name, at]) => {
+            <nav className="workflow-tabs" aria-label={msg.editor.partsOfTheFlow}>
+              {[[msg.editor.flow, ""], [msg.editor.examples, "?tab=examples"], [msg.editor.endpoint, "?tab=endpoint"], [msg.editor.monitoring, "?tab=monitoring"]].map(([name, at]) => {
                 const current = at === (onPage ? `?tab=${page}` : "") ? "page" : undefined;
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
                     <Link to={`${flowPath}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
-                      <Icon name={PART_ICONS[name!]!} />
+                      <Icon name={PART_ICONS[at!]!} />
                       {name}
                     </Link>
                   </div>
@@ -349,28 +350,28 @@ function Bench(props: {
           <div className="workflow-state">
             <RunState store={store} />
             {store.saveState === "failed" ? (
-              <button className="link save-state failed" onClick={() => setRecovering(true)}>Not saved</button>
+              <button className="link save-state failed" onClick={() => setRecovering(true)}>{msg.editor.notSaved}</button>
             ) : (
               <span className={`save-state ${store.saveState}`} role="status">
                 {store.saveState !== "saving" && <Icon name="check" />}
-                {store.saveState === "saving" ? "Saving…" : "Saved"}
+                {store.saveState === "saving" ? msg.editor.saving : msg.editor.saved}
               </span>
             )}
           </div>
-          {!onPage && <div className="undo-buttons" role="group" aria-label="Undo and redo">
-            <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
-              title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
+          {!onPage && <div className="undo-buttons" role="group" aria-label={msg.editor.undoAndRedo}>
+            <button className="icon-button" aria-label={msg.editor.undo} disabled={!store.undoable} onClick={undo}
+              title={store.undoable ? msg.editor.undoCtrlZ(store.undoable) : msg.editor.nothingToUndo}>
               <Icon name="undo" />
             </button>
-            <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
-              title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
+            <button className="icon-button" aria-label={msg.editor.redo} disabled={!store.redoable} onClick={redo}
+              title={store.redoable ? msg.editor.redoCtrlShiftZ(store.redoable) : msg.editor.nothingToRedo}>
               <Icon name="redo" />
             </button>
           </div>}
           {!onPage && (
             <button className="button quiet" onClick={() => setShowHistory(true)}>
               <Icon name="history" />
-              History
+              {msg.editor.history}
             </button>
           )}
           {isSubflow && <Publish id={pid} store={store} onShow={showNode} />}
@@ -379,22 +380,22 @@ function Bench(props: {
           {onPage ? null : running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
               <Icon name="stop" />
-              {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
+              {store.run?.status === "cancelling" ? msg.editor.stopNow : msg.editor.stop}
             </button>
           ) : !canRun ? (
-            <span className="hint" title="This server keeps and edits workflows. It does not run them.">
-              Running is off
+            <span className="hint" title={msg.editor.thisServerKeepsAnd}>
+              {msg.editor.runningIsOff}
             </span>
           ) : (
             <button
               className="button primary"
               disabled={!nodes?.length || store.starting || store.saveState === "failed"}
               aria-disabled={store.invalid || undefined}
-              title={isInference ? "Answers the sample of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
+              title={isInference ? msg.editor.answersTheSampleOf : msg.editor.runsEverythingThatIs}
               onClick={runNow}
             >
               <Icon name="play" />
-              {store.starting && store.place === "there" ? "Sending…" : isInference ? "Try" : "Run"}
+              {store.starting && store.place === "there" ? msg.editor.sending : isInference ? msg.editor.tryText : msg.editor.run}
             </button>
           )}
         </div>
@@ -411,14 +412,14 @@ function Bench(props: {
           <button
             className="palette-toggle"
             aria-expanded={showPalette}
-            aria-label={showPalette ? "Hide nodes" : "Add node"}
-            title={showPalette ? "Hide nodes" : "Add node"}
+            aria-label={showPalette ? msg.editor.hideNodes : msg.editor.addNode}
+            title={showPalette ? msg.editor.hideNodes : msg.editor.addNode}
             onClick={() => showPalette ? setShowPalette(false) : openPalette("nodes")}
           >
             {showPalette ? (
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
             ) : (
-              <><Icon name="plus" /><span className="add-label">Add node</span></>
+              <><Icon name="plus" /><span className="add-label">{msg.editor.addNode}</span></>
             )}
           </button>
           {store.error ? (
@@ -433,7 +434,7 @@ function Bench(props: {
               onDropNew={(item, at) => void addNode(item, at)}
             />
           ) : (
-            <p className="notice">Opening…</p>
+            <p className="notice">{msg.editor.opening}</p>
           )}
           {nodes?.some((n) => components.get(n.node_name)?.category_name === "networks") && (
             <TorchNotice onSettings={() => setShowSettings(true)} />
@@ -442,34 +443,34 @@ function Bench(props: {
           {!inspecting && nodes && needsFirstNode(project.kind, nodes) && (
             <div className="first-node">
               <p>{isInference
-                ? "Connect Request and a trained model to Model Predictor, then connect its predictions to Response. Enter a sample in Request and choose Try."
-                : "Add a node between Input and Output. Connect test data to Input for a trial run. Published versions take input from the workflow."}</p>
+                ? msg.editor.connectRequestAndA
+                : msg.editor.addANodeBetween}</p>
               <button className="button primary" onClick={() => openPalette(isInference ? "trained" : "nodes")}>
-                {isInference ? "Choose trained model" : "Add first node"}
+                {isInference ? msg.editor.chooseTrainedModel : msg.editor.addFirstNode}
               </button>
             </div>
           )}
           {nodes?.length === 0 && isInference && (
             <div className="empty-canvas">
-              <h2>Start with a request</h2>
-              <p>It says what a program sends. Connect it to what was trained, and the result to a Response.</p>
+              <h2>{msg.editor.startWithARequest}</h2>
+              <p>{msg.editor.itSaysWhatA}</p>
               <button
                 className="button primary"
                 onClick={() => void addNode({ kind: "component", name: "inference_request" })}
               >
-                Add a request
+                {msg.editor.addARequest}
               </button>
             </div>
           )}
           {nodes?.length === 0 && !isInference && (
             <div className="empty-canvas">
-              <h2>Start with data</h2>
-              <p>Add a data loader, then connect it to the nodes that should use it.</p>
+              <h2>{msg.editor.startWithData}</h2>
+              <p>{msg.editor.addADataLoader}</p>
               <button
                 className="button primary"
                 onClick={() => void addNode({ kind: "component", name: "data_loader" })}
               >
-                Add a data loader
+                {msg.editor.addADataLoader2}
               </button>
             </div>
           )}
@@ -485,7 +486,7 @@ function Bench(props: {
         </main>
         {inspecting && (
           <div className="inspector-panel">
-            <button className="icon-button close-inspector" aria-label="Close inspector" title="Close inspector" onClick={closeInspector}>
+            <button className="icon-button close-inspector" aria-label={msg.editor.closeInspector} title={msg.editor.closeInspector} onClick={closeInspector}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" /></svg>
             </button>
             {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
@@ -529,8 +530,8 @@ function RecoverChanges({ store, onClose }: { store: WorkflowStore; onClose: () 
   const [reload, setReload] = useState(false);
   return (
     <FormDialog
-      title="Changes not saved"
-      submit={reload ? "Reload" : "Retry"}
+      title={msg.editor.changesNotSaved}
+      submit={reload ? msg.editor.reload : msg.editor.retry}
       danger={reload}
       onClose={onClose}
       onSubmit={reload ? store.discard : store.retry}
@@ -538,7 +539,7 @@ function RecoverChanges({ store, onClose }: { store: WorkflowStore; onClose: () 
       <p role="alert">{store.saveError}</p>
       <label className="field check">
         <input type="checkbox" checked={reload} onChange={(e) => setReload(e.target.checked)} />
-        Discard unsaved changes and reload the saved workflow
+        {msg.editor.discardUnsavedChangesAnd}
       </label>
     </FormDialog>
   );
@@ -569,9 +570,9 @@ export function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
   let text = RUN_WORDS[run.status];
   const active = isActive(run.status);
   const over = run.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
-  if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;
+  if (run.status === "running" && names.length) text = msg.editor.running(names.join(", "));
   if (run.status === "completed_with_errors" && failed) {
-    text = `${failed} ${failed === 1 ? "node" : "nodes"} failed`;
+    text = msg.editor.failed(failed, failed === 1 ? "node" : "nodes");
   }
   return (
     <>
@@ -580,7 +581,7 @@ export function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
       </span>
       {active && run.started_at && (
         <span className="run-time">
-          {!!run.to_run && `${over} of ${run.to_run} · `}
+          {!!run.to_run && msg.editor.of(over, run.to_run)}
           <Elapsed since={run.started_at} ahead={run.ahead} />
         </span>
       )}

@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { formatValue } from "../graph";
 import { epochsAt, type Epochs, type Score, trainingScores } from "../training";
@@ -46,21 +47,21 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
     </>
   );
   const end = learned.length - 1;
-  const said = `${name} from epoch ${at[0]} to ${at[end]}: ${formatValue(learned[0])} to ${formatValue(learned[end])}`;
-  const checkSaid = checked ? `. Validation: ${formatValue(checked[0])} to ${formatValue(checked[end])}` : "";
+  const said = msg.trainingChart.fromEpochToTo(name, at[0], at[end], formatValue(learned[0]), formatValue(learned[end]));
+  const checkSaid = checked ? msg.trainingChart.validationTo(formatValue(checked[0]), formatValue(checked[end])) : "";
   const i = near ?? end;
-  const here = `Epoch ${at[i]}: Training ${formatValue(learned[i])}${checked ? `, Validation ${formatValue(checked[i])}` : ""}`;
+  const here = msg.trainingChart.epochTraining(at[i], formatValue(learned[i]), checked ? msg.trainingChart.validation(formatValue(checked[i])) : "");
   return (
     <figure className="chart" aria-label={said + checkSaid}>
       <figcaption>
         <strong>{name}</strong>
         <span className="lines">
           <span>
-            <i className="key" /> {checked ? "Training" : "Last"} <b>{formatValue(learned[end])}</b>
+            <i className="key" /> {checked ? msg.trainingChart.training : msg.trainingChart.last} <b>{formatValue(learned[end])}</b>
           </span>
           {checked && (
             <span>
-              <i className="key second" /> Validation <b>{formatValue(checked[end])}</b>
+              <i className="key second" /> {msg.trainingChart.validation2} <b>{formatValue(checked[end])}</b>
             </span>
           )}
         </span>
@@ -71,7 +72,7 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
           <span>{formatValue(top / 2)}</span>
           <span>0</span>
         </div>
-        <div className="plot" tabIndex={0} role="slider" aria-label={`${name} by epoch`} aria-valuemin={at[0]}
+        <div className="plot" tabIndex={0} role="slider" aria-label={msg.trainingChart.byEpoch(name)} aria-valuemin={at[0]}
           aria-valuemax={at[end]} aria-valuenow={at[i]} aria-valuetext={here}
           onKeyDown={step} onFocus={() => setNear((was) => was ?? end)} onBlur={() => setNear(null)}
           onPointerMove={pick} onPointerDown={pick}
@@ -81,20 +82,20 @@ function ScoreChart({ score, at, last }: { score: Score; at: number[]; last: num
           {line(learned, "")}
           {near !== null && near <= end && (
             <div className="chart-tip" style={x(near) < 50 ? { left: `${x(near)}%` } : { right: `${100 - x(near)}%` }}>
-              <strong>Epoch {at[near]}</strong>
+              <strong>{msg.trainingChart.epoch(at[near])}</strong>
               <span>
-                Training <b>{formatValue(learned[near])}</b>
+                {msg.trainingChart.training} <b>{formatValue(learned[near])}</b>
               </span>
               {checked && (
                 <span>
-                  Validation <b>{formatValue(checked[near])}</b>
+                  {msg.trainingChart.validation2} <b>{formatValue(checked[near])}</b>
                 </span>
               )}
             </div>
           )}
         </div>
         <div className="chart-times">
-          <span>Epoch 1</span>
+          <span>{msg.trainingChart.epoch1}</span>
           <span>{last.toLocaleString("en")}</span>
         </div>
       </div>

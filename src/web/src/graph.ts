@@ -1,5 +1,7 @@
+import { typeName } from "./i18n/nodes";
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
+import { msg } from "./i18n";
 import {
   type ApiNode, type Component, type Direction, isActive, type NodeStatus, type Output, type Params, type PortDef,
   type PortGroup, type Ports, type Run, type RunStep, type Saved, type StepProgress,
@@ -26,7 +28,7 @@ export const portLabel = (name: string) => {
 /** What to call a node in a sentence; one without a name of its own is called after its type. */
 export function nodeTitle(node: ApiNode): string {
   const name = node.gui_meta?.displayed_name;
-  return !name || name === node.node_name ? portLabel(node.node_name) : name;
+  return typeName(node.node_name, name) ?? (!name || name === node.node_name ? portLabel(node.node_name) : name);
 }
 
 /**
@@ -54,7 +56,7 @@ export const savedName = (params: ApiNode["params"]) =>
   String(params?.saved_id || params?.node_path || "");
 
 /** The names a Trained node goes by, after what it holds. */
-const TRAINED_NAMES: Record<string, string> = { fitted_model: "Model", fitted_preprocessor: "Preprocessor" };
+const TRAINED_NAMES: Record<string, string> = { get fitted_model() { return msg.graph.model; }, get fitted_preprocessor() { return msg.graph.preprocessor; } };
 
 /** The kind of a saved result, like a port's type. */
 export const kindOfSaved = (s: Pick<Saved, "kind" | "port_type">) => s.port_type ?? (s.kind === "data" ? "data" : "node");
@@ -78,11 +80,11 @@ export function componentOf(
   const component = components.get(node?.node_name ?? "");
   if (!component || (node?.node_name !== "node_loader" && node?.node_name !== "inference_trained")) return component;
   const ports = loadedOutputs(node);
-  if (ports.length) return { ...component, outputs: [{ name: "All outputs", ports }] };
+  if (ports.length) return { ...component, outputs: [{ name: msg.graph.allOutputs, ports }] };
   const file = savedName(node.params);
   const type = savedKinds.get(file) ?? kindOfFile(file);
   if (!type) return component;
-  const name = node.node_name === "inference_trained" ? TRAINED_NAMES[type] : type === "data" ? "Data" : "Node";
+  const name = node.node_name === "inference_trained" ? TRAINED_NAMES[type] : type === "data" ? msg.graph.data : msg.graph.node;
   if (!name) return component;
   const outputs = layouts(component, "outputs").map((g) => ({ ...g, ports: g.ports.map((p) => ({ ...p, name, type })) }));
   return { ...component, outputs };
@@ -210,15 +212,15 @@ export function downstream(nodes: ApiNode[], start: string): Set<string> {
 
 const NEEDS: Record<string, string> = {
   data: "data",
-  model: "a model",
-  fitted_model: "a trained model",
-  preprocessor: "a preprocessor",
-  fitted_preprocessor: "a fitted preprocessor",
-  layer: "a network layer",
-  network: "a neural network",
-  node: "a node",
+  get model() { return msg.graph.aModel; },
+  get fitted_model() { return msg.graph.aTrainedModel; },
+  get preprocessor() { return msg.graph.aPreprocessor; },
+  get fitted_preprocessor() { return msg.graph.aFittedPreprocessor; },
+  get layer() { return msg.graph.aNetworkLayer; },
+  get network() { return msg.graph.aNeuralNetwork; },
+  get node() { return msg.graph.aNode; },
 };
-const GIVES: Record<string, string> = { ...NEEDS, model: "an untrained model", network: "an untrained network" };
+const GIVES: Record<string, string> = { ...NEEDS, get model() { return msg.graph.anUntrainedModel; }, get network() { return msg.graph.anUntrainedNetwork; } };
 
 export const isSubflowPort = (node: ApiNode) => node.node_name === "subflow_input" || node.node_name === "subflow_output";
 
@@ -319,10 +321,10 @@ export function realConnection(nodes: ApiNode[], cable: Connection): Connection 
   const subflows = new Set(nodes.filter(isSubflow).map((n) => n.id));
   return {
     ...(subflows.has(cable.source)
-      ? { source: cable.sourcePort, sourcePort: "Value" }
+      ? { source: cable.sourcePort, sourcePort: msg.graph.value }
       : { source: cable.source, sourcePort: cable.sourcePort }),
     ...(subflows.has(cable.target)
-      ? { target: cable.input, input: "Value" }
+      ? { target: cable.input, input: msg.graph.value }
       : { target: cable.target, input: cable.input }),
   };
 }
@@ -375,14 +377,14 @@ export function whyNot(
 ): string | null {
   const source = nodes.find((n) => n.id === edge.source);
   const target = nodes.find((n) => n.id === edge.target);
-  if (!source || !target) return "This port no longer exists";
-  if (source === target) return "A node cannot be connected to itself";
+  if (!source || !target) return msg.graph.thisPortNoLonger;
+  if (source === target) return msg.graph.aNodeCannotBe;
   const from =
     source.node_name === "subflow_output"
       ? { type: subflowKinds(nodes, components, savedKinds).get(source.id)! }
       : findOutput(componentOf(components, source, savedKinds), edge.sourcePort);
   const to = inputPort(components, target, edge.input);
-  if (!from || !to) return "This port no longer exists";
+  if (!from || !to) return msg.graph.thisPortNoLonger;
   const kind = from.type;
   const takes = (port: PortDef, type: string) => (port.accepts ?? [port.type]).includes(type);
   const others = nodes.map((n) => {
@@ -397,7 +399,7 @@ export function whyNot(
       : undefined;
   if (clash) {
     const [needs, used] = [NEEDS[to.type] ?? to.type, NEEDS[clash.type] ?? clash.type];
-    return `'${nodeTitle(target)}' needs ${needs}, but '${placeTitle(nodes, source)}' is already used as ${used}`;
+    return msg.graph.needsButIsAlready(nodeTitle(target), needs, placeTitle(nodes, source), used);
   }
   const asked =
     target.node_name === "subflow_input"
@@ -405,9 +407,9 @@ export function whyNot(
       : to;
   if (!takes(asked, kind)) {
     const [needs, gives] = [NEEDS[asked.type] ?? asked.type, GIVES[kind] ?? kind];
-    return `'${placeTitle(nodes, target)}' needs ${needs}, but '${placeTitle(nodes, source)}' gives ${gives}`;
+    return msg.graph.needsButGives(placeTitle(nodes, target), needs, placeTitle(nodes, source), gives);
   }
-  return downstream(nodes, target.id).has(source.id) ? "This would make a circle" : null;
+  return downstream(nodes, target.id).has(source.id) ? msg.graph.thisWouldMakeA : null;
 }
 
 /** Ports without any reference to the given nodes; the same object if there is none. */
@@ -439,13 +441,13 @@ export const isInferenceEnd = (node: ApiNode) =>
 
 /** What to choose or fill in before a node can run, besides its cables; empty if nothing. */
 export function toFillIn(node: ApiNode): string {
-  if (needsData(node)) return "Choose data";
-  if (node.node_name === "inference_trained" && !node.params?.saved_id) return "Choose what was trained";
+  if (needsData(node)) return msg.graph.chooseData;
+  if (node.node_name === "inference_trained" && !node.params?.saved_id) return msg.graph.chooseWhatWasTrained;
   if (node.node_name !== "inference_request") return "";
   const { columns, sample } = requestOf(node.params);
-  if (!columns.length) return "Add columns";
+  if (!columns.length) return msg.graph.addColumns;
   if (sample.some((v) => v !== null)) return "";
-  return imageOf(columns) ? "Choose a sample image" : "Fill in the sample row";
+  return imageOf(columns) ? msg.graph.chooseASampleImage : msg.graph.fillInTheSample;
 }
 
 // ── The columns of a request ──
@@ -476,7 +478,7 @@ export function parseCell(text: string, type: Column["type"]): Cell {
   if (type !== "number") return text === "" ? null : text;
   if (!text.trim()) return null;
   const value = Number(text);
-  if (!Number.isFinite(value)) throw new Error("This must be a number");
+  if (!Number.isFinite(value)) throw new Error(msg.graph.thisMustBeA);
   return value;
 }
 
@@ -524,20 +526,20 @@ export function timeText(seconds: number): string {
   if (seconds < 9.95) return `${Number(seconds.toFixed(1))} s`;
   const whole = Math.round(seconds);
   if (whole < 60) return `${whole} s`;
-  if (whole < 3600) return `${Math.floor(whole / 60)} min${whole % 60 ? ` ${whole % 60} s` : ""}`;
+  if (whole < 3600) return msg.graph.min(Math.floor(whole / 60), whole % 60 ? ` ${whole % 60} s` : "");
   const minutes = Math.round(whole / 60);
-  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? msg.graph.min2(minutes % 60) : ""}`;
 }
 
 /** What is left is a guess, so it is said in round numbers. */
 export const leftText = (seconds: number) =>
-  seconds < 5 ? "A few seconds" : `About ${timeText(seconds < 90 ? Math.ceil(seconds / 10) * 10 : Math.round(seconds / 60) * 60)}`;
+  seconds < 5 ? msg.graph.aFewSeconds : msg.graph.about(timeText(seconds < 90 ? Math.ceil(seconds / 10) * 10 : Math.round(seconds / 60) * 60));
 
 /** What a node is doing, if it can tell. */
 export function doing(progress: StepProgress | null | undefined): string {
   if (!progress) return "";
-  if (progress.epoch) return `Epoch ${progress.epoch} of ${progress.epochs}`;
-  return `${progress.done.toLocaleString("en")} of ${progress.total.toLocaleString("en")} ${progress.unit ?? ""}`.trim();
+  if (progress.epoch) return msg.graph.epochOf(progress.epoch, progress.epochs);
+  return msg.graph.of(progress.done.toLocaleString("en"), progress.total.toLocaleString("en"), progress.unit ?? "").trim();
 }
 
 /** The steps of a run that have begun and are not over, by node. */
@@ -564,7 +566,7 @@ export function runProblems(run: Run, nodes: ApiNode[]): { failed: Problem[]; sk
       .filter((s) => s.status === status)
       .map((s) => {
         const node = byId.get(s.node_id);
-        return { id: s.node_id, name: node ? placeTitle(nodes, node) : "A deleted node", error: s.error ?? "", present: !!node };
+        return { id: s.node_id, name: node ? placeTitle(nodes, node) : msg.graph.aDeletedNode, error: s.error ?? "", present: !!node };
       });
   return { failed: listed("failed"), skipped: listed("skipped") };
 }
@@ -590,19 +592,19 @@ export function recomputedIn(run: Run | null): Map<string, string> {
 
 /** Sections of the palette whose nodes are shown by family. */
 const BY_FAMILY = new Set(["models", "preprocessors"]);
-const FAMILIES = new Map([
-  ["linear_models", "Linear models"],
+const FAMILIES = () => new Map([
+  ["linear_models", msg.graph.linearModels],
   ["svm", "SVM"],
-  ["tree", "Decision trees"],
-  ["ensemble", "Ensembles"],
-  ["naive_bayes", "Naive Bayes"],
-  ["knn", "Nearest neighbours"],
-  ["scaler", "Scalers"],
-  ["encoder", "Encoders"],
-  ["imputer", "Imputers"],
-  ["binarizer", "Binarizers"],
+  ["tree", msg.graph.decisionTrees],
+  ["ensemble", msg.graph.ensembles],
+  ["naive_bayes", msg.graph.naiveBayes],
+  ["knn", msg.graph.nearestNeighbours],
+  ["scaler", msg.graph.scalers],
+  ["encoder", msg.graph.encoders],
+  ["imputer", msg.graph.imputers],
+  ["binarizer", msg.graph.binarizers],
 ]);
-export const familyName = (family: string) => FAMILIES.get(family) ?? portLabel(family);
+export const familyName = (family: string) => FAMILIES().get(family) ?? portLabel(family);
 
 /** A palette section's nodes: one group per family where it has them, else a single group. */
 export function familyGroups(section: string, items: Component[]): { family: string | null; items: Component[] }[] {
@@ -649,11 +651,11 @@ export function describe(output: Output): string {
       return formatValue(output.value);
     case "network":
       return output.parameters
-        ? `${number.format(output.parameters)} weights`
-        : `${output.layers?.length ?? 0} layers`;
+        ? msg.graph.weights(number.format(output.parameters))
+        : msg.graph.layers(output.layers?.length ?? 0);
     case "model":
     case "object":
-      return output.class ?? "Object";
+      return output.class ?? msg.graph.object;
     default:
       return "empty";
   }
@@ -661,10 +663,10 @@ export function describe(output: Output): string {
 
 /** What a Response gives back for one row. Its size, like other data has, would look like an answer itself. */
 export function answerOf(output: Output): string {
-  if (output.kind === "scalar") return `Answer: ${formatValue(output.value)}`;
+  if (output.kind === "scalar") return msg.graph.answer(formatValue(output.value));
   const [row] = output.rows ?? [];
   if (output.kind !== "array" || !row || output.shape?.[0] !== 1) return describe(output);
-  return `Answer: ${row.map(formatValue).join(", ")}`;
+  return msg.graph.answer(row.map(formatValue).join(", "));
 }
 
 // ── The canvas ──
@@ -706,12 +708,12 @@ export function parseParam(type: string, text: string): unknown {
   if (value === "") return type === "str" || type.startsWith("path") ? "" : null;
   const toNumber = (part: string) => {
     const n = Number(part);
-    if (part === "" || !Number.isFinite(n)) throw new Error("Enter a number");
+    if (part === "" || !Number.isFinite(n)) throw new Error(msg.graph.enterANumber);
     return n;
   };
   const toInteger = (part: string) => {
     const n = toNumber(part);
-    if (!Number.isInteger(n)) throw new Error("Enter a whole number");
+    if (!Number.isInteger(n)) throw new Error(msg.graph.enterAWholeNumber);
     return n;
   };
   const parts = () => value.replace(/^[[(]|[\])]$/g, "").split(",").map((p) => p.trim()).filter(Boolean);

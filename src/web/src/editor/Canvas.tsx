@@ -1,3 +1,5 @@
+import { msg, useT } from "../i18n";
+import { componentName, typeName } from "../i18n/nodes";
 import {
   Background,
   BackgroundVariant,
@@ -85,18 +87,18 @@ function ConnectPorts({ cards, nodes, check, connect, close }: {
   const reason = cable && check(cable);
   const used = cable && nodes.find((n) => n.id === cable.target)?.in_ports?.[cable.input];
   return (
-    <FormDialog title="Connect ports" submit={used ? "Replace connection" : "Connect"} blocked={!cable || !!reason}
+    <FormDialog title={msg.canvas.connectPorts} submit={used ? msg.canvas.replaceConnection : msg.canvas.connect} blocked={!cable || !!reason}
       onClose={close} onSubmit={async () => { if (cable && !reason) connect(cable); }}>
       <div className="canvas-ports">
-        <label className="field">Output
+        <label className="field">{msg.canvas.output}
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="">Choose an output</option>
+            <option value="">{msg.canvas.chooseAnOutput}</option>
             {outputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
         </label>
-        <label className="field">Input
+        <label className="field">{msg.canvas.input}
           <select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">Choose an input</option>
+            <option value="">{msg.canvas.chooseAnInput}</option>
             {inputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
         </label>
@@ -110,14 +112,14 @@ function ConnectPorts({ cards, nodes, check, connect, close }: {
 const MODES = [
   {
     selecting: false,
-    label: "Move the canvas",
-    title: "Move the canvas by dragging it (Shift and drag selects nodes)",
+    get label() { return msg.canvas.moveTheCanvas; },
+    get title() { return msg.canvas.moveTheCanvasBy; },
     paths: ["M5 9V4.2a1.1 1.1 0 0 1 2.2 0V8 M7.2 7.5V2.8a1.1 1.1 0 0 1 2.2 0v4.7 M9.4 7.5V3.6a1.1 1.1 0 0 1 2.2 0V8 M11.6 8V5.4a1.1 1.1 0 0 1 2.2 0v4.4c0 2.8-1.7 4.7-4.4 4.7-2.2 0-3.3-.9-4.3-2.6L2.7 8.9a1.1 1.1 0 0 1 1.8-1.2L5 8.4"],
   },
   {
     selecting: true,
-    label: "Select nodes",
-    title: "Select nodes by dragging around them (Space and drag moves the canvas)",
+    get label() { return msg.canvas.selectNodes; },
+    get title() { return msg.canvas.selectNodesByDragging; },
     paths: ["M2 4.5V2h2.5 M7 2h2 M11.5 2H14v2.5 M2 7v2 M2 11.5V14h2.5 M14 7v0.5", "M8 8l6 2.2-2.6 1.2L10.2 14z"],
   },
 ];
@@ -273,6 +275,7 @@ export function Canvas(props: {
     setTimeout(() => canvas.getState().updateConnectionClickStart(null));
   }
 
+  const words = useT(); // the cards say things in the language in use
   useEffect(() => {
     const links = connections(nodes);
     const subflows = subflowParts(nodes);
@@ -313,18 +316,18 @@ export function Canvas(props: {
           data: {
             node: { ...node, status },
             title: nodeTitle(node),
-            kind: `Subflow, version ${version}${latest > version ? ` (${latest} is available)` : ""}`,
+            kind: msg.canvas.subflowVersion(version, latest > version ? msg.canvas.isAvailable(latest) : ""),
             carries: given[0]?.carries ?? "data",
             inputs: inputs.map((n) => ({ key: n.id, ...port(n) })),
             outputs: given,
             inputLayout: 0,
             outputLayout: 0,
             result: outputs.length === 1 ? results.get(only!.id) : undefined,
-            todo: open.length ? `Connect ${open.join(", ")}` : "",
+            todo: open.length ? msg.canvas.connect2(open.join(", ")) : "",
             outdated: all.some((n) => old.has(n.id)),
             reused: all.every((n) => reused.has(n.id)),
             recomputed: undefined,
-            progress: `${steps.filter((n) => n.status === "completed").length} of ${steps.length}`,
+            progress: msg.canvas.of(steps.filter((n) => n.status === "completed").length, steps.length),
             working: undefined,
             alert: props.alerting,
           },
@@ -338,7 +341,7 @@ export function Canvas(props: {
         const missing = missingInputs(node, component);
         const known = before.get(node.id);
         const saved = { x: node.gui_meta?.location_x ?? 0, y: node.gui_meta?.location_y ?? 0 };
-        const kind = component?.displayed_name || node.node_name;
+        const kind = component ? componentName(component) : node.node_name;
         const name = node.gui_meta?.displayed_name;
         return {
           ...known,
@@ -347,7 +350,7 @@ export function Canvas(props: {
           position: known?.dragging ? known.position : saved,
           data: {
             node,
-            title: !name || name === node.node_name ? kind : name,
+            title: !name || name === node.node_name || typeName(node.node_name, name) ? kind : name,
             kind,
             carries: like(node.id, [{ carries: mainOutput(component, outLayout) }])[0]!.carries,
             inputs: like(node.id, inputPorts(component, inLayout, Object.keys(node.in_ports ?? {}), node.gui_meta?.input_order)),
@@ -355,7 +358,7 @@ export function Canvas(props: {
             inputLayout: inLayout,
             outputLayout: outLayout,
             result: results.get(node.id),
-            todo: toFillIn(node) || (missing.length ? `Connect ${missing.join(", ")}` : ""),
+            todo: toFillIn(node) || (missing.length ? msg.canvas.connect2(missing.join(", ")) : ""),
             outdated: old.has(node.id),
             reused: reused.has(node.id),
             recomputed: recomputed.get(node.id),
@@ -411,7 +414,7 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, published, results, savedKinds, setCards, setWires, store.run, props.alerting]);
+  }, [components, nodes, published, results, savedKinds, setCards, setWires, store.run, props.alerting, words]);
 
   return (
     <MarkerActions value={markerActions}>
@@ -505,15 +508,15 @@ export function Canvas(props: {
       )}
       <Controls showInteractive={false} showFitView={false} position="bottom-center" orientation="horizontal"
         onZoomIn={manual} onZoomOut={manual}>
-        <ControlButton className="mode react-flow__controls-fitview" aria-label="Fit workflow" title="Fit workflow"
+        <ControlButton className="mode react-flow__controls-fitview" aria-label={msg.canvas.fitWorkflow} title={msg.canvas.fitWorkflow}
           aria-pressed={fitting} onClick={() => setView("fit")}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4M6 6h4v4H6z" /></svg>
         </ControlButton>
-        <ControlButton className="mode" aria-label="Zoom to node" title="Zoom to selected or first node"
+        <ControlButton className="mode" aria-label={msg.canvas.zoomToNode} title={msg.canvas.zoomToSelectedOr}
           aria-pressed={view === "edit"} onClick={() => setView("edit")}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" /><path d="m10 10 4 4M5 6.5h3m-1.5-1.5v3" /></svg>
         </ControlButton>
-        <ControlButton className="mode" aria-label="Connect ports" title="Connect ports" onClick={() => setConnecting(true)}>
+        <ControlButton className="mode" aria-label={msg.canvas.connectPorts} title={msg.canvas.connectPorts} onClick={() => setConnecting(true)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="4" r="2" /><circle cx="13" cy="12" r="2" /><path d="M5 4c6 0 0 8 6 8" /></svg>
         </ControlButton>
         {MODES.map((mode) => (

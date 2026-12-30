@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Installation, type Torch } from "./api";
@@ -5,8 +6,8 @@ import { useAccount } from "./App";
 import { errorText } from "./ui";
 
 const VERSIONS: { id: "cpu" | "gpu"; label: string; size: string }[] = [
-  { id: "cpu", label: "CPU", size: "about 145 MB" },
-  { id: "gpu", label: "NVIDIA GPU", size: "about 2.3 GB" },
+  { id: "cpu", label: "CPU", get size() { return msg.installation.about145Mb; } },
+  { id: "gpu", get label() { return msg.installation.nvidiaGpu; }, get size() { return msg.installation.about23Gb; } },
 ];
 
 /** What an installed copy knows about itself; nothing on a server. */
@@ -44,14 +45,14 @@ function Progress({ torch }: { torch: Torch }) {
   const { percent } = torch;
   const text =
     percent === null
-      ? "Getting PyTorch ready…"
+      ? msg.installation.gettingPytorchReady
       : percent < 100
-        ? `Downloading PyTorch: ${percent}%`
-        : "Finishing PyTorch installation…";
+        ? msg.installation.downloadingPytorch(percent)
+        : msg.installation.finishingPytorchInstallation;
   return (
     <div className="torch-progress">
       <span role="status">{text}</span>
-      <progress max={100} value={percent === null || percent === 100 ? undefined : percent} aria-label="PyTorch" />
+      <progress max={100} value={percent === null || percent === 100 ? undefined : percent} aria-label={msg.installation.pytorch} />
     </div>
   );
 }
@@ -75,12 +76,12 @@ export function TorchSetting() {
   const problem = error || (!torch.installing && torch.error);
   return (
     <fieldset>
-      <legend>PyTorch, for neural networks</legend>
+      <legend>{msg.installation.pytorchForNeuralNetworks}</legend>
       {torch.installing ? (
         <div className="torch-row">
           <Progress torch={torch} />
           <button className="button" onClick={() => void change(api.cancelTorch)}>
-            Cancel
+            {msg.installation.cancel}
           </button>
         </div>
       ) : (
@@ -88,11 +89,11 @@ export function TorchSetting() {
           {VERSIONS.map(({ id, label, size }) =>
             torch.version === id ? (
               <button key={id} className="button" onClick={() => void change(() => api.setTorch(null))}>
-                Remove the {label} version
+                {msg.installation.removeTheVersion(label)}
               </button>
             ) : (
               <button key={id} className="button" onClick={() => void change(() => api.setTorch(id))}>
-                {torch.version ? "Change to" : "Install"} {label} <small>{size}</small>
+                {torch.version ? msg.installation.changeTo : msg.installation.install} {label} <small>{size}</small>
               </button>
             ),
           )}
@@ -100,9 +101,9 @@ export function TorchSetting() {
       )}
       <p className="hint">
         {torch.version
-          ? `The ${torch.version === "gpu" ? "NVIDIA GPU" : "CPU"} version is installed.`
-          : "Not installed. Everything except neural networks works without it."}{" "}
-        {!torch.installing && "The GPU version needs an NVIDIA graphics card, and works on the CPU too."}
+          ? msg.installation.theVersionIsInstalled(torch.version === "gpu" ? msg.installation.nvidiaGpu : "CPU")
+          : msg.installation.notInstalledEverythingExcept}{" "}
+        {!torch.installing && msg.installation.theGpuVersionNeeds}
       </p>
       {problem && (
         <p className="error" role="alert">
@@ -123,9 +124,9 @@ export function TorchNotice({ onSettings }: { onSettings: () => void }) {
         <Progress torch={torch} />
       ) : (
         <>
-          <span>Neural networks need PyTorch, which is not installed.</span>
+          <span>{msg.installation.neuralNetworksNeedPytorch}</span>
           <button className="button" onClick={onSettings}>
-            Install PyTorch…
+            {msg.installation.installPytorch}
           </button>
         </>
       )}
@@ -161,17 +162,17 @@ export function QuitButton() {
         <span className="error">{error}</span>
       ) : asking ? (
         <>
-          Running workflows will stop.
+          {msg.installation.runningWorkflowsWillStop}
           <button className="button danger" onClick={() => void quit()}>
-            Close AI-NO
+            {msg.installation.closeAiNo}
           </button>
           <button className="button quiet" onClick={() => setAsking(false)}>
-            Cancel
+            {msg.installation.cancel}
           </button>
         </>
       ) : (
         <button className="button quiet" onClick={() => setAsking(true)}>
-          Close AI-NO…
+          {msg.installation.closeAiNo2}
         </button>
       )}
     </span>

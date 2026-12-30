@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -28,15 +29,15 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
 
   const target = dialog?.target ?? workflow;
   const naming = {
-    new: { title: "New workflow", submit: "Create workflow", value: `Workflow ${workflows.length + 1}`, about: "" },
-    edit: { title: "Edit workflow", submit: "Save", value: target.name, about: target.description ?? "" },
-    copy: { title: "Copy workflow", submit: "Create copy", value: `${target.name} copy`, about: target.description ?? "" },
+    new: { title: msg.workflowTabs.newWorkflow, submit: msg.workflowTabs.createWorkflow, value: msg.workflowTabs.workflow(workflows.length + 1), about: "" },
+    edit: { title: msg.workflowTabs.editWorkflow, submit: msg.workflowTabs.save, value: target.name, about: target.description ?? "" },
+    copy: { title: msg.workflowTabs.copyWorkflow, submit: msg.workflowTabs.createCopy, value: msg.workflowTabs.copy(target.name), about: target.description ?? "" },
   };
 
   return (
-    <nav className="workflow-tabs" aria-label="Workflows">
-      <select aria-label="All workflows" value="" onChange={(e) => navigate(`/projects/${pid}/${e.target.value}`)}>
-        <option value="" disabled>All</option>
+    <nav className="workflow-tabs" aria-label={msg.workflowTabs.workflows}>
+      <select aria-label={msg.workflowTabs.allWorkflows} value="" onChange={(e) => navigate(`/projects/${pid}/${e.target.value}`)}>
+        <option value="" disabled>{msg.workflowTabs.all}</option>
         {workflows.map((w) => <option key={w.id} value={w.id} dir="auto">{w.name}</option>)}
       </select>
       <div className="workflow-strip">
@@ -51,12 +52,12 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
               {w.name}
             </Link>
             <Menu
-              label={`Actions for ${w.name}`}
+              label={msg.workflowTabs.actionsFor(w.name)}
               items={[
-                { label: "Edit name and description", icon: "pencil", run: () => setDialog({ kind: "edit", target: w }) },
-                { label: "Make a copy", icon: "copy", run: () => setDialog({ kind: "copy", target: w }) },
+                { label: msg.workflowTabs.editNameAndDescription, icon: "pencil", run: () => setDialog({ kind: "edit", target: w }) },
+                { label: msg.workflowTabs.makeACopy, icon: "copy", run: () => setDialog({ kind: "copy", target: w }) },
                 {
-                  label: "Delete",
+                  label: msg.workflowTabs.deleteText,
                   icon: "trash",
                   danger: true,
                   disabled: workflows.length < 2, // a project keeps at least one
@@ -69,8 +70,8 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
       </div>
       <button
         className="icon-button new-workflow"
-        aria-label="New workflow"
-        title="New workflow"
+        aria-label={msg.workflowTabs.newWorkflow}
+        title={msg.workflowTabs.newWorkflow}
         onClick={() => setDialog({ kind: "new", target: workflow })}
       >
         <Icon name="plus" />
@@ -92,7 +93,7 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
           }}
         >
           <label className="field">
-            Name
+            {msg.workflowTabs.name}
             <input
               name="name"
               dir="auto"
@@ -104,7 +105,7 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
             />
           </label>
           <label className="field">
-            Description <small>Optional</small>
+            {msg.workflowTabs.description} <small>{msg.workflowTabs.optional}</small>
             <textarea name="description" dir="auto" rows={2} defaultValue={naming[dialog.kind].about} />
           </label>
         </FormDialog>
@@ -131,8 +132,8 @@ function DeleteWorkflow(props: { target: Workflow; onClose: () => void; onDelete
   const saved = useSavedFate(target.project_id, target.id);
   return (
     <FormDialog
-      title={`Delete ${target.name}?`}
-      submit="Delete workflow"
+      title={msg.workflowTabs.deleteText2(target.name)}
+      submit={msg.workflowTabs.deleteWorkflow}
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
@@ -140,7 +141,7 @@ function DeleteWorkflow(props: { target: Workflow; onClose: () => void; onDelete
         await props.onDeleted();
       }}
     >
-      <p>Its nodes, results and saved versions are deleted too. This can't be undone.</p>
+      <p>{msg.workflowTabs.itsNodesResultsAnd}</p>
       {saved.fields}
     </FormDialog>
   );

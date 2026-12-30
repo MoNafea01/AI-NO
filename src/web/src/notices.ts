@@ -1,5 +1,6 @@
 /** What is said about the runs of all projects: pure functions over them. */
 
+import { msg } from "./i18n";
 import { isActive, type RecentRun, type RunPlace } from "./api";
 import { doing, formatValue } from "./graph";
 
@@ -33,18 +34,18 @@ const reason = (error: string | null) => (error ?? "").split("\n")[0]!.replace(/
 
 /** How a run ended, or what it is doing. */
 export function saysOf(run: RecentRun): string {
-  if (run.status === "pending") return "Waiting for its turn";
-  if (run.status === "cancelling") return "Stopping…";
-  if (run.status === "running") return [run.node, doing(run.progress)].filter(Boolean).join(": ") || "Running";
-  if (run.status === "cancelled") return "Stopped";
+  if (run.status === "pending") return msg.notices.waitingForItsTurn;
+  if (run.status === "cancelling") return msg.notices.stopping;
+  if (run.status === "running") return [run.node, doing(run.progress)].filter(Boolean).join(": ") || msg.notices.running;
+  if (run.status === "cancelled") return msg.notices.stopped;
   if (wentWrong(run)) {
-    const more = run.failed > 1 ? ` (and ${run.failed - 1} more)` : "";
-    return [run.node && `${run.node} failed${more}`, reason(run.error)].filter(Boolean).join(": ") || "Failed";
+    const more = run.failed > 1 ? msg.notices.andMore(run.failed - 1) : "";
+    return [run.node && msg.notices.failed(run.node, more), reason(run.error)].filter(Boolean).join(": ") || msg.notices.failed2;
   }
   // Several of the same measure are told apart by their nodes.
   const same = new Set(run.scores.map((s) => s.name)).size < run.scores.length;
   const scores = run.scores.map((s) => `${same ? s.node : nameOf(s.name)} ${formatValue(s.value)}`);
-  return scores.join(", ") || "Done";
+  return scores.join(", ") || msg.notices.done;
 }
 
 const SHORT: Record<string, string> = { mse: "MSE", mae: "MAE", rmse: "RMSE", r2: "R²" };

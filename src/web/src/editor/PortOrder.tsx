@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 import { type Port, portLabel } from "../graph";
 
@@ -46,13 +47,13 @@ export function PortOrder(props: { label: string; ports: Port[]; onChange: (keys
   }
 
   return (
-    <ul className="port-order" ref={list} aria-label={`Order of the ${props.label.toLowerCase()}`}>
+    <ul className="port-order" ref={list} aria-label={msg.portOrder.orderOfThe(props.label.toLowerCase())}>
       {shown.map((port, i) => (
         <li key={port.key} className={`${port.carries}${drag?.key === port.key ? " dragged" : ""}`}>
           <button
             type="button"
-            title="Drag to move, or use the arrow keys"
-            aria-label={`${portLabel(port.name)}, ${i + 1} of ${shown.length}. Use the arrow keys to move it`}
+            title={msg.portOrder.dragToMoveOr}
+            aria-label={msg.portOrder.ofUseTheArrow(portLabel(port.name), i + 1, shown.length)}
             onPointerDown={(e) => {
               if (e.button) return;
               e.currentTarget.setPointerCapture(e.pointerId);

@@ -1,39 +1,40 @@
 /** What is said about the examples of an inference flow: pure functions. */
 
+import { locale, msg } from "./i18n";
 import type { Added, ByAnswer, Example, InferenceVersion, Judged, Score, Trained, Tried } from "./api";
 import { formatValue } from "./graph";
 
 export function scoreText(score: Score): string {
-  return score.right === undefined ? `Off by ${formatValue(score.off ?? 0)} on average` : `${score.right} of ${score.total} right`;
+  return score.right === undefined ? msg.golden.offByOnAverage(formatValue(score.off ?? 0)) : msg.golden.ofRight(score.right, score.total);
 }
 
 /** A good score says little about examples that the model learned from. */
 export function seenText(seen: number | null | undefined, total: number): string {
-  if (seen == null) return "Not known if it was trained on some of them";
-  if (!seen) return "It was trained on none of them";
-  return `It was trained on ${seen === total ? "all" : seen} of them`;
+  if (seen == null) return msg.golden.notKnownIfIt;
+  if (!seen) return msg.golden.itWasTrainedOn;
+  return msg.golden.itWasTrainedOn2(seen === total ? "all" : seen);
 }
 
-const WHEN = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const WHEN = () => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Tells a saved result from others of the same name: its versions in this flow, or where it is kept, and when. */
 export function whichText(t: Trained, versions: InferenceVersion[] = []): string {
   const parts = [];
   if (t.here) {
     const [last, ...others] = t.versions;
-    parts.push(last === undefined ? "Not published" : others.length ? `Versions ${t.versions.join(", ")}` : `Version ${last}`);
+    parts.push(last === undefined ? msg.golden.notPublished : others.length ? msg.golden.versions(t.versions.join(", ")) : msg.golden.version(last));
     const score = versions.find((v) => v.number === last)?.score;
     if (score) parts.push(scoreText(score));
-  } else parts.push(t.project ?? "All projects");
-  return [...parts, WHEN.format(new Date(t.saved_at))].join(" · ");
+  } else parts.push(t.project ?? msg.golden.allProjects);
+  return [...parts, WHEN().format(new Date(t.saved_at))].join(" · ");
 }
 
 /** What `/examples` adds and leaves, in words. */
 export function addedText({ added, skipped, already, left_out }: Added, images: boolean): string {
-  const parts = [`Added ${added} ${added === 1 ? "example" : "examples"}`];
-  if (skipped) parts.push(`${skipped} ${images ? "could not be read" : skipped === 1 ? "had no answer" : "had no answers"}`);
-  if (already) parts.push(`${already} ${already === 1 ? "was" : "were"} there already`);
-  if (left_out) parts.push(`${left_out} left out, as there is no room for more`);
+  const parts = [msg.golden.added(added, added === 1 ? "example" : "examples")];
+  if (skipped) parts.push(`${skipped} ${images ? msg.golden.couldNotBeRead : skipped === 1 ? msg.golden.hadNoAnswer : msg.golden.hadNoAnswers}`);
+  if (already) parts.push(msg.golden.thereAlready(already, already === 1 ? "was" : "were"));
+  if (left_out) parts.push(msg.golden.leftOutAsThere(left_out));
   return parts.join(". ");
 }
 
@@ -113,8 +114,8 @@ export function changesByAnswer(tried: Tried): { changed: Change[]; same: number
 /** What it was mistaken for, in words. */
 export function insteadText({ instead }: ByAnswer): string {
   const shown = instead.slice(0, 3).map(([said, count]) => `${said} (${count})`);
-  if (instead.length > 3) shown.push(`${instead.length - 3} more`);
-  return shown.length ? `Answered instead: ${shown.join(", ")}` : "";
+  if (instead.length > 3) shown.push(msg.golden.more(instead.length - 3));
+  return shown.length ? msg.golden.answeredInstead(shown.join(", ")) : "";
 }
 
 /** Which examples the list shows. */
@@ -142,5 +143,5 @@ export function offText(tried: Tried): string {
   const offs = Object.values(tried.answers).flatMap((j) => j.off ?? []).sort((a, b) => a - b);
   if (offs.length < 2) return "";
   const half = offs[Math.ceil(offs.length / 2) - 1]!;
-  return `Half are off by ${formatValue(half)} or less. The worst is off by ${formatValue(offs[offs.length - 1]!)}.`;
+  return msg.golden.halfAreOffBy(formatValue(half), formatValue(offs[offs.length - 1]!));
 }

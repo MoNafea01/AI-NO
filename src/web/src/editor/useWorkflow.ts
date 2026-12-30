@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ApiNode, type Component, type DataFile, filesNeeded, followRun, isActive, type NodePatch, type Params, type Run, type RunPlace, type Snapshot } from "../api";
@@ -34,7 +35,7 @@ class SaveQueue {
       try {
         if (!this.failed) return await request();
         if (optimistic) this.pending.push(request);
-        else report(new Error("Resolve the unsaved changes first."));
+        else report(new Error(msg.useWorkflow.resolveTheUnsavedChanges));
       } catch (error) {
         if (optimistic) {
           this.error = errorText(error);
@@ -169,7 +170,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       made.current += 1;
       if (!queue.failed) setSaveState("saving");
       return queue.send(request, optimistic, (error) => {
-        toast(`Not saved: ${errorText(error)}`, { tone: "bad" });
+        toast(msg.useWorkflow.notSaved(errorText(error)), { tone: "bad" });
       }).finally(() => {
         if (queue.failed || collected.current?.empty) setSaveState(queue.state);
       });
@@ -182,7 +183,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       new Edits((all) => {
         void enqueue(async () => {
           const { updated } = await api.updateNodes(pid, all);
-          if (updated.length < all.length) throw new Error("a node that you changed was deleted in another window");
+          if (updated.length < all.length) throw new Error(msg.useWorkflow.aNodeThatYou);
         });
       }),
     [enqueue, pid],
@@ -205,7 +206,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       return false;
     }
     if (queue.failed) {
-      toast("Choose Not saved to retry or reload before continuing.", { tone: "bad" });
+      toast(msg.useWorkflow.chooseNotSavedTo, { tone: "bad" });
       return false;
     }
     return true;
@@ -235,7 +236,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
     (ids: Iterable<string>) => {
       const used = inUse.current;
       if (![...ids].some((id) => used === "all" || used.has(id))) return true;
-      toast("This flow is running. Wait until it ends, or stop it, to change it.");
+      toast(msg.useWorkflow.thisFlowIsRunning);
       return false;
     },
     [toast],
@@ -247,13 +248,13 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
     await settled();
     for (const request of queue.take()) void enqueue(request);
     await settled();
-    if (queue.failed) throw new Error("Changes are still unsaved.");
+    if (queue.failed) throw new Error(msg.useWorkflow.changesAreStillUnsaved);
   };
   const discard = async () => {
     await settled();
     const before = made.current;
     const nodes = await api.nodes(pid, wid);
-    if (before !== made.current) throw new Error("The workflow changed. Reload again.");
+    if (before !== made.current) throw new Error(msg.useWorkflow.theWorkflowChangedReload);
     queue.take();
     steps.clear();
     change(() => nodes);
@@ -397,8 +398,8 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       patch(id, { params });
       if (!cut.length) return;
       disconnect(cut);
-      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} ${cut.length === 1 ? "that does" : "that do"} not fit what it loads now`, {
-        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      toast(msg.useWorkflow.removedNotFitWhat(cut.length, cut.length === 1 ? "cable" : "cables", cut.length === 1 ? "that does" : "that do"), {
+        action: { label: msg.useWorkflow.undo, run: () => void travel.current("undo", step) },
       });
     },
     [current, disconnect, free, patch, queryClient, steps, toast],
@@ -433,8 +434,8 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       patch(id, after);
       if (!cut.length) return;
       disconnect(cut);
-      toast(`Removed ${cut.length} ${cut.length === 1 ? "cable" : "cables"} that had no matching port`, {
-        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      toast(msg.useWorkflow.removedThatHadNo(cut.length, cut.length === 1 ? "cable" : "cables"), {
+        action: { label: msg.useWorkflow.undo, run: () => void travel.current("undo", step) },
       });
     },
     [current, disconnect, free, patch, steps, toast],
@@ -465,8 +466,8 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       const step = steps.note();
       const deleted = erase(ids);
       if (!deleted.length) return;
-      toast(deleted.length === 1 ? `Deleted ${nodeTitle(deleted[0]!)}` : `Deleted ${deleted.length} nodes`, {
-        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      toast(deleted.length === 1 ? msg.useWorkflow.deleted(nodeTitle(deleted[0]!)) : msg.useWorkflow.deletedNodes(deleted.length), {
+        action: { label: msg.useWorkflow.undo, run: () => void travel.current("undo", step) },
       });
     },
     [erase, free, steps, toast],
@@ -535,7 +536,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       steps.close();
       const next = id === undefined ? (way === "undo" ? steps.done : steps.undone).at(-1) : steps.find(id);
       if (next?.restored && run && isActive(run.status)) {
-        toast(`Stop the run first: this would replace the nodes that are running.`);
+        toast(msg.useWorkflow.stopTheRunFirst);
         return;
       }
       if (next && !free(resultsChangedBy(next))) return;
@@ -565,8 +566,8 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
       steps.narrow(moved.id, now);
       toast(
         now.length || moved.created.length || moved.deleted.length
-          ? `Only part of this could be ${way === "undo" ? "undone" : "redone"}: the rest was changed since.`
-          : `Couldn't ${way} this: it was changed since, maybe in another window.`,
+          ? msg.useWorkflow.onlyPartOfThis(way === "undo" ? "undone" : "redone")
+          : msg.useWorkflow.couldntThisItWas(way),
       );
     } finally {
       travelling.current = false;
@@ -579,7 +580,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
 
   const replaceCanvas = async (name: string, to: number | null, replace: () => Promise<unknown>) => {
     await settled();
-    if (queue.failed) throw new Error("Resolve the unsaved changes before replacing this workflow.");
+    if (queue.failed) throw new Error(msg.useWorkflow.resolveTheUnsavedChanges2);
     const from = (await api.snapshots(pid, wid)).find((s) => s.is_current)?.version ?? null;
     await replace();
     const nodes = await api.nodes(pid, wid);
@@ -596,10 +597,10 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
   /** The same for a published version of an inference flow, with what was trained for it. */
   const openVersion = async (number: number) => {
     try {
-      const step = await replaceCanvas(`version ${number}`, null, () => api.openInferenceVersion(pid, number));
+      const step = await replaceCanvas(msg.useWorkflow.version(number), null, () => api.openInferenceVersion(pid, number));
       void queryClient.invalidateQueries({ queryKey: ["trained"] });
-      toast(`Version ${number} is on the canvas`, {
-        action: { label: "Undo", run: () => void travel.current("undo", step) },
+      toast(msg.useWorkflow.versionIsOnThe(number), {
+        action: { label: msg.useWorkflow.undo, run: () => void travel.current("undo", step) },
       });
       return true;
     } catch (e) {
@@ -674,7 +675,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
         if (ended?.status !== "completed" || ended.steps.length) return;
         // Nothing had to run. Keep showing what the run before it did, instead of "Reused" everywhere.
         setRun(run?.status === "completed" ? run : null);
-        toast("Nothing to run: no node has changed since its last run.");
+        toast(msg.useWorkflow.nothingToRunNo);
       } catch (e) {
         toast(errorText(e), { tone: "bad" });
       } finally {
@@ -709,7 +710,7 @@ export function useWorkflow(pid: string, wid: string, place: RunPlace) {
   /** The same run again, now with the files. */
   const sendAndStart = async () => {
     if (!asking) return;
-    if (!(await ready())) throw new Error("Check your changes before running.");
+    if (!(await ready())) throw new Error(msg.useWorkflow.checkYourChangesBefore);
     const { run_id } = await api.run(pid, wid, asking.nodeIds, place, true);
     void watch(run_id);
   };

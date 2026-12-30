@@ -1,3 +1,4 @@
+import { locale, msg } from "./i18n";
 import "./editor/accessible-tabs.css";
 import "./editor/typography.css";
 import { createContext, type FormEvent, type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -17,7 +18,7 @@ type Notify = (text: string, options?: { tone?: Toast["tone"]; action?: Toast["a
 const ToastContext = createContext<Notify>(() => {});
 export const useToast = () => use(ToastContext);
 export const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong";
+  error instanceof Error ? error.message : msg.ui.somethingWentWrong;
 
 let nextToast = 0;
 
@@ -49,7 +50,7 @@ export function Toasts({ children }: { children: ReactNode }) {
                 {t.action.label}
               </button>
             )}
-            <button aria-label="Dismiss" onClick={() => close(t.id)}>
+            <button aria-label={msg.ui.dismiss} onClick={() => close(t.id)}>
               ×
             </button>
           </div>
@@ -110,12 +111,12 @@ export function FormDialog(props: {
         )}
         {slow && (
           <p className="hint" role="status">
-            Working on it…
+            {msg.ui.workingOnIt}
           </p>
         )}
         <div className="dialog-actions">
           <button type="button" className="button quiet" disabled={busy} onClick={props.onClose}>
-            Cancel
+            {msg.ui.cancel}
           </button>
           <button className={`button ${props.danger ? "danger" : "primary"}`} disabled={busy || props.blocked}>
             {props.submit}
@@ -208,12 +209,13 @@ export function Menu({ label, text, head, items }: { label: string; text?: React
   );
 }
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
 
 export function timeAgo(iso: string | null): string {
   if (!iso) return "";
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return msg.ui.justNow;
+  const relative = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
   if (minutes < 60) return relative.format(-minutes, "minute");
   if (minutes < 60 * 24) return relative.format(-Math.round(minutes / 60), "hour");
   return relative.format(-Math.round(minutes / 60 / 24), "day");
@@ -239,8 +241,8 @@ export function Mark() {
 
 export const sizeText = (bytes: number) =>
   bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    ? msg.ui.kb(Math.max(1, Math.round(bytes / 1024)))
+    : msg.ui.mb((bytes / 1024 / 1024).toFixed(1));
 
 /** The next tab in a horizontal tab list. */
 export function nextTab(key: string, index: number, count: number, rtl = false): number | null {

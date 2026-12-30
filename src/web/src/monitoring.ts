@@ -1,19 +1,20 @@
 /** What is said about the numbers of an endpoint: pure functions. */
 
+import { language, locale, msg } from "./i18n";
 import type { Bar, Counts } from "./api";
 
 export const PERIODS = [
-  { hours: 24, name: "24 hours" },
-  { hours: 168, name: "7 days" },
-  { hours: 720, name: "30 days" },
+  { hours: 24, get name() { return msg.monitoring.n24Hours; } },
+  { hours: 168, get name() { return msg.monitoring.n7Days; } },
+  { hours: 720, get name() { return msg.monitoring.n30Days; } },
 ];
 
 export const countText = (n: number): string => n.toLocaleString("en");
 
 export function timeText(ms: number | null): string {
   if (ms === null) return "–";
-  if (ms < 10) return `${ms.toFixed(1)} ms`;
-  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 10) return msg.monitoring.ms(ms.toFixed(1));
+  if (ms < 1000) return msg.monitoring.ms(Math.round(ms));
   return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
 }
 
@@ -28,9 +29,9 @@ export function shareText(part: number, of: number): string {
 
 export function whenText(start: string, step: number): string {
   const at = new Date(start);
-  if (step === 24) return at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return step === 1 ? time : `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
+  if (step === 24) return at.toLocaleDateString(language === "ar" ? locale() : "en-GB", { day: "numeric", month: "short" });
+  const time = at.toLocaleTimeString(language === "ar" ? locale() : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  return step === 1 ? time : `${at.toLocaleDateString(language === "ar" ? locale() : "en-GB", { weekday: "short" })} ${time}`;
 }
 
 /** The bars in which another version began to answer, with its number. */
@@ -57,7 +58,7 @@ export function answersOf({ classes }: Counts, trained: Record<string, number> =
   const rest = all.length > MOST_SHOWN ? all.splice(MOST_SHOWN - 1) : [];
   const shown = all.map(([name, rows]) => ({ names: [name], label: name, rows }));
   if (rest.length)
-    shown.push({ names: rest.map(([n]) => n), label: `${rest.length} others`, rows: rest.reduce((sum, [, n]) => sum + n, 0) });
+    shown.push({ names: rest.map(([n]) => n), label: msg.monitoring.others(rest.length), rows: rest.reduce((sum, [, n]) => sum + n, 0) });
   return shown;
 }
 

@@ -1,3 +1,5 @@
+import { componentName, componentText, typeName } from "../i18n/nodes";
+import { msg } from "../i18n";
 import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -32,7 +34,7 @@ export function TitleInput({ title, onChange }: { title: string; onChange: (titl
     <input
       key={title}
       className="title-input"
-      aria-label="Node name"
+      aria-label={msg.inspector.nodeName}
       dir="auto"
       defaultValue={title}
       onBlur={(e) => {
@@ -61,9 +63,9 @@ export function Inspector(props: {
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const result = store.results.get(node.id);
-  const kind = component?.displayed_name ?? node.node_name;
+  const kind = component ? componentName(component) : node.node_name;
   const name = node.gui_meta?.displayed_name;
-  const title = !name || name === node.node_name ? kind : name;
+  const title = !name || name === node.node_name || typeName(node.node_name, name) ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
   const ports = outputPorts(component, outputLayout(node, component, []), [], node.gui_meta?.output_order);
@@ -75,7 +77,7 @@ export function Inspector(props: {
       const field = e.currentTarget.closest(".inspector")?.querySelector<HTMLElement>("[name=dataset_name]");
       if (field) focusField(field);
     }}>
-      Choose data
+      {msg.inspector.chooseData}
     </button>
   );
   const metric = node.node_name === "evaluator"
@@ -83,43 +85,42 @@ export function Inspector(props: {
     : undefined;
 
   return (
-    <aside className="inspector" aria-label="Selected node">
+    <aside className="inspector" aria-label={msg.inspector.selectedNode}>
       <div className="node-title">
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
       </div>
       <header>
         {title.trim().toLowerCase() !== kind.trim().toLowerCase() && <small>{kind}</small>}
-        {component?.description && <p>{component.description}</p>}
+        {component?.description && <p>{componentText(component)}</p>}
       </header>
 
       {store.resultsError ? (
         <section className="problem result-status" role="alert">
-          <h3>Couldn’t load results</h3>
+          <h3>{msg.inspector.couldntLoadResults}</h3>
           <p>{errorText(store.resultsError)}</p>
           <button className="button" disabled={store.loadingResults} onClick={() => void store.refreshResults()}>
-            {store.loadingResults ? "Retrying…" : "Retry"}
+            {store.loadingResults ? msg.inspector.retrying : msg.inspector.retry}
           </button>
         </section>
-      ) : store.loadingResults && !result && <p role="status">Loading results…</p>}
+      ) : store.loadingResults && !result && <p role="status">{msg.inspector.loadingResults}</p>}
       {working && <StepState step={working} run={store.run!} />}
       {error && (
         <section className="problem" role="alert">
-          <h3>{node.status === "failed" ? "This node failed" : "This node was skipped"}</h3>
+          <h3>{node.status === "failed" ? msg.inspector.thisNodeFailed : msg.inspector.thisNodeWasSkipped}</h3>
           <p>{error}</p>
           {chooseData}
         </section>
       )}
       {missing.length > 0 && node.node_name === "subflow_input" && (
-        <p className="todo-text">Connect any value you like here to run the subflow and try it. It isn't published.</p>
+        <p className="todo-text">{msg.inspector.connectAnyValueYou}</p>
       )}
       {missing.length > 0 && node.node_name !== "subflow_input" && (
         <p className="todo-text">
-          Needs {missing.join(", ")}. Drag from an output to the matching input, or tap the two ports in order.
-          Tap an empty input to choose a compatible marker if one is available.
+          {msg.inspector.needsDragFromAn(missing.join(", "))}
         </p>
       )}
 
-      {!error && chooseData && <p className="todo-text">Choose a built-in dataset or one of your files. {chooseData}</p>}
+      {!error && chooseData && <p className="todo-text">{msg.inspector.chooseABuiltIn} {chooseData}</p>}
 
       <Params node={node} component={component} store={store} />
       {node.node_name === "inference_request" && <RequestTakes node={node} store={store} />}
@@ -128,15 +129,15 @@ export function Inspector(props: {
       <Layouts node={node} component={component} store={store} />
 
       {!!result?.outputs.length && (
-        <Section title="Result">
+        <Section title={msg.inspector.result}>
           {node.status === "completed" && !stale && ranAgain && (
             <p className="hint" dir="auto">
-              Ran again: {ranAgain}
+              {msg.inspector.ranAgain(ranAgain)}
             </p>
           )}
-          {stale && <p className="hint">From before your changes</p>}
+          {stale && <p className="hint">{msg.inspector.fromBeforeYourChanges}</p>}
           {!stale && node.status === "completed" && result.seconds != null && (
-            <p className="hint">Took {timeText(result.seconds)}</p>
+            <p className="hint">{msg.inspector.took(timeText(result.seconds))}</p>
           )}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
@@ -157,27 +158,27 @@ export function Inspector(props: {
             className="button"
             disabled={store.running || store.starting || store.saveState === "failed"}
             aria-disabled={store.invalid || undefined}
-            title="Runs what this needs and has not run yet, then this, then what comes after it"
+            title={msg.inspector.runsWhatThisNeeds}
             onClick={() => void store.start([node.id])}
           >
             <Icon name="play" />
-            Run from here
+            {msg.inspector.runFromHere}
           </button>
         )}
         {props.inferenceName && (store.place === "here" ? canServe : serverServes) && CAN_START_INFERENCE.includes(node.node_name) && (
           <button
             className="button"
             disabled={store.running}
-            title="Makes a flow that answers new data with what was trained here"
+            title={msg.inspector.makesAFlowThat}
             onClick={() => setCreating(true)}
           >
-            Create inference flow
+            {msg.inspector.createInferenceFlow}
           </button>
         )}
         {!isInferenceEnd(node) && (
           <button className="button quiet" onClick={props.onDuplicate}>
             <Icon name="copy" />
-            Duplicate
+            {msg.inspector.duplicate}
           </button>
         )}
         {node.status === "completed" && ports.length > 0 && (
@@ -185,7 +186,7 @@ export function Inspector(props: {
             {props.canSave && store.place === "here" && (
               <button className="button quiet" onClick={() => setSaving(true)}>
                 <Icon name="saved" />
-                Save result
+                {msg.inspector.saveResult}
               </button>
             )}
             <DownloadResult nodeId={node.id} title={title} ports={ports} place={store.place} />
@@ -193,7 +194,7 @@ export function Inspector(props: {
         )}
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
           <Icon name="trash" />
-          Delete
+          {msg.inspector.deleteText}
         </button>
       </footer>
 
@@ -217,7 +218,7 @@ const usesImages = (params: ApiNode["params"]) =>
   String(params?.dataset_path ?? "").toLowerCase().endsWith(".zip");
 
 function outputName(output: Output, component: Component | undefined): string {
-  const name = portLabel(findOutput(component, output.port)?.name ?? "Result");
+  const name = portLabel(findOutput(component, output.port)?.name ?? msg.inspector.result);
   return output.item === undefined ? name : `${name} ${output.item + 1}`;
 }
 
@@ -287,9 +288,9 @@ export function Params(props: {
       <div key={p.name} className="changed-param">
         {element}
         <small>
-          Changed here.{" "}
+          {msg.inspector.changedHere}{" "}
           <button type="button" className="link" onClick={() => void store.resetParams(node.id, names)}>
-            Use the subflow's{original && <bdi>: {original}</bdi>}
+            {msg.inspector.useTheSubflows}{original && <bdi>: {original}</bdi>}
           </button>
         </small>
       </div>
@@ -305,16 +306,16 @@ export function Params(props: {
   return (
     <fieldset className="params" disabled={store.locked.has(node.id)}>
       {!props.plain && store.locked.has(node.id) && (
-        <p className="hint">This flow is running, so its settings can't be changed until it ends.</p>
+        <p className="hint">{msg.inspector.thisFlowIsRunning}</p>
       )}
       {props.plain && basic.map((f) => f.element)}
       {!props.plain && basic.length > 0 && (
-        <Section title="Parameters" note={String(basic.length)}>
+        <Section title={msg.inspector.parameters} note={String(basic.length)}>
           {basic.map((f) => f.element)}
         </Section>
       )}
       {advanced.length > 0 && (
-        <Section title="Advanced" note={changed ? `${changed} changed` : String(advanced.length)} closedAtFirst>
+        <Section title={msg.inspector.advanced} note={changed ? msg.inspector.changed(changed) : String(advanced.length)} closedAtFirst>
           {advanced.map((f) => f.element)}
         </Section>
       )}
@@ -359,9 +360,9 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
   return (
     <>
       <label className="field">
-        Your file
+        {msg.inspector.yourFile}
         <select value={value} onChange={(e) => props.onChange(e.target.value)}>
-          <option value="">None, use a built-in dataset</option>
+          <option value="">{msg.inspector.noneUseABuilt}</option>
           {value && !names.includes(value) && (
             <option value={value}>
               {value}
@@ -377,9 +378,9 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
         <div className="upload-here">
           <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
             <Icon name="upload" />
-            {busy ? "Uploading…" : "Upload a file…"}
+            {busy ? msg.inspector.uploading : msg.inspector.uploadAFile}
           </button>
-          <small>CSV, TSV, Excel, or a zip of images or of X and y. It is added to the Data tab too.</small>
+          <small>{msg.inspector.csvTsvExcelOr}</small>
           <input
             ref={chooser}
             type="file"
@@ -397,12 +398,12 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
       {canUpload && names.includes(value) && /\.(csv|tsv|xlsx)$/i.test(value) && <ViewTable node={props.node} />}
       {replacing && (
         <FormDialog
-          title={`Replace ${replacing.name}?`}
-          submit="Replace file"
+          title={msg.inspector.replace(replacing.name)}
+          submit={msg.inspector.replaceFile}
           onClose={() => setReplacing(null)}
           onSubmit={() => upload(replacing, true)}
         >
-          <p>This project already has a file with that name. Nodes that use it will read the new one.</p>
+          <p>{msg.inspector.thisProjectAlreadyHas}</p>
         </FormDialog>
       )}
     </>
@@ -410,20 +411,20 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
 }
 
 const HINTS: Record<string, string> = {
-  tuple: "Numbers separated by commas",
-  list_int: "Whole numbers separated by commas",
-  list_str: "Names separated by commas",
+  get tuple() { return msg.inspector.numbersSeparatedByCommas; },
+  get list_int() { return msg.inspector.wholeNumbersSeparatedBy; },
+  get list_str() { return msg.inspector.namesSeparatedByCommas; },
 };
 
 /** What a number means where its name does not say it. */
 const EXPLAINED: Record<string, string> = {
-  image_size: "Every image is resized to this width and height",
-  images_per_class: "0 uses all of them; fewer makes a quick trial",
-  file_name: "Leave empty to use the name of the connected node",
-  epochs: "How many times the network goes through the data",
-  validation_split: "Share of the rows kept aside to check the network while it learns",
-  random_state: "The same number gives the same result on every run. Leave it empty for a new one each time",
-  max_iter: "Raise it if training stops before it settles",
+  get image_size() { return msg.inspector.everyImageIsResized; },
+  get images_per_class() { return msg.inspector.n0UsesAllOf; },
+  get file_name() { return msg.inspector.leaveEmptyToUse; },
+  get epochs() { return msg.inspector.howManyTimesThe; },
+  get validation_split() { return msg.inspector.shareOfTheRows; },
+  get random_state() { return msg.inspector.theSameNumberGives; },
+  get max_iter() { return msg.inspector.raiseItIfTraining; },
 };
 
 function Param({ param, value, onChange, markInvalid }: {
@@ -468,7 +469,7 @@ function Param({ param, value, onChange, markInvalid }: {
           value={shown}
           onChange={(e) => onChange(param.type === "list_str" ? [e.target.value] : e.target.value)}
         >
-          {!choices.includes(shown) && <option value={shown}>{shown || "Choose…"}</option>}
+          {!choices.includes(shown) && <option value={shown}>{shown || msg.inspector.choose}</option>}
           {choices.map((c) => (
             <option key={c}>{c}</option>
           ))}
@@ -484,7 +485,7 @@ function Param({ param, value, onChange, markInvalid }: {
         defaultValue={shown}
         dir="auto"
         inputMode={isNumber ? "decimal" : undefined}
-        placeholder={isNumber ? "Automatic" : undefined}
+        placeholder={isNumber ? msg.inspector.automatic : undefined}
         aria-invalid={!!error}
         onChange={(e) => validate(e.target.value)}
         onBlur={(e) => validate(e.target.value, true)}
@@ -517,11 +518,11 @@ export function OutputView({ output, name, metric }: { output: Output; name: str
         </output>
         {output.by_class && (
           <>
-            <h4>By right answer</h4>
+            <h4>{msg.inspector.byRightAnswer}</h4>
             <AnswerBars groups={output.by_class.groups} />
             {output.by_class.classes > output.by_class.groups.length && (
               <small>
-                The worst {output.by_class.groups.length} of {output.by_class.classes.toLocaleString("en")} classes
+                {msg.inspector.theWorstOfClasses(output.by_class.groups.length, output.by_class.classes.toLocaleString("en"))}
               </small>
             )}
           </>
@@ -544,7 +545,7 @@ export function OutputView({ output, name, metric }: { output: Output; name: str
             ))}
           </ol>
           <details className="layer-ids">
-            <summary>Layer IDs</summary>
+            <summary>{msg.inspector.layerIds}</summary>
             <ol>
               {output.layers.map((l) => (
                 <li key={l.name}>
@@ -557,7 +558,7 @@ export function OutputView({ output, name, metric }: { output: Output; name: str
       )}
       {output.params && Object.keys(output.params).length > 0 && (
         <details>
-          <summary>All settings used</summary>
+          <summary>{msg.inspector.allSettingsUsed}</summary>
           <dl>
             {Object.entries(output.params).map(([key, value]) => (
               <div key={key}>
@@ -582,16 +583,15 @@ export function TrainingView({ training }: { training: Training }) {
   return (
     <>
       <p className="hint">
-        {training.rows.toLocaleString("en")} rows, {total.toLocaleString("en")} {total === 1 ? "epoch" : "epochs"} in {timeText(training.seconds)} on{" "}
-        {training.device}
+        {msg.inspector.rows(msg.amount.row(training.rows), msg.amount.epoch(total))}{" "}{msg.inspector.inOn(timeText(training.seconds), training.device)}
       </p>
       <TrainingChart training={training} />
-      {total > at.length && <p className="hint">The table shows {at.length} of the {total.toLocaleString("en")} epochs</p>}
+      {total > at.length && <p className="hint">{msg.inspector.theTableShowsOf(at.length, total.toLocaleString("en"))}</p>}
       {score && (
         <div className="training-log">
           {scores.length > 1 && (
             <label>
-              Score in the table
+              {msg.inspector.scoreInTheTable}
               <select value={score.name} onChange={(e) => setChosen(e.target.value)}>
                 {scores.map((s) => (
                   <option key={s.name}>{s.name}</option>
@@ -599,13 +599,13 @@ export function TrainingView({ training }: { training: Training }) {
               </select>
             </label>
           )}
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={msg.inspector.progressOfTheTraining}>
             <table aria-label={score.name}>
               <thead>
                 <tr>
-                  <th>Epoch</th>
-                  <th>Training</th>
-                  {score.checked && <th>Validation</th>}
+                  <th>{msg.inspector.epoch}</th>
+                  <th>{msg.inspector.training}</th>
+                  {score.checked && <th>{msg.inspector.validation}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -630,7 +630,7 @@ function Rows({ output }: { output: Output }) {
   const total = output.shape?.[0] ?? rows.length;
   return (
     <>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="First rows">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={msg.inspector.firstRows}>
         <table>
           {!!output.columns?.length && (
             <thead>
@@ -654,7 +654,7 @@ function Rows({ output }: { output: Output }) {
       </div>
       {total > rows.length && (
         <small>
-          First {rows.length} of {total.toLocaleString("en")} rows
+          {msg.inspector.firstOfRows(rows.length, total.toLocaleString("en"))}
         </small>
       )}
     </>

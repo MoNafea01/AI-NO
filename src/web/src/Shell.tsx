@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
@@ -7,6 +8,7 @@ import { useAccount } from "./App";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { Icon, type IconName } from "./icons";
 import { showIntro } from "./intro";
+import { LanguageButton } from "./LanguageButton";
 import { RunsBell } from "./Notifications";
 import { ChooseExample } from "./Projects";
 import { SettingsDialog } from "./Settings";
@@ -14,29 +16,29 @@ import { Mark } from "./ui";
 import "./shell.css";
 
 const TEXT = {
-  places: "Places",
-  learn: "Learn",
-  local: "Local",
-  server: "Server",
-  home: "Home",
-  projects: "Projects",
-  subflows: "Subflows",
-  inference: "Inference",
-  examples: "Examples",
-  guide: "Guide",
-  shortcuts: "Shortcuts",
-  settings: "Settings",
-  more: "More",
-  close: "Close",
-  collapse: "Collapse the sidebar",
-  expand: "Expand the sidebar",
+  get places() { return msg.shell.places; },
+  get learn() { return msg.shell.learn; },
+  get local() { return msg.shell.local; },
+  get server() { return msg.shell.server; },
+  get home() { return msg.shell.home; },
+  get projects() { return msg.shell.projects; },
+  get subflows() { return msg.shell.subflows; },
+  get inference() { return msg.shell.inference; },
+  get examples() { return msg.shell.examples; },
+  get guide() { return msg.shell.guide; },
+  get shortcuts() { return msg.shell.shortcuts; },
+  get settings() { return msg.shell.settings; },
+  get more() { return msg.shell.more; },
+  get close() { return msg.shell.close; },
+  get collapse() { return msg.shell.collapseTheSidebar; },
+  get expand() { return msg.shell.expandTheSidebar; },
 };
-const SHORTCUTS: [keys: string, does: string][] = [
-  ["Ctrl+Enter", "Run the workflow"],
-  ["Ctrl+Z", "Undo"],
-  ["Ctrl+Shift+Z", "Redo"],
-  ["Delete or Backspace", "Remove what is selected on the canvas"],
-  ["Escape", "Close a menu or a dialog"],
+const SHORTCUTS = (): [keys: string, does: string][] => [
+  ["Ctrl+Enter", msg.shell.runTheWorkflow],
+  ["Ctrl+Z", msg.shell.undo],
+  ["Ctrl+Shift+Z", msg.shell.redo],
+  [msg.shell.deleteOrBackspace, msg.shell.removeWhatIsSelected],
+  ["Escape", msg.shell.closeAMenuOr],
 ];
 const RAIL_KEY = "aino.rail";
 
@@ -114,8 +116,8 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
     </>
   );
   const brand = (
-    <Link to="/" className="brand" aria-label={`AI-NO, ${TEXT.home}`}>
-      <Mark /> <span className="rail-label">AI-NO</span>
+    <Link to="/" className="brand" aria-label={msg.shell.aiNo(TEXT.home)}>
+      <Mark /> <span className="rail-label">{msg.shell.aiNo2}</span>
     </Link>
   );
 
@@ -140,6 +142,7 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
           {learn}
           <div className="rail-end">
             <AppearanceMenu labelled />
+            <LanguageButton labelled />
             {item("settings", TEXT.settings, () => setOpen("settings"))}
             {item("sidebar", collapsed ? TEXT.expand : TEXT.collapse, toggle)}
             <AccountMenu />
@@ -151,7 +154,7 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
           {phone && brand}
           <div className="page-actions">{actions}</div>
           <div className="header-end">
-            {phone ? <AppearanceMenu /> : (
+            {phone ? <><LanguageButton /><AppearanceMenu /></> : (
               <Link to="/guide" className="icon-button" aria-label={TEXT.guide} title={TEXT.guide} onClick={showIntro}>
                 <Icon name="help" />
               </Link>
@@ -181,13 +184,14 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
           <div className="more-list">
             {learn}
             {item("settings", TEXT.settings, () => setOpen("settings"))}
+            <LanguageButton labelled />
           </div>
         </Sheet>
       )}
       {open === "shortcuts" && (
         <Sheet title={TEXT.shortcuts} onClose={close}>
           <dl className="shortcuts">
-            {SHORTCUTS.map(([keys, does]) => (
+            {SHORTCUTS().map(([keys, does]) => (
               <div key={keys}>
                 <dt>{does}</dt>
                 <dd><kbd dir="ltr">{keys}</kbd></dd>

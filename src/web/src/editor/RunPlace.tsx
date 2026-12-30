@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { api, type Project, type RunPlace } from "../api";
@@ -5,7 +6,7 @@ import { useSync, useSyncOf } from "../Sync";
 import { FormDialog, Menu, sizeText } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
-const WORDS: Record<RunPlace, string> = { here: "This computer", there: "Server" };
+const WORDS: Record<RunPlace, string> = { get here() { return msg.runPlace.thisComputer; }, get there() { return msg.runPlace.server; } };
 
 const keyOf = (pid: string) => `aino-run-place-${pid}`;
 const MOVED = "aino-run-place";
@@ -47,25 +48,25 @@ export function RunPlaceMenu({ project, value }: { project: Project; value: Retu
   return (
     <>
       <Menu
-        label={`Runs on: ${WORDS[place]}`}
+        label={msg.runPlace.runsOn(WORDS[place])}
         text={`${WORDS[place]} ▾`}
         head={
           <>
-            <strong>Runs on: {WORDS[place]}</strong>
-            <small className="hint">Each place keeps its own results.</small>
+            <strong>{msg.runPlace.runsOn(WORDS[place])}</strong>
+            <small className="hint">{msg.runPlace.eachPlaceKeepsIts}</small>
           </>
         }
         items={[
           {
-            label: other === "there" ? "Run on the server" : "Run on this computer",
+            label: other === "there" ? msg.runPlace.runOnTheServer : msg.runPlace.runOnThisComputer,
             run: () => (other === "there" && !synced ? setAsking(true) : choose(other)),
           },
         ]}
       />
       {asking && (
         <FormDialog
-          title="Sync this project first"
-          submit="Sync and use the server"
+          title={msg.runPlace.syncThisProjectFirst}
+          submit={msg.runPlace.syncAndUseThe}
           onClose={() => setAsking(false)}
           onSubmit={async () => {
             queryClient.setQueryData(["sync"], await api.switchSync(project.id, true));
@@ -73,8 +74,7 @@ export function RunPlaceMenu({ project, value }: { project: Project; value: Retu
           }}
         >
           <p>
-            The server can only run what it has. Syncing puts <strong dir="auto">{project.name}</strong> in your account, without its data
-            files.
+            {msg.runPlace.theServerCanOnly} <strong dir="auto">{project.name}</strong> {msg.runPlace.inYourAccountWithout}
           </p>
         </FormDialog>
       )}
@@ -88,12 +88,12 @@ export function SendFiles({ store }: { store: WorkflowStore }) {
   const { files } = store.asking;
   return (
     <FormDialog
-      title={files.length === 1 ? "Send this file to the server?" : `Send these ${files.length} files to the server?`}
-      submit="Send and run"
+      title={files.length === 1 ? msg.runPlace.sendThisFileTo : msg.runPlace.sendTheseFilesTo(files.length)}
+      submit={msg.runPlace.sendAndRun}
       onClose={store.stopAsking}
       onSubmit={store.sendAndStart}
     >
-      <p>The server needs the data that this workflow reads. It stays in this project there.</p>
+      <p>{msg.runPlace.theServerNeedsThe}</p>
       <ul className="file-list">
         {files.map((f) => (
           <li key={f.name}>

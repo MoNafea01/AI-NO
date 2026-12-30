@@ -1026,3 +1026,12 @@ tr + tr td { border-top: 1px solid var(--line); }
   .work.with-inspector { grid-template-rows: minmax(0, 1fr) 58%; }
   .inspector-panel { border-block-start: 1px solid var(--line); border-radius: var(--radius-l) var(--radius-l) 0 0; overflow: hidden; }
 }
+
+/* ── Arabic ──────────────────────────────────────────────────────── */
+/* More room between the lines, and no tracking or capitals, which break joined letters. */
+:root:lang(ar) body { line-height: 1.7; }
+:root:lang(ar) * { letter-spacing: 0 !important; text-transform: none !important; }
+:root:lang(ar) :is(h1, h2, h3, h4) { line-height: 1.4; }
+/* What reads from left to right in both languages: the workflow, code, and tables and charts of numbers. */
+[dir="rtl"] :is(.react-flow, pre, code, kbd, .chart-frame, .chart-times, .table-dialog table, .numbers table, input[type="email"], input[type="password"]) { direction: ltr; }
+[dir="rtl"] .react-flow :is(strong, span, small, p, button) { unicode-bidi: plaintext; }

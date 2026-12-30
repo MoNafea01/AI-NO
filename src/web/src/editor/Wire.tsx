@@ -1,3 +1,4 @@
+import { msg, useT } from "../i18n";
 import {
   BaseEdge, type Edge, EdgeLabelRenderer, type EdgeProps, getBezierPath, getSmoothStepPath, Position,
   useEdgesStore, useNodesStore, useViewportStore,
@@ -59,6 +60,7 @@ const PATHS = { bench: getBezierPath, circuit: tracePath, metro: metroPath, atel
 
 /** A cable, coloured by what it carries and labelled with what went through it. */
 export function Wire(props: EdgeProps<WireEdge>) {
+  useT(); // React Flow keeps what did not change, and the words did
   const { theme } = useAppearance();
   const { lit, show } = useContext(MarkerActions);
   // With several things selected the button would be on every cable between them.
@@ -100,10 +102,10 @@ export function Wire(props: EdgeProps<WireEdge>) {
             type="button"
             className="wire-action nodrag nopan"
             style={{ transformOrigin: "top center", transform: `translate(-50%, ${14 * scale}px) translate(${x}px, ${y}px) scale(${scale})` }}
-            title="Hide this cable, and put its name at both ends"
+            title={msg.wire.hideThisCableAnd}
             onClick={() => show(props.id, true)}
           >
-            Show as markers
+            {msg.wire.showAsMarkers}
           </button>
         )}
         {marker && marker.group[0] === props.id && (

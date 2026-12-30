@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -46,8 +47,8 @@ export function CreateInference({ nodeId, name, store, onClose }: {
 
   return (
     <FormDialog
-      title="Create inference flow"
-      submit={earlier ? "Update flow" : "Create flow"}
+      title={msg.createInference.createInferenceFlow}
+      submit={earlier ? msg.createInference.updateFlow : msg.createInference.createFlow}
       blocked={!data}
       onClose={onClose}
       onSubmit={async (values) => {
@@ -62,7 +63,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
     >
       {!trainedThere && (serverServes || toServer) && (
         <fieldset className="choices">
-          <legend>Make it on</legend>
+          <legend>{msg.createInference.makeItOn}</legend>
           {[true, false].map((there) => (
             <label key={String(there)}>
               <input
@@ -74,7 +75,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
                   setInto("");
                 }}
               />
-              {there ? "The server. It answers also while AI-NO is closed here" : "This computer. It answers while AI-NO is open"}
+              {there ? msg.createInference.theServerItAnswers : msg.createInference.thisComputerItAnswers}
             </label>
           ))}
         </fieldset>
@@ -84,34 +85,31 @@ export function CreateInference({ nodeId, name, store, onClose }: {
           {errorText(error)}
         </p>
       )}
-      {!data && !error && <p className="hint">Following the data back to where it was loaded…</p>}
+      {!data && !error && <p className="hint">{msg.createInference.followingTheDataBack}</p>}
       {data && (
         <>
           <p>
-            A flow that uses what was trained {trainedThere ? "on the server, and is on the server too," : "here"} to answer
-            new data. This workflow stays as it is.
+            {msg.createInference.aFlowThatUses} {trainedThere ? msg.createInference.onTheServerAnd : "here"} {msg.createInference.toAnswerNewData}
           </p>
           {toServer && !trainedThere && (
             <p className="hint">
-              The server gets a copy of what was trained, the names of the columns and classes, one{" "}
-              {data.takes_image ? "image" : "row"} as a sample, and fingerprints of the rows it learned from, to tell which
-              examples it has seen. Your data file is not sent.
+              {msg.createInference.theServerGetsA}{" "}
+              {data.takes_image ? "image" : "row"} {msg.createInference.asASampleAnd}
             </p>
           )}
           {data.keeps_rows.length > 0 && (
             <p className="todo-text">
-              <bdi>{data.keeps_rows.join(", ")}</bdi> works with rows of the training data that it keeps, so those go to
-              the server too.
+              <bdi>{data.keeps_rows.join(", ")}</bdi> {msg.createInference.worksWithRowsOf}
             </p>
           )}
           {data.flows.length > 0 && (
             <label className="field">
-              Put it in
+              {msg.createInference.putItIn}
               <select value={into} onChange={(e) => setInto(e.target.value)}>
-                <option value="">A new flow</option>
+                <option value="">{msg.createInference.aNewFlow}</option>
                 {data.flows.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.name}, made before
+                    {msg.createInference.madeBefore(f.name)}
                   </option>
                 ))}
               </select>
@@ -120,12 +118,11 @@ export function CreateInference({ nodeId, name, store, onClose }: {
           {earlier ? (
             <>
               <p className="hint">
-                What was trained is replaced, and the Request changes if the training now takes another image size or other
-                columns. The nodes and cables of that flow stay as they are.
+                {msg.createInference.whatWasTrainedIs}
               </p>
               {earlier.missing.length > 0 && (
                 <p className="todo-text">
-                  That flow does not use <bdi>{earlier.missing.join(", ")}</bdi>, and updating it does not add it.
+                  {msg.createInference.thatFlowDoesNot} <bdi>{earlier.missing.join(", ")}</bdi>{msg.createInference.andUpdatingItDoes}
                 </p>
               )}
             </>
@@ -133,22 +130,22 @@ export function CreateInference({ nodeId, name, store, onClose }: {
             <>
               <NameField value={name} />
               <div className="future-ports">
-                <h3>What it has</h3>
+                <h3>{msg.createInference.whatItHas}</h3>
                 <ul>
                   <li>
-                    <span>Request</span>
+                    <span>{msg.createInference.request}</span>
                     <small dir="auto">
                       {data.takes_image
-                        ? "An image, with a sample"
+                        ? msg.createInference.anImageWithA
                         : data.columns.length
-                          ? `${data.columns.length} columns, with a sample row`
-                          : "Without columns yet"}
+                          ? msg.createInference.columnsWithASample(data.columns.length)
+                          : msg.createInference.withoutColumnsYet}
                     </small>
                   </li>
                   {data.trained.map((t) => (
                     <li key={t}>
                       <bdi>{t}</bdi>
-                      <small>A copy of what was trained</small>
+                      <small>{msg.createInference.aCopyOfWhat}</small>
                     </li>
                   ))}
                   {data.steps.map((step, i) => (
@@ -157,7 +154,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
                     </li>
                   ))}
                 </ul>
-                {data.left_out.length > 0 && <h3>What is left out</h3>}
+                {data.left_out.length > 0 && <h3>{msg.createInference.whatIsLeftOut}</h3>}
                 <ul>
                   {data.left_out.map((n, i) => (
                     <li key={i}>
@@ -167,7 +164,7 @@ export function CreateInference({ nodeId, name, store, onClose }: {
                   ))}
                 </ul>
               </div>
-              <p className="hint">Check the flow and try it before you use its answers.</p>
+              <p className="hint">{msg.createInference.checkTheFlowAnd}</p>
             </>
           )}
         </>

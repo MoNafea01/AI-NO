@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
@@ -14,55 +15,55 @@ import { errorText, timeAgo, useToast } from "./ui";
 import "./home.css";
 
 const TEXT = {
-  eyebrow: "Machine learning by connecting blocks",
-  title: "Build, train and use a model, without writing code.",
-  lead: "Each block does one job: load data, prepare it, train a model, measure it. Connect them, press Run, and see every result on the canvas.",
-  iris: "Open the Iris example",
-  blank: "Blank project",
-  read: "Read the guide",
-  hide: "Hide this introduction",
-  banner: "New here?",
-  openGuide: "Open the guide",
-  continue: "Continue where you left off",
-  all: "All projects",
-  how: "How it works",
-  howNote: "Four steps, one after the other on the canvas",
-  nodes: "Nodes:",
-  uses: "What people use it for",
-  kinds: "The three kinds of work",
-  examples: "Start from an example",
-  examplesNote: "Finished workflows. Open one, press Run, then change anything.",
-  yours: "Make it yours",
-  yoursNote: "Theme, light or dark, and your own colours, always one press away under Appearance.",
+  get eyebrow() { return msg.homePage.machineLearningByConnecting; },
+  get title() { return msg.homePage.buildTrainAndUse; },
+  get lead() { return msg.homePage.eachBlockDoesOne; },
+  get iris() { return msg.homePage.openTheIrisExample; },
+  get blank() { return msg.homePage.blankProject; },
+  get read() { return msg.homePage.readTheGuide; },
+  get hide() { return msg.homePage.hideThisIntroduction; },
+  get banner() { return msg.homePage.newHere; },
+  get openGuide() { return msg.homePage.openTheGuide; },
+  get continue() { return msg.homePage.continueWhereYouLeft; },
+  get all() { return msg.homePage.allProjects; },
+  get how() { return msg.homePage.howItWorks; },
+  get howNote() { return msg.homePage.fourStepsOneAfter; },
+  get nodes() { return msg.homePage.nodes; },
+  get uses() { return msg.homePage.whatPeopleUseIt; },
+  get kinds() { return msg.homePage.theThreeKindsOf; },
+  get examples() { return msg.homePage.startFromAnExample; },
+  get examplesNote() { return msg.homePage.finishedWorkflowsOpenOne; },
+  get yours() { return msg.homePage.makeItYours; },
+  get yoursNote() { return msg.homePage.themeLightOrDark; },
 };
-const FACTS: [IconName, string][] = [
-  ["shield", "Your data stays here"],
-  ["account", "No account needed"],
-  ["computer", "CPU or NVIDIA GPU"],
+const FACTS = (): [IconName, string][] => [
+  ["shield", msg.homePage.yourDataStaysHere],
+  ["account", msg.homePage.noAccountNeeded],
+  ["computer", msg.homePage.cpuOrNvidiaGpu],
 ];
 type Row = { icon: IconName; title: string; text: string };
 const STEPS: (Row & { nodes: string })[] = [
-  { icon: "data", title: "Load data", text: "A table (CSV) or a folder of images. Iris and Fashion-MNIST come built in.", nodes: "Data Loader" },
-  { icon: "prepare", title: "Prepare it", text: "Split into training and test rows, scale numbers, turn images into features.", nodes: "Train Test Split, Standard Scaler" },
-  { icon: "target", title: "Train and measure", text: "Pick a model or build a neural network, train it, and see the score.", nodes: "Model Fitter, Model Evaluator" },
-  { icon: "publish", title: "Use it", text: "Publish an inference flow: other programs send rows or images and get answers.", nodes: "Request, Response" },
+  { icon: "data", get title() { return msg.homePage.loadData; }, get text() { return msg.homePage.aTableCsvOr; }, get nodes() { return msg.homePage.dataLoader; } },
+  { icon: "prepare", get title() { return msg.homePage.prepareIt; }, get text() { return msg.homePage.splitIntoTrainingAnd; }, get nodes() { return msg.homePage.trainTestSplitStandard; } },
+  { icon: "target", get title() { return msg.homePage.trainAndMeasure; }, get text() { return msg.homePage.pickAModelOr; }, get nodes() { return msg.homePage.modelFitterModelEvaluator; } },
+  { icon: "publish", get title() { return msg.homePage.useIt; }, get text() { return msg.homePage.publishAnInferenceFlow; }, get nodes() { return msg.homePage.requestResponse; } },
 ];
 const USES: Row[] = [
-  { icon: "grid", title: "Classify rows of a table", text: "Flowers, customers, sensor readings: any CSV with a column to predict." },
-  { icon: "blocks", title: "Recognise images", text: "Photos in one folder per class, which a network learns." },
-  { icon: "chart", title: "Compare models side by side", text: "Train two or three models on the same split and read their scores." },
-  { icon: "publish", title: "Give a model to another program", text: "Publish it, then call it with curl, Python or PowerShell." },
+  { icon: "grid", get title() { return msg.homePage.classifyRowsOfA; }, get text() { return msg.homePage.flowersCustomersSensorReadings; } },
+  { icon: "blocks", get title() { return msg.homePage.recogniseImages; }, get text() { return msg.homePage.photosInOneFolder; } },
+  { icon: "chart", get title() { return msg.homePage.compareModelsSideBy; }, get text() { return msg.homePage.trainTwoOrThree; } },
+  { icon: "publish", get title() { return msg.homePage.giveAModelTo; }, get text() { return msg.homePage.publishItThenCall; } },
 ];
 const KINDS: (Row & { to: string })[] = [
-  { to: "/projects", icon: "projects", title: "Projects", text: "Your workflows. A project can hold several, in tabs." },
-  { to: "/subflows", icon: "subflows", title: "Subflows", text: "A group of nodes you publish once and reuse in any project, with versions." },
-  { to: "/inference", icon: "inference", title: "Inference flows", text: "Answer other programs with a trained model, at an address with a key." },
+  { to: "/projects", icon: "projects", get title() { return msg.homePage.projects; }, get text() { return msg.homePage.yourWorkflowsAProject; } },
+  { to: "/subflows", icon: "subflows", get title() { return msg.homePage.subflows; }, get text() { return msg.homePage.aGroupOfNodes; } },
+  { to: "/inference", icon: "inference", get title() { return msg.homePage.inferenceFlows; }, get text() { return msg.homePage.answerOtherProgramsWith; } },
 ];
-const CHIPS: Record<ExampleName, [IconName, string][]> = {
-  iris: [["grid", "Table"], ["history", "Seconds"]],
-  fashion: [["data", "Photos"], ["layers", "Network"]],
-  garbage: [["upload", "Needs a zip"], ["chart", "3 models"]],
-};
+const CHIPS = (): Record<ExampleName, [IconName, string][]> => ({
+  iris: [["grid", msg.homePage.table], ["history", msg.homePage.seconds]],
+  fashion: [["data", msg.homePage.photos], ["layers", msg.homePage.network]],
+  garbage: [["upload", msg.homePage.needsAZip], ["chart", msg.homePage.n3Models]],
+});
 
 /** An old link to the list, which was at "/", with its filters. */
 export function oldListLink(search: string) {
@@ -134,7 +135,7 @@ function Welcome() {
                 </Link>
               </div>
               <ul className="facts">
-                {FACTS.map(([icon, fact]) => <li key={fact}><Icon name={icon} />{fact}</li>)}
+                {FACTS().map(([icon, fact]) => <li key={fact}><Icon name={icon} />{fact}</li>)}
               </ul>
             </div>
             <Diagram />
@@ -169,7 +170,7 @@ function Welcome() {
                         {p.description && <span dir="auto">{p.description}</span>}
                       </span>
                       {own && <StatusChip nodes={own} />}
-                      <small>{count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}created {timeAgo(p.created_at)}</small>
+                      <small>{count === undefined ? "" : `${msg.amount.node(count)}, `}{msg.homePage.created(timeAgo(p.created_at))}</small>
                       <Icon name="next" />
                     </Link>
                   </li>
@@ -231,7 +232,7 @@ function Welcome() {
                   <strong><Icon name="sparkle" />{title}</strong>
                   <span>{about}</span>
                   <span className="card-chips">
-                    {CHIPS[name].map(([icon, chip]) => <span key={chip} className="chip data"><Icon name={icon} />{chip}</span>)}
+                    {CHIPS()[name].map(([icon, chip]) => <span key={chip} className="chip data"><Icon name={icon} />{chip}</span>)}
                   </span>
                 </button>
               </li>

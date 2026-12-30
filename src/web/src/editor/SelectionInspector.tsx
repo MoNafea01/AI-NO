@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -24,35 +25,35 @@ export function SelectionInspector(props: {
   const hasSubflow = nodes.some(isSubflow);
 
   return (
-    <aside className="inspector" aria-label="Selected nodes">
+    <aside className="inspector" aria-label={msg.selectionInspector.selectedNodes}>
       <header>
-        <h2>{nodes.length} nodes selected</h2>
+        <h2>{msg.selectionInspector.nodesSelected(nodes.length)}</h2>
         <p dir="auto">{nodes.map(nodeTitle).join(", ")}</p>
       </header>
       {!props.inSubflow && (
         <section>
           <button className="button primary" disabled={store.running || hasSubflow} onClick={() => setSaving(true)}>
             <Icon name="subflows" />
-            Save as subflow
+            {msg.selectionInspector.saveAsSubflow}
           </button>
           <p className="hint after-button">
             {hasSubflow
-              ? "A subflow can't be put in another subflow yet. Leave it out of the selection."
-              : "One node that does what these do, to use in any workflow."}
+              ? msg.selectionInspector.aSubflowCantBe
+              : msg.selectionInspector.oneNodeThatDoes}
           </p>
         </section>
       )}
       <footer>
         <button className="button quiet danger-text" disabled={nodes.some((n) => store.locked.has(n.id))} onClick={() => store.remove(nodes.map((n) => n.id))}>
           <Icon name="trash" />
-          Delete {nodes.length} nodes
+          {msg.selectionInspector.deleteNodes(nodes.length)}
         </button>
       </footer>
 
       {saving && (
         <FormDialog
-          title="Save as subflow"
-          submit="Save subflow"
+          title={msg.selectionInspector.saveAsSubflow}
+          submit={msg.selectionInspector.saveSubflow}
           onClose={() => setSaving(false)}
           onSubmit={async (values) => {
             await store.settled();
@@ -67,19 +68,19 @@ export function SelectionInspector(props: {
               await store.reload();
               setTimeout(() => props.onShow(subflow.node_id!), 100); // once its card is there
             }
-            toast(`Saved ${subflow.name}. It is under Subflows in the Saved tab`);
+            toast(msg.selectionInspector.savedItIsUnder(subflow.name));
           }}
         >
           <ProjectFields />
           <label className="field check">
             <input type="checkbox" name="replace" defaultChecked />
             <span>
-              Use it here in place of these nodes
-              <small>Otherwise they stay as they are, and the subflow is only saved.</small>
+              {msg.selectionInspector.useItHereIn}
+              <small>{msg.selectionInspector.otherwiseTheyStayAs}</small>
             </span>
           </label>
           <FuturePortList ids={nodes.map((n) => n.id)} store={store} />
-          <p className="hint">What the nodes computed is used again in the next run.</p>
+          <p className="hint">{msg.selectionInspector.whatTheNodesComputed}</p>
         </FormDialog>
       )}
     </aside>
@@ -105,24 +106,24 @@ function FuturePortList({ ids, store }: { ids: string[]; store: WorkflowStore })
       </p>
     );
   }
-  if (!data) return <p className="hint">Checking its inputs and outputs…</p>;
+  if (!data) return <p className="hint">{msg.selectionInspector.checkingItsInputsAnd}</p>;
   return (
     <div className="future-ports">
-      <h3>Inputs</h3>
-      {!data.inputs.length && <p className="hint">None: these nodes take nothing from outside.</p>}
+      <h3>{msg.selectionInspector.inputs}</h3>
+      {!data.inputs.length && <p className="hint">{msg.selectionInspector.noneTheseNodesTake}</p>}
       <ul>
         {data.inputs.map((p) => (
           <li key={p.name}>
             <bdi>{p.name}</bdi>
             {p.source && (
               <small>
-                from <bdi>{p.source}</bdi>
+                {msg.selectionInspector.from} <bdi>{p.source}</bdi>
               </small>
             )}
           </li>
         ))}
       </ul>
-      <h3>Outputs</h3>
+      <h3>{msg.selectionInspector.outputs}</h3>
       <ul>
         {data.outputs.map((p) => (
           <li key={p.name}>
@@ -130,11 +131,11 @@ function FuturePortList({ ids, store }: { ids: string[]; store: WorkflowStore })
             <small>
               {p.used_by.length ? (
                 <>
-                  used by <bdi>{p.used_by.join(", ")}</bdi>
+                  {msg.selectionInspector.usedBy} <bdi>{p.used_by.join(", ")}</bdi>
                 </>
               ) : (
                 <>
-                  result of <bdi>{p.source}</bdi>
+                  {msg.selectionInspector.resultOf} <bdi>{p.source}</bdi>
                 </>
               )}
             </small>
@@ -142,7 +143,7 @@ function FuturePortList({ ids, store }: { ids: string[]; store: WorkflowStore })
         ))}
       </ul>
       {data.outputs.some((p) => p.used_by.length) && (
-        <p className="hint">An output that a node outside uses goes away if you select that node too.</p>
+        <p className="hint">{msg.selectionInspector.anOutputThatA}</p>
       )}
     </div>
   );

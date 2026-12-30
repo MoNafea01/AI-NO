@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
@@ -8,11 +9,11 @@ import { answersOf, changesOf, countText, furthest, PERIODS, shareIn, shareText,
 import { errorText } from "../ui";
 
 const ERRORS: Record<string, string> = {
-  wrong: "The request was wrong, such as a missing column or a file that is not an image",
-  key: "The key was wrong",
-  stopped: "The endpoint was stopped",
-  unavailable: "The model was still loading, or did not answer",
-  other: "Something else went wrong",
+  get wrong() { return msg.monitoring.theRequestWasWrong; },
+  get key() { return msg.monitoring.theKeyWasWrong; },
+  get stopped() { return msg.monitoring.theEndpointWasStopped; },
+  get unavailable() { return msg.monitoring.theModelWasStill; },
+  get other() { return msg.monitoring.somethingElseWentWrong; },
 };
 
 const percent = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
@@ -32,8 +33,8 @@ export function MonitoringPage({ id }: { id: string }) {
     <main className="endpoint monitoring">
       <div>
         <header>
-          <h2>Monitoring</h2>
-          <div className="periods" role="group" aria-label="Period">
+          <h2>{msg.monitoring.monitoring}</h2>
+          <div className="periods" role="group" aria-label={msg.monitoring.period}>
             {PERIODS.map((p) => (
               <button key={p.hours} aria-pressed={p.hours === hours} onClick={() => setHours(p.hours)}>
                 {p.name}
@@ -46,11 +47,11 @@ export function MonitoringPage({ id }: { id: string }) {
             {errorText(error)}
           </p>
         )}
-        {!data && !error && <p className="hint" role="status">Loading this period?</p>}
+        {!data && !error && <p className="hint" role="status">{msg.monitoring.loadingThisPeriod}</p>}
         {endpoint.error && <p className="error" role="alert">{errorText(endpoint.error)}</p>}
         {data && endpoint.data !== undefined && !data.total.requests && (
           <section>
-            <p>{endpoint.data === null ? <>This flow has not been published. <Link to="?tab=endpoint">Open endpoint settings</Link> to publish it.</> : "No program asked this flow in this time."}</p>
+            <p>{endpoint.data === null ? <>{msg.monitoring.thisFlowHasNot} <Link to="?tab=endpoint">{msg.monitoring.openEndpointSettings}</Link> {msg.monitoring.toPublishIt}</> : msg.monitoring.noProgramAskedThis}</p>
           </section>
         )}
         {data && data.total.requests > 0 && (
@@ -60,7 +61,7 @@ export function MonitoringPage({ id }: { id: string }) {
           </>
         )}
         <p className="hint">
-          Requests of programs, not what you try here. AI-NO keeps only these numbers, for 90 days, and never what was sent.
+          {msg.monitoring.requestsOfProgramsNot}
         </p>
       </div>
     </main>
@@ -69,10 +70,10 @@ export function MonitoringPage({ id }: { id: string }) {
 
 function Tiles({ total }: { total: Counts }) {
   const tiles: [string, string, string][] = [
-    ["Requests", countText(total.requests), total.rows === 1 ? "1 answer" : `${countText(total.rows)} answers`],
-    ["Failed", countText(total.failed), `${shareText(total.failed, total.requests)} of the requests`],
-    ["Usual time", total.usual_ms === null ? "?" : `${total.usual_ms} ms`, "Half are faster"],
-    ["Slowest 5%", total.slow_ms === null ? "?" : `${total.slow_ms} ms`, "They take this long or more"],
+    [msg.monitoring.requests, countText(total.requests), total.rows === 1 ? msg.monitoring.n1Answer : msg.monitoring.answers(countText(total.rows))],
+    [msg.monitoring.failed, countText(total.failed), msg.monitoring.ofTheRequests(shareText(total.failed, total.requests))],
+    [msg.monitoring.usualTime, total.usual_ms === null ? "?" : msg.monitoring.ms(total.usual_ms), msg.monitoring.halfAreFaster],
+    [msg.monitoring.slowest5, total.slow_ms === null ? "?" : msg.monitoring.ms(total.slow_ms), msg.monitoring.theyTakeThisLong],
   ];
   return (
     <dl className="scores">
@@ -99,7 +100,7 @@ function Charts({ data }: { data: Monitoring }) {
   return (
     <div className="charts">
       <section className="wide">
-        <h2>Requests</h2>
+        <h2>{msg.monitoring.requests}</h2>
         <Chart bars={bars} step={step} value={(b) => b.requests} failed={(b) => b.failed} text={countText} name="Requests" />
         {errors.length > 0 && (
           <ul className="error-kinds">
@@ -113,26 +114,25 @@ function Charts({ data }: { data: Monitoring }) {
       </section>
       {total.usual_ms !== null && (
         <section>
-          <h2>Time to answer</h2>
-          <Chart line bars={bars} step={step} value={(b) => b.usual_ms} second={["Slowest 5%", (b) => b.slow_ms]} text={timeText} name="Usual time" />
+          <h2>{msg.monitoring.timeToAnswer}</h2>
+          <Chart line bars={bars} step={step} value={(b) => b.usual_ms} second={[msg.monitoring.slowest5, (b) => b.slow_ms]} text={timeText} name="Usual time" />
         </section>
       )}
       {answers.length > 0 && (
         <section>
-          <h2>Answers</h2>
+          <h2>{msg.monitoring.answers2}</h2>
           {far ? (
             <p className="far">
-              <strong dir="auto">{far.name}</strong> is {percent(far.now)} of the answers, and was {percent(far.then)} of the training data. What programs send may
-              be different from what the model learned.
+              <strong dir="auto">{far.name}</strong> {msg.monitoring.isOfTheAnswers(percent(far.now), percent(far.then))}
             </p>
           ) : (
-            <p className="hint">The part that each answer has, over time. If it changes much, what programs send may have changed.</p>
+            <p className="hint">{msg.monitoring.thePartThatEach}</p>
           )}
           {trained ? (
-            <p className="hint"><i className="key-trained" /> Its part of the training data</p>
+            <p className="hint"><i className="key-trained" /> {msg.monitoring.itsPartOfThe}</p>
           ) : (
             <p className="hint">
-              AI-NO does not know what was in the training of a version that answered here. For the next ones, update the flow from its training and publish it.
+              {msg.monitoring.aiNoDoesNot}
             </p>
           )}
           <ul className="answer-shares">
@@ -142,7 +142,7 @@ function Charts({ data }: { data: Monitoring }) {
                   <strong dir="auto">{a.label}</strong>
                   <span>
                     {shareText(a.rows, rows)}
-                    {trained && <small> training {percent(learned(a.names)!)}</small>}
+                    {trained && <small> {msg.monitoring.training(percent(learned(a.names)!))}</small>}
                   </span>
                 </div>
                 <Chart small bars={bars} step={step} value={(b) => shareIn(b, a.names)} text={percent} name={a.label} most={largest} mark={learned(a.names)} />
@@ -153,26 +153,26 @@ function Charts({ data }: { data: Monitoring }) {
       )}
       {total.mean !== null && (
         <section>
-          <h2>Answers</h2>
+          <h2>{msg.monitoring.answers2}</h2>
           <p>
-            {formatValue(total.mean)} on average, from {formatValue(total.least)} to {formatValue(total.most)}
-            {trained?.mean != null && <>. The average in the training data was {formatValue(trained.mean)}</>}
+            {msg.monitoring.onAverageFromTo(formatValue(total.mean), formatValue(total.least), formatValue(total.most))}
+            {trained?.mean != null && <>{msg.monitoring.theAverageInThe(formatValue(trained.mean))}</>}
           </p>
           <Chart line bars={bars} step={step} value={(b) => b.mean} text={formatValue} name="Average answer" />
         </section>
       )}
       {total.sure !== null && (
         <section>
-          <h2>How sure the model is</h2>
-          <p className="hint">The probability of the answer it gave, on average: {percent(total.sure)}.</p>
+          <h2>{msg.monitoring.howSureTheModel}</h2>
+          <p className="hint">{msg.monitoring.theProbabilityOfThe(percent(total.sure))}</p>
           <Chart line bars={bars} step={step} value={(b) => b.sure} text={percent} name="How sure" most={1} />
         </section>
       )}
       {versions.length > 0 && (
         <section>
-          <h2>Versions</h2>
+          <h2>{msg.monitoring.versions}</h2>
           <Table
-            head={["Version", "Answered", "Usual time", "Slowest 5%", ...(total.sure === null ? [] : ["How sure"])]}
+            head={[msg.monitoring.version, msg.monitoring.answered, msg.monitoring.usualTime, msg.monitoring.slowest5, ...(total.sure === null ? [] : [msg.monitoring.howSure])]}
             rows={versions.map((v) => [
               String(v.number),
               countText(v.requests),
@@ -185,9 +185,9 @@ function Charts({ data }: { data: Monitoring }) {
       )}
       <section className="wide">
         <details>
-          <summary>Show the numbers as a table</summary>
+          <summary>{msg.monitoring.showTheNumbersAs}</summary>
           <Table
-            head={["From", "Requests", "Failed", "Usual time", ...(total.sure === null ? [] : ["How sure"]), ...answers.map((a) => a.label)]}
+            head={[msg.monitoring.from, msg.monitoring.requests, msg.monitoring.failed, msg.monitoring.usualTime, ...(total.sure === null ? [] : [msg.monitoring.howSure]), ...answers.map((a) => a.label)]}
             rows={bars.filter((b) => b.requests).map((b) => [
               whenText(b.start, step),
               countText(b.requests),
@@ -223,7 +223,7 @@ function Line({ values, place, className }: { values: (number | null)[]; place: 
   const known = (i: number) => (values[i] ?? null) !== null;
   return (
     <>
-      <svg className={className} viewBox={`0 0 ${values.length} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <svg className={className} viewBox={`0 0 ${values.length} 100`} preserveAspectRatio={msg.monitoring.none} aria-hidden="true">
         <path d={values.map((v, i) => (v === null ? "" : `${known(i - 1) ? "L" : "M"}${i + 0.5} ${100 - place(v)}`)).join("")} />
       </svg>
       {values.map((v, i) => // one alone would not be seen
@@ -275,11 +275,11 @@ function Chart(props: {
     </span>
   );
   return (
-    <figure className={small ? "chart small" : "chart"} role="img" aria-label={`${name} over time. The numbers are in the table below.`}>
+    <figure className={small ? "chart small" : "chart"} role="img" aria-label={msg.monitoring.overTimeTheNumbers(name)}>
       {anyFailed && (
         <figcaption>
-          <span><i /> Answered</span>
-          <span><i className="failed" /> Failed</span>
+          <span><i /> {msg.monitoring.answered}</span>
+          <span><i className="failed" /> {msg.monitoring.failed}</span>
         </figcaption>
       )}
       {second && (
@@ -312,10 +312,10 @@ function Chart(props: {
         {tip && (
           <div className="chart-tip" style={at! < middle ? { left: `${((at! + 1) / bars.length) * 100}%` } : { right: `${(1 - at! / bars.length) * 100}%` }}>
             <strong>{whenText(tip.start, step)}</strong>
-            {values[at!] === null ? <span>No answers</span> : line(name, text(values[at!]!), second && "key")}
+            {values[at!] === null ? <span>{msg.monitoring.noAnswers}</span> : line(name, text(values[at!]!), second && "key")}
             {second && others[at!] != null && line(second[0], text(others[at!]!), "key second")}
-            {anyFailed && line("Failed", text(failed(tip)), "failed")}
-            {tip.versions.length > 0 && <span>Version {tip.versions.join(" and ")}</span>}
+            {anyFailed && line(msg.monitoring.failed, text(failed(tip)), "failed")}
+            {tip.versions.length > 0 && <span>{msg.monitoring.version2(tip.versions.join(" and "))}</span>}
           </div>
         )}
       </div>

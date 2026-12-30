@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { type Folder, type Level, type PortDef } from "../api";
@@ -16,7 +17,7 @@ export function folderReady(input: string, here: Folder | undefined, loaded: Fol
 }
 
 export function savedResultLabel(pending: boolean, failed: boolean) {
-  return pending ? "Loading saved results..." : failed ? "Could not load saved results" : "Saved result unavailable";
+  return pending ? msg.places.loadingSavedResults : failed ? msg.places.couldNotLoadSaved : msg.places.savedResultUnavailable;
 }
 
 /** Where a Saver writes. On a server there is one place, so there is nothing to choose. */
@@ -26,24 +27,24 @@ export function SavePlace({ value, onChange }: { value: string; onChange: (value
   if (!isLocal) {
     return (
       <p className="hint field">
-        Listed in the Saved tab, where you can download it.
+        {msg.places.listedInTheSaved}
       </p>
     );
   }
   return (
     <div className="field">
-      Save in
+      {msg.places.saveIn}
       <div className="place">
-        <input key={value} aria-label="Folder to save in" dir="ltr" defaultValue={value} placeholder="With AI-NO's own files"
+        <input key={value} aria-label={msg.places.folderToSaveIn} dir="ltr" defaultValue={value} placeholder={msg.places.withAiNosOwn}
           onBlur={(e) => e.target.value.trim() !== value && onChange(e.target.value.trim())}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
         <button type="button" className="button" onClick={() => setBrowsing(true)}>
-          Browse…
+          {msg.places.browse}
         </button>
       </div>
       <small>
-        {isFullPath(value) ? "A folder on this computer" : "Choose a folder on this computer, or leave empty"}
+        {isFullPath(value) ? msg.places.aFolderOnThis : msg.places.chooseAFolderOn}
       </small>
       {browsing && (
         <FolderDialog start={isFullPath(value) ? value : ""} onPick={onChange} onClose={() => setBrowsing(false)} />
@@ -88,10 +89,10 @@ export function SavedPicker(props: {
   const changed = chosen && chosen.id === value && keys(chosen.outputs ?? []) !== keys(props.outputs);
   return (
     <div className="field">
-      Saved result
+      {msg.places.savedResult}
       <div className="place">
-        <select aria-label="Saved result" value={chosen?.id ?? value} onChange={(e) => choose(e.target.value)}>
-          <option value="">Choose…</option>
+        <select aria-label={msg.places.savedResult} value={chosen?.id ?? value} onChange={(e) => choose(e.target.value)}>
+          <option value="">{msg.places.choose}</option>
           {value && !chosen && <option value={value}>{isPath ? baseName(value) : savedLabel}</option>}
           {(Object.keys(LEVELS) as Level[]).map((level) => {
             const here = items.filter((s) => s.level === level);
@@ -100,7 +101,7 @@ export function SavedPicker(props: {
                 {here.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
-                    {s.updates && " (updates on every run)"}
+                    {s.updates && msg.places.updatesOnEveryRun}
                   </option>
                 ))}
               </optgroup>
@@ -109,17 +110,17 @@ export function SavedPicker(props: {
         </select>
         {isLocal && (
           <button type="button" className="button" onClick={() => setBrowsing(true)}>
-            Browse…
+            {msg.places.browse}
           </button>
         )}
       </div>
       {saved.isError && <small className="error" role="alert">{errorText(saved.error)}</small>}
-      <small className="saved-to">{isPath ? value : value ? chosen?.description : "Saved results of this workflow, its project and all your projects"}</small>
+      <small className="saved-to">{isPath ? value : value ? chosen?.description : msg.places.savedResultsOfThis}</small>
       {changed && (
         <small>
-          It was saved again with other outputs.{" "}
+          {msg.places.itWasSavedAgain}{" "}
           <button type="button" className="link" onClick={() => choose(chosen.id)}>
-            Show them
+            {msg.places.showThem}
           </button>
         </small>
       )}
@@ -164,9 +165,9 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
 
   return (
     <dialog ref={ref} className="dialog folders" aria-labelledby={titleId} onClose={props.onClose}>
-      <h2 id={titleId}>{props.file ? "Choose a saved file" : "Choose a folder"}</h2>
+      <h2 id={titleId}>{props.file ? msg.places.chooseASavedFile : msg.places.chooseAFolder}</h2>
       <input
-        aria-label="Path"
+        aria-label={msg.places.path}
         dir="ltr"
         value={input}
         onChange={(e) => setInput(e.target.value)}
@@ -175,7 +176,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
       <div className="folder-places">
         {(here?.places ?? [""]).map((place, i) => (
           <button type="button" className="button" key={place} onClick={() => navigate(place)}>
-            {i === 0 ? "Home" : place}
+            {i === 0 ? msg.places.home : place}
           </button>
         ))}
       </div>
@@ -190,7 +191,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M10 16V4M5 9l5-5 5 5" />
             </svg>
-            Up one folder
+            {msg.places.upOneFolder}
           </button>
         )}
         {here?.folders.map((name) => (
@@ -209,11 +210,11 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
             <strong dir="auto">{name}</strong>
           </button>
         ))}
-        {props.file && here && !here.files.length && <p className="hint">No saved files ({SAVED_FILES.map((f) => `.${f}`).join(", ")}) in this folder. A dataset, such as images in a folder for each class, goes in a Data Loader.</p>}
+        {props.file && here && !here.files.length && <p className="hint">{msg.places.noSavedFilesIn(SAVED_FILES.map((f) => `.${f}`).join(", "))}</p>}
       </div>
       <div className="dialog-actions">
         <button type="button" className="button quiet" onClick={props.onClose}>
-          Cancel
+          {msg.places.cancel}
         </button>
         {!props.file && (
           <button
@@ -222,7 +223,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
             disabled={!ready}
             onClick={() => { if (ready) pick(here!.path); }}
           >
-            Save here
+            {msg.places.saveHere}
           </button>
         )}
       </div>

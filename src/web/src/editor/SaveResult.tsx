@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { Icon } from "../icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { LevelField, NameField } from "./Saved";
 function OutputField({ ports, all }: { ports: Port[]; all?: string }) {
   return (
     <label className="field">
-      Output
+      {msg.saveResult.output}
       <select name="port">
         {all && <option value="">{all}</option>}
         {ports.map((p) => (
@@ -49,17 +50,17 @@ export function DownloadResult({ nodeId, title, ports, place }: { nodeId: string
     <>
       <button className="button quiet" disabled={busy} onClick={() => (ports.length > 1 ? setChoosing(true) : void now())}>
         <Icon name="download" />
-        {busy ? "Preparing…" : "Download"}
+        {busy ? msg.saveResult.preparing : msg.saveResult.download}
       </button>
       {choosing && (
         <FormDialog
-          title="Download result"
-          submit="Download"
+          title={msg.saveResult.downloadResult}
+          submit={msg.saveResult.download}
           onClose={() => setChoosing(false)}
           onSubmit={({ port = "" }) => download(port)}
         >
-          <OutputField ports={ports} all="All outputs (.zip)" />
-          <p className="hint">Tables are .csv files, networks .pth, images .npz, scores .json, and other models .joblib.</p>
+          <OutputField ports={ports} all={msg.saveResult.allOutputsZip} />
+          <p className="hint">{msg.saveResult.tablesAreCsvFiles}</p>
         </FormDialog>
       )}
     </>
@@ -86,8 +87,8 @@ export function SaveResult(props: {
   const replace = taken === wanted;
   return (
     <FormDialog
-      title="Save result"
-      submit={replace ? "Replace" : "Save"}
+      title={msg.saveResult.saveResult}
+      submit={replace ? msg.saveResult.replace : msg.saveResult.save}
       onClose={props.onClose}
       onSubmit={async ({ description = "", port = "" }) => {
         try {
@@ -102,16 +103,15 @@ export function SaveResult(props: {
           throw e;
         }
         await queryClient.invalidateQueries({ queryKey: ["saved"] });
-        toast(`${replace ? "Replaced" : "Saved"} ${name.trim()}. Find it under Saved.`);
+        toast(msg.saveResult.findItUnderSaved(replace ? msg.saveResult.replaced : msg.saveResult.saved, name.trim()));
       }}
     >
-      <p>Keeps what this node gave in its last run, so you can use it again without running it. The node itself and the
-        nodes before it are not saved.</p>
+      <p>{msg.saveResult.keepsWhatThisNode}</p>
       <NameField value={name} onChange={setName} />
-      {ports.length > 1 && <OutputField ports={ports} all="All outputs" />}
+      {ports.length > 1 && <OutputField ports={ports} all={msg.saveResult.allOutputs} />}
       <LevelField value={level} onChange={setLevel} />
       <label className="field">
-        Description <small>Optional</small>
+        {msg.saveResult.description} <small>{msg.saveResult.optional}</small>
         <textarea name="description" dir="auto" rows={2} />
       </label>
     </FormDialog>

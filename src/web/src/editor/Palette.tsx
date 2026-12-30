@@ -1,3 +1,5 @@
+import { componentName, componentText } from "../i18n/nodes";
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useRef, useState } from "react";
 import { useAccount } from "../App";
@@ -11,23 +13,23 @@ import { TrainedTab } from "./InferenceNodes";
 import { RemoveDialog } from "./Remove";
 import { SavedTab } from "./Saved";
 
-const SECTIONS = new Map([
-  ["subflow", "Inputs and outputs"],
-  ["inference", "Request and response"],
-  ["inputs", "Load data"],
-  ["preprocessors", "Prepare data"],
-  ["core", "Train and measure"],
-  ["models", "Models"],
-  ["networks", "Neural networks"],
-  ["custom", "Split and join"],
-  ["outputs", "Save"],
+const SECTIONS = () => new Map([
+  ["subflow", msg.palette.inputsAndOutputs],
+  ["inference", msg.palette.requestAndResponse],
+  ["inputs", msg.palette.loadData],
+  ["preprocessors", msg.palette.prepareData],
+  ["core", msg.palette.trainAndMeasure],
+  ["models", msg.palette.models],
+  ["networks", msg.palette.neuralNetworks],
+  ["custom", msg.palette.splitAndJoin],
+  ["outputs", msg.palette.save],
 ]);
 /** Long sections start closed. */
 const CLOSED = ["models", "networks", "preprocessors"];
 
 
-const TABS = { nodes: "Nodes", files: "Data", saved: "Saved", trained: "Trained" } as const;
-const TAB_ICONS = { Nodes: "blocks", Data: "data", Saved: "saved", Trained: "trained" } as const;
+const TABS = { get nodes() { return msg.palette.nodes; }, get files() { return msg.palette.data; }, get saved() { return msg.palette.saved; }, get trained() { return msg.palette.trained; } } as const;
+const TAB_ICONS = { nodes: "blocks", files: "data", saved: "saved", trained: "trained" } as const;
 const TABS_OF: Record<Project["kind"], (keyof typeof TABS)[]> = {
   project: ["nodes", "files", "saved"],
   subflow: ["nodes", "files", "saved"],
@@ -52,7 +54,7 @@ export function Palette(props: {
   return (
     <aside
       className="palette"
-      aria-label="Add to the workflow"
+      aria-label={msg.palette.addToTheWorkflow}
       onDragStart={(e) => {
         const text = e.dataTransfer.getData(DRAG_TYPE);
         const item: NewNode | null = text ? JSON.parse(text) : null;
@@ -61,13 +63,13 @@ export function Palette(props: {
       }}
       onDragEnd={() => setMoving(null)}
     >
-      <Tabs label="Add to the workflow" icons={TAB_ICONS} items={TABS_OF[props.kind].map((t) => TABS[t])}
+      <Tabs label={msg.palette.addToTheWorkflow} icons={Object.fromEntries(TABS_OF[props.kind].map((t) => [TABS[t], TAB_ICONS[t]]))} items={TABS_OF[props.kind].map((t) => TABS[t])}
         value={TABS[tab]} onChange={(label) => setTab(TABS_OF[props.kind].find((t) => TABS[t] === label)!)}>
       {tab === "nodes" && (
         <Nodes
           components={props.components.filter((c) => fits(props.kind, c))}
           // They are what is used here, not something among others.
-          titles={props.kind === "inference" ? { core: "Use what was trained", networks: "Neural networks" } : {}}
+          titles={props.kind === "inference" ? { core: msg.palette.useWhatWasTrained, networks: msg.palette.neuralNetworks } : {}}
           onAdd={props.onAdd}
         />
       )}
@@ -112,7 +114,7 @@ function Bin({ onDrop }: { onDrop: () => void }) {
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" />
       </svg>
-      Drop here to delete
+      {msg.palette.dropHereToDelete}
     </div>
   );
 }
@@ -127,11 +129,11 @@ function Nodes({ components, titles, onAdd }: {
   const found = components
     .filter((c) => {
       const text =
-        `${c.displayed_name} ${c.name} ${c.category_name} ${familyName(c.family)} ${c.description}`.toLowerCase();
+        `${c.displayed_name} ${componentName(c)} ${componentText(c)} ${c.name} ${c.category_name} ${familyName(c.family)} ${c.description}`.toLowerCase();
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => a.order - b.order);
-  const sections = new Set([...SECTIONS.keys(), ...components.map((c) => c.category_name)]);
+  const sections = new Set([...SECTIONS().keys(), ...components.map((c) => c.category_name)]);
 
   return (
     <div className="palette-body">
@@ -139,13 +141,13 @@ function Nodes({ components, titles, onAdd }: {
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="m12 12 4 4" /></svg>
       <input
         type="search"
-        placeholder="Search nodes"
-        aria-label="Search nodes"
+        placeholder={msg.palette.searchNodes}
+        aria-label={msg.palette.searchNodes}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
       </div>
-      {!found.length && <p className="hint">No node matches “{search}”.</p>}
+      {!found.length && <p className="hint">{msg.palette.noNodeMatches(search)}</p>}
       {[...sections].map((section) => {
         const items = found.filter((c) => c.category_name === section);
         if (!items.length) return null;
@@ -154,20 +156,20 @@ function Nodes({ components, titles, onAdd }: {
         return (
           <details key={`${section}${searching}`} open={searching || section in titles || !CLOSED.includes(section)}>
             <summary>
-              {titles[section] ?? SECTIONS.get(section) ?? portLabel(section)} <small>{items.length}</small>
+              {titles[section] ?? SECTIONS().get(section) ?? portLabel(section)} <small>{items.length}</small>
             </summary>
             {familyGroups(section, items).map(({ family, items: members }) => {
               const buttons = members.map((c) => (
                 <button
                   key={c.name}
                   className={`palette-item ${mainOutput(c)}`}
-                  title={c.description}
+                  title={componentText(c)}
                   onClick={() => onAdd({ kind: "component", name: c.name })}
                   {...dragged({ kind: "component", name: c.name })}
                 >
-                  {c.name === "node_loader" ? "Load saved result" : c.displayed_name}
-                  {c.name === "data_loader" && <small>Built-in data or a file</small>}
-                  {c.name === "node_loader" && <small>A previously saved result</small>}
+                  {c.name === "node_loader" ? msg.palette.loadSavedResult : componentName(c)}
+                  {c.name === "data_loader" && <small>{msg.palette.builtInDataOr}</small>}
+                  {c.name === "node_loader" && <small>{msg.palette.aPreviouslySavedResult}</small>}
                 </button>
               ));
               if (family === null) return buttons;
@@ -216,7 +218,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
   if (!canUpload) {
     return (
       <div className="palette-body">
-        <p className="hint">This server keeps no data files. Add yours in AI-NO on your computer.</p>
+        <p className="hint">{msg.palette.thisServerKeepsNo}</p>
       </div>
     );
   }
@@ -224,7 +226,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
     <div
       className={`palette-body${over ? " drop-here" : ""}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (!e.dataTransfer.types.includes(msg.palette.files)) return;
         e.preventDefault();
         setOver(true);
       }}
@@ -238,7 +240,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
     >
       <button className="button" disabled={busy} onClick={() => input.current?.click()}>
         <Icon name="upload" />
-        {busy ? "Uploading…" : "Upload a file"}
+        {busy ? msg.palette.uploading : msg.palette.uploadAFile}
       </button>
       <input
         ref={input}
@@ -252,38 +254,37 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
         }}
       />
       <p className="hint">
-        CSV, TSV or Excel, with column names in the first row. The last column is what the model
-        learns to predict.
+        {msg.palette.csvTsvOrExcel}
       </p>
-      <p className="hint">For images, a zip file with one folder per class.</p>
+      <p className="hint">{msg.palette.forImagesAZip}</p>
       {files.error && <p className="error">{errorText(files.error)}</p>}
       {files.data?.map((f) => (
         <div className="palette-row" key={f.name}>
           <button
             className="palette-item data"
-            title="Add to the workflow"
+            title={msg.palette.addToTheWorkflow}
             onClick={() => onAdd({ kind: "file", name: f.name })}
             {...dragged({ kind: "file", name: f.name })}
           >
             <span dir="auto">{f.name}</span> <small>{sizeText(f.size)}</small>
           </button>
           <Menu
-            label={`Actions for ${f.name}`}
-            items={[{ label: "Delete", icon: "trash", danger: true, run: () => onRemove({ kind: "file", name: f.name }) }]}
+            label={msg.palette.actionsFor(f.name)}
+            items={[{ label: msg.palette.deleteText, icon: "trash", danger: true, run: () => onRemove({ kind: "file", name: f.name }) }]}
           />
         </div>
       ))}
       {replacing && (
         <FormDialog
-          title={`Replace ${replacing.name}?`}
-          submit="Replace file"
+          title={msg.palette.replace(replacing.name)}
+          submit={msg.palette.replaceFile}
           onClose={() => setReplacing(null)}
           onSubmit={async () => {
             await api.uploadFile(pid, replacing, true);
             await refresh();
           }}
         >
-          <p>This project already has a file with that name. Nodes that use it will read the new one.</p>
+          <p>{msg.palette.thisProjectAlreadyHas}</p>
         </FormDialog>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useEffect, useState } from "react";
 import type { Run, RunStep, StepProgress } from "../api";
 import { doing, formatValue, leftText, timeText } from "../graph";
@@ -21,7 +22,7 @@ export function Elapsed({ since, ahead = 0 }: { since: string | null | undefined
 
 /** Without numbers, as for a scikit-learn model, it only shows that something is being done. */
 export function Bar({ progress }: { progress: StepProgress | null | undefined }) {
-  return <progress className="run-progress" max={progress?.total} value={progress?.done} aria-label="Progress" />;
+  return <progress className="run-progress" max={progress?.total} value={progress?.done} aria-label={msg.progress.progress} />;
 }
 
 /** All that is known of the node that is running. */
@@ -31,15 +32,15 @@ export function StepState({ step, run }: { step: RunStep; run: Run }) {
   return (
     <section className="step-state">
       <p>
-        <strong>{doing(progress) || "Running"}</strong>
+        <strong>{doing(progress) || msg.progress.running}</strong>
         <Elapsed since={step.started_at} ahead={run.ahead} />
       </p>
       <Bar progress={progress} />
-      {progress?.left != null && <p className="hint">{leftText(progress.left)} left</p>}
+      {progress?.left != null && <p className="hint">{msg.progress.left(leftText(progress.left))}</p>}
       {progress?.history && <TrainingChart training={progress.history} total={progress.epochs} />}
       {scores.length > 0 && (
         <p className="hint">
-          After epoch {progress!.epoch! - 1}: {scores.map(([name, value]) => `${name.replace("val_", "validation ").replaceAll("_", " ")} ${formatValue(value)}`).join(", ")}
+          {msg.progress.afterEpoch(progress!.epoch! - 1, scores.map(([name, value]) => `${name.replace("val_", "validation ").replaceAll("_", " ")} ${formatValue(value)}`).join(", "))}
         </p>
       )}
     </section>

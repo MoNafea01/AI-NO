@@ -45,7 +45,7 @@
   --radius-l: 22px;
   --shadow: 0 1px 2px rgb(10 25 20 / 0.1), 0 6px 18px rgb(10 25 20 / 0.08);
   --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif; /* Alexandria for Arabic */
-  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  --mono: "Martian Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 15px;
   --card-text-size: 13px;
   --cable: 2.5px;
@@ -96,7 +96,7 @@
   --radius-l: 18px;
   --shadow: 0 2px 0 rgb(19 26 53 / 0.07), 0 8px 22px rgb(19 26 53 / 0.1);
   --sans: "Alexandria Variable", system-ui, sans-serif;
-  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --mono: "Spline Sans Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 14px;
   --card-text-size: 12.5px;
   --cable: 2.5px;
@@ -145,7 +145,7 @@
   --radius-l: 24px;
   --shadow: 0 1px 2px rgb(15 17 25 / 0.1), 0 8px 24px rgb(15 17 25 / 0.09);
   --sans: "Readex Pro Variable", system-ui, sans-serif;
-  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --mono: "Spline Sans Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 14px;
   --card-text-size: 12.5px;
   --cable: 4px;
@@ -194,7 +194,7 @@
   --radius-l: 20px;
   --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.07);
   --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif;
-  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  --mono: "Martian Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 15px;
   --card-text-size: 13px;
   --cable: 2.5px;

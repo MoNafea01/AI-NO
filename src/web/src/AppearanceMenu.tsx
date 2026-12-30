@@ -1,9 +1,10 @@
+import { msg } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { MODES, setAppearance, THEMES, tokensOf, useAppearance } from "./appearance";
 import { Icon } from "./icons";
 import { SettingsDialog } from "./Settings";
 
-const TEXT = { title: "Appearance", theme: "Theme", mode: "Light or dark", more: "More colours…" };
+const TEXT = { get title() { return msg.appearanceMenu.appearance; }, get theme() { return msg.appearanceMenu.theme; }, get mode() { return msg.appearanceMenu.lightOrDark; }, get more() { return msg.appearanceMenu.moreColours; } };
 
 /** The look of the app, one press away: the themes, and light or dark. Own colours are in the settings. */
 export function AppearanceMenu({ labelled = false }: { labelled?: boolean }) {

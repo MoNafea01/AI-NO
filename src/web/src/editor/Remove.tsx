@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Saved } from "../api";
@@ -36,8 +37,8 @@ function DeleteFile({ pid, name, onClose }: { pid: string; name: string; onClose
   const users = nodes.data?.filter((n) => n.params?.dataset_path === name) ?? [];
   return (
     <FormDialog
-      title={`Delete ${name}?`}
-      submit="Delete file"
+      title={msg.remove.deleteText(name)}
+      submit={msg.remove.deleteFile}
       danger
       onClose={onClose}
       onSubmit={async () => {
@@ -47,11 +48,10 @@ function DeleteFile({ pid, name, onClose }: { pid: string; name: string; onClose
     >
       {users.length > 0 && (
         <p>
-          It is used by <span dir="auto">{[...new Set(users.map(nodeTitle))].join(", ")}</span> in this project, which will
-          fail the next time it runs.
+          {msg.remove.itIsUsedBy} <span dir="auto">{[...new Set(users.map(nodeTitle))].join(", ")}</span> {msg.remove.inThisProjectWhich}
         </p>
       )}
-      <p>This can't be undone.</p>
+      <p>{msg.remove.thisCantBeUndone}</p>
     </FormDialog>
   );
 }
@@ -68,7 +68,7 @@ function DeleteTrained({ flow, id, onClose }: { flow: string; id: string; onClos
   if (!item) return null;
   return (
     <DeleteResult item={{ ...item, id }} onClose={onClose}>
-      {item.versions.length > 0 && <p>Published versions have their own copy of it, and go on answering.</p>}
+      {item.versions.length > 0 && <p>{msg.remove.publishedVersionsHaveTheir}</p>}
     </DeleteResult>
   );
 }
@@ -84,8 +84,8 @@ function DeleteResult(props: {
   const outside = isFullPath(item.path ?? "");
   return (
     <FormDialog
-      title={outside ? `Remove ${item.name} from the list?` : `Delete ${item.name}?`}
-      submit={outside ? "Remove from list" : "Delete saved result"}
+      title={outside ? msg.remove.removeFromTheList(item.name) : msg.remove.deleteText(item.name)}
+      submit={outside ? msg.remove.removeFromList : msg.remove.deleteSavedResult}
       danger
       onClose={props.onClose}
       onSubmit={async () => {
@@ -94,15 +94,14 @@ function DeleteResult(props: {
         await Promise.all(["saved", "trained"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
       }}
     >
-      {outside && <p>The file stays at {item.path}.</p>}
+      {outside && <p>{msg.remove.theFileStaysAt(item.path)}</p>}
       {item.used_in.length > 0 && (
         <p>
-          It is used in <span dir="auto">{placeNames(item.used_in)}</span>. What uses it there will fail the next time it
-          runs.
+          {msg.remove.itIsUsedIn} <span dir="auto">{placeNames(item.used_in)}</span>{msg.remove.whatUsesItThere}
         </p>
       )}
       {props.children}
-      {!outside && <p>This can't be undone.</p>}
+      {!outside && <p>{msg.remove.thisCantBeUndone}</p>}
     </FormDialog>
   );
 }

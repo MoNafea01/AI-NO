@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { Position, useViewportStore } from "@xyflow/react";
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef } from "react";
 import type { Carries, Marker } from "../graph";
@@ -50,8 +51,8 @@ export function MarkerChip(props: {
   const go = () => follow(ids, end === "source" ? "target" : "source");
   const upright = side === Position.Top || side === Position.Bottom;
   const several = ids.length > 1;
-  const where = end === "target" ? `From ${marker.from}` : several ? `To ${ids.length} nodes` : `To ${marker.to}`;
-  const text = `${where}${props.reading && `, ${props.reading}`}. Double-click to go ${several ? "to the next one" : "there"}`;
+  const where = end === "target" ? msg.markers.from(marker.from) : several ? msg.markers.toNodes(ids.length) : msg.markers.to(marker.to);
+  const text = msg.markers.doubleClickToGo(where, props.reading && `, ${props.reading}`, several ? msg.markers.toTheNextOne : "there");
   return (
     <div
       className={`marker nodrag nopan${upright ? " upright" : ""}`}
@@ -75,7 +76,7 @@ export function MarkerChip(props: {
       </button>
       {props.alone && (
         <button type="button" className="wire-action" onClick={() => show(props.id, false)}>
-          Show as cable
+          {msg.markers.showAsCable}
         </button>
       )}
     </div>
@@ -119,7 +120,7 @@ export function MarkerPicker(props: {
     <div
       ref={root}
       role="menu"
-      aria-label="Connect to a marker"
+      aria-label={msg.markers.connectToAMarker}
       className="menu-items marker-picker nodrag nopan nowheel"
       style={{
         left: Math.max(8, Math.min(x, width - 230)),
@@ -127,10 +128,10 @@ export function MarkerPicker(props: {
       }}
       onKeyDown={onKeyDown}
     >
-      <small>Connect to</small>
+      <small>{msg.markers.connectTo}</small>
       {props.markers.map((m) => (
         <button key={`${m.source}:${m.sourcePort}`} type="button" role="menuitem" onClick={() => props.onPick(m)}>
-          <bdi>{m.label}</bdi> {!m.label.includes(m.from) && <small>from <bdi>{m.from}</bdi></small>}
+          <bdi>{m.label}</bdi> {!m.label.includes(m.from) && <small>{msg.markers.from2} <bdi>{m.from}</bdi></small>}
         </button>
       ))}
     </div>

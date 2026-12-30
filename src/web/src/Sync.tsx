@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { SignInDialog } from "./Account";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -100,12 +101,12 @@ const KEPT = new Set([
 ]);
 
 const WORDS = {
-  synced: "Synced",
-  waiting: "Waiting to sync",
-  changed: "Changed in two places",
-  deleted: "Deleted on the server",
-  other_account: "Synced with another account",
-  problem: "Can't be synced",
+  get synced() { return msg.sync.synced; },
+  get waiting() { return msg.sync.waitingToSync; },
+  get changed() { return msg.sync.changedInTwoPlaces; },
+  get deleted() { return msg.sync.deletedOnTheServer; },
+  get other_account() { return msg.sync.syncedWithAnotherAccount; },
+  get problem() { return msg.sync.cantBeSynced; },
 } as const;
 
 /** Nothing for a project that is only on this computer. */
@@ -130,9 +131,9 @@ export function SyncMark({ project }: { project: Named }) {
   const { status } = item;
   const text = WORDS[status];
   if (status === "synced" || status === "waiting") {
-    const why = status === "synced" ? "The same on the server" : !sync.signed_in ? "Sign in to sync it" : offline ? "Sent when you go online" : sync.error;
+    const why = status === "synced" ? msg.sync.theSameOnThe : !sync.signed_in ? msg.sync.signInToSync : offline ? msg.sync.sentWhenYouGo : sync.error;
     return (
-      <span className={`sync-mark ${status}`} title={why ?? "Sent in a few seconds"}>
+      <span className={`sync-mark ${status}`} title={why ?? msg.sync.sentInAFew}>
         <Cloud status={status} />
         {text}
       </span>
@@ -145,9 +146,9 @@ export function SyncMark({ project }: { project: Named }) {
         {text}
       </button>
       {open && status === "problem" && (
-        <FormDialog title={`${project.name} can't be synced`} submit="Try again" onClose={() => setOpen(false)} onSubmit={api.syncNow}>
+        <FormDialog title={msg.sync.cantBeSynced2(project.name)} submit={msg.sync.tryAgain} onClose={() => setOpen(false)} onSubmit={api.syncNow}>
           <p dir="auto">{item.problem}</p>
-          <p className="hint">It stays as it is on this computer.</p>
+          <p className="hint">{msg.sync.itStaysAsIt}</p>
         </FormDialog>
       )}
       {open && status === "other_account" && <CopyForMe project={project} needed={item.needed} onClose={() => setOpen(false)} />}
@@ -163,21 +164,19 @@ function CopyForMe({ project, needed, onClose }: { project: Named; needed: boole
   async function copy() {
     queryClient.setQueryData(["sync"], await api.syncCopy(project.id));
     void queryClient.invalidateQueries({ predicate: (q) => !KEPT.has(String(q.queryKey[0])) });
-    notify(`${project.name} (copy) is synced with this account`);
+    notify(msg.sync.copyIsSyncedWith(project.name));
   }
   return (
-    <FormDialog title={`${project.name} is synced with another account`} submit="Sync a copy" onClose={onClose} onSubmit={copy}>
+    <FormDialog title={msg.sync.isSyncedWithAnother(project.name)} submit={msg.sync.syncACopy} onClose={onClose} onSubmit={copy}>
       <p>
-        It was synced while another account was signed in on this computer, and it still belongs to that account. You
-        can sync a copy with the account that is signed in now.
+        {msg.sync.itWasSyncedWhile}
       </p>
       <p>
         {needed
-          ? "Your synced projects that use this subflow will use the copy."
-          : "The copy has the same nodes and settings, but no results or history. The subflows it uses are copied too if they belong to the other account."}{" "}
-        The original stays on this computer and is not synced with this account.
+          ? msg.sync.yourSyncedProjectsThat
+          : msg.sync.theCopyHasThe}{" "}{msg.sync.theOriginalStaysOn}
       </p>
-      <p className="hint">To go on with the original instead, sign out and sign in with the other account.</p>
+      <p className="hint">{msg.sync.toGoOnWith}</p>
     </FormDialog>
   );
 }
@@ -188,26 +187,26 @@ function Choose(props: { project: Named; status: "changed" | "deleted"; onClose:
   const changed = status === "changed";
   const options: [SyncChoice, string, string][] = changed
     ? [
-        ["both", "Keep both", "The one from the server keeps its name. Yours becomes a project of its own."],
-        ["here", "Keep the one from this computer", "It replaces the one on the server."],
-        ["server", "Keep the one from the server", "Your changes since the last sync are lost."],
+        ["both", msg.sync.keepBoth, msg.sync.theOneFromThe],
+        ["here", msg.sync.keepTheOneFrom, msg.sync.itReplacesTheOne],
+        ["server", msg.sync.keepTheOneFrom2, msg.sync.yourChangesSinceThe],
       ]
     : [
-        ["here", "Keep it", "It is put on the server again."],
-        ["server", "Delete it here too", "Your changes since the last sync are lost. What you saved from it is kept."],
+        ["here", msg.sync.keepIt, msg.sync.itIsPutOn],
+        ["server", msg.sync.deleteItHereToo, msg.sync.yourChangesSinceThe2],
       ];
   return (
     <FormDialog
-      title={changed ? `${project.name} was changed in two places` : `${project.name} was deleted on the server`}
-      submit="Continue"
+      title={changed ? msg.sync.wasChangedInTwo(project.name) : msg.sync.wasDeletedOnThe(project.name)}
+      submit={msg.sync.continueText}
       onClose={props.onClose}
       onSubmit={async ({ keep }) => {
         queryClient.setQueryData(["sync"], await api.resolveSync(project.id, keep as SyncChoice));
       }}
     >
-      <p>{changed ? "Here and on the server, before they could be synced." : "It was changed on this computer since the last sync."}</p>
+      <p>{changed ? msg.sync.hereAndOnThe : msg.sync.itWasChangedOn}</p>
       <fieldset className="choices">
-        <legend>What do you want to do?</legend>
+        <legend>{msg.sync.whatDoYouWant}</legend>
         {options.map(([value, label, note], i) => (
           <label key={value}>
             <input type="radio" name="keep" value={value} defaultChecked={!i} />
@@ -238,38 +237,37 @@ export function useSyncItem(project: Named, what: "project" | "subflow"): { item
   async function stop() {
     try {
       keep(await api.switchSync(project.id, false));
-      notify(`${project.name} is no longer synced. It stays here and on the server.`);
+      notify(msg.sync.isNoLongerSynced(project.name));
     } catch (e) {
       notify(errorText(e), { tone: "bad" });
     }
   }
 
   const items: MenuItem[] = item
-    ? [{ icon: "sync", label: item.needed ? "Synced with a project" : "Stop syncing", run: () => void stop(), disabled: item.needed || !sync.signed_in }]
-    : [{ label: "Sync…", icon: "sync", run: () => setAsking(true) }];
+    ? [{ icon: "sync", label: item.needed ? msg.sync.syncedWithAProject : msg.sync.stopSyncing, run: () => void stop(), disabled: item.needed || !sync.signed_in }]
+    : [{ label: msg.sync.sync, icon: "sync", run: () => setAsking(true) }];
   const dialog = asking && (signingIn ? (
     <SignInDialog first="in" onClose={() => setSigningIn(false)} />
   ) : (
     <FormDialog
-      title={`Sync ${project.name}?`}
-      submit="Start syncing"
+      title={msg.sync.sync2(project.name)}
+      submit={msg.sync.startSyncing}
       blocked={!sync.signed_in || offline}
       onClose={() => setAsking(false)}
       onSubmit={async () => void keep(await api.switchSync(project.id, true))}
     >
       {sync.signed_in && offline ? (
-        <p>You are working offline. Choose Go online in the menu under your name first.</p>
+        <p>{msg.sync.youAreWorkingOffline}</p>
       ) : sync.signed_in ? (
         <>
           <p>
-            Its workflows, nodes and settings are sent to <span dir="ltr">{account?.server}</span>
-            {what === "project" && ", with the subflows it uses"}. You find it on every computer where you sign in, and
-            changes are sent by themselves.
+            {msg.sync.itsWorkflowsNodesAnd} <span dir="ltr">{account?.server}</span>
+            {what === "project" && msg.sync.withTheSubflowsIt}{msg.sync.youFindItOn}
           </p>
-          <p className="hint">Results, models, history and data files stay on this computer.</p>
+          <p className="hint">{msg.sync.resultsModelsHistoryAnd}</p>
         </>
       ) : (
-        <p>Sign in first. <button type="button" className="link" onClick={() => setSigningIn(true)}>Sign in?</button></p>
+        <p>{msg.sync.signInFirst} <button type="button" className="link" onClick={() => setSigningIn(true)}>{msg.sync.signIn}</button></p>
       )}
     </FormDialog>
   ));
@@ -288,8 +286,8 @@ export function SyncSetting() {
   const [asking, setAsking] = useState(false);
   if (!sync?.signed_in) return null;
   const left = sync.only_here;
-  const what = left.some((p) => p.kind === "subflow") ? "projects and subflows" : "projects";
-  const count = left.length === 1 ? `1 ${left[0]!.kind}` : `${left.length} ${what}`;
+  const what = left.some((p) => p.kind === "subflow") ? (left.length === 1 ? "subflow" : "item") : "project";
+  const count = msg.amount[what](left.length);
 
   async function choose(change: () => Promise<unknown>) {
     setError("");
@@ -303,28 +301,25 @@ export function SyncSetting() {
   return (
     <>
       <fieldset>
-        <legend>Connection</legend>
+        <legend>{msg.sync.connection}</legend>
         <label className="field check">
           <input type="checkbox" checked={offline} onChange={(e) => void choose(() => workOffline(e.target.checked))} />
           <span>
-            Work offline
+            {msg.sync.workOffline}
             <small>
-              Nothing is synced and AI-NO does not look for updates by itself, until you go online again. Your projects
-              work as always. What you changed meanwhile is synced then, and if a project was changed in two places you choose
-              which one to keep.
+              {msg.sync.nothingIsSyncedAnd}
             </small>
           </span>
         </label>
       </fieldset>
       <fieldset>
-        <legend>New projects</legend>
+        <legend>{msg.sync.newProjects}</legend>
         <label className="field check">
           <input type="checkbox" checked={sync.sync_new} onChange={(e) => void choose(async () => queryClient.setQueryData(["sync"], await api.syncNew(e.target.checked)))} />
           <span>
-            Sync new projects automatically
+            {msg.sync.syncNewProjectsAutomatically}
             <small>
-              What you make or import from now on is sent to <span dir="ltr">{server}</span>. Projects that are already
-              here stay as they are, and Stop syncing in a project's menu still works.
+              {msg.sync.whatYouMakeOr} <span dir="ltr">{server}</span>{msg.sync.projectsThatAreAlready}
             </small>
           </span>
         </label>
@@ -335,34 +330,33 @@ export function SyncSetting() {
         )}
       </fieldset>
       <fieldset>
-        <legend>Projects on this computer</legend>
+        <legend>{msg.sync.projectsOnThisComputer}</legend>
         {left.length ? (
           <>
             <p>
-              {count} {left.length === 1 ? "is" : "are"} only on this computer.
+              {msg.sync.onlyHere(count, left.length)}
             </p>
             <button className="button" disabled={offline} onClick={() => setAsking(true)}>
-              Sync all projects…
+              {msg.sync.syncAllProjects}
             </button>
           </>
         ) : (
           <p role="status">
-            {!sync.coming && sync.projects.every((p) => p.status === "synced") ? "All of them are synced." : `${progress(sync)}.`}
+            {!sync.coming && sync.projects.every((p) => p.status === "synced") ? msg.sync.allOfThemAre : `${progress(sync)}.`}
           </p>
         )}
-        <p className="hint">Results, models, history and data files always stay on this computer.</p>
+        <p className="hint">{msg.sync.resultsModelsHistoryAnd2}</p>
       </fieldset>
       {asking && (
         <FormDialog
-          title={`Sync ${count}?`}
-          submit="Start syncing"
+          title={msg.sync.sync2(count)}
+          submit={msg.sync.startSyncing}
           blocked={!left.length}
           onClose={() => setAsking(false)}
           onSubmit={async () => void queryClient.setQueryData(["sync"], await api.syncAll())}
         >
           <p>
-            Their workflows, nodes and settings are sent to <span dir="ltr">{server}</span>, and you find them on every
-            computer where you sign in:
+            {msg.sync.theirWorkflowsNodesAnd} <span dir="ltr">{server}</span>{msg.sync.andYouFindThem}
           </p>
           <ul className="names">
             {left.map((p) => (
@@ -389,7 +383,7 @@ export function Elsewhere({ kind }: { kind: Project["kind"] }) {
   async function bring({ id, name }: Named) {
     try {
       queryClient.setQueryData(["sync"], await api.switchSync(id, true));
-      notify(`${name} will be here in a few seconds`);
+      notify(msg.sync.willBeHereIn(name));
     } catch (e) {
       notify(errorText(e), { tone: "bad" });
     }
@@ -397,13 +391,13 @@ export function Elsewhere({ kind }: { kind: Project["kind"] }) {
 
   return (
     <section className="elsewhere">
-      <h2>On the server only</h2>
+      <h2>{msg.sync.onTheServerOnly}</h2>
       <ul>
         {found.map((p) => (
           <li key={p.id}>
             <span dir="auto">{p.name}</span>
             <button className="link" onClick={() => void bring(p)}>
-              Bring it here
+              {msg.sync.bringItHere}
             </button>
           </li>
         ))}

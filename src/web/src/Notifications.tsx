@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -120,7 +121,7 @@ export function RunsWatcher() {
       if (watched.includes(run)) continue;
       toast(`${run.project} / ${run.workflow}: ${saysOf(run)}`, {
         tone: wentWrong(run) ? "bad" : "info",
-        action: { label: "Open", run: () => open(run) },
+        action: { label: msg.notifications.open, run: () => open(run) },
       });
     }
   }, [open, pathname, ready, runs, seen, toast]);
@@ -168,7 +169,7 @@ export function RunsBell() {
   }, [news, open, runs, seen]);
 
   if (!canRun) return null;
-  const words = [active && `${active} running`, fresh.length && `${fresh.length} new`].filter(Boolean).join(", ");
+  const words = [active && msg.notifications.running(active), fresh.length && msg.notifications.newText(fresh.length)].filter(Boolean).join(", ");
   return (
     <div
       className="runs-bell"
@@ -182,8 +183,8 @@ export function RunsBell() {
     >
       <button
         className="icon-button"
-        aria-label={`Runs${words && `: ${words}`}`}
-        title={`Runs${words && `: ${words}`}`}
+        aria-label={msg.notifications.runs(words && `: ${words}`)}
+        title={msg.notifications.runs(words && `: ${words}`)}
         aria-expanded={open}
         onClick={() => {
           if (!open) setMarked([]);
@@ -194,11 +195,11 @@ export function RunsBell() {
         {fresh.length > 0 ? <span className="count">{fresh.length}</span> : active > 0 && <span className="count busy" />}
       </button>
       {open && (
-        <section className="runs-list" aria-label="Runs">
-          <h2>Runs</h2>
-          {loading && <p className="hint" role="status">Loading runs?</p>}
-          {errors.length > 0 && <p className="error" role="alert">Could not load all runs. <button className="button" onClick={retry}>Try again</button></p>}
-          {!loading && !errors.length && !runs.length && <p className="hint">Nothing has run yet. The runs of all your projects are shown here.</p>}
+        <section className="runs-list" aria-label={msg.notifications.runs2}>
+          <h2>{msg.notifications.runs2}</h2>
+          {loading && <p className="hint" role="status">{msg.notifications.loadingRuns}</p>}
+          {errors.length > 0 && <p className="error" role="alert">{msg.notifications.couldNotLoadAll} <button className="button" onClick={retry}>{msg.notifications.tryAgain}</button></p>}
+          {!loading && !errors.length && !runs.length && <p className="hint">{msg.notifications.nothingHasRunYet}</p>}
           <ul>
             {groupRuns(runs).flatMap((group) => {
               const first = group[0]!;
@@ -220,11 +221,11 @@ export function RunsBell() {
                   </span>
                   {run.status === "running" && <Bar progress={run.progress} />}
                   <small>
-                    {run.place === "there" ? "On the server" : "On this computer"}
+                    {run.place === "there" ? msg.notifications.onTheServer : msg.notifications.onThisComputer}
                     {" · "}
                     {isActive(run.status) ? (
                       <>
-                        {!!run.to_run && `${run.over} of ${run.to_run} nodes · `}
+                        {!!run.to_run && msg.notifications.ofNodes(run.over, run.to_run)}
                         <Elapsed since={run.started_at ?? run.created_at} ahead={ahead[run.place]} />
                       </>
                     ) : (
@@ -235,7 +236,7 @@ export function RunsBell() {
                     )}
                   </small>
                 </button>
-                {run === first && group.length > 1 && <button className="button quiet" onClick={() => setExpanded((ids) => ids.includes(key) ? ids.filter((id) => id !== key) : [...ids, key])}>{expanded.includes(key) ? "Hide attempts" : `${group.length} attempts ? Show all`}</button>}
+                {run === first && group.length > 1 && <button className="button quiet" onClick={() => setExpanded((ids) => ids.includes(key) ? ids.filter((id) => id !== key) : [...ids, key])}>{expanded.includes(key) ? msg.notifications.hideAttempts : msg.notifications.attemptsShowAll(group.length)}</button>}
               </li>
             )); })}
           </ul>

@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -19,39 +20,38 @@ export function Inference() {
 
   return (
     <ListPage
-      title="Inference"
+      title={msg.inference.inference}
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
           <Icon name="plus" />
-          New inference flow
+          {msg.inference.newInferenceFlow}
         </button>
       }
     >
       {serves && (
         <OnServer>
           <section className="flows-of">
-            <h2>On the server</h2>
-            <Flows empty="Nothing here yet. In a project, choose to run on the server, then select what was trained and choose Create inference flow." />
+            <h2>{msg.inference.onTheServer}</h2>
+            <Flows empty={msg.inference.nothingHereYetIn} />
           </section>
         </OnServer>
       )}
       {serves ? (
         <section className="flows-of">
-          <h2>On this computer</h2>
-          <Flows empty="Flows here answer programs on this computer, while AI-NO is open." />
+          <h2>{msg.inference.onThisComputer}</h2>
+          <Flows empty={msg.inference.flowsHereAnswerPrograms} />
         </section>
       ) : (
         <>
           <WhyNotThere />
           {data && !data.length && (
             <section className="first-project">
-              <h2>Use what you trained</h2>
+              <h2>{msg.inference.useWhatYouTrained}</h2>
               <p>
-                An inference flow takes new data, prepares it as in the training, and gives the model's answer. Nothing is
-                trained in it. First save a trained model in a project, then build the flow here and try it.
+                {msg.inference.anInferenceFlowTakes}
               </p>
               <button className="button primary" onClick={() => setCreating(true)}>
-                Make an inference flow
+                {msg.inference.makeAnInferenceFlow}
               </button>
             </section>
           )}
@@ -61,8 +61,8 @@ export function Inference() {
 
       {creating && (
         <FormDialog
-          title="New inference flow"
-          submit="Create inference flow"
+          title={msg.inference.newInferenceFlow}
+          submit={msg.inference.createInferenceFlow}
           onClose={() => setCreating(false)}
           onSubmit={async ({ name = "", description, where }) => {
             const there = where === "server";
@@ -74,14 +74,14 @@ export function Inference() {
           <ProjectFields />
           {serves && (
             <fieldset className="choices">
-              <legend>Make it on</legend>
+              <legend>{msg.inference.makeItOn}</legend>
               <label>
                 <input type="radio" name="where" value="server" defaultChecked />
-                The server. It uses what was trained there, and answers also while AI-NO is closed here
+                {msg.inference.theServerItUses}
               </label>
               <label>
                 <input type="radio" name="where" value="here" />
-                This computer. It uses what was trained here
+                {msg.inference.thisComputerItUses}
               </label>
             </fieldset>
           )}
@@ -96,11 +96,11 @@ function WhyNotThere() {
   const sync = useSync();
   const offline = useMe()?.offline;
   if (!sync?.signed_in) return null;
-  if (offline) return <p className="hint">You work offline. The flows on your server are shown when you are online.</p>;
-  if (sync.error) return <p className="hint">The server can't be asked for its flows now. {sync.error}</p>;
+  if (offline) return <p className="hint">{msg.inference.youWorkOfflineThe}</p>;
+  if (sync.error) return <p className="hint">{msg.inference.theServerCantBe(sync.error)}</p>;
   // Until it was asked once, nothing is known about it.
   if (!sync.server_compute) return null;
-  return <p className="hint">Your server doesn't run models, so inference flows are on this computer.</p>;
+  return <p className="hint">{msg.inference.yourServerDoesntRun}</p>;
 }
 
 function useFlows(there: boolean) {
@@ -113,12 +113,12 @@ function Flows({ empty }: { empty?: string }) {
   const queryClient = useQueryClient();
   return (
     <>
-      {flows.isPending && <p role="status">Loading inference flows...</p>}
+      {flows.isPending && <p role="status">{msg.inference.loadingInferenceFlows}</p>}
       {flows.error && (
         <p className="error" role="alert">
           {errorText(flows.error)}{" "}
           <button className="link" onClick={() => flows.refetch()}>
-            Try again
+            {msg.inference.tryAgain}
           </button>
         </p>
       )}
@@ -143,19 +143,19 @@ function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => v
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto" title={flow.name}>{flow.name}</strong>
         {flow.description && <p dir="auto">{flow.description}</p>}
-        <small>{flow.version ? `Version ${flow.version}${flow.running === null ? "" : flow.running ? " · On" : " · Stopped"}` : "Not published yet"}</small>
+        <small>{flow.version ? msg.inference.version(flow.version, flow.running === null ? "" : flow.running ? msg.inference.on : msg.inference.stopped) : msg.inference.notPublishedYet}</small>
       </Link>
       <Menu
-        label={`Actions for ${flow.name}`}
+        label={msg.inference.actionsFor(flow.name)}
         items={[
-          { label: "Rename", icon: "pencil", run: () => setDialog("edit") },
-          { label: "Delete", icon: "trash", run: () => setDialog("delete"), danger: true },
+          { label: msg.inference.rename, icon: "pencil", run: () => setDialog("edit") },
+          { label: msg.inference.deleteText, icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       {dialog === "edit" && (
         <FormDialog
-          title="Rename inference flow"
-          submit="Save"
+          title={msg.inference.renameInferenceFlow}
+          submit={msg.inference.save}
           onClose={() => setDialog(null)}
           onSubmit={async ({ name = "", description }) => {
             await api.updateProject(flow.id, { name: name.trim(), description });
@@ -166,8 +166,8 @@ function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => v
         </FormDialog>
       )}
       {dialog === "delete" && (
-        <DeleteProject project={flow} what="inference flow" onClose={() => setDialog(null)} onDeleted={onChanged}>
-          Its published versions are deleted too. What was trained in your projects stays. This can't be undone.
+        <DeleteProject project={flow} what={msg.inference.inferenceFlow} onClose={() => setDialog(null)} onDeleted={onChanged}>
+          {msg.inference.itsPublishedVersionsAre}
         </DeleteProject>
       )}
     </li>

@@ -1,3 +1,4 @@
+import { msg, useT } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, lazy, Suspense, use, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
@@ -41,6 +42,7 @@ export function App() {
     retryDelay: 1500,
     staleTime: Infinity,
   });
+  useT(); // every word below is drawn again when the language changes
   const closed = useQuery({ queryKey: ["closed"], queryFn: (): boolean | "updating" => false, initialData: false, staleTime: Infinity });
   const isCloud = health.data?.mode === "cloud";
   const canRun = health.data?.can_run ?? false;
@@ -72,12 +74,12 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", onReturn);
   }, [canSync]);
 
-  if (closed.data === "updating") return <p className="notice">AI-NO is being updated, and opens again by itself.</p>;
-  if (closed.data) return <p className="notice">AI-NO is closed. Open it again from the Start menu.</p>;
+  if (closed.data === "updating") return <p className="notice">{msg.app.aiNoIsBeing}</p>;
+  if (closed.data) return <p className="notice">{msg.app.aiNoIsClosed}</p>;
   if (!health.data) {
     return (
       <p className="notice" role="status">
-        {health.failureCount > 0 ? "Can't reach AI-NO. Trying again…" : "Opening AI-NO..."}
+        {health.failureCount > 0 ? msg.app.cantReachAiNo : msg.app.openingAiNo}
       </p>
     );
   }
@@ -85,7 +87,7 @@ export function App() {
 
   return (
     <AccountContext value={account}>
-      <Suspense fallback={<p className="notice">Opening…</p>}>
+      <Suspense fallback={<p className="notice">{msg.app.opening}</p>}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/projects" element={<Projects />} />

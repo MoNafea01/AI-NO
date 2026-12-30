@@ -39,8 +39,8 @@ beforeEach(() => {
 
 test("a saved look is used, and anything missing, unknown or damaged falls back", async () => {
   const { parseAppearance } = await open();
-  const usual = { theme: "bench", mode: "system", colours: {} };
-  expect(parseAppearance({ theme: "circuit", mode: "dark" })).toEqual({ theme: "circuit", mode: "dark", colours: {} });
+  const usual = { theme: "bench", mode: "system", colours: {}, language: "en" };
+  expect(parseAppearance({ theme: "circuit", mode: "dark" })).toEqual({ theme: "circuit", mode: "dark", colours: {}, language: "en" });
   expect(parseAppearance({ theme: "gone", mode: "dark", colours: 3 })).toEqual({ ...usual, mode: "dark" });
   for (const saved of [null, undefined, 3, "dark", []]) expect(parseAppearance(saved)).toEqual(usual);
   const colours = { metro: { dark: { primary: "#ff0000", bar: "red; background: url(//x)" } }, gone: { dark: {} } };

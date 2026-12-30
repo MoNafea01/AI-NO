@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import type { Training } from "./api";
 
 export type Epochs = Pick<Training, "epochs" | "at">;
@@ -14,7 +15,7 @@ export interface Score {
   top: number;
 }
 
-const NAMES: Record<string, string> = { loss: "Loss", accuracy: "Accuracy", mse: "Mean squared error", mae: "Mean absolute error" };
+const NAMES: Record<string, string> = { get loss() { return msg.training.loss; }, get accuracy() { return msg.training.accuracy; }, get mse() { return msg.training.meanSquaredError; }, get mae() { return msg.training.meanAbsoluteError; } };
 
 /** One chart for each score. Accuracy always goes to 1, so that a small step does not look like a large one. */
 export function trainingScores({ epochs }: Epochs): Score[] {

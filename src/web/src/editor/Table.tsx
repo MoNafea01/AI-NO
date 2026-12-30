@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { type ApiNode, type TableColumn } from "../api";
@@ -52,16 +53,16 @@ function ColumnNav({ scroller }: { scroller: HTMLDivElement }) {
   const go = (to: number) => scroller.scrollTo({ left: places()[to]?.left ?? 0 });
   return (
     <div className="column-nav">
-      <button type="button" className="button" aria-label="Previous columns" disabled={scroller.scrollLeft < 1}
+      <button type="button" className="button" aria-label={msg.table.previousColumns} disabled={scroller.scrollLeft < 1}
         onClick={() => go(Math.max(0, first - 1))}>
-        Previous
+        {msg.table.previous}
       </button>
       <small role="status">
-        {first === last ? `Column ${first + 1}` : `Columns ${first + 1}–${last + 1}`} of {count}
+        {first === last ? msg.table.column(first + 1) : msg.table.columns(first + 1, last + 1)} {msg.table.of(count)}
       </small>
-      <button type="button" className="button" aria-label="Next columns"
+      <button type="button" className="button" aria-label={msg.table.nextColumns}
         disabled={scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1} onClick={() => go(Math.min(count - 1, last + 1))}>
-        Next
+        {msg.table.next}
       </button>
     </div>
   );
@@ -73,7 +74,7 @@ export function ViewTable({ node }: { node: ApiNode }) {
   return (
     <div className="view-images">
       <button type="button" className="button" onClick={() => setOpen(true)}>
-        View table
+        {msg.table.viewTable}
       </button>
       {open && <TableDialog node={node} onClose={() => setOpen(false)} />}
     </div>
@@ -114,7 +115,7 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
         <h2 id={titleId} dir="auto">
           {file.split(/[\\/]/).pop()}
         </h2>
-        <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={() => ref.current?.close()}>
+        <button type="button" className="icon-button" aria-label={msg.table.close} title={msg.table.close} onClick={() => ref.current?.close()}>
           ×
         </button>
       </header>
@@ -125,24 +126,24 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
       )}
       {!data && !error && (
         <p className="hint" role="status">
-          Opening the table…
+          {msg.table.openingTheTable}
         </p>
       )}
       {data && (
         <>
           <p>
             {tableText(data)}
-            {hidden > 0 && ` Shown are the first ${columns.length - 1} columns and the last one.`}
+            {hidden > 0 && msg.table.shownAreTheFirst(columns.length - 1)}
           </p>
           {scroller && <ColumnNav scroller={scroller} />}
-          <div ref={setScroller} className="table-scroll" tabIndex={0} role="region" aria-label="The table">
+          <div ref={setScroller} className="table-scroll" tabIndex={0} role="region" aria-label={msg.table.theTable}>
             <table>
               <thead>
                 <tr>
                   {columns.map((c, i) => (
                     <th key={i} className={c.kind} scope="col" title={c.name}>
                       <FullText text={c.name} />
-                      {data.has_target && i === columns.length - 1 && <small>Target (y)</small>}
+                      {data.has_target && i === columns.length - 1 && <small>{msg.table.targetY}</small>}
                     </th>
                   ))}
                 </tr>
@@ -161,7 +162,7 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
                   <tr key={i}>
                     {row.map((cell, j) => (
                       <td key={j} className={columns[j]?.kind} title={cell ?? undefined}>
-                        {cell === null ? <em>missing</em> : <FullText text={cell} />}
+                        {cell === null ? <em>{msg.table.missing}</em> : <FullText text={cell} />}
                       </td>
                     ))}
                   </tr>
@@ -171,11 +172,11 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
           </div>
           <div className="section-title">
             <small role="status">
-              {pages.isFetching ? "Opening the rows…" : `${rows.length.toLocaleString("en")} of ${data.rows.toLocaleString("en")} rows`}
+              {pages.isFetching ? msg.table.openingTheRows : msg.table.ofRows(rows.length.toLocaleString("en"), data.rows.toLocaleString("en"))}
             </small>
             {pages.hasNextPage && rows.length < data.rows && (
               <button type="button" className="button" disabled={pages.isFetching} onClick={() => void pages.fetchNextPage()}>
-                Show more rows
+                {msg.table.showMoreRows}
               </button>
             )}
           </div>
@@ -194,13 +195,13 @@ function About({ column, rows }: { column: TableColumn; rows: number }) {
     <>
       {bars && (
         <details className="distribution">
-          <summary aria-label={`Distribution of ${column.name}`}>
+          <summary aria-label={msg.table.distributionOf(column.name)}>
             <div className="spread" aria-hidden="true">
               {bars.map((count, i) => (
                 <i key={i} title={rangeText(column, i)} style={{ height: count ? `max(2px, ${(count / most) * 100}%)` : 0 }} />
               ))}
             </div>
-            <small>Ranges</small>
+            <small>{msg.table.ranges}</small>
           </summary>
           <ul>
             {bars.map((_, i) => (
@@ -224,10 +225,10 @@ function About({ column, rows }: { column: TableColumn; rows: number }) {
       )}
       {!values && min !== undefined && max !== undefined && (
         <small>
-          {short(min)} to {short(max)}
+          {msg.table.to(short(min), short(max))}
         </small>
       )}
-      {!values && mean != null && <small>Average {short(mean)}</small>}
+      {!values && mean != null && <small>{msg.table.average(short(mean))}</small>}
       {values && others && <small>{others}</small>}
       {column.missing > 0 && <small className="missing">{missingText(column.missing, rows)}</small>}
     </>

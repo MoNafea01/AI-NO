@@ -1,17 +1,18 @@
+import { type Language, msg, parseLanguage, setLanguage } from "./i18n";
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import { type Colours, type Part, parseColours, tokens } from "./colours";
 
 export const THEMES = [
-  { id: "bench", label: "Patch bench", note: "Quiet surfaces and curved cables" },
-  { id: "circuit", label: "Circuit drawing", note: "Coloured nodes on a ruled sheet" },
-  { id: "metro", label: "Metro map", note: "Thick lines that turn at 45°" },
-  { id: "atelier", label: "Atelier", note: "Warm paper, ink and copper" },
+  { id: "bench", get label() { return msg.appearance.patchBench; }, get note() { return msg.appearance.quietSurfacesAndCurved; } },
+  { id: "circuit", get label() { return msg.appearance.circuitDrawing; }, get note() { return msg.appearance.colouredNodesOnA; } },
+  { id: "metro", get label() { return msg.appearance.metroMap; }, get note() { return msg.appearance.thickLinesThatTurn; } },
+  { id: "atelier", get label() { return msg.appearance.atelier; }, get note() { return msg.appearance.warmPaperInkAnd; } },
 ] as const;
 export const MODES = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
+  { id: "system", get label() { return msg.appearance.system; } },
+  { id: "light", get label() { return msg.appearance.light; } },
+  { id: "dark", get label() { return msg.appearance.dark; } },
 ] as const;
 
 type Theme = (typeof THEMES)[number]["id"];
@@ -23,6 +24,7 @@ export interface Appearance {
   theme: Theme;
   mode: (typeof MODES)[number]["id"];
   colours: Custom;
+  language: Language;
 }
 /**
  * `updatedAt` says which copy is newer: this browser's or the account's. It is null
@@ -49,6 +51,7 @@ export function parseAppearance(saved: unknown): Appearance {
     theme: THEMES.find((t) => t.id === data.theme)?.id ?? "bench",
     mode: MODES.find((m) => m.id === data.mode)?.id ?? "system",
     colours,
+    language: parseLanguage(data.language),
   };
 }
 
@@ -80,6 +83,7 @@ export const tokensOf = (look: Appearance, theme: Theme, shade = shadeOf(look)) 
 
 let painted: string[] = [];
 function paint() {
+  setLanguage(current.language);
   const root = document.documentElement;
   Object.assign(root.dataset, { theme: current.theme, mode: current.mode });
   const style = tokensOf(current, current.theme);
