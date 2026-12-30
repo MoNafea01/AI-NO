@@ -7,7 +7,7 @@ import { RunsBell } from "./Notifications";
 
 const GUIDE = "Guide";
 
-/** What every page has at the end of its top bar. */
+/** What the editor has at the end of its top bar. */
 export function HeaderEnd() {
   return (
     <div className="header-end">

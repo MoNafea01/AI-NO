@@ -3,7 +3,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
 import { HeaderEnd } from "../Header";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { useAccount } from "../App";
 import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { useApi, useFlowPlace } from "../where";
@@ -11,7 +11,7 @@ import { cardOf, componentOf, isInferenceEnd, isSubflow as isSubflowCard, isSubf
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
-import { errorText, FormDialog, Mark } from "../ui";
+import { errorText, FormDialog } from "../ui";
 import "./Editor.css";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
@@ -33,10 +33,34 @@ import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
 /** Where the lists are, and what a flow of each kind is called. */
+const PART_ICONS: Record<string, IconName> = { Flow: "blocks", Examples: "sparkle", Endpoint: "inference", Monitoring: "chart" };
+
+const HINT_KEY = "aino.hint.connect";
+
+/** Said once, until the first cable is there. */
+function ConnectHint({ connected }: { connected: boolean }) {
+  const [done] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) === "done";
+    } catch {
+      return false; // storage is blocked
+    }
+  });
+  useEffect(() => {
+    if (!connected) return;
+    try {
+      localStorage.setItem(HINT_KEY, "done");
+    } catch {
+      // It is said again next time.
+    }
+  }, [connected]);
+  return done || connected ? null : <p className="connect-hint">Drag a node from the list, then connect ports of the same colour.</p>;
+}
+
 const HOMES = {
-  project: { path: "/", all: "All projects", mark: "" },
-  subflow: { path: "/subflows", all: "All subflows", mark: "Subflow" },
-  inference: { path: "/inference", all: "All inference flows", mark: "Inference" },
+  project: { name: "Projects", path: "/projects", all: "All projects", mark: "" },
+  subflow: { name: "Subflows", path: "/subflows", all: "All subflows", mark: "Subflow" },
+  inference: { name: "Inference", path: "/inference", all: "All inference flows", mark: "Inference" },
 };
 
 export default function Editor() {
@@ -52,7 +76,7 @@ export default function Editor() {
     return (
       <div className="notice">
         <p>{errorText(error)}</p>
-        <Link to="/">Back to projects</Link>
+        <Link to="/projects">Back to projects</Link>
       </div>
     );
   }
@@ -291,14 +315,11 @@ function Bench(props: {
     <div className="bench">
       <header className="topbar">
         <div className="project-bar">
-          <Link
-            to={home.path}
-            className="brand"
-            aria-label={home.all}
-            title={home.all}
-          >
-            <Mark />
+          <Link to={home.path} className="button quiet crumb" aria-label={home.all} title={home.all}>
+            <Icon name="back" />
+            <span>{home.name}</span>
           </Link>
+          <span className="crumb-slash" aria-hidden="true">/</span>
           <strong className="project-name" dir="auto">
             {project.name}
           </strong>
@@ -317,6 +338,7 @@ function Bench(props: {
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
                     <Link to={`${flowPath}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
+                      <Icon name={PART_ICONS[name!]!} />
                       {name}
                     </Link>
                   </div>
@@ -385,6 +407,7 @@ function Bench(props: {
           }} />
         )}
         <main className="stage">
+          {!!nodes?.length && !isInference && <ConnectHint connected={nodes.some((n) => Object.keys(n.in_ports ?? {}).length > 0)} />}
           <button
             className="palette-toggle"
             aria-expanded={showPalette}
