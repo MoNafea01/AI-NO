@@ -5,6 +5,10 @@ import {
   ControlButton,
   Controls,
   type Edge,
+  getNodesBounds,
+  MiniMap,
+  Panel,
+  type Rect,
   ReactFlow,
   useEdgesState,
   useNodesInitialized,
@@ -15,7 +19,7 @@ import {
   useViewportStore,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
-import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "../appearance";
 import { type ApiNode, type Component } from "../api";
 import { useApi } from "../where";
@@ -25,17 +29,108 @@ import {
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel, runningSteps,
   realConnection, roomAround, savedKindsOf, toFillIn, WHOLE_CANVAS, whyNot,
 } from "../graph";
-import { useToast } from "../ui";
+import { FormDialog, useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
 import { MarkerActions, MarkerPicker } from "./Markers";
 import { type CardNode, NodeCard } from "./NodeCard";
 import { trainedQuery } from "./InferenceNodes";
 import { savedQuery } from "./Saved";
-import { useTurnKeys } from "./Turning";
+import { TurnButtons, useTurnKeys } from "./Turning";
 import type { WorkflowStore } from "./useWorkflow";
 import { Wire, type WireEdge } from "./Wire";
+import "./canvas-layout.css";
 
-const FIT = { maxZoom: 1, padding: "48px" } as const;
+/** Leave the top row for the turn buttons and the bottom row for navigation. */
+export function canvasView(bounds: Rect, width: number, height: number, edit = false) {
+  const available = Math.max(1, height - (edit ? 124 : 144));
+  const fit = Math.min(1, Math.max(1, width - 48) / bounds.width, available / bounds.height);
+  const zoom = edit ? Math.max(0.9, fit) : fit;
+  return {
+    x: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+    y: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    zoom,
+  };
+}
+
+/** On small screens the inspector sits over the stage. Keep controls above its actual edge. */
+function useCanvasHeight() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [covered, setCovered] = useState(0);
+  useLayoutEffect(() => {
+    const stage = ref.current?.parentElement;
+    const work = stage?.parentElement;
+    if (!stage || !work) return;
+    const measure = () => {
+      const area = stage.getBoundingClientRect();
+      const panel = work.querySelector(".inspector")?.getBoundingClientRect();
+      setCovered(panel && panel.left < area.right ? Math.max(0, area.bottom - panel.top) : 0);
+    };
+    const observer = new ResizeObserver(measure);
+    const watch = () => {
+      observer.disconnect();
+      observer.observe(stage);
+      const inspector = work.querySelector(".inspector");
+      if (inspector) observer.observe(inspector);
+      measure();
+    };
+    const panels = new MutationObserver(watch);
+    panels.observe(work, { childList: true });
+    watch();
+    return () => {
+      panels.disconnect();
+      observer.disconnect();
+    };
+  }, []);
+  return { ref, style: { maxHeight: `calc(100% - ${covered}px)` } };
+}
+
+export function portOptions(cards: CardNode[], side: "inputs" | "outputs") {
+  return cards.flatMap(({ id, data }, i) => data[side].map((port) => ({
+    id, key: port.key, value: JSON.stringify([id, port.key]),
+    label: `${i + 1}. ${data.title} — ${portLabel(port.name)}`,
+  })));
+}
+
+function ConnectPorts({ cards, nodes, check, connect, close }: {
+  cards: CardNode[];
+  nodes: ApiNode[];
+  check: (c: Connection) => string | null;
+  connect: (c: Connection) => void;
+  close: () => void;
+}) {
+  const outputs = portOptions(cards, "outputs");
+  const inputs = portOptions(cards, "inputs");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const source = outputs.find((p) => p.value === from);
+  const target = inputs.find((p) => p.value === to);
+  const cable = source && target && realConnection(nodes, {
+    source: source.id, sourcePort: source.key, target: target.id, input: target.key,
+  });
+  const reason = cable && check(cable);
+  const used = cable && nodes.find((n) => n.id === cable.target)?.in_ports?.[cable.input];
+  return (
+    <FormDialog title="Connect ports" submit={used ? "Replace connection" : "Connect"} blocked={!cable || !!reason}
+      onClose={close} onSubmit={async () => { if (cable && !reason) connect(cable); }}>
+      <div className="canvas-ports">
+        <label className="field">Output
+          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">Choose an output</option>
+            {outputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+        </label>
+        <label className="field">Input
+          <select value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">Choose an input</option>
+            {inputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+        </label>
+        {reason && <p role="alert">{reason}</p>}
+      </div>
+    </FormDialog>
+  );
+}
+
 /** What dragging the empty canvas does. */
 const MODES = [
   {
@@ -100,17 +195,26 @@ export function Canvas(props: {
   );
   const usesSubflows = nodes.some(isSubflow);
   const published = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: usesSubflows }).data;
-  // Show the whole workflow once every card has a size. The `fitView` prop would do it after the
-  // first card, and on an empty canvas would move that card away from where it was dropped.
-  const measured = useNodesInitialized();
-  const fitted = useRef(nodes.length === 0);
-  useEffect(() => {
-    if (!measured || fitted.current) return;
-    fitted.current = true;
-    void flow.fitView(FIT);
-  }, [flow, measured]);
   const [cards, setCards, onCardsChange] = useNodesState<CardNode>([]);
   const [wires, setWires, onWiresChange] = useEdgesState<WireEdge>([]);
+  const [connecting, setConnecting] = useState(false);
+  const measured = useNodesInitialized();
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+  const [view, setView] = useState<"open" | "fit" | "edit" | "manual">(nodes.length ? "open" : "manual");
+  const manual = useCallback(() => setView("manual"), []);
+  const chosen = cards.filter((c) => c.selected);
+  const area = useCanvasHeight();
+  const focus = chosen[0] ?? cards[0];
+  const overview = canvasView(getNodesBounds(cards), width, height);
+  const fitting = view === "fit" || (view === "open" && (width >= 760 || overview.zoom >= 0.9));
+  const { x, y, zoom } = fitting || !focus ? overview : canvasView(getNodesBounds([focus]), width, height, true);
+  // Keep fitting when a panel opens, until the user moves the view. Never move a newly dropped first card.
+  useEffect(() => {
+    if (!measured || !width || !height || view === "manual") return;
+    if (view === "open") setView(fitting ? "fit" : "edit");
+    void flow.setViewport({ x, y, zoom });
+  }, [flow, measured, width, height, view, fitting, x, y, zoom]);
 
   const turn = useCallback(
     (ids: string[], how: Turn) => {
@@ -135,6 +239,7 @@ export function Canvas(props: {
       lit,
       light: setLit,
       follow: (ids: string[], to: "source" | "target") => {
+        manual();
         const id = ids[(ids.indexOf(followed.current) + 1) % ids.length]!;
         followed.current = id;
         canvas.getState().addSelectedEdges([id]);
@@ -161,7 +266,7 @@ export function Canvas(props: {
         setLit([]);
       },
     }),
-    [canvas, flow, lit, nodes, showAsMarkers],
+    [canvas, flow, lit, manual, nodes, showAsMarkers],
   );
   const stopPicking = useCallback(() => setPicking(null), []);
 
@@ -234,7 +339,6 @@ export function Canvas(props: {
             progress: `${steps.filter((n) => n.status === "completed").length} of ${steps.length}`,
             working: undefined,
             alert: props.alerting,
-            onTurn: turn,
           },
         };
       };
@@ -270,7 +374,6 @@ export function Canvas(props: {
             progress: undefined,
             working: working.has(node.id) ? { step: working.get(node.id)!, run: store.run! } : undefined,
             alert: props.alerting,
-            onTurn: turn,
           },
         };
       });
@@ -320,11 +423,12 @@ export function Canvas(props: {
         };
       });
     });
-  }, [components, nodes, published, results, savedKinds, setCards, setWires, store.run, props.alerting, turn]);
+  }, [components, nodes, published, results, savedKinds, setCards, setWires, store.run, props.alerting]);
 
   return (
     <MarkerActions value={markerActions}>
     <ReactFlow
+      {...area}
       className={selecting ? "canvas selecting" : "canvas"}
       selectionOnDrag={selecting}
       panOnDrag={selecting ? [1] : true} // the middle button still moves it
@@ -334,6 +438,8 @@ export function Canvas(props: {
       edgeTypes={edgeTypes}
       onNodesChange={onCardsChange}
       onEdgesChange={onWiresChange}
+      onMoveStart={(event) => { if (event) manual(); }}
+      onNodeDragStart={manual}
       onSelectionStart={() => (boxing.current = true)}
       onSelectionEnd={() => {
         boxing.current = false;
@@ -388,9 +494,8 @@ export function Canvas(props: {
       elevateEdgesOnSelect={false} // a raised cable would cover the readings
       connectionRadius={28}
       nodeExtent={WHOLE_CANVAS}
-      minZoom={0.2}
+      minZoom={Math.min(0.2, overview.zoom)}
       maxZoom={1.6}
-      fitViewOptions={FIT}
       proOptions={{ hideAttribution: false }}
     >
       {theme === "metro" ? (
@@ -401,7 +506,29 @@ export function Canvas(props: {
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
       )}
       <CanvasEdge nodes={nodes} />
-      <Controls showInteractive={false} position="bottom-right">
+      {chosen.length === 1 && focus && (
+        <Panel position="top-center" className="canvas-turn">
+          <TurnButtons direction={directionOf(focus.data.node)} onTurn={(how) => turn([focus.id], how)} />
+        </Panel>
+      )}
+      {width < 760 && height > 400 && !fitting && !chosen.length && cards.length > 1 && (
+        <MiniMap position="top-right" style={{ width: 116, height: 76 }} pannable
+          nodeColor="var(--accent)" bgColor="var(--surface)" maskColor="color-mix(in srgb, var(--canvas) 65%, transparent)"
+          onPointerDown={manual} />
+      )}
+      <Controls showInteractive={false} showFitView={false} position="bottom-center" orientation="horizontal"
+        onZoomIn={manual} onZoomOut={manual}>
+        <ControlButton className="mode react-flow__controls-fitview" aria-label="Fit workflow" title="Fit workflow"
+          aria-pressed={fitting} onClick={() => setView("fit")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4M6 6h4v4H6z" /></svg>
+        </ControlButton>
+        <ControlButton className="mode" aria-label="Zoom to node" title="Zoom to selected or first node"
+          aria-pressed={view === "edit"} onClick={() => setView("edit")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" /><path d="m10 10 4 4M5 6.5h3m-1.5-1.5v3" /></svg>
+        </ControlButton>
+        <ControlButton className="mode" aria-label="Connect ports" title="Connect ports" onClick={() => setConnecting(true)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="4" r="2" /><circle cx="13" cy="12" r="2" /><path d="M5 4c6 0 0 8 6 8" /></svg>
+        </ControlButton>
         {MODES.map((mode) => (
           <ControlButton
             key={mode.label}
@@ -431,6 +558,10 @@ export function Canvas(props: {
         />
       )}
     </ReactFlow>
+    {connecting && (
+      <ConnectPorts cards={cards} nodes={nodes} check={(c) => whyNot(nodes, components, c, savedKinds)}
+        connect={connect} close={() => setConnecting(false)} />
+    )}
     </MarkerActions>
   );
 }

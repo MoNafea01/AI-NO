@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { Direction } from "../api";
-import { canTurn, isVertical, type Turn } from "../graph";
+import { canTurn, type Turn } from "../graph";
 
 const ARROW = "M13.5 3.5v4h-4"; // the head of the rotation arrow
 const TURNS: { turn: Turn; label: string; keys: string; paths: string[]; mirrored?: boolean }[] = [
@@ -12,7 +12,7 @@ const TURNS: { turn: Turn; label: string; keys: string; paths: string[]; mirrore
 
 export function TurnButtons({ direction, onTurn }: { direction: Direction; onTurn: (turn: Turn) => void }) {
   return (
-    <div className={isVertical(direction) ? "turn-buttons column" : "turn-buttons"} role="group" aria-label="Port positions">
+    <div className="turn-buttons" role="group" aria-label="Port positions">
       {TURNS.map(({ turn, label, keys, paths, mirrored }) => (
         <button
           key={turn}

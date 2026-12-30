@@ -1,6 +1,6 @@
 import {
   BaseEdge, type Edge, EdgeLabelRenderer, type EdgeProps, getBezierPath, getSmoothStepPath, Position,
-  useEdgesStore, useNodesStore,
+  useEdgesStore, useNodesStore, useViewportStore,
 } from "@xyflow/react";
 import { useContext } from "react";
 import { useAppearance } from "../appearance";
@@ -64,8 +64,10 @@ export function Wire(props: EdgeProps<WireEdge>) {
   // With several things selected the button would be on every cable between them.
   const onlyCable = useEdgesStore((s) => !!props.selected && s.edges.filter((e) => e.selected).length === 1);
   const alone = !useNodesStore((s) => s.nodes.some((n) => n.selected)) && onlyCable;
+  const zoom = useViewportStore((s) => s.transform[2]);
   const [path, x, y] = PATHS[theme](props);
   const { carries = "data", reading, flowing, old, marker } = props.data ?? {};
+  const scale = Math.max(1, 1 / zoom);
   const state = `${flowing ? " flowing" : ""}${old ? " old" : ""}${props.selected ? " selected" : ""}`;
   // A cable at work is always drawn, so that a long step is seen to move.
   const drawn = !marker || flowing || props.selected || lit.includes(props.id);
@@ -79,11 +81,16 @@ export function Wire(props: EdgeProps<WireEdge>) {
           interactionWidth={marker ? 0 : 18}
         />
       )}
+      {drawn && reading && zoom < 0.95 && !alone && (
+        <text className="wire-focus" textAnchor="middle" transform={`translate(${x} ${y}) scale(${scale})`}>
+          {reading}
+        </text>
+      )}
       <EdgeLabelRenderer>
-        {drawn && reading && (
+        {drawn && reading && (zoom >= 0.95 || alone) && (
           <span
             className={`wire-reading ${carries}${old ? " old" : ""}`}
-            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
+            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})` }}
           >
             {reading}
           </span>
@@ -92,7 +99,7 @@ export function Wire(props: EdgeProps<WireEdge>) {
           <button
             type="button"
             className="wire-action nodrag nopan"
-            style={{ transform: `translate(-50%, 14px) translate(${x}px, ${y}px)` }}
+            style={{ transformOrigin: "top center", transform: `translate(-50%, ${14 * scale}px) translate(${x}px, ${y}px) scale(${scale})` }}
             title="Hide this cable, and put its name at both ends"
             onClick={() => show(props.id, true)}
           >

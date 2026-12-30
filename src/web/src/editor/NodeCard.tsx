@@ -1,9 +1,8 @@
-import { Handle, type Node, type NodeProps, NodeToolbar, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { Handle, type Node, type NodeProps, useViewportStore, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult, Run, RunStep } from "../api";
-import { answerOf, type Carries, describe, directionOf, doing, isInferenceEnd, isSubflowPort, isVertical, type Port, portLabel, timeText, type Turn } from "../graph";
+import { answerOf, type Carries, describe, directionOf, doing, isInferenceEnd, isSubflowPort, type Port, portLabel, timeText } from "../graph";
 import { Bar, Elapsed } from "./Progress";
-import { TurnButtons } from "./Turning";
 
 export type CardData = {
   node: ApiNode;
@@ -26,7 +25,6 @@ export type CardData = {
   working: { step: RunStep; run: Run } | undefined;
   /** The last run went wrong and its problems are on show: the failed node stands out. */
   alert: boolean;
-  onTurn: (ids: string[], turn: Turn) => void;
 };
 export type CardNode = Node<CardData, "card">;
 
@@ -72,17 +70,20 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   const reused = state === "completed" && data.reused;
   const look = `card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`;
-  const toolbar = (
-    <NodeToolbar position={isVertical(direction) ? Position.Left : Position.Top} offset={14}>
-      <TurnButtons direction={direction} onTurn={(turn) => data.onTurn([node.id], turn)} />
-    </NodeToolbar>
+  const zoom = useViewportStore((s) => s.transform[2]);
+  const style = { "--port-size": `${44 / zoom}px` } as React.CSSProperties;
+  const summary = zoom < 0.85 && (
+    <div className="card-summary">
+      <strong dir="auto">{title}</strong>
+      <span>{state === "outdated" ? "Changed" : WORDS[node.status]}</span>
+    </div>
   );
   if (isSubflowPort(node) || isInferenceEnd(node)) {
     // Not a step but an end of the flow, so it does not look like one: a small capsule.
     const isInput = node.node_name === "subflow_input" || node.node_name === "inference_request";
     return (
-      <div className={`${look} ports subflow-port`}>
-        {toolbar}
+      <div className={`${look} ports subflow-port`} style={style}>
+        {summary}
         <div className={`capsule ${data.carries}`} title={title === kind ? kind : `${kind}: ${title}`}>
           {inputs.map((port) => (
             <Handle key={port.key} type="target" position={inSide} id={port.key} aria-label={`Input ${portLabel(port.name)}`} />
@@ -103,8 +104,8 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
     );
   }
   return (
-    <div className={look}>
-      {toolbar}
+    <div className={look} style={style}>
+      {summary}
       <div className={`card-head ${data.carries}`}>
         <strong dir="auto">{title}</strong>
         {title !== kind && <span>{kind}</span>}
@@ -113,14 +114,14 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
         {inputs.map((port) => (
           <li key={port.key} className={port.carries}>
             <Handle type="target" position={inSide} id={port.key} aria-label={`Input ${portLabel(port.name)}`} />
-            {portLabel(port.name)}
+            <span title={portLabel(port.name)}>{portLabel(port.name)}</span>
           </li>
         ))}
       </ul>
       <ul className="ports out">
         {outputs.map((port) => (
           <li key={port.key} className={port.carries}>
-            {portLabel(port.name)}
+            <span title={portLabel(port.name)}>{portLabel(port.name)}</span>
             <Handle type="source" position={outSide} id={port.key} aria-label={`Output ${portLabel(port.name)}`} />
           </li>
         ))}
