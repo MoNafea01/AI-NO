@@ -476,6 +476,8 @@ async def list_runs(
             "id": r.id,
             "status": r.status,
             "changed_node_ids": r.changed_node_ids,
+            "scores": (r.result or {}).get("scores") or [],
+            "to_run": r.to_run,
             "error": r.error,
             "seconds": _times(r)["seconds"],
             "created_at": r.created_at.isoformat() if r.created_at else None,

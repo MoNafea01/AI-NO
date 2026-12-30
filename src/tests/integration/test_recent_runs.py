@@ -49,6 +49,11 @@ async def test_how_runs_ended(make_flow, user_b):
     await first.run()
     await first.run()
     assert [r["scores"][0]["name"] for r in await _recent(first)] == ["f1", "accuracy"]
+    # The history of the workflow says the same, and which run had nothing to compute.
+    at = f"/api/v1/workflows/{first.pid}/{first.wid}/runs"
+    history = (await first.c.get(at, headers=first.h)).json()
+    assert history[0]["to_run"] == 0
+    assert [r["scores"][0]["name"] for r in history if r["to_run"]] == ["f1", "accuracy"]
 
     await second.add("fit", "model_fitter", displayed_name="My fitter")
     await second.run()

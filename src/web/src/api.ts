@@ -613,6 +613,8 @@ export interface Run {
   ahead?: number;
 }
 export interface RunSummary {
+  scores?: { node: string; name: string; value: number }[];
+  to_run?: number | null;
   id: string;
   status: RunStatus;
   error: string | null;

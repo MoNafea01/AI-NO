@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type InferenceVersion, type SubflowSource, type SubflowVersion, isActive, type RunStatus, type Snapshot } from "../api";
 import { useApi } from "../where";
-import { timeText } from "../graph";
+import { formatValue, timeText } from "../graph";
 import { errorText, FormDialog, Menu, timeAgo } from "../ui";
 import { CopySubflow, snapshotName, versionName } from "./CopySubflow";
 import { DeleteVersion } from "./DeleteVersion";
 import { RunProblems } from "./Problems";
 import type { WorkflowStore } from "./useWorkflow";
+import "./history-layout.css";
 
 export const RUN_WORDS: Record<RunStatus, string> = {
   pending: "Waiting for its turn",
@@ -55,6 +56,8 @@ export function History(props: {
     candidate: Pick<Snapshot, "id" | "version" | "label" | "last_used_at">;
   } | null>(null);
   const [label, setLabel] = useState("");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const snapshots = useQuery({ queryKey: ["snapshots", wid], queryFn: () => api.snapshots(pid, wid) });
   const runs = useQuery({ queryKey: ["runs", wid, place], queryFn: () => api.runs(pid, wid, place) });
   const finished = (runs.data ?? []).filter((r) => !isActive(r.status));
@@ -62,6 +65,9 @@ export function History(props: {
   useEffect(() => ref.current?.showModal(), []);
 
   async function save() {
+    if (saveLock.current) return;
+    saveLock.current = true;
+    setSaving(true);
     setError("");
     try {
       await store.settled();
@@ -86,6 +92,9 @@ export function History(props: {
       const candidate = evictionCandidate(e);
       if (candidate) setPendingSave({ label: label.trim(), candidate });
       else setError(errorText(e));
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
   }
 
@@ -106,7 +115,7 @@ export function History(props: {
 
   return (
     <>
-      <dialog ref={ref} className="dialog side" aria-label="History" onClose={onClose}>
+      <dialog ref={ref} className="dialog side history-panel" aria-label="History" onClose={onClose}>
         <header>
           <h2>History</h2>
           <button className="icon-button" aria-label="Close" onClick={() => ref.current?.close()}>
@@ -130,7 +139,7 @@ export function History(props: {
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
-            <button className="button">Save version</button>
+            <button className="button" disabled={saving}>{saving ? "Saving…" : "Save version"}</button>
           </form>
           {(error || snapshots.error) && (
             <p className="error" role="alert">
@@ -163,22 +172,25 @@ export function History(props: {
                         Make a copy
                       </button>
                     )}
-                    <button className="button quiet" disabled={store.running} onClick={() => setRestoring(s)}>
+                    <button className="button" disabled={store.running} onClick={() => setRestoring(s)}>
                       Restore
                     </button>
-                    <button className="button danger" disabled={store.running} onClick={() => setDeleting(s)}>
-                      Delete
-                    </button>
+                    <Menu label={`More actions for ${snapshotName(s)}`} items={[
+                      { label: "Delete", danger: true, disabled: store.running, run: () => setDeleting(s) },
+                    ]} />
                   </div>
                 </li>
               ))}
           </ul>
         </section>
-        {!!published.data?.versions.length && (
+        {!!subflow && (
           <section>
             <h3>Published versions</h3>
+            {published.isLoading && <p className="hint">Loading versions…</p>}
+            {published.error && <p className="error" role="alert">{errorText(published.error)} <button className="button quiet" onClick={() => void published.refetch()}>Retry</button></p>}
+            {published.data?.versions.length === 0 && <p className="hint">No published versions yet.</p>}
             <ul className="history-list">
-              {published.data.versions.map((v) => (
+              {published.data?.versions.map((v) => (
                 <li key={v.number}>
                   <div>
                     <span>{versionName(v)}</span>
@@ -201,11 +213,14 @@ export function History(props: {
             </ul>
           </section>
         )}
-        {props.inference && !!flowVersions.data?.length && (
+        {props.inference && (
           <section>
             <h3>Published versions</h3>
+            {flowVersions.isLoading && <p className="hint">Loading versions…</p>}
+            {flowVersions.error && <p className="error" role="alert">{errorText(flowVersions.error)} <button className="button quiet" onClick={() => void flowVersions.refetch()}>Retry</button></p>}
+            {flowVersions.data?.length === 0 && <p className="hint">No published versions yet.</p>}
             <ul className="history-list">
-              {flowVersions.data.map((v) => (
+              {flowVersions.data?.map((v) => (
                 <li key={v.number}>
                   <div>
                     <span>Version {v.number}</span>
@@ -262,6 +277,10 @@ export function History(props: {
                     {timeAgo(r.created_at)}
                     {r.seconds != null && `, took ${timeText(r.seconds)}`}
                   </small>
+                  {r.status === "completed" && r.to_run === 0 && <small>No new computation</small>}
+                  {r.scores?.map((score, i) => (
+                    <small key={i} dir="auto">{score.node}: {score.name.replaceAll("_", " ")} {formatValue(score.value)}</small>
+                  ))}
                   {r.error && <small>{r.error}</small>}
                 </>
               );
