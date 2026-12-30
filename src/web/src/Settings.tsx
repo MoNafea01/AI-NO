@@ -16,7 +16,7 @@ const SECTIONS = [
   { id: "profile", label: "Profile", Content: ProfileSetting },
   { id: "security", label: "Security", Content: SecuritySetting },
   { id: "sync", label: "Sync", Content: SyncSetting },
-  { id: "personalization", label: "Personalization", Content: Personalization },
+  { id: "personalization", label: "Appearance", Content: Personalization },
   { id: "compute", label: "Compute", Content: Compute },
   { id: "about", label: "About", Content: AboutSetting },
 ] as const;

@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
-import { AccountMenu } from "../Account";
-import { RunsBell } from "../Notifications";
+import { HeaderEnd } from "../Header";
 import { Icon } from "../icons";
 import { useAccount } from "../App";
 import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
@@ -306,10 +305,7 @@ function Bench(props: {
           {home.mark && <span className="subflow-mark">{home.mark}</span>}
           {onServer && <span className="subflow-mark">On the server</span>}
           {!isInference && <SyncMark project={project} />}
-          <div className="header-end">
-            <RunsBell />
-            <AccountMenu />
-          </div>
+          <HeaderEnd />
         </div>
         <div className="workflow-bar">
           {isSubflow && <SubflowUses id={pid} />}

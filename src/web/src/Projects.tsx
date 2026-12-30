@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
-import { AccountMenu } from "./Account";
-import { RunsBell } from "./Notifications";
+import { HeaderEnd } from "./Header";
 import { Icon, type IconName } from "./icons";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
@@ -56,10 +55,7 @@ export function Home({ actions, children, showViews = true }: { actions: ReactNo
         <span className="brand">
           <Mark /> AI-NO
         </span>
-        <div className="header-end">
-          <RunsBell />
-          <AccountMenu />
-        </div>
+        <HeaderEnd />
       </header>
       <main className={view}>
         <div className="projects-head">
