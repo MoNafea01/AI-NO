@@ -19,7 +19,7 @@ import {
   useViewportStore,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
-import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "../appearance";
 import { type ApiNode, type Component } from "../api";
 import { useApi } from "../where";
@@ -52,36 +52,11 @@ export function canvasView(bounds: Rect, width: number, height: number, edit = f
   };
 }
 
-/** On small screens the inspector sits over the stage. Keep controls above its actual edge. */
-function useCanvasHeight() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [covered, setCovered] = useState(0);
-  useLayoutEffect(() => {
-    const stage = ref.current?.parentElement;
-    const work = stage?.parentElement;
-    if (!stage || !work) return;
-    const measure = () => {
-      const area = stage.getBoundingClientRect();
-      const panel = work.querySelector(".inspector")?.getBoundingClientRect();
-      setCovered(panel && panel.left < area.right ? Math.max(0, area.bottom - panel.top) : 0);
-    };
-    const observer = new ResizeObserver(measure);
-    const watch = () => {
-      observer.disconnect();
-      observer.observe(stage);
-      const inspector = work.querySelector(".inspector");
-      if (inspector) observer.observe(inspector);
-      measure();
-    };
-    const panels = new MutationObserver(watch);
-    panels.observe(work, { childList: true });
-    watch();
-    return () => {
-      panels.disconnect();
-      observer.disconnect();
-    };
-  }, []);
-  return { ref, style: { maxHeight: `calc(100% - ${covered}px)` } };
+/** The view moved left and up until the node is inside the canvas, or nothing if it already is. */
+export function keptInSight(bounds: Rect, view: { x: number; y: number; zoom: number }, width: number, height: number) {
+  const x = Math.min(0, width - 24 - view.x - (bounds.x + bounds.width) * view.zoom);
+  const y = Math.min(0, height - 24 - view.y - (bounds.y + bounds.height) * view.zoom);
+  return x || y ? { ...view, x: view.x + x, y: view.y + y } : null;
 }
 
 export function portOptions(cards: CardNode[], side: "inputs" | "outputs") {
@@ -170,6 +145,7 @@ function CanvasEdge({ nodes }: { nodes: ApiNode[] }) {
 export function Canvas(props: {
   store: WorkflowStore;
   components: Map<string, Component>;
+  reveal: { id: string } | null;
   onSelect: (ids: string[]) => void;
   onDropNew: (item: NewNode, at: { x: number; y: number }) => void;
   /** The last run's problems are on show. */
@@ -204,8 +180,20 @@ export function Canvas(props: {
   const [view, setView] = useState<"open" | "fit" | "edit" | "manual">(nodes.length ? "open" : "manual");
   const manual = useCallback(() => setView("manual"), []);
   const chosen = cards.filter((c) => c.selected);
-  const area = useCanvasHeight();
   const focus = chosen[0] ?? cards[0];
+  const selected = chosen.length === 1 ? focus?.id : undefined;
+  // Asked to show a node: go to it.
+  useEffect(() => {
+    if (props.reveal) setView("edit");
+  }, [props.reveal]);
+  // A panel that opens narrows the canvas. A view set by hand moves only as far as keeps the node in sight.
+  useEffect(() => {
+    const card = selected ? flow.getInternalNode(selected) : undefined;
+    if (view !== "manual" || !card || card.dragging) return;
+    const moved = keptInSight(getNodesBounds([card]), flow.getViewport(), width, height);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (moved) void flow.setViewport(moved, { duration: still ? 0 : 200 });
+  }, [flow, selected, width, height]);
   const overview = canvasView(getNodesBounds(cards), width, height);
   const fitting = view === "fit" || (view === "open" && (width >= 760 || overview.zoom >= 0.9));
   const { x, y, zoom } = fitting || !focus ? overview : canvasView(getNodesBounds([focus]), width, height, true);
@@ -428,7 +416,6 @@ export function Canvas(props: {
   return (
     <MarkerActions value={markerActions}>
     <ReactFlow
-      {...area}
       className={selecting ? "canvas selecting" : "canvas"}
       selectionOnDrag={selecting}
       panOnDrag={selecting ? [1] : true} // the middle button still moves it

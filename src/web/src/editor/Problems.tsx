@@ -24,24 +24,30 @@ export function ProblemsPopup(props: {
   // The button goes through the failed nodes in the order they ran, then starts again.
   const shown = failed.filter((p) => p.present);
   const [next, setNext] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  function show(id: string, index: number) {
+    props.onShow(id);
+    setNext(index + 1);
+    setCollapsed(true);
+  }
   const target = shown[next % Math.max(shown.length, 1)];
   return (
     <section className="problems-popup" role="alert" aria-label="Problems in the last run">
       <h3>
+        <button className="link" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? "Show problems" : "Hide details"}
+        </button>{" "}
         {failed.length === 1 ? `${failed[0]!.name} failed` : `${failed.length} nodes failed`}
         {skipped.length > 0 && <span> · {skipped.length} skipped</span>}
       </h3>
-      {failed.slice(0, 3).map((p) => (
+      {!collapsed && failed.map((p) => (
         <p key={p.id} className="problem-line" dir="auto">
           {failed.length > 1 &&
             (p.present ? (
               <button
                 className="link"
                 title="Show it on the canvas"
-                onClick={() => {
-                  props.onShow(p.id);
-                  setNext((shown.indexOf(p) + 1) % shown.length);
-                }}
+                onClick={() => show(p.id, shown.indexOf(p))}
               >
                 {p.name}:
               </button>
@@ -51,18 +57,15 @@ export function ProblemsPopup(props: {
           {firstLine(p.error)}
         </p>
       ))}
-      {skipped.length > 0 && <Skipped failed={failed} skipped={skipped} />}
+      {!collapsed && skipped.length > 0 && <Skipped failed={failed} skipped={skipped} />}
       <div className="actions">
         <button className="button quiet" onClick={props.onClose}>
           OK
         </button>
-        {target && (
+        {!collapsed && target && (
           <button
             className="button primary"
-            onClick={() => {
-              props.onShow(target.id);
-              setNext((i) => (i + 1) % shown.length);
-            }}
+            onClick={() => show(target.id, next)}
           >
             Show {failed.length > 1 ? target.name : "it"}
           </button>

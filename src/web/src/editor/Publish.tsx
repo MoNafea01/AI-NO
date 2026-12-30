@@ -1,12 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type SubflowPort } from "../api";
+import { type ApiNode, type SubflowPort } from "../api";
+import { nodeTitle } from "../graph";
 import { useApi } from "../where";
 import { errorText, FormDialog, timeAgo, useToast } from "../ui";
 import type { WorkflowStore } from "./useWorkflow";
 
+type PublishProps = { id: string; store: WorkflowStore; onShow: (id: string) => void };
+
+export function missingOutputs(nodes: ApiNode[]) {
+  return nodes.filter((n) => !n.parent_id && n.node_name === "subflow_output" && !n.in_ports?.Value);
+}
+
 /** Keeps the subflow as it is now under the next number. */
-export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
+export function Publish({ id, store, onShow }: PublishProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -20,14 +27,14 @@ export function Publish({ id, store }: { id: string; store: WorkflowStore }) {
       >
         Publish
       </button>
-      {open && <PublishDialog id={id} store={store} onClose={() => setOpen(false)} />}
+      {open && <PublishDialog onShow={onShow} id={id} store={store} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 const names = (ports: SubflowPort[]) => ports.map((p) => p.name).join(", ") || "none";
 
-function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStore; onClose: () => void }) {
+function PublishDialog({ id, store, onShow, onClose }: PublishProps & { onClose: () => void }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -79,6 +86,14 @@ function PublishDialog({ id, store, onClose }: { id: string; store: WorkflowStor
               </li>
             ))}
           </ul>
+          {missingOutputs(store.nodes ?? []).map((node) => (
+            <button key={node.id} type="button" className="button show-output" onClick={() => {
+              onClose();
+              onShow(node.id);
+            }}>
+              Show Result input on {nodeTitle(node)}
+            </button>
+          ))}
         </div>
       )}
       {untested.length > 0 && (

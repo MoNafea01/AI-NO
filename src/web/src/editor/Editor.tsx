@@ -7,7 +7,7 @@ import { RunsBell } from "../Notifications";
 import { useAccount } from "../App";
 import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { useApi, useFlowPlace } from "../where";
-import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
+import { cardOf, componentOf, isInferenceEnd, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
@@ -49,13 +49,6 @@ export default function Editor() {
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(api, projectId) });
   const components = useQuery({ queryKey: ["components"], queryFn: here.components, staleTime: Infinity });
-  useEffect(() => {
-    if (project.data) document.title = `${project.data.name} – AI-NO`;
-    return () => {
-      document.title = "AI-NO";
-    };
-  }, [project.data]);
-
   const error = project.error ?? workflows.error ?? components.error;
   if (error) {
     return (
@@ -124,7 +117,16 @@ function Bench(props: {
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */
   const onPage = page === "endpoint" || page === "examples" || page === "monitoring";
+  const section = isInference ? (onPage ? page[0]!.toUpperCase() + page.slice(1) : "Flow")
+    : isSubflow ? "Subflow" : workflow.name;
+  useEffect(() => {
+    document.title = [section, project.name, "AI-NO"].join(" – ");
+    return () => {
+      document.title = "AI-NO";
+    };
+  }, [section, project.name]);
   const flow = useReactFlow();
+  const [reveal, setReveal] = useState<{ id: string } | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   // The canvas tells it on every render, so the same selection must stay the same array.
   const choose = useCallback(
@@ -141,22 +143,27 @@ function Bench(props: {
   const node = nodes?.find((n) => n.id === selected);
   const group = chosen.length > 1 ? (nodes ?? []).filter((n) => chosen.includes(n.id)) : [];
 
-  // Opening the inspector narrows the canvas: keep the selected node in sight.
+  const inspecting = !!node || group.length > 0;
+  const [openTab, setOpenTab] = useState<"nodes" | "trained" | null>(null);
   useEffect(() => {
-    if (!selected) return;
-    const frame = requestAnimationFrame(() => {
-      const area = document.querySelector(".stage")?.getBoundingClientRect();
-      const card = document.querySelector(`.react-flow__node[data-id="${selected}"]`)?.getBoundingClientRect();
-      const panel = document.querySelector(".inspector")?.getBoundingClientRect();
-      if (!area || !card) return;
-      const bottom = Math.min(area.bottom, panel && panel.left < area.right ? panel.top : Infinity);
-      const x = Math.min(0, area.right - card.right - 24);
-      const y = Math.min(0, bottom - card.bottom - 24);
-      const view = flow.getViewport();
-      if (x || y) void flow.setViewport({ ...view, x: view.x + x, y: view.y + y }, { duration: 200 });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [flow, selected]);
+    if (!openTab) return;
+    const tabs = document.querySelectorAll<HTMLButtonElement>(".palette [role=tab]");
+    // Inference has two tabs, Nodes and Trained.
+    const tab = tabs[openTab === "trained" ? 1 : 0];
+    tab?.click();
+    tab?.focus();
+    setOpenTab(null);
+  }, [openTab]);
+
+  function openPalette(tab: "nodes" | "trained") {
+    setShowPalette(true);
+    setOpenTab(tab);
+  }
+
+  function closeInspector() {
+    flow.setNodes((cards) => cards.map((c) => c.selected ? { ...c, selected: false } : c));
+    choose([]);
+  }
 
   /** Select a node and bring it into view. */
   const showNode = useCallback(
@@ -164,14 +171,8 @@ function Bench(props: {
       const id = cardOf(nodes ?? [], wanted); // one in a subflow is shown by the subflow
       flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
       choose([id]);
-      // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
-      setTimeout(() => {
-        const card = flow.getInternalNode(id);
-        if (!card) return;
-        const { x, y } = card.internals.positionAbsolute;
-        const { width = 0, height = 0 } = card.measured;
-        void flow.setCenter(x + width / 2, y + height / 2, { zoom: flow.getZoom(), duration: 300 });
-      }, 80);
+      if (window.innerWidth <= 900) setShowPalette(false);
+      setReveal({ id });
     },
     [choose, flow, nodes],
   );
@@ -353,7 +354,7 @@ function Bench(props: {
               History
             </button>
           )}
-          {isSubflow && <Publish id={pid} store={store} />}
+          {isSubflow && <Publish id={pid} store={store} onShow={showNode} />}
           {isInference && <PublishInference id={pid} store={store} />}
           {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
           {onPage ? null : running ? (
@@ -377,22 +378,26 @@ function Bench(props: {
           )}
         </div>
       </header>
-      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : page === "monitoring" ? <MonitoringPage key={pid} id={pid} /> : <EndpointPage key={pid} id={pid} name={project.name} store={store} />) : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
+      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : page === "monitoring" ? <MonitoringPage key={pid} id={pid} /> : <EndpointPage key={pid} id={pid} name={project.name} store={store} />) : <div className={`work${showPalette ? " with-palette" : ""}${inspecting ? " with-inspector" : ""}`}>
         {showPalette && (
-          <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
+          <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => {
+            if (window.innerWidth <= 900) setShowPalette(false);
+            void addNode(item);
+          }} />
         )}
         <main className="stage">
           <button
             className="palette-toggle"
             aria-expanded={showPalette}
-            aria-label={showPalette ? "Hide nodes" : "Show nodes"}
-            title={showPalette ? "Hide nodes" : "Show nodes"}
-            onClick={() => setShowPalette(!showPalette)}
+            aria-label={showPalette ? "Hide nodes" : "Add node"}
+            title={showPalette ? "Hide nodes" : "Add node"}
+            onClick={() => showPalette ? setShowPalette(false) : openPalette("nodes")}
           >
-            {/* Points the way the panel will go. */}
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d={showPalette ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
-            </svg>
+            {showPalette ? (
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+            ) : (
+              <><span aria-hidden="true">+</span> <span className="add-label">Add node</span></>
+            )}
           </button>
           {store.error ? (
             <p className="notice">{errorText(store.error)}</p>
@@ -401,6 +406,7 @@ function Bench(props: {
               store={store}
               components={components}
               alerting={!!problemRun}
+              reveal={reveal}
               onSelect={choose}
               onDropNew={(item, at) => void addNode(item, at)}
             />
@@ -411,6 +417,16 @@ function Bench(props: {
             <TorchNotice onSettings={() => setShowSettings(true)} />
           )}
           {showSettings && <SettingsDialog first="compute" onClose={() => setShowSettings(false)} />}
+          {!inspecting && nodes && needsFirstNode(project.kind, nodes) && (
+            <div className="first-node">
+              <p>{isInference
+                ? "Connect Request and a trained model to Model Predictor, then connect its predictions to Response. Enter a sample in Request and choose Try."
+                : "Add a node between Input and Output. Connect test data to Input for a trial run. Published versions take input from the workflow."}</p>
+              <button className="button primary" onClick={() => openPalette(isInference ? "trained" : "nodes")}>
+                {isInference ? "Choose trained model" : "Add first node"}
+              </button>
+            </div>
+          )}
           {nodes?.length === 0 && isInference && (
             <div className="empty-canvas">
               <h2>Start with a request</h2>
@@ -445,20 +461,27 @@ function Bench(props: {
             />
           )}
         </main>
-        {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
-        {node && isSubflowCard(node) && (
-          <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
-        )}
-        {node && !isSubflowCard(node) && (
-          <Inspector
-            key={node.id}
-            node={node}
-            component={componentOf(components, node)}
-            store={store}
-            onDuplicate={() => void duplicate(node)}
-            canSave={!isInference}
-            inferenceName={project.kind === "project" ? project.name : undefined}
-          />
+        {inspecting && (
+          <div className="inspector-panel">
+            <button className="icon-button close-inspector" aria-label="Close inspector" title="Close inspector" onClick={closeInspector}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" /></svg>
+            </button>
+            {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
+            {node && isSubflowCard(node) && (
+              <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
+            )}
+            {node && !isSubflowCard(node) && (
+              <Inspector
+                key={node.id}
+                node={node}
+                component={componentOf(components, node)}
+                store={store}
+                onDuplicate={() => void duplicate(node)}
+                canSave={!isInference}
+                inferenceName={project.kind === "project" ? project.name : undefined}
+              />
+            )}
+          </div>
         )}
       </div>}
       <SendFiles store={store} />
@@ -466,6 +489,12 @@ function Bench(props: {
       {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference && !hasEndpoint} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
   );
+}
+
+export function needsFirstNode(kind: Project["kind"], nodes: ApiNode[]) {
+  if (kind === "project" || !nodes.length) return false;
+  return nodes.every(kind === "inference" ? isInferenceEnd : isSubflowPort) &&
+    nodes.every((n) => !Object.keys(n.in_ports ?? {}).length);
 }
 
 export function runShortcut(event: KeyboardEvent) {
@@ -508,23 +537,23 @@ function freePlace(flow: ReturnType<typeof useReactFlow>, nodes: ApiNode[]) {
   return place;
 }
 
-function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
+export function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
   if (!run) return null;
-  const names = run.steps
-    .filter((s) => s.status === "pending" || s.status === "running")
+  const current = run.steps.filter((s) => s.status === "running");
+  const names = current
     .flatMap((s) => nodes?.find((n) => n.id === s.node_id) ?? [])
     .map((n) => placeTitle(nodes ?? [], n));
   const failed = run.steps.filter((s) => s.status === "failed").length;
   let text = RUN_WORDS[run.status];
   const active = isActive(run.status);
-  const over = run.steps.length - names.length;
+  const over = run.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
   if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;
   if (run.status === "completed_with_errors" && failed) {
     text = `${failed} ${failed === 1 ? "node" : "nodes"} failed`;
   }
   return (
     <>
-      <span className={`run-word ${run.status}`} role="status" title={run.error ?? undefined}>
+      <span className={`run-word ${run.status}`} role="status" title={run.error ?? text}>
         {text}
       </span>
       {active && run.started_at && (

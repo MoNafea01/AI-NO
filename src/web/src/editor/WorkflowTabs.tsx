@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { type Workflow } from "../api";
 import { useApi } from "../where";
@@ -7,6 +7,10 @@ import { FormDialog, Menu } from "../ui";
 import { useSavedFate } from "./Saved";
 
 export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; workflows: Workflow[] }) {
+  const active = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [workflow.id, workflows]);
   const api = useApi();
   const pid = workflow.project_id;
   const navigate = useNavigate();
@@ -30,31 +34,37 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
 
   return (
     <nav className="workflow-tabs" aria-label="Workflows">
-      {workflows.map((w) => (
-        <div key={w.id} className="workflow-tab" aria-current={w.id === workflow.id ? "page" : undefined}>
-          <Link
-            to={`/projects/${pid}/${w.id}`}
-            aria-current={w.id === workflow.id ? "page" : undefined}
-            title={w.description || undefined}
-            dir="auto"
-          >
-            {w.name}
-          </Link>
-          <Menu
-            label={`Actions for ${w.name}`}
-            items={[
-              { label: "Edit name and description", run: () => setDialog({ kind: "edit", target: w }) },
-              { label: "Make a copy", run: () => setDialog({ kind: "copy", target: w }) },
-              {
-                label: "Delete",
-                danger: true,
-                disabled: workflows.length < 2, // a project keeps at least one
-                run: () => setDialog({ kind: "delete", target: w }),
-              },
-            ]}
-          />
-        </div>
-      ))}
+      <select aria-label="All workflows" value="" onChange={(e) => navigate(`/projects/${pid}/${e.target.value}`)}>
+        <option value="" disabled>All</option>
+        {workflows.map((w) => <option key={w.id} value={w.id} dir="auto">{w.name}</option>)}
+      </select>
+      <div className="workflow-strip">
+        {workflows.map((w) => (
+          <div key={w.id} ref={w.id === workflow.id ? active : undefined} className="workflow-tab" aria-current={w.id === workflow.id ? "page" : undefined}>
+            <Link
+              to={`/projects/${pid}/${w.id}`}
+              aria-current={w.id === workflow.id ? "page" : undefined}
+              title={w.description || undefined}
+              dir="auto"
+            >
+              {w.name}
+            </Link>
+            <Menu
+              label={`Actions for ${w.name}`}
+              items={[
+                { label: "Edit name and description", run: () => setDialog({ kind: "edit", target: w }) },
+                { label: "Make a copy", run: () => setDialog({ kind: "copy", target: w }) },
+                {
+                  label: "Delete",
+                  danger: true,
+                  disabled: workflows.length < 2, // a project keeps at least one
+                  run: () => setDialog({ kind: "delete", target: w }),
+                },
+              ]}
+            />
+          </div>
+        ))}
+      </div>
       <button
         className="icon-button new-workflow"
         aria-label="New workflow"
