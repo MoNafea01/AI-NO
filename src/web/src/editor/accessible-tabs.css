@@ -1,0 +1,8 @@
+.palette > .tab-panel:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.palette-search { position: relative; }
+.palette-search svg { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; fill: none; stroke: var(--muted); stroke-width: 1.7; pointer-events: none; }
+.palette-search input[type="search"] { padding-inline-start: 34px; }
+.palette-item small { display: block; font-size: 12px; }
+input:not([type="checkbox"]):not([type="file"]), select:not([multiple]), textarea:not([disabled]) { border-color: var(--field-border); }
+input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }

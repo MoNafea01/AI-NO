@@ -154,6 +154,8 @@
 /* Parts of the page the user can colour apart (colours.ts). In every theme they start as the shared colours.
    Each part has its own light or dark, so that the theme's text and status colours follow its background. */
 :root, [data-theme] {
+  --field-border: var(--muted);
+  --placeholder: var(--muted);
   --flow-bar: var(--bar);
   --flow-bar-line: var(--bar-line);
   --flow-bar-hover: var(--bar-hover);

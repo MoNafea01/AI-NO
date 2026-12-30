@@ -6,7 +6,7 @@ import { api, type Endpoint, type Predicted } from "../api";
 import { useApi, useFlowPlace } from "../where";
 import { type Cell, formatValue, imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
-import { errorText, FormDialog, useToast } from "../ui";
+import { errorText, FormDialog, Tabs, useToast } from "../ui";
 import { EndpointVersions } from "./EndpointVersions";
 import { IMAGE_FILES, ImagePreview } from "./InferenceNodes";
 import type { WorkflowStore } from "./useWorkflow";
@@ -340,15 +340,10 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <div className="tabs" role="tablist" aria-label="Language">
-        {LANGUAGES.map((l) => (
-          <button key={l} role="tab" aria-selected={l === language} onClick={() => setLanguage(l)}>
-            {l}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Language" items={LANGUAGES} value={language} onChange={setLanguage}>
       <label><input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap lines</label>
       <pre className={wrap ? "wrap-code" : undefined} dir="ltr" tabIndex={0}>{text}</pre>
+      </Tabs>
       {failed && <p role="alert">Copy failed. Select the text and copy it manually.</p>}
       <p className="hint">Put your key in place of YOUR_KEY. {imageOf(endpoint.columns)
         ? "To send several images at once, send them as the files of a form (form-data)."

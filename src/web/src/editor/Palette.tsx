@@ -4,7 +4,7 @@ import { useAccount } from "../App";
 import { ApiError, type Component, type Project } from "../api";
 import { useApi } from "../where";
 import { familyGroups, familyName, mainOutput, portLabel } from "../graph";
-import { errorText, FormDialog, Menu, sizeText, useToast } from "../ui";
+import { errorText, FormDialog, Menu, sizeText, Tabs, useToast } from "../ui";
 import { DRAG_TYPE, dragged, type NewNode } from "./dnd";
 import { TrainedTab } from "./InferenceNodes";
 import { RemoveDialog } from "./Remove";
@@ -59,13 +59,8 @@ export function Palette(props: {
       }}
       onDragEnd={() => setMoving(null)}
     >
-      <div className="tabs" role="tablist">
-        {TABS_OF[props.kind].map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {TABS[t]}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Add to the workflow" items={TABS_OF[props.kind].map((t) => TABS[t])}
+        value={TABS[tab]} onChange={(label) => setTab(TABS_OF[props.kind].find((t) => TABS[t] === label)!)}>
       {tab === "nodes" && (
         <Nodes
           components={props.components.filter((c) => fits(props.kind, c))}
@@ -79,6 +74,7 @@ export function Palette(props: {
         <SavedTab pid={props.pid} wid={props.wid} isSubflow={props.kind === "subflow"} onAdd={props.onAdd} onRemove={setRemoving} />
       )}
       {tab === "trained" && <TrainedTab pid={props.pid} onAdd={props.onAdd} onRemove={setRemoving} />}
+      </Tabs>
       {moving && (
         <Bin
           onDrop={() => {
@@ -137,6 +133,8 @@ function Nodes({ components, titles, onAdd }: {
 
   return (
     <div className="palette-body">
+      <div className="palette-search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="m12 12 4 4" /></svg>
       <input
         type="search"
         placeholder="Search nodes"
@@ -144,6 +142,7 @@ function Nodes({ components, titles, onAdd }: {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      </div>
       {!found.length && <p className="hint">No node matches “{search}”.</p>}
       {[...sections].map((section) => {
         const items = found.filter((c) => c.category_name === section);
@@ -164,7 +163,9 @@ function Nodes({ components, titles, onAdd }: {
                   onClick={() => onAdd({ kind: "component", name: c.name })}
                   {...dragged({ kind: "component", name: c.name })}
                 >
-                  {c.displayed_name}
+                  {c.name === "node_loader" ? "Load saved result" : c.displayed_name}
+                  {c.name === "data_loader" && <small>Built-in data or a file</small>}
+                  {c.name === "node_loader" && <small>A previously saved result</small>}
                 </button>
               ));
               if (family === null) return buttons;

@@ -1,3 +1,5 @@
+import "./editor/accessible-tabs.css";
+import "./editor/typography.css";
 import { createContext, type FormEvent, type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAppearance } from "./appearance";
 
@@ -235,3 +237,33 @@ export const sizeText = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** The next tab in a horizontal tab list. */
+export function nextTab(key: string, index: number, count: number, rtl = false): number | null {
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
+  return step ? (index + (rtl ? -step : step) + count) % count : null;
+}
+
+export function Tabs<T extends string>({ label, items, value, onChange, children }: {
+  label: string; items: readonly T[]; value: T; onChange: (value: T) => void; children: ReactNode;
+}) {
+  const id = useId();
+  return <>
+    <div className="tabs" role="tablist" aria-label={label} onKeyDown={(event) => {
+      const index = items.indexOf(value);
+      const next = nextTab(event.key, index, items.length, getComputedStyle(event.currentTarget).direction === "rtl");
+      if (next === null) return;
+      event.preventDefault();
+      onChange(items[next]!);
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    }}>
+      {items.map((item, index) => <button key={item} id={`${id}-tab-${index}`} role="tab"
+        aria-selected={item === value} aria-controls={`${id}-panel-${index}`}
+        tabIndex={item === value ? 0 : -1} onClick={() => onChange(item)}>{item}</button>)}
+    </div>
+    {items.map((item, index) => <div key={item} className="tab-panel" role="tabpanel" id={`${id}-panel-${index}`}
+      aria-labelledby={`${id}-tab-${index}`} hidden={item !== value} tabIndex={0}>{item === value && children}</div>)}
+  </>;
+}
