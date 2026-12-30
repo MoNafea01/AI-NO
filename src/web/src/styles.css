@@ -382,6 +382,30 @@ button.sync-mark .cloud { color: var(--bad); }
 .swatch-dots i:nth-child(2) { background: var(--model); }
 .swatch-dots i:nth-child(3) { background: var(--done); }
 
+/* ── The introduction ── */
+.intro { margin-bottom: 22px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.intro h1 { font-size: 22px; line-height: 1.25; margin-bottom: 16px; }
+.intro ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0 0 18px; padding: 0; list-style: none; }
+.intro li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 4px 10px; }
+.intro li > .icon { width: 22px; height: 22px; color: var(--accent); }
+.intro li > span { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+.intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.intro-actions .button { min-height: 44px; display: inline-flex; }
+.intro-hide { margin-inline-start: auto; }
+@media (max-width: 900px) {
+  .intro ol { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .intro { padding: 16px; }
+  .intro h1 { font-size: 19px; margin-bottom: 12px; }
+  .intro ol { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
+  .intro li > .icon { grid-row: span 2; align-self: start; }
+  .intro li > span { grid-column: 2; }
+  .intro-hide { margin-inline-start: 0; }
+}
+@media (max-width: 480px) {
+  .header-end .account > [dir] { display: none; }
+}
 /* Fingers need more room than a pointer. */
 @media (max-width: 900px), (pointer: coarse) {
   .header-end { gap: 2px; }

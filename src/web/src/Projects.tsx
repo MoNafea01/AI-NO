@@ -3,6 +3,8 @@ import { type ReactNode, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import { HeaderEnd } from "./Header";
 import { Icon, type IconName } from "./icons";
+import { Intro } from "./IntroBand";
+import { useIntroHidden } from "./intro";
 import { useAccount } from "./App";
 import { api, type ApiNode, type Direction, type Project } from "./api";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
@@ -46,7 +48,13 @@ function useView() {
 }
 
 /** The page around the lists of projects, subflows and inference flows. */
-export function Home({ actions, children, showViews = true }: { actions: ReactNode; children: ReactNode; showViews?: boolean }) {
+export function Home({ actions, children, intro, showViews = true }: {
+  actions: ReactNode;
+  children: ReactNode;
+  /** Shown above the lists. */
+  intro?: ReactNode;
+  showViews?: boolean;
+}) {
   const { canServe } = useAccount();
   const [view, setView] = useView();
   return (
@@ -58,6 +66,7 @@ export function Home({ actions, children, showViews = true }: { actions: ReactNo
         <HeaderEnd />
       </header>
       <main className={view}>
+        {intro}
         <div className="projects-head">
           <nav aria-label="Your work">
             <NavLink to="/" end>
@@ -100,6 +109,7 @@ export function Projects() {
   const [choosing, setChoosing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
+  const introHidden = useIntroHidden();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   async function importFile(file: File) {
@@ -144,6 +154,7 @@ export function Projects() {
   return (
     <Home
       showViews={!projects.data || list.length > 0}
+      intro={!introHidden && <Intro onExample={() => setChoosing(true)} />}
       actions={
         <>
           {(!projects.data || list.length > 0) && <button className="button quiet" onClick={() => setChoosing(true)}>
@@ -182,7 +193,7 @@ export function Projects() {
             </button>
           </p>
         )}
-        {projects.data && !list.length && (
+        {introHidden && projects.data && !list.length && (
           <section className="first-project">
             <h2>Start with something that works</h2>
             <p>Open a finished example, then change anything you like.</p>
