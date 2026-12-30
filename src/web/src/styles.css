@@ -149,6 +149,7 @@ input[type="checkbox"]:checked::before {
 .history-list li:has(.snapshot-actions > :nth-child(3)) > div:first-child { flex-basis: auto; }
 
 .toasts { position: fixed; z-index: 60; bottom: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
+@media (max-width: 600px) { .toasts { bottom: 180px; } }
 .toast { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; border-radius: var(--radius-m); background: var(--ink); color: var(--canvas); box-shadow: var(--shadow); }
 .toast.bad { background: var(--bad); color: var(--on-strong); }
 .toast button { border: 0; background: none; color: inherit; font-weight: 650; padding: 4px 6px; }

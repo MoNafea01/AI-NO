@@ -11,6 +11,14 @@ const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.(pth|jo
 const join = (folder: string, name: string) =>
   folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name;
 
+export function folderReady(input: string, here: Folder | undefined, loaded: Folder | undefined, fetching: boolean, error: unknown) {
+  return !!here && loaded === here && !fetching && !error && input.trim() === here.path;
+}
+
+export function savedResultLabel(pending: boolean, failed: boolean) {
+  return pending ? "Loading saved results..." : failed ? "Could not load saved results" : "Saved result unavailable";
+}
+
 /** Where a Saver writes. On a server there is one place, so there is nothing to choose. */
 export function SavePlace({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { isLocal } = useAccount();
@@ -61,6 +69,7 @@ export function SavedPicker(props: {
   const [browsing, setBrowsing] = useState(false);
   const saved = useQuery(savedQuery(api, props.pid, props.wid));
   const items = saved.data ?? [];
+  const savedLabel = savedResultLabel(saved.isPending, saved.isError);
   const chosen = items.find((s) => s.id === value || (isFullPath(value) && s.path === value));
   const isPath = /[\\/]/.test(value);
   const choose = (id: string) => {
@@ -83,7 +92,7 @@ export function SavedPicker(props: {
       <div className="place">
         <select aria-label="Saved result" value={chosen?.id ?? value} onChange={(e) => choose(e.target.value)}>
           <option value="">Choose…</option>
-          {value && !chosen && <option value={value}>{isPath ? baseName(value) : "Saved in another workflow"}</option>}
+          {value && !chosen && <option value={value}>{isPath ? baseName(value) : savedLabel}</option>}
           {(Object.keys(LEVELS) as Level[]).map((level) => {
             const here = items.filter((s) => s.level === level);
             return here.length > 0 && (
@@ -104,6 +113,7 @@ export function SavedPicker(props: {
           </button>
         )}
       </div>
+      {saved.isError && <small className="error" role="alert">{errorText(saved.error)}</small>}
       <small className="saved-to">{isPath ? value : value ? chosen?.description : "Saved results of this workflow, its project and all your projects"}</small>
       {changed && (
         <small>
@@ -131,6 +141,8 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [path, setPath] = useState(props.start);
+  const [input, setInput] = useState(props.start);
+  const navigate = (next: string) => { setInput(next); setPath(next); };
   useEffect(() => ref.current?.showModal(), []);
   const folder = useQuery({
     queryKey: ["folder", path, props.file],
@@ -141,6 +153,10 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
   // After a wrong path, stay in the last folder that could be opened.
   const [here, setHere] = useState<Folder>();
   if (folder.data && folder.data !== here) setHere(folder.data);
+  useEffect(() => {
+    if (folder.data && input.trim() === path) setInput(folder.data.path);
+  }, [folder.data, path]);
+  const ready = folderReady(input, here, folder.data, folder.isFetching, folder.error);
   const pick = (chosen: string) => {
     props.onPick(chosen);
     props.onClose();
@@ -150,15 +166,15 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
     <dialog ref={ref} className="dialog folders" aria-labelledby={titleId} onClose={props.onClose}>
       <h2 id={titleId}>{props.file ? "Choose a saved file" : "Choose a folder"}</h2>
       <input
-        key={here?.path}
         aria-label="Path"
         dir="ltr"
-        defaultValue={here?.path ?? path}
-        onKeyDown={(e) => e.key === "Enter" && setPath(e.currentTarget.value.trim())}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && navigate(e.currentTarget.value.trim())}
       />
       <div className="folder-places">
         {(here?.places ?? [""]).map((place, i) => (
-          <button type="button" className="button" key={place} onClick={() => setPath(place)}>
+          <button type="button" className="button" key={place} onClick={() => navigate(place)}>
             {i === 0 ? "Home" : place}
           </button>
         ))}
@@ -170,7 +186,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
       )}
       <div className="folder-list" key={`list ${here?.path}`}>
         {here?.parent && (
-          <button type="button" onClick={() => setPath(here.parent!)}>
+          <button type="button" onClick={() => navigate(here.parent!)}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M10 16V4M5 9l5-5 5 5" />
             </svg>
@@ -178,7 +194,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
           </button>
         )}
         {here?.folders.map((name) => (
-          <button type="button" key={name} onClick={() => setPath(join(here.path, name))}>
+          <button type="button" key={name} onClick={() => navigate(join(here.path, name))}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M2.5 5.5h5l2 2h8v8.500h-15z" />
             </svg>
@@ -186,7 +202,7 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
           </button>
         ))}
         {here?.files.map((name) => (
-          <button type="button" key={name} onClick={() => pick(join(here.path, name))}>
+          <button type="button" key={name} disabled={!ready} onClick={() => pick(join(here.path, name))}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M5 2.500h7l3.500 3.500v11.500H5zM12 2.500V6h3.500" />
             </svg>
@@ -203,8 +219,8 @@ function FolderDialog(props: { file?: boolean; start: string; onPick: (path: str
           <button
             type="button"
             className="button primary"
-            disabled={!here || !!folder.error}
-            onClick={() => pick(here!.path)}
+            disabled={!ready}
+            onClick={() => { if (ready) pick(here!.path); }}
           >
             Save here
           </button>

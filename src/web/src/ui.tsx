@@ -84,6 +84,7 @@ export function FormDialog(props: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    if (busy) return;
     setBusy(true);
     try {
       await props.onSubmit(values);
@@ -95,7 +96,7 @@ export function FormDialog(props: {
   }
 
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose}>
+    <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={props.onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
       <form onSubmit={submit} onChange={() => setError("")}>
         <h2 id={titleId}>{props.title}</h2>
         {props.children}
@@ -110,7 +111,7 @@ export function FormDialog(props: {
           </p>
         )}
         <div className="dialog-actions">
-          <button type="button" className="button quiet" onClick={props.onClose}>
+          <button type="button" className="button quiet" disabled={busy} onClick={props.onClose}>
             Cancel
           </button>
           <button className={`button ${props.danger ? "danger" : "primary"}`} disabled={busy || props.blocked}>
@@ -166,7 +167,9 @@ export function Menu({ label, text, head, items }: { label: string; text?: React
   }
 
   return (
-    <div className="menu" ref={root} onKeyDown={onKeyDown}>
+    <div className="menu" ref={root} onKeyDown={onKeyDown} onBlur={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+    }}>
       <button
         className={text ? "button quiet" : "icon-button"}
         aria-label={label}
@@ -187,6 +190,7 @@ export function Menu({ label, text, head, items }: { label: string; text?: React
               disabled={item.disabled}
               onClick={() => {
                 setOpen(false);
+                root.current?.querySelector<HTMLElement>("button")?.focus();
                 item.run();
               }}
             >
