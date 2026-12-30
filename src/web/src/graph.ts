@@ -1,4 +1,4 @@
-import { typeName } from "./i18n/nodes";
+import { portName, typeName } from "./i18n/nodes";
 /** Pure functions over the catalog and the graph: ports, connections, derived state. */
 
 import { msg } from "./i18n";
@@ -22,7 +22,7 @@ export const carries = (type: string): Carries =>
 
 export const portLabel = (name: string) => {
   const text = name.replaceAll("_", " ").trim();
-  return /^\w(\s|$)/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1); // "y train" stays
+  return portName(/^\w(\s|$)/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1)); // "y train" stays
 };
 
 /** What to call a node in a sentence; one without a name of its own is called after its type. */

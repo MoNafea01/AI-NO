@@ -75,6 +75,9 @@ export const en = {
     moreColours: "More colours…",
   },
   canvas: {
+    controls: "Controls",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
     connectPorts: "Connect ports",
     replaceConnection: "Replace connection",
     connect: "Connect",
@@ -1637,6 +1640,7 @@ export const en = {
     rotateTheNodeFirst: (a: V) => `${a}: rotate the node first`,
   },
   ui: {
+    comma: ", ",
     somethingWentWrong: "Something went wrong",
     dismiss: "Dismiss",
     workingOnIt: "Working on it…",

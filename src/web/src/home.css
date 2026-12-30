@@ -13,8 +13,7 @@
 .home .facts { margin-block-start: 20px; }
 .facts li { display: flex; align-items: center; gap: 6px; }
 .facts .icon { color: var(--ok); }
-.hero-close { position: absolute; inset: 8px 8px auto auto; }
-[dir="rtl"] .hero-close { inset-inline: auto 8px; }
+.hero-close { position: absolute; inset-block: 8px auto; inset-inline: auto 8px; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); }
 .banner a, .section-head a { color: var(--data); font-weight: 600; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-block-end: 12px; }

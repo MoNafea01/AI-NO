@@ -11,3 +11,4 @@
 }
 .bench .inspector .node-title .title-input { min-height: 44px; }
 .bench .inspector .result-status .button, .bench .inspector .choose-data { min-height: 44px; }
+.bench .inspector-panel .inspector > .node-title { padding-inline-end: 56px; } /* the close button is there */

@@ -80,3 +80,22 @@ export function typeName(type: string, own?: string | null): string | undefined 
 export const componentName = (c: { name: string; displayed_name: string }) => typeName(c.name) ?? c.displayed_name;
 export const componentText = (c: { name: string; description?: string | null }) =>
   (language === "ar" ? AR[c.name]?.[2] : undefined) ?? c.description ?? "";
+
+// The ports of the catalog, as they are shown. Names like "X train" are written so in code and stay.
+const PORTS: Record<string, string> = {
+  Data: "البيانات",
+  Model: "النموذج",
+  "Fitted Model": "النموذج المدرَّب",
+  "Fitted model": "النموذج المدرَّب",
+  Preprocessor: "المعالج",
+  "Fitted Preprocessor": "المعالج المُلاءَم",
+  Predictions: "التنبؤات",
+  "Transformed Data": "البيانات المحوَّلة",
+  "Transformed data": "البيانات المحوَّلة",
+  "Evaluation results": "نتائج التقييم",
+};
+export const portName = (english: string) => (language === "ar" ? (PORTS[english] ?? english) : english);
+
+/** A model that the server names in English, such as on the card of a project. */
+export const modelName = (english: string) =>
+  language !== "ar" ? english : english === "Neural network" ? "شبكة عصبية" : (Object.values(AR).find(([known]) => known === english)?.[1] ?? english);

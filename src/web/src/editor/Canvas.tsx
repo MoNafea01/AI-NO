@@ -421,6 +421,7 @@ export function Canvas(props: {
     <ReactFlow
       className={selecting ? "canvas selecting" : "canvas"}
       selectionOnDrag={selecting}
+      ariaLabelConfig={{ "controls.ariaLabel": msg.canvas.controls, "controls.zoomIn.ariaLabel": msg.canvas.zoomIn, "controls.zoomOut.ariaLabel": msg.canvas.zoomOut }}
       panOnDrag={selecting ? [1] : true} // the middle button still moves it
       nodes={cards}
       edges={wires}

@@ -1,3 +1,4 @@
+import { modelName } from "./i18n/nodes";
 import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
@@ -253,7 +254,7 @@ export function Projects() {
                 >
                   <option value="">{kind === "models" ? msg.projects.allModels : msg.projects.allDatasets}</option>
                   {all.map((name) => (
-                    <option key={name} value={name}>{kind === "datasets" ? datasetLabel(name) : name}</option>
+                    <option key={name} value={name}>{kind === "datasets" ? datasetLabel(name) : modelName(name)}</option>
                   ))}
                 </select>
               ) : null,
@@ -376,10 +377,10 @@ function ProjectCard({ project, onChanged }: { project: ListedProject; onChanged
         <span className="card-chips">
           {nodes.data && <StatusChip nodes={nodes.data} />}
           {project.datasets?.map((name) => <span key={name} className="chip data"><Icon name="data" />{datasetLabel(name)}</span>)}
-          {project.models?.map((name) => <span key={name} className="chip model"><Icon name="target" />{name}</span>)}
+          {project.models?.map((name) => <span key={name} className="chip model"><Icon name="target" />{modelName(name)}</span>)}
         </span>
         <small>
-          {count === undefined ? "" : `${msg.amount.node(count)}, `}
+          {count === undefined ? "" : `${msg.amount.node(count)}${msg.ui.comma}`}
           {msg.projects.created(timeAgo(project.created_at))}
         </small>
       </Link>

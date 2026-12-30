@@ -170,7 +170,7 @@ function Welcome() {
                         {p.description && <span dir="auto">{p.description}</span>}
                       </span>
                       {own && <StatusChip nodes={own} />}
-                      <small>{count === undefined ? "" : `${msg.amount.node(count)}, `}{msg.homePage.created(timeAgo(p.created_at))}</small>
+                      <small>{count === undefined ? "" : `${msg.amount.node(count)}${msg.ui.comma}`}{msg.homePage.created(timeAgo(p.created_at))}</small>
                       <Icon name="next" />
                     </Link>
                   </li>

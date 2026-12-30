@@ -26,13 +26,12 @@
 .rail .rail-item .swatch-dots i { width: 9px; height: 9px; margin-inline-start: -2px; border-radius: 50%; background: var(--data); }
 .rail .rail-item .swatch-dots i:nth-child(2) { background: var(--model); }
 .rail .rail-item .swatch-dots i:nth-child(3) { background: var(--done); }
-.rail .appearance-panel { position: fixed; inset: auto auto 12px 244px; max-height: calc(100dvh - 24px); overflow-y: auto; }
-[dir="rtl"] .rail .appearance-panel { inset-inline: 244px auto; }
+.rail .appearance-panel { position: fixed; inset-block: auto 12px; inset-inline: 244px auto; max-height: calc(100dvh - 24px); overflow-y: auto; }
 .rail .menu { position: static; margin-block-start: 8px; }
 .rail .menu > button { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: var(--radius-m); justify-content: flex-start; }
 .rail .account { display: flex; align-items: center; gap: 8px; width: 100%; }
 .rail .account .icon:last-child { margin-inline-start: auto; }
-.rail .menu > .menu-items { position: fixed; inset: auto auto 12px 244px; }
+.rail .menu > .menu-items { position: fixed; inset-block: auto 12px; inset-inline: 244px auto; }
 
 .collapsed .rail { width: 64px; padding-inline: 8px; }
 .collapsed .rail .rail-label { display: none; }

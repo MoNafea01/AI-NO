@@ -166,6 +166,8 @@ npm test                      # Tests of the graph logic
   table of its own. `engine/outcome.py` keeps what a run came to in `WorkflowRun.result["scores"]` when it ends, as a
   later run replaces the results of the nodes. What was seen is kept in the browser. The rules of what to say, and when
   to interrupt with a toast, are in `web/src/notices.ts`.
+- Words are in `web/src/i18n/` (`en.ts`, `ar.ts` with the same keys, node names in `nodes.ts`): write no text in a component. Read `msg`
+  while rendering, never once at the top of a module; a memoized component calls `useT()`. The shell mirrors in Arabic (logical CSS only).
 - Three themes ("bench", the default, "circuit" and "metro"), each in light and dark, chosen in Settings.
   `appearance.ts` keeps the choice in the browser (so the first paint is right) and in `users.preferences`
   (`/preferences/`, so it survives a cleared browser); the copy with the later `updated_at` wins.
