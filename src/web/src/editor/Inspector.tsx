@@ -8,9 +8,10 @@ import {
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
   runningSteps, timeText,
 } from "../graph";
-import { epochsAt } from "../training";
+import { epochsAt, trainingScores } from "../training";
 import { StepState } from "./Progress";
 import { TrainingChart } from "./TrainingChart";
+import "./data-preview.css";
 import { useSync } from "../Sync";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
@@ -530,13 +531,23 @@ export function OutputView({ output, name, metric }: { output: Output; name: str
       {!!output.rows?.length && <Rows output={output} />}
       {output.training && <TrainingView training={output.training} />}
       {!!output.layers?.length && (
-        <ol className="layers">
-          {output.layers.map((l) => (
-            <li key={l.name}>
-              {l.class} <small>{l.name}</small>
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="layers">
+            {output.layers.map((l) => (
+              <li key={l.name}>{l.class}</li>
+            ))}
+          </ol>
+          <details className="layer-ids">
+            <summary>Layer IDs</summary>
+            <ol>
+              {output.layers.map((l) => (
+                <li key={l.name}>
+                  <code>{l.name}</code>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </>
       )}
       {output.params && Object.keys(output.params).length > 0 && (
         <details>
@@ -555,10 +566,13 @@ export function OutputView({ output, name, metric }: { output: Output; name: str
   );
 }
 
-function TrainingView({ training }: { training: Training }) {
-  const names = Object.keys(training.epochs[0] ?? {});
+export function TrainingView({ training }: { training: Training }) {
   const at = epochsAt(training);
   const total = at.at(-1) ?? 0;
+  // One score at a time: what it learned and what was kept aside then fit side by side.
+  const scores = trainingScores(training);
+  const [chosen, setChosen] = useState("");
+  const score = scores.find((s) => s.name === chosen) ?? scores[0];
   return (
     <>
       <p className="hint">
@@ -567,28 +581,40 @@ function TrainingView({ training }: { training: Training }) {
       </p>
       <TrainingChart training={training} />
       {total > at.length && <p className="hint">The table shows {at.length} of the {total.toLocaleString("en")} epochs</p>}
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
-        <table>
-          <thead>
-            <tr>
-              <th>Epoch</th>
-              {names.map((n) => (
-                <th key={n}>{n.startsWith("val_") ? `${n.slice(4)} (check)` : n}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {training.epochs.map((scores, i) => (
-              <tr key={i}>
-                <td>{at[i]}</td>
-                {names.map((n) => (
-                  <td key={n}>{formatValue(scores[n])}</td>
+      {score && (
+        <div className="training-log">
+          {scores.length > 1 && (
+            <label>
+              Score in the table
+              <select value={score.name} onChange={(e) => setChosen(e.target.value)}>
+                {scores.map((s) => (
+                  <option key={s.name}>{s.name}</option>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              </select>
+            </label>
+          )}
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
+            <table aria-label={score.name}>
+              <thead>
+                <tr>
+                  <th>Epoch</th>
+                  <th>Training</th>
+                  {score.checked && <th>Validation</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {score.learned.map((value, i) => (
+                  <tr key={i}>
+                    <td>{at[i]}</td>
+                    <td>{formatValue(value)}</td>
+                    {score.checked && <td>{formatValue(score.checked[i])}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   );
 }

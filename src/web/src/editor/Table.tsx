@@ -4,8 +4,68 @@ import { type ApiNode, type TableColumn } from "../api";
 import { useApi } from "../where";
 import { allDifferent, missingText, othersText, rangeText, short, tableText } from "../table";
 import { errorText } from "../ui";
+import "./data-preview.css";
 
 const PAGE = 50; // as many as the server sends
+/** A longer text may be cut off in its cell. */
+const LONG = 30;
+
+/** Cut off like any other until it is pressed: a hover title is out of reach by touch and keyboard. */
+export function FullText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (text.length <= LONG) return <bdi>{text}</bdi>;
+  return (
+    <button type="button" className="full-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <bdi>{text}</bdi>
+    </button>
+  );
+}
+
+/** The first and last column whose middle is in view. */
+export function columnsInView(columns: { left: number; width: number }[], from: number, width: number): [number, number] {
+  const seen = columns.flatMap(({ left, width: own }, i) => (left + own / 2 >= from && left + own / 2 <= from + width ? [i] : []));
+  return [seen[0] ?? 0, seen.at(-1) ?? 0];
+}
+
+/** Says which columns are on show, and moves on to the others. Nothing if the table fits. */
+function ColumnNav({ scroller }: { scroller: HTMLDivElement }) {
+  const [shown, setShown] = useState<{ first: number; last: number; count: number } | null>(null);
+  const places = () => [...scroller.querySelectorAll<HTMLElement>("thead th")].map((th) => ({ left: th.offsetLeft, width: th.offsetWidth }));
+  useEffect(() => {
+    const look = () => {
+      const columns = places();
+      if (scroller.scrollWidth <= scroller.clientWidth + 1) return setShown(null);
+      const [first, last] = columnsInView(columns, scroller.scrollLeft, scroller.clientWidth);
+      setShown({ first, last, count: columns.length });
+    };
+    const resized = new ResizeObserver(look); // also called at the start
+    resized.observe(scroller);
+    if (scroller.firstElementChild) resized.observe(scroller.firstElementChild);
+    scroller.addEventListener("scroll", look, { passive: true });
+    return () => {
+      resized.disconnect();
+      scroller.removeEventListener("scroll", look);
+    };
+  }, [scroller]);
+  if (!shown) return null;
+  const { first, last, count } = shown;
+  const go = (to: number) => scroller.scrollTo({ left: places()[to]?.left ?? 0 });
+  return (
+    <div className="column-nav">
+      <button type="button" className="button" aria-label="Previous columns" disabled={scroller.scrollLeft < 1}
+        onClick={() => go(Math.max(0, first - 1))}>
+        Previous
+      </button>
+      <small role="status">
+        {first === last ? `Column ${first + 1}` : `Columns ${first + 1}–${last + 1}`} of {count}
+      </small>
+      <button type="button" className="button" aria-label="Next columns"
+        disabled={scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1} onClick={() => go(Math.min(count - 1, last + 1))}>
+        Next
+      </button>
+    </div>
+  );
+}
 
 /** On a Data Loader that reads a table: what is in it, before anything runs. */
 export function ViewTable({ node }: { node: ApiNode }) {
@@ -41,6 +101,7 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
     gcTime: 0, // opened again, it starts from the first rows
     retry: false,
   });
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   useEffect(() => ref.current?.showModal(), []);
 
   const rows = pages.data?.pages.flat() ?? [];
@@ -73,13 +134,14 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
             {tableText(data)}
             {hidden > 0 && ` Shown are the first ${columns.length - 1} columns and the last one.`}
           </p>
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="The table">
+          {scroller && <ColumnNav scroller={scroller} />}
+          <div ref={setScroller} className="table-scroll" tabIndex={0} role="region" aria-label="The table">
             <table>
               <thead>
                 <tr>
                   {columns.map((c, i) => (
                     <th key={i} className={c.kind} scope="col" title={c.name}>
-                      <bdi>{c.name}</bdi>
+                      <FullText text={c.name} />
                       {data.has_target && i === columns.length - 1 && <small>Target (y)</small>}
                     </th>
                   ))}
@@ -99,7 +161,7 @@ function TableDialog({ node, onClose }: { node: ApiNode; onClose: () => void }) 
                   <tr key={i}>
                     {row.map((cell, j) => (
                       <td key={j} className={columns[j]?.kind} title={cell ?? undefined}>
-                        {cell === null ? <em>missing</em> : <bdi>{cell}</bdi>}
+                        {cell === null ? <em>missing</em> : <FullText text={cell} />}
                       </td>
                     ))}
                   </tr>
@@ -131,11 +193,21 @@ function About({ column, rows }: { column: TableColumn; rows: number }) {
   return (
     <>
       {bars && (
-        <div className="spread" aria-hidden="true">
-          {bars.map((count, i) => (
-            <i key={i} title={rangeText(column, i)} style={{ height: count ? `max(2px, ${(count / most) * 100}%)` : 0 }} />
-          ))}
-        </div>
+        <details className="distribution">
+          <summary aria-label={`Distribution of ${column.name}`}>
+            <div className="spread" aria-hidden="true">
+              {bars.map((count, i) => (
+                <i key={i} title={rangeText(column, i)} style={{ height: count ? `max(2px, ${(count / most) * 100}%)` : 0 }} />
+              ))}
+            </div>
+            <small>Ranges</small>
+          </summary>
+          <ul>
+            {bars.map((_, i) => (
+              <li key={i}>{rangeText(column, i)}</li>
+            ))}
+          </ul>
+        </details>
       )}
       {values && !allDifferent(column) && (
         <ul className="often">
@@ -143,7 +215,7 @@ function About({ column, rows }: { column: TableColumn; rows: number }) {
             <li key={v.value} title={v.value}>
               <i style={{ width: `${(v.count / most) * 100}%` }} />
               <span>
-                <bdi>{v.value}</bdi>
+                <FullText text={v.value} />
               </span>
               <span>{v.count.toLocaleString("en")}</span>
             </li>
