@@ -55,7 +55,7 @@ function metroPath(props: EdgeProps<WireEdge>): ReturnType<typeof tracePath> {
   return [slanted([[props.sourceX, props.sourceY], ...corners, [props.targetX, props.targetY]]), ...label];
 }
 
-const PATHS = { bench: getBezierPath, circuit: tracePath, metro: metroPath };
+const PATHS = { bench: getBezierPath, circuit: tracePath, metro: metroPath, studio: getBezierPath };
 
 /** A cable, coloured by what it carries and labelled with what went through it. */
 export function Wire(props: EdgeProps<WireEdge>) {

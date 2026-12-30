@@ -460,7 +460,7 @@ export function Schematic({ nodes }: { nodes: ApiNode[] }) {
         const to = facing.get(c.target)!;
         const [ax, ay] = edgeOf(at.get(c.source)!, from);
         const [bx, by] = edgeOf(at.get(c.target)!, OPPOSITE[to]);
-        if (theme === "bench") {
+        if (theme === "bench" || theme === "studio") {
           const bend = Math.max(60, (Math.abs(bx - ax) + Math.abs(by - ay)) / 3);
           const [cx, cy] = pulled([ax, ay], from, bend);
           const [dx, dy] = pulled([bx, by], OPPOSITE[to], bend);

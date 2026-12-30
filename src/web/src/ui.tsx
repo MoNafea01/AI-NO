@@ -220,6 +220,7 @@ const MARKS = {
   bench: "M6 15C16 15 15 5 26 5",
   circuit: "M6 15H16V5H26",
   metro: "M6 15H11L21 5H26",
+  studio: "M6 15C16 15 15 5 26 5",
 };
 
 export function Mark() {

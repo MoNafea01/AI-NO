@@ -151,6 +151,55 @@
   --cable: 4px;
 }
 
+/* Studio: warm graphite and soft copper, calm and without decoration.
+   Copper is data, muted indigo is a model, olive is a plain "done" signal. */
+[data-theme="studio"] {
+  --canvas: light-dark(#f5f3ef, #141416);
+  --surface: light-dark(#ffffff, #1d1d21);
+  --sunken: light-dark(#efece6, #18181b);
+  --line: light-dark(#dcd7ce, #34343a);
+  --grid: light-dark(#e6e1d8, #232328);
+  --ink: light-dark(#1f1d1a, #ecebe8);
+  --muted: light-dark(#6b665e, #a3a09a);
+  --data: light-dark(#a4502c, #f0a27e);
+  --model: light-dark(#5457b8, #a9abf3);
+  --done: light-dark(#5f6f22, #c3d27a);
+  --ok: light-dark(#2c744b, #6fcf97);
+  --busy: light-dark(#9a5b00, #f2b35a);
+  --bad: light-dark(#b3352f, #f08a84);
+  --on-strong: light-dark(#ffffff, #141416);
+  --accent: var(--data);
+  --primary: var(--ink);
+  --on-primary: var(--canvas);
+
+  --bar: var(--surface);
+  --bar-line: var(--line);
+  --on-bar: var(--ink);
+  --on-bar-muted: var(--muted);
+  --bar-hover: var(--sunken);
+  --bar-accent: var(--data);
+  --bar-ok: var(--ok);
+  --bar-busy: var(--busy);
+  --bar-bad: var(--bad);
+
+  --head-fill: 8%;
+  --head-ink: var(--ink);
+  --on-data: initial;
+  --on-model: initial;
+  --on-done: initial;
+  --head-note: var(--muted);
+  --page: none;
+  --radius-s: 12px;
+  --radius-m: 16px;
+  --radius-l: 20px;
+  --shadow: 0 1px 2px rgb(40 30 20 / 0.08), 0 10px 28px rgb(40 30 20 / 0.08);
+  --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif;
+  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  --text-size: 15px;
+  --card-text-size: 13px;
+  --cable: 2.5px;
+}
+
 /* Parts of the page the user can colour apart (colours.ts). In every theme they start as the shared colours.
    Each part has its own light or dark, so that the theme's text and status colours follow its background. */
 :root, [data-theme] {

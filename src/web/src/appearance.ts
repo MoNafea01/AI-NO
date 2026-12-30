@@ -6,6 +6,7 @@ export const THEMES = [
   { id: "bench", label: "Patch bench", note: "Quiet surfaces and curved cables" },
   { id: "circuit", label: "Circuit drawing", note: "Coloured nodes on a ruled sheet" },
   { id: "metro", label: "Metro map", note: "Thick lines that turn at 45°" },
+  { id: "studio", label: "Studio", note: "Warm graphite and soft copper" },
 ] as const;
 export const MODES = [
   { id: "system", label: "System" },

@@ -13,6 +13,8 @@ export default defineConfig({
     // light or dark, and a part with its own colour could not switch (see "Parts" in themes.css).
     cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"],
   },
+  // Tests read the themes' tokens; other styles are left out of them.
+  test: { css: { include: /themes\.css/ } },
   server: {
     port: 3000,
     proxy: { "/api": process.env.AINO_API ?? "http://127.0.0.1:8900" },

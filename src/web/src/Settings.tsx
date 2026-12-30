@@ -271,6 +271,7 @@ const CABLES = {
   bench: "M90 68C112 68 108 100 130 100",
   circuit: "M90 68H106Q110 68 110 72V96Q110 100 114 100H130",
   metro: "M90 68H94L126 100H130",
+  studio: "M90 68C112 68 108 100 130 100",
 };
 
 /** A small editor drawn with the theme's own tokens, in the light or dark that is on now. */
