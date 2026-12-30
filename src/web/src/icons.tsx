@@ -1,5 +1,16 @@
 /** The icons of the app, on a 24px grid. Each goes with words or a label, so screen readers skip them. */
 const PATHS = {
+  back: "M19 12H5.5M11 18l-6-6 6-6",
+  computer: "M3.5 4.5h17v11.5h-17zM8.5 19.5h7M12 16v3.5",
+  home: "M3.5 10.5 12 3.5l8.5 7V20h-6v-5h-5v5h-6Z",
+  keyboard: "M2.5 6h19v12h-19zM6 10h.5M10 10h.5M14 10h.5M17.5 10h.5M7.5 14h9",
+  layers: "M12 3.5 3.5 8l8.5 4.5L20.5 8ZM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5",
+  next: "m10 7 5 5-5 5",
+  prepare: "M4 5h16l-6 7.5V18l-4 2v-7.5Z",
+  shield: "M12 3.5l7.5 3v5.6c0 4.3-3.1 7.4-7.5 8.4-4.4-1-7.5-4.1-7.5-8.4V6.5ZM9 12l2 2 4-4",
+  sidebar: "M3.5 4.5h17v15h-17zM9.5 4.5v15",
+  sparkle: "M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7ZM18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z",
+  target: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 12h.1",
   account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5",
   bell: "M5.5 17h13c-1.3-1.4-1.9-2.9-1.9-5.5v-1.4a4.6 4.6 0 0 0-9.2 0v1.4c0 2.6-.6 4.1-1.9 5.5ZM10 20a2.2 2.2 0 0 0 4 0",
   blocks: "M3.5 4h7v6h-7zM13.5 14h7v6h-7zM10.5 7H17v7M7 10v7h6.5",
@@ -38,11 +49,14 @@ const PATHS = {
   subflows: "M4 4h16v16H4zM8 9h4v6h4",
   inference: "M13 3 5 13.500h6L10 21l8-10.500h-6L13 3Z",
 } as const;
+/** These point along the reading direction, so a right-to-left layout mirrors them. */
+const DIRECTIONAL = new Set<string>(["back", "next", "undo", "redo", "signIn", "signOut", "sidebar"]);
+
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name }: { name: IconName }) {
   return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={DIRECTIONAL.has(name) ? "icon flip" : "icon"} viewBox="0 0 24 24" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   );

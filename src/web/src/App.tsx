@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { api, session } from "./api";
 import { forgetAccount, sendAppearance, syncAppearance } from "./appearance";
 import { Guide } from "./Guide";
+import { HomePage } from "./HomePage";
 import { Inference } from "./Inference";
 import { Login } from "./Login";
 import { Subflows } from "./Subflows";
@@ -86,7 +87,8 @@ export function App() {
     <AccountContext value={account}>
       <Suspense fallback={<p className="notice">Opening…</p>}>
         <Routes>
-          <Route path="/" element={<Projects />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/projects" element={<Projects />} />
           <Route path="/subflows" element={<Subflows />} />
           <Route path="/guide" element={<Guide />} />
           <Route path="/projects/:projectId/:workflowId?" element={<Editor />} />

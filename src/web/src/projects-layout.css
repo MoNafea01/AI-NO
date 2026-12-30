@@ -1,19 +1,10 @@
-﻿.projects .project-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.projects .project-filter-toggle { display: none; }
+﻿.projects .project-filter-area { margin-bottom: 12px; }
+.projects .project-filter-toggle { display: inline-flex; }
+.projects .project-filters { display: none; }
+.projects .project-filters.open { display: flex; }
+.projects .project-filter-area .project-filters { margin: 8px 0 0; }
 .projects .project-card > a { min-width: 0; }
 @media (max-width: 640px) {
-  .projects .projects-head nav { flex-basis: 100%; }
-  .projects .project-actions { margin-inline-start: auto; }
-  .projects .project-actions .button { padding-inline: 8px; min-height: 44px; }
-  .projects .views button { min-width: 44px; min-height: 44px; }
-  .projects .project-filter-toggle { display: inline-flex; min-height: 44px; }
-  .projects .project-filters { display: none; }
-  .projects .project-filters.open { display: flex; }
-  .projects .project-filter-area { margin-bottom: 12px; }
-  .projects .project-filter-area .project-filters { margin: 8px 0 0; }
+  .projects .views button, .projects .project-filter-toggle { min-width: 44px; min-height: 44px; }
   .projects .cards .schematic { height: 76px; }
-}
-/* The three pages fit one line on the smallest phones. */
-@media (max-width: 400px) {
-  .projects .projects-head nav a { gap: 5px; padding-inline: 8px; font-size: 14px; }
 }

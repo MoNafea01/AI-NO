@@ -1,9 +1,7 @@
 import { Fragment, useEffect } from "react";
-import { Link } from "react-router";
 import { EXAMPLES } from "./examples";
-import { HeaderEnd } from "./Header";
+import { Shell } from "./Shell";
 import { Icon, type IconName } from "./icons";
-import { Mark } from "./ui";
 import "./guide.css";
 
 const TEXT = {
@@ -82,8 +80,8 @@ const MORE: Section[] = [
     icon: "palette",
     title: "Settings and themes",
     items: [
-      ["Appearance", "The palette button at the top changes the theme, and light or dark. More colours lets you choose your own."],
-      ["Settings", "In the menu with your name, at the top: your account, syncing, the CPU or GPU, and the version."],
+      ["Appearance", "The palette button, at the bottom of the side menu or at the top on a phone, changes the theme, and light or dark. More colours lets you choose your own."],
+      ["Settings", "In the side menu, or under More on a phone: your account, syncing, the CPU or GPU, and the version."],
     ],
   },
 ];
@@ -96,18 +94,8 @@ export function Guide() {
     };
   }, []);
   return (
-    <div className="projects">
-      <header>
-        <Link to="/" className="brand" aria-label={TEXT.back} title={TEXT.back}>
-          <Mark /> AI-NO
-        </Link>
-        <HeaderEnd />
-      </header>
+    <Shell>
       <main className="guide">
-        <Link to="/" className="button">
-          <Icon name="projects" />
-          {TEXT.back}
-        </Link>
         <h1>{TEXT.title}</h1>
         <p>{TEXT.lead}</p>
         {SECTIONS.map((s) => (
@@ -134,7 +122,7 @@ export function Guide() {
           <Part key={s.title} {...s} />
         ))}
       </main>
-    </div>
+    </Shell>
   );
 }
 
@@ -176,7 +164,7 @@ const CABLES = [
 ];
 
 /** A small workflow, drawn with the theme's own colours. */
-function Diagram() {
+export function Diagram() {
   return (
     <svg className="guide-diagram" viewBox="0 0 340 216" role="img" aria-label={TEXT.diagram}>
       {CABLES.map((c) => (

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Subflow } from "./api";
 import { Icon } from "./icons";
-import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
+import { DeleteProject, ListPage, ProjectFields, Schematic } from "./Projects";
 import { CopySubflow } from "./editor/CopySubflow";
 import { refreshWorkflows } from "./editor/SubflowUses";
 import { Elsewhere, SyncMark, useSyncItem } from "./Sync";
@@ -19,7 +19,8 @@ export function Subflows() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["subflows"] });
 
   return (
-    <Home
+    <ListPage
+      title="Subflows"
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
           <Icon name="plus" />
@@ -67,7 +68,7 @@ export function Subflows() {
           <ProjectFields />
         </FormDialog>
       )}
-    </Home>
+    </ListPage>
   );
 }
 

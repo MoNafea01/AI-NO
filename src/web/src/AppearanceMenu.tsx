@@ -6,7 +6,7 @@ import { SettingsDialog } from "./Settings";
 const TEXT = { title: "Appearance", theme: "Theme", mode: "Light or dark", more: "More colours…" };
 
 /** The look of the app, one press away: the themes, and light or dark. Own colours are in the settings. */
-export function AppearanceMenu() {
+export function AppearanceMenu({ labelled = false }: { labelled?: boolean }) {
   const look = useAppearance();
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -38,11 +38,24 @@ export function AppearanceMenu() {
           if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
         }}
       >
-        <button className="icon-button" aria-label={TEXT.title} title={TEXT.title} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className={labelled ? "rail-item" : "icon-button"} aria-label={TEXT.title} title={TEXT.title} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="palette" />
+          {labelled && <span className="rail-label">{TEXT.title}</span>}
+          {labelled && <span className="swatch-dots" aria-hidden="true"><i /><i /><i /></span>}
         </button>
         {open && (
           <section className="appearance-panel" aria-label={TEXT.title}>
+            <fieldset>
+              <legend>{TEXT.mode}</legend>
+              <div className="segments">
+                {MODES.map((m) => (
+                  <label key={m.id}>
+                    <input type="radio" name="quick-mode" checked={look.mode === m.id} onChange={() => setAppearance({ mode: m.id })} />
+                    {m.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <fieldset>
               <legend>{TEXT.theme}</legend>
               <div className="swatches">
@@ -55,17 +68,6 @@ export function AppearanceMenu() {
                       <i />
                     </span>
                     {t.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>{TEXT.mode}</legend>
-              <div className="segments">
-                {MODES.map((m) => (
-                  <label key={m.id}>
-                    <input type="radio" name="quick-mode" checked={look.mode === m.id} onChange={() => setAppearance({ mode: m.id })} />
-                    {m.label}
                   </label>
                 ))}
               </div>

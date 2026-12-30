@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { api, type InferenceFlow, serverApi } from "./api";
 import { Icon } from "./icons";
 import { useMe } from "./Profile";
-import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
+import { DeleteProject, ListPage, ProjectFields, Schematic } from "./Projects";
 import { useSync } from "./Sync";
 import { errorText, FormDialog, Menu } from "./ui";
 import { OnServer, SERVER_FLOWS, useApi, useFlowPlace } from "./where";
@@ -18,7 +18,8 @@ export function Inference() {
   const { data } = useFlows(false);
 
   return (
-    <Home
+    <ListPage
+      title="Inference"
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
           <Icon name="plus" />
@@ -86,7 +87,7 @@ export function Inference() {
           )}
         </FormDialog>
       )}
-    </Home>
+    </ListPage>
   );
 }
 

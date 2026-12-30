@@ -1,18 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
-import { HeaderEnd } from "./Header";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { Shell } from "./Shell";
 import { Icon, type IconName } from "./icons";
-import { Intro } from "./IntroBand";
-import { useIntroHidden } from "./intro";
 import { useAccount } from "./App";
-import { api, type ApiNode, type Direction, type Project } from "./api";
+import { api, type ApiNode, type Direction, type ListedProject } from "./api";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
 import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
-import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
+import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "./ui";
 import { useApi } from "./where";
 import "./projects-layout.css";
 
@@ -48,72 +46,85 @@ function useView() {
 }
 
 /** The page around the lists of projects, subflows and inference flows. */
-export function Home({ actions, children, intro, showViews = true }: {
+export function ListPage({ title, actions, tools, children, showViews = true }: {
+  title: string;
   actions: ReactNode;
+  /** Beside the title. */
+  tools?: ReactNode;
   children: ReactNode;
-  /** Shown above the lists. */
-  intro?: ReactNode;
   showViews?: boolean;
 }) {
-  const { canServe } = useAccount();
   const [view, setView] = useView();
   return (
-    <div className="projects">
-      <header>
-        <span className="brand">
-          <Mark /> AI-NO
-        </span>
-        <HeaderEnd />
-      </header>
-      <main className={view}>
-        {intro}
-        <div className="projects-head">
-          <nav aria-label="Your work">
-            <NavLink to="/" end>
-              <Icon name="projects" />
-              Projects
-            </NavLink>
-            <NavLink to="/subflows">
-              <Icon name="subflows" />
-              Subflows
-            </NavLink>
-            {canServe && (
-              <NavLink to="/inference">
-                <Icon name="inference" />
-                Inference
-              </NavLink>
-            )}
-          </nav>
-          {showViews && <div className="views" role="group" aria-label="Show as">
-            {(Object.keys(VIEWS) as View[]).map((v) => (
-              <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
-                <Icon name={VIEWS[v][1]} />
-              </button>
-            ))}
-          </div>
-          }
-          <div className="project-actions">{actions}</div>
+    <Shell actions={actions}>
+      <main className={`page ${view}`}>
+        <div className="page-head">
+          <h1>{title}</h1>
+          <div className="page-tools">{tools}</div>
+          {showViews && (
+            <div className="views" role="group" aria-label="Show as">
+              {(Object.keys(VIEWS) as View[]).map((v) => (
+                <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
+                  <Icon name={VIEWS[v][1]} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {children}
       </main>
-    </div>
+    </Shell>
   );
 }
 
-export function Projects() {
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+/** Whether a project's nodes have all run, or which did not. */
+export function statusOf(nodes: Pick<ApiNode, "status" | "parent_id">[]) {
+  const top = nodes.filter((n) => !n.parent_id);
+  const failed = top.filter((n) => n.status === "failed").length;
+  if (failed) return { kind: "bad", icon: "help", text: failed === 1 ? "1 problem" : `${failed} problems` } as const;
+  if (top.length && top.every((n) => n.status === "completed")) return { kind: "ok", icon: "check", text: "Done" } as const;
+  return { kind: "idle", icon: "history", text: "Not run" } as const;
+}
+
+export function StatusChip({ nodes }: { nodes: ApiNode[] }) {
+  const { kind, icon, text } = statusOf(nodes);
+  return (
+    <span className={`chip ${kind}`}>
+      <Icon name={icon} />
+      {text}
+    </span>
+  );
+}
+
+/** A blank project, asked for by its name. */
+export function NewProject({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [importError, setImportError] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  return (
+    <FormDialog
+      title="New project"
+      submit="Create project"
+      onClose={onClose}
+      onSubmit={async ({ name = "", description }) => {
+        const project = await api.createProject(name.trim(), description);
+        void queryClient.invalidateQueries({ queryKey: ["projects"] });
+        navigate(`/projects/${project.id}`);
+      }}
+    >
+      <ProjectFields />
+    </FormDialog>
+  );
+}
+
+/** Import and New project, in the top bar. */
+export function ProjectActions() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
-  const introHidden = useIntroHidden();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   async function importFile(file: File) {
-    setImportError("");
     try {
       let data: unknown;
       try {
@@ -122,12 +133,46 @@ export function Projects() {
         throw new Error(`${file.name} is not a project exported from AI-NO`);
       }
       const { project_id } = await api.importProject(data, file.name.replace(/(_export)?\.json$/i, ""));
-      void refresh();
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
       navigate(`/projects/${project_id}`);
     } catch (e) {
-      setImportError(errorText(e));
+      toast(errorText(e), { tone: "bad" });
     }
   }
+
+  return (
+    <>
+      <button className="button quiet" onClick={() => fileInput.current?.click()}>
+        <Icon name="upload" />
+        Import
+      </button>
+      <button className="button primary" onClick={() => setCreating(true)}>
+        <Icon name="plus" />
+        New project
+      </button>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importFile(file);
+          e.target.value = "";
+        }}
+      />
+      {creating && <NewProject onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+export function Projects() {
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   const list = [...(projects.data ?? [])].sort((a, b) =>
     b.id.localeCompare(a.id),
@@ -140,6 +185,7 @@ export function Projects() {
     return { kind, all, value: all.includes(asked) ? asked : "" }; // what no project uses any more is no filter
   });
   const filtering = filters.some((f) => f.value);
+  const canFilter = list.length > 1 && filters.some((f) => f.all.length);
   const shown = list.filter((p) => filters.every((f) => !f.value || p[f.kind].includes(f.value)));
   const setFilter = (kind: string, value: string) =>
     setSearch(
@@ -152,38 +198,28 @@ export function Projects() {
     );
 
   return (
-    <Home
+    <ListPage
+      title="Projects"
       showViews={!projects.data || list.length > 0}
-      intro={!introHidden && <Intro onExample={() => setChoosing(true)} />}
-      actions={
+      actions={<ProjectActions />}
+      tools={
         <>
-          {(!projects.data || list.length > 0) && <button className="button quiet" onClick={() => setChoosing(true)}>
-            <Icon name="book" />
-            Examples
-          </button>}
-          <button className="button quiet" onClick={() => fileInput.current?.click()}>
-            <Icon name="upload" />
-            Import
-          </button>
-          <button className="button primary" onClick={() => setCreating(true)}>
-            <Icon name="plus" />
-            New project
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void importFile(file);
-              e.target.value = "";
-            }}
-          />
+          {!!list.length && (
+            <button className="button quiet" onClick={() => setChoosing(true)}>
+              <Icon name="sparkle" />
+              Examples
+            </button>
+          )}
+          {canFilter && (
+            <button className="button quiet project-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+              <Icon name="prepare" />
+              Filter
+              {filtering && <span className="count">{filters.filter((f) => f.value).length}</span>}
+            </button>
+          )}
         </>
       }
     >
-        {importError && <p className="error" role="alert">{importError} <button className="link" onClick={() => setImportError("")}>Dismiss</button></p>}
         {projects.isPending && <p role="status">Loading projects...</p>}
         {projects.error && (
           <p className="error" role="alert">
@@ -193,19 +229,18 @@ export function Projects() {
             </button>
           </p>
         )}
-        {introHidden && projects.data && !list.length && (
+        {projects.data && !list.length && (
           <section className="first-project">
             <h2>Start with something that works</h2>
             <p>Open a finished example, then change anything you like.</p>
             <button className="button primary" onClick={() => setChoosing(true)}>
-              <Icon name="book" />
+              <Icon name="sparkle" />
               Choose an example
             </button>
           </section>
         )}
-        {list.length > 1 && filters.some((f) => f.all.length) && (
+        {canFilter && (
           <div className="project-filter-area">
-          <button className="button quiet project-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filtering ? ` (${filters.filter((f) => f.value).length})` : ""}</button>
           <div className={`project-filters${filtersOpen ? " open" : ""}`} role="group" aria-label="Filter projects">
             {filters.map(({ kind, all, value }) =>
               all.length ? (
@@ -252,28 +287,14 @@ export function Projects() {
         />
       )}
 
-      {creating && (
-        <FormDialog
-          title="New project"
-          submit="Create project"
-          onClose={() => setCreating(false)}
-          onSubmit={async ({ name = "", description }) => {
-            const project = await api.createProject(name.trim(), description);
-            void refresh();
-            navigate(`/projects/${project.id}`);
-          }}
-        >
-          <ProjectFields />
-        </FormDialog>
-      )}
-    </Home>
+    </ListPage>
   );
 }
 
-function ChooseExample(props: { onClose: () => void; onMade: (id: string) => void }) {
+export function ChooseExample(props: { first?: ExampleName; onClose: () => void; onMade: (id: string) => void }) {
   const { canUpload } = useAccount();
   const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<ExampleName>("iris");
+  const [chosen, setChosen] = useState<ExampleName>(props.first ?? "iris");
   const [file, setFile] = useState<File | null>(null);
   return (
     <FormDialog
@@ -327,7 +348,7 @@ export function ProjectFields({ project }: { project?: { name: string; descripti
   );
 }
 
-function ProjectCard({ project, onChanged }: { project: Project; onChanged: () => void }) {
+function ProjectCard({ project, onChanged }: { project: ListedProject; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const toast = useToast();
   const sync = useSyncItem(project, "project");
@@ -351,8 +372,12 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto" title={project.name}>{project.name}</strong>
         {project.description && <p dir="auto">{project.description}</p>}
+        <span className="card-chips">
+          {nodes.data && <StatusChip nodes={nodes.data} />}
+          {project.datasets?.map((name) => <span key={name} className="chip data"><Icon name="data" />{datasetLabel(name)}</span>)}
+          {project.models?.map((name) => <span key={name} className="chip model"><Icon name="target" />{name}</span>)}
+        </span>
         <small>
-          {nodes.data?.some((n) => n.status === "failed") && "Failed node - "}
           {count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}
           created {timeAgo(project.created_at)}
         </small>
