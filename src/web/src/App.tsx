@@ -75,7 +75,7 @@ export function App() {
   if (!health.data) {
     return (
       <p className="notice" role="status">
-        {health.failureCount > 0 && "Can't reach AI-NO. Trying again…"}
+        {health.failureCount > 0 ? "Can't reach AI-NO. Trying again…" : "Opening AI-NO..."}
       </p>
     );
   }

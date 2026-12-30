@@ -12,6 +12,7 @@ import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
 import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
 import { useApi } from "./where";
+import "./projects-layout.css";
 
 const VIEWS = {
   cards: ["Cards", "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z"],
@@ -20,11 +21,15 @@ const VIEWS = {
 type View = keyof typeof VIEWS;
 const VIEW_KEY = "aino.view";
 
+export const defaultView = (narrow: boolean): View => narrow ? "list" : "cards";
+export const datasetLabel = (name: string) => name === "iris" ? "Iris flowers" : name === "fashion_mnist" ? "Fashion-MNIST" : name;
+
 /** Cards or a list, as last chosen in this browser. */
 function useView() {
   const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards";
+      const saved = localStorage.getItem(VIEW_KEY);
+      return saved === "list" || saved === "cards" ? saved : defaultView(window.matchMedia("(max-width: 640px)").matches);
     } catch {
       return "cards"; // storage is blocked
     }
@@ -41,7 +46,7 @@ function useView() {
 }
 
 /** The page around the lists of projects, subflows and inference flows. */
-export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
+export function Home({ actions, children, showViews = true }: { actions: ReactNode; children: ReactNode; showViews?: boolean }) {
   const { canServe } = useAccount();
   const [view, setView] = useView();
   return (
@@ -64,7 +69,7 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
             <NavLink to="/subflows">Subflows</NavLink>
             {canServe && <NavLink to="/inference">Inference</NavLink>}
           </nav>
-          <div className="views" role="group" aria-label="Show as">
+          {showViews && <div className="views" role="group" aria-label="Show as">
             {(Object.keys(VIEWS) as View[]).map((v) => (
               <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -73,7 +78,8 @@ export function Home({ actions, children }: { actions: ReactNode; children: Reac
               </button>
             ))}
           </div>
-          {actions}
+          }
+          <div className="project-actions">{actions}</div>
         </div>
         {children}
       </main>
@@ -85,13 +91,15 @@ export function Projects() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const toast = useToast();
+  const [importError, setImportError] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   async function importFile(file: File) {
+    setImportError("");
     try {
       let data: unknown;
       try {
@@ -103,7 +111,7 @@ export function Projects() {
       void refresh();
       navigate(`/projects/${project_id}`);
     } catch (e) {
-      toast(errorText(e), { tone: "bad" });
+      setImportError(errorText(e));
     }
   }
 
@@ -131,11 +139,12 @@ export function Projects() {
 
   return (
     <Home
+      showViews={!projects.data || list.length > 0}
       actions={
         <>
-          <button className="button quiet" onClick={() => setChoosing(true)}>
+          {(!projects.data || list.length > 0) && <button className="button quiet" onClick={() => setChoosing(true)}>
             Examples
-          </button>
+          </button>}
           <button className="button quiet" onClick={() => fileInput.current?.click()}>
             Import
           </button>
@@ -156,6 +165,8 @@ export function Projects() {
         </>
       }
     >
+        {importError && <p className="error" role="alert">{importError} <button className="link" onClick={() => setImportError("")}>Dismiss</button></p>}
+        {projects.isPending && <p role="status">Loading projects...</p>}
         {projects.error && (
           <p className="error" role="alert">
             {errorText(projects.error)}{" "}
@@ -174,7 +185,9 @@ export function Projects() {
           </section>
         )}
         {list.length > 1 && filters.some((f) => f.all.length) && (
-          <div className="project-filters" role="group" aria-label="Filter projects">
+          <div className="project-filter-area">
+          <button className="button quiet project-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filtering ? ` (${filters.filter((f) => f.value).length})` : ""}</button>
+          <div className={`project-filters${filtersOpen ? " open" : ""}`} role="group" aria-label="Filter projects">
             {filters.map(({ kind, all, value }) =>
               all.length ? (
                 <select
@@ -185,7 +198,7 @@ export function Projects() {
                 >
                   <option value="">{kind === "models" ? "All models" : "All datasets"}</option>
                   {all.map((name) => (
-                    <option key={name}>{name}</option>
+                    <option key={name} value={name}>{kind === "datasets" ? datasetLabel(name) : name}</option>
                   ))}
                 </select>
               ) : null,
@@ -200,6 +213,7 @@ export function Projects() {
                 </button>
               </>
             )}
+          </div>
           </div>
         )}
         {filtering && !shown.length && <p className="hint">No project uses both.</p>}
@@ -319,6 +333,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         <strong dir="auto" title={project.name}>{project.name}</strong>
         {project.description && <p dir="auto">{project.description}</p>}
         <small>
+          {nodes.data?.some((n) => n.status === "failed") && "Failed node - "}
           {count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}
           created {timeAgo(project.created_at)}
         </small>

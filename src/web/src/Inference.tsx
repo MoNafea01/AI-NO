@@ -110,6 +110,7 @@ function Flows({ empty }: { empty?: string }) {
   const queryClient = useQueryClient();
   return (
     <>
+      {flows.isPending && <p role="status">Loading inference flows...</p>}
       {flows.error && (
         <p className="error" role="alert">
           {errorText(flows.error)}{" "}

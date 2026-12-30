@@ -25,6 +25,7 @@ export function Subflows() {
         </button>
       }
     >
+      {subflows.isPending && <p role="status">Loading subflows...</p>}
       {subflows.error && (
         <p className="error" role="alert">
           {errorText(subflows.error)}{" "}
@@ -71,7 +72,9 @@ export function Subflows() {
 /** What deleting the subflow leaves where it is used. */
 function UsedIn({ id }: { id: string }) {
   const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
-  if (!uses.data?.length) return null;
+  if (uses.isPending) return <span className="used-in" role="status">Checking where this subflow is used...</span>;
+  if (uses.isError) return <span className="used-in" role="alert">Could not check where this subflow is used. <button type="button" className="link" onClick={() => void uses.refetch()}>Try again</button></span>;
+  if (!uses.data?.length) return <span className="used-in">It is not used in any workflows.</span>;
   const places = [...new Set(uses.data.map((u) => `${u.project} / ${u.workflow}`))];
   return (
     <span className="used-in">
