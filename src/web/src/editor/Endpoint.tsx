@@ -1,3 +1,4 @@
+import "./endpoint-layout.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useAccount } from "../App";
@@ -109,7 +110,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
           </p>
         )}
         <p className="hint">{isHere ? "It answers programs on this computer, while AI-NO is open." : "It answers programs that reach the server, also while AI-NO is closed here."}</p>
-        <div className="with-action">
+        <div className="endpoint-address">
           <Copied label="Address" value={addressOf(endpoint.path)} />
           <button className="button quiet" onClick={() => setDialog("rename")}>
             Rename
@@ -166,7 +167,8 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
 
 function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   const api = useApi();
-  const [answer, setAnswer] = useState<{ made: Predicted; sent?: Cell[] | File; ms: number }>();
+  const [answer, setAnswer] = useState<{ made: Predicted; sent: Cell[] | File; sample: boolean; ms: number }>();
+  const revision = useRef(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const image = imageOf(endpoint.columns);
@@ -193,12 +195,13 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
       return setError(errorText(e));
     }
     setBusy(true);
+    const request = ++revision.current;
     const started = performance.now();
     try {
       const made = await (file ? api.tryEndpointImage(id, file.file) : api.tryEndpoint(id, [row]));
-      setAnswer({ made, sent: file?.file ?? (isSample(row) ? undefined : row), ms: Math.round(performance.now() - started) });
+      if (request === revision.current) setAnswer({ made, sent: file?.file ?? row, sample: !file && isSample(row), ms: Math.round(performance.now() - started) });
     } catch (e) {
-      setError(errorText(e));
+      if (request === revision.current) setError(errorText(e));
     }
     setBusy(false);
   }
@@ -206,7 +209,7 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   return (
     <section>
       <h2>Try it</h2>
-      <form onSubmit={send}>
+      <form onSubmit={send} onChange={() => { revision.current++; setAnswer(undefined); setError(""); }}>
         {image && (
           <label className="field">
             Image
@@ -246,7 +249,8 @@ function TryIt({ id, endpoint }: { id: string; endpoint: Endpoint }) {
         <div role="status">
           <p className="hint">Answered in {answer.ms} ms</p>
           <pre dir="ltr" tabIndex={0}>{JSON.stringify(answer.made, null, 2)}</pre>
-          {answer.sent ? (
+          <p>Sent: {answer.sent instanceof File ? answer.sent.name : answer.sent.map((value, i) => `${endpoint.columns[i]?.name}: ${value === null ? "missing" : formatValue(value)}`).join(", ")}</p>
+          {!answer.sample ? (
             <SaveExample id={id} made={answer.made} sent={answer.sent} />
           ) : (
             <p className="hint">
@@ -326,7 +330,8 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
   const addressOf = useAddress();
   const [language, setLanguage] = useState<Language>("Python");
   const text = exampleOf(language, addressOf(endpoint.path), endpoint.columns, endpoint.sample);
-  const { copied, copy } = useCopy(text);
+  const { copied, failed, copy } = useCopy(text);
+  const [wrap, setWrap] = useState(false);
   return (
     <section>
       <div className="section-title">
@@ -342,7 +347,9 @@ function Examples({ endpoint }: { endpoint: Endpoint }) {
           </button>
         ))}
       </div>
-      <pre dir="ltr" tabIndex={0}>{text}</pre>
+      <label><input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap lines</label>
+      <pre className={wrap ? "wrap-code" : undefined} dir="ltr" tabIndex={0}>{text}</pre>
+      {failed && <p role="alert">Copy failed. Select the text and copy it manually.</p>}
       <p className="hint">Put your key in place of YOUR_KEY. {imageOf(endpoint.columns)
         ? "To send several images at once, send them as the files of a form (form-data)."
         : "Up to 1,000 rows can be sent at once."}</p>
@@ -384,20 +391,28 @@ export function KeyDialog(props: { title: string; endpoint?: Endpoint; secret: s
 
 function useCopy(value: string) {
   const [copied, setCopied] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
+    setCopied("");
+    setFailed(false);
     try {
       await navigator.clipboard.writeText(value);
       setCopied(value);
     } catch {
-      // The text is there to be selected and copied by hand.
+      setFailed(true);
     }
   };
-  return { copied: copied === value, copy };
+  return { copied: copied === value && !!copied, failed, copy };
 }
 
 function Copied({ label, value }: { label: string; value: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const { copied, copy } = useCopy(value);
+  const { copied, failed, copy } = useCopy(value);
   return (
     <label className="field">
       {label}
@@ -412,6 +427,8 @@ function Copied({ label, value }: { label: string; value: string }) {
           {copied ? "Copied" : "Copy"}
         </button>
       </span>
+      {label === "Address" && <span className="address-full" dir="ltr">{value}</span>}
+      {failed && <small role="alert">Copy failed. Select the text and copy it manually.</small>}
     </label>
   );
 }

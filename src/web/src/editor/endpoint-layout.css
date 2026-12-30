@@ -1,0 +1,6 @@
+.endpoint .endpoint-address { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.endpoint .endpoint-address .field { flex: 1 1 100%; min-width: 0; }
+.endpoint .address-full { display: block; overflow-wrap: anywhere; }
+.endpoint pre.wrap-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inference-request .request-columns { grid-template-columns: minmax(0, 1.9fr) minmax(65px, 86px) minmax(0, 1fr) 44px; gap: 6px; }
+.inference-request .request-columns .icon-button { width: 44px; height: 44px; }

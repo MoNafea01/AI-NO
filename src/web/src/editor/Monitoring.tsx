@@ -1,5 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import { type Bar, type Counts, type Monitoring } from "../api";
 import { useApi } from "../where";
 import { formatValue } from "../graph";
@@ -25,8 +26,8 @@ export function MonitoringPage({ id }: { id: string }) {
     queryFn: () => api.monitoring(id, hours),
     staleTime: 0,
     refetchInterval: 10_000,
-    placeholderData: keepPreviousData,
   });
+  const endpoint = useQuery({ queryKey: ["endpoint", id], queryFn: () => api.endpoint(id) });
   return (
     <main className="endpoint monitoring">
       <div>
@@ -45,9 +46,11 @@ export function MonitoringPage({ id }: { id: string }) {
             {errorText(error)}
           </p>
         )}
-        {data && !data.total.requests && (
+        {!data && !error && <p className="hint" role="status">Loading this period?</p>}
+        {endpoint.error && <p className="error" role="alert">{errorText(endpoint.error)}</p>}
+        {data && endpoint.data !== undefined && !data.total.requests && (
           <section>
-            <p>No program asked this flow in this time.</p>
+            <p>{endpoint.data === null ? <>This flow has not been published. <Link to="?tab=endpoint">Open endpoint settings</Link> to publish it.</> : "No program asked this flow in this time."}</p>
           </section>
         )}
         {data && data.total.requests > 0 && (
@@ -68,8 +71,8 @@ function Tiles({ total }: { total: Counts }) {
   const tiles: [string, string, string][] = [
     ["Requests", countText(total.requests), total.rows === 1 ? "1 answer" : `${countText(total.rows)} answers`],
     ["Failed", countText(total.failed), `${shareText(total.failed, total.requests)} of the requests`],
-    ["Usual time", timeText(total.usual_ms), "Half are faster"],
-    ["Slowest 5%", timeText(total.slow_ms), "They take this long or more"],
+    ["Usual time", total.usual_ms === null ? "?" : `${total.usual_ms} ms`, "Half are faster"],
+    ["Slowest 5%", total.slow_ms === null ? "?" : `${total.slow_ms} ms`, "They take this long or more"],
   ];
   return (
     <dl className="scores">

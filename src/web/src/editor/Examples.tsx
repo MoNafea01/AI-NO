@@ -29,6 +29,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   const [adding, setAdding] = useState(false);
   const [taking, setTaking] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [deleting, setDeleting] = useState<Example | null>(null);
   const [more, setMore] = useState(false);
   const [filter, setFilter] = useState<Filter>({});
   const listed = useRef<HTMLElement>(null);
@@ -60,6 +61,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
       changed();
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
+      throw e;
     }
   }
 
@@ -138,7 +140,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
             {!ordered.length && <p>{filter.wrong ? "None of them is wrong." : "There are none like this now."}</p>}
             <ul className={all.some((e) => !e.row) ? "example-list images" : "example-list"}>
               {list.map((e) => (
-                <Row key={e.id} id={id} example={e} tried={answers} onDelete={() => void remove(e)} />
+                <Row key={e.id} id={id} example={e} tried={answers} onDelete={() => setDeleting(e)} />
               ))}
             </ul>
             {!more && ordered.length > SHOWN && (
@@ -182,6 +184,10 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
           </p>
         </FormDialog>
       )}
+      {deleting && <FormDialog title="Delete this example?" submit="Delete" danger onClose={() => setDeleting(null)} onSubmit={() => remove(deleting)}>
+        <p>Right answer: <strong dir="auto">{formatValue(deleting.answer)}</strong></p>
+        <p dir="auto">{deleting.row ? Object.entries(deleting.row).map(([name, value]) => `${name}: ${value === null ? "missing" : formatValue(value)}`).join(", ") : (deleting.name ?? "Image")}</p>
+      </FormDialog>}
       {clearing && (
         <FormDialog
           title="Delete all examples?"
@@ -260,12 +266,18 @@ function AddDialog(props: {
   );
 }
 
-function Scores({ tried, now }: { tried: Tried; now: string }) {
+export function Scores({ tried, now }: { tried: Tried; now: string }) {
   const { before, unseen } = tried;
   const total = tried.now!.total;
   const learned = !!tried.seen || !!before?.seen;
   return (
     <>
+      {before?.total !== undefined && learned && (unseen ? <div>
+        <h3>Comparison on {unseen.now.total} independent examples</h3>
+        <p>{now}: {scoreText(unseen.now)}. Version {before.number}: {scoreText(unseen.before)}.</p>
+        {unseen.now.right !== undefined && unseen.before.right !== undefined && <p>Difference: {unseen.now.right - unseen.before.right > 0 ? "+" : ""}{unseen.now.right - unseen.before.right} right.</p>}
+      </div> : <p>Every example was used to train one of the two, so they can't be compared. Add others.</p>)}
+      <details open={!learned || !before}><summary>All examples</summary>
       <dl className="scores">
         <div>
           <dt>{now}</dt>
@@ -286,16 +298,7 @@ function Scores({ tried, now }: { tried: Tried; now: string }) {
           </div>
         )}
       </dl>
-      {before?.total !== undefined &&
-        learned &&
-        (unseen ? (
-          <p>
-            Compare them with the {unseen.now.total} that neither is known to be trained on: {scoreText(unseen.now)} now, and{" "}
-            {scoreText(unseen.before)} with version {before.number}.
-          </p>
-        ) : (
-          <p>Every example was used to train one of the two, so they can't be compared. Add others.</p>
-        ))}
+      </details>
       {before && <Changes tried={tried} version={before.number} />}
     </>
   );

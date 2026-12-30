@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import "./endpoint-layout.css";
 import { type Api, type ApiNode, type Trained } from "../api";
 import { useApi } from "../where";
 import { carries, type Cell, type Column, imageOf, isFullPath, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
@@ -148,21 +149,32 @@ type SaveRequest = (columns: Column[], sample: Cell[]) => void;
 export function RequestTakes({ node, store }: { node: ApiNode; store: WorkflowStore }) {
   const { columns, sample } = requestOf(node.params);
   const image = imageOf(columns);
+  const drafts = useRef<{ rows?: [Column[], Cell[]]; image?: [Column[], Cell[]] }>({});
+  const kind = useRef<"image" | "rows">(image ? "image" : "rows");
+  const generation = useRef(0);
   const save: SaveRequest = (columns, sample) => store.patch(node.id, { params: { ...node.params, columns, sample } });
+  function switchTo(next: "rows" | "image") {
+    generation.current++;
+    drafts.current[kind.current] = [columns, sample];
+    kind.current = next;
+    const draft = drafts.current[next] ?? (next === "image" ? [[NEW_IMAGE], [null]] : [[], []]);
+    save(...draft);
+  }
+  const imageGeneration = generation.current;
   return (
-    <fieldset className="params" disabled={store.locked.has(node.id)}>
+    <fieldset className="params inference-request" disabled={store.locked.has(node.id)}>
       <div className="segments" role="radiogroup" aria-label="What a program sends">
         <label>
-          <input type="radio" name="takes" checked={!image} onChange={() => save([], [])} />
+          <input type="radio" name="takes" checked={!image} onChange={() => switchTo("rows")} />
           Table rows
         </label>
         <label>
-          <input type="radio" name="takes" checked={!!image} onChange={() => save([NEW_IMAGE], [null])} />
+          <input type="radio" name="takes" checked={!!image} onChange={() => switchTo("image")} />
           An image
         </label>
       </div>
       {image ? (
-        <RequestImage flow={store.pid} column={image} sample={sample[0] ?? null} save={save} />
+        <RequestImage flow={store.pid} column={image} sample={sample[0] ?? null} save={(columns, sample) => { if (kind.current === "image" && generation.current === imageGeneration) save(columns, sample); }} />
       ) : (
         <RequestColumns columns={columns} sample={sample} save={save} />
       )}
@@ -276,6 +288,7 @@ function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: 
           {columns.map((column, i) => (
             <ColumnRow
               key={column.name}
+              index={i}
               column={column}
               cell={sample[i]!}
               taken={columns.filter((c) => c !== column).map((c) => c.name)}
@@ -368,7 +381,14 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
   );
 }
 
+export function columnNameError(name: string, taken: string[]): string {
+  if (!name.trim()) return "Enter a column name.";
+  if (taken.includes(name.trim())) return "This column name is already used.";
+  return "";
+}
+
 function ColumnRow(props: {
+  index: number;
   column: Column;
   cell: Cell;
   taken: string[];
@@ -377,19 +397,22 @@ function ColumnRow(props: {
 }) {
   const { column, cell } = props;
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
   const shown = cell === null ? "" : String(cell);
   return (
     <>
       <input
         key={`name ${column.name}`}
-        aria-label="Column name"
+        aria-label={`Name of column ${props.index + 1}`}
+        aria-invalid={!!nameError}
         title={column.name}
         dir="auto"
         defaultValue={column.name}
         onBlur={(e) => {
           const name = e.target.value.trim();
-          if (name && name !== column.name && !props.taken.includes(name)) props.onChange({ ...column, name }, cell);
-          else e.target.value = column.name;
+          const problem = columnNameError(name, props.taken);
+          setNameError(problem);
+          if (!problem && name !== column.name) props.onChange({ ...column, name }, cell);
         }}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
@@ -431,7 +454,7 @@ function ColumnRow(props: {
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>
       </button>
-      {error && <small className="error">{error}</small>}
+      {(nameError || error) && <small className="error" role="alert">{nameError || error}</small>}
     </>
   );
 }
