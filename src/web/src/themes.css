@@ -151,55 +151,54 @@
   --cable: 4px;
 }
 
-/* Studio: warm graphite and soft copper, calm and without decoration.
-   Copper is data, muted indigo is a model, olive is a plain "done" signal. */
-[data-theme="studio"] {
-  --canvas: light-dark(#f5f3ef, #141416);
-  --surface: light-dark(#ffffff, #1d1d21);
-  --sunken: light-dark(#efece6, #18181b);
-  --line: light-dark(#dcd7ce, #34343a);
-  --grid: light-dark(#e6e1d8, #232328);
-  --ink: light-dark(#1f1d1a, #ecebe8);
-  --muted: light-dark(#6b665e, #a3a09a);
-  --data: light-dark(#a4502c, #f0a27e);
-  --model: light-dark(#5457b8, #a9abf3);
-  --done: light-dark(#5f6f22, #c3d27a);
-  --ok: light-dark(#2c744b, #6fcf97);
-  --busy: light-dark(#9a5b00, #f2b35a);
-  --bad: light-dark(#b3352f, #f08a84);
-  --on-strong: light-dark(#ffffff, #141416);
+/* Atelier: warm paper and espresso ink, one copper accent. Calm surfaces; colour only where something flows.
+   Copper is data, moss is a model, slate is a plain "done" signal. */
+[data-theme="atelier"] {
+  --canvas: light-dark(#eeeae4, #13110f);
+  --surface: light-dark(#fbfaf7, #1c1916);
+  --sunken: light-dark(#f4f1ec, #171513);
+  --line: light-dark(#ddd6cc, #38322c);
+  --grid: light-dark(#d9d1c6, #29241f);
+  --ink: light-dark(#211d19, #eee8e0);
+  --muted: light-dark(#675e55, #a99f94);
+  --data: light-dark(#9c4a26, #e39a72);
+  --model: light-dark(#556a2c, #b7c785);
+  --done: light-dark(#4b5f73, #a6b6c7);
+  --ok: light-dark(#2a7350, #6dc69a);
+  --busy: light-dark(#8a5800, #efb35b);
+  --bad: light-dark(#b0233f, #ff8fa3);
+  --on-strong: light-dark(#ffffff, #1b1511);
   --accent: var(--data);
-  --primary: var(--ink);
-  --on-primary: var(--canvas);
+  --primary: light-dark(#8f4322, #e39a72);
+  --on-primary: light-dark(#ffffff, #1b1511);
 
   --bar: var(--surface);
   --bar-line: var(--line);
   --on-bar: var(--ink);
   --on-bar-muted: var(--muted);
-  --bar-hover: var(--sunken);
+  --bar-hover: light-dark(#f1ece5, #25211d);
   --bar-accent: var(--data);
   --bar-ok: var(--ok);
   --bar-busy: var(--busy);
   --bar-bad: var(--bad);
 
-  --head-fill: 8%;
+  --head-fill: 9%;
   --head-ink: var(--ink);
   --on-data: initial;
   --on-model: initial;
   --on-done: initial;
   --head-note: var(--muted);
   --page: none;
-  --radius-s: 12px;
-  --radius-m: 16px;
+  --radius-s: 10px;
+  --radius-m: 14px;
   --radius-l: 20px;
-  --shadow: 0 1px 2px rgb(40 30 20 / 0.08), 0 10px 28px rgb(40 30 20 / 0.08);
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.07);
   --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif;
   --mono: "Martian Mono Variable", ui-monospace, monospace;
   --text-size: 15px;
   --card-text-size: 13px;
   --cable: 2.5px;
 }
-
 /* Parts of the page the user can colour apart (colours.ts). In every theme they start as the shared colours.
    Each part has its own light or dark, so that the theme's text and status colours follow its background. */
 :root, [data-theme] {
@@ -231,6 +230,14 @@
   --stage-scheme: var(--scheme);
   --stage-grid: var(--grid);
 }
+
+/* The shadow is not a colour, so light-dark() cannot pick it: a heavier one where dark is in use. */
+:root[data-mode="dark"][data-theme="atelier"] { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.25); }
+@media (prefers-color-scheme: dark) {
+  :root[data-mode="system"][data-theme="atelier"] { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.25); }
+}
+/* Borders of fields: darker than --muted's default use, to pass 3:1. */
+[data-theme="atelier"] { --field-border: light-dark(#8a8076, #7d7369); }
 
 :root { --scheme: light dark; color-scheme: var(--scheme); }
 :root[data-mode="light"] { --scheme: light; }

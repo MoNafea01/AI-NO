@@ -12,8 +12,8 @@ test("every theme in the list has its own look, with the same tokens as the othe
   for (const { id } of THEMES) expect(names(id), id).toEqual(names("bench"));
 });
 
-test("Studio's text and status colours can be read, light and dark", () => {
-  const pairs = [...block("studio").matchAll(/(--[\w-]+): light-dark\((#\w+), (#\w+)\)/g)];
+test("Atelier's text and status colours can be read, light and dark", () => {
+  const pairs = [...block("atelier").matchAll(/(--[\w-]+): light-dark\((#\w+), (#\w+)\)/g)];
   const of = Object.fromEntries(pairs.map(([, name, light, dark]) => [name, [light!, dark!]]));
   for (const shade of [0, 1]) {
     for (const text of ["--ink", "--muted", "--data", "--model", "--done", "--ok", "--busy", "--bad"]) {
