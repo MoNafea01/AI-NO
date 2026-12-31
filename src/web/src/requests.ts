@@ -1,4 +1,3 @@
-import { msg } from "./i18n";
 import { type Cell, type Column, imageOf } from "./graph";
 
 /** What a user can paste to ask an endpoint for its first answer. */
@@ -11,7 +10,7 @@ export function exampleOf(language: Language, address: string, columns: Column[]
   const body = JSON.stringify({ rows: [row] });
   if (language === "Python") {
     // JSON is Python too, but for a missing value.
-    const fields = Object.entries(row).map(([k, v]) => `    ${JSON.stringify(k)}: ${v === null ? msg.requests.none : JSON.stringify(v)},`);
+    const fields = Object.entries(row).map(([k, v]) => `    ${JSON.stringify(k)}: ${v === null ? "None" : JSON.stringify(v)},`);
     return `import requests
 
 row = {

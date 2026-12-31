@@ -226,7 +226,7 @@ function Files(props: { pid: string; onAdd: (item: NewNode) => void; onRemove: (
     <div
       className={`palette-body${over ? " drop-here" : ""}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(msg.palette.files)) return;
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setOver(true);
       }}

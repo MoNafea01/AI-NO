@@ -485,7 +485,6 @@ export const ar: Dict = {
     aNode: "عقدة",
     anUntrainedModel: "نموذجًا غير مدرَّب",
     anUntrainedNetwork: "شبكة غير مدرَّبة",
-    value: "قيمة",
     thisPortNoLonger: "هذا المنفذ لم يعد موجودًا",
     aNodeCannotBe: "لا يمكن وصل العقدة بنفسها",
     needsButIsAlready: (a, b, c, d) => `«\u2068${a}\u2069» تحتاج \u2068${b}\u2069، لكن «\u2068${c}\u2069» مستخدمة بالفعل كـ\u2068${d}\u2069`,
@@ -981,7 +980,6 @@ export const ar: Dict = {
     howSure: "مدى الثقة",
     showTheNumbersAs: "عرض الأرقام في جدول",
     from: "من",
-    none: "لا شيء",
     overTimeTheNumbers: (a) => `\u2068${a}\u2069 عبر الزمن. الأرقام في الجدول أدناه.`,
     noAnswers: "لا توجد إجابات",
     version2: (a) => `النسخة \u2068${a}\u2069`,
@@ -1060,7 +1058,6 @@ export const ar: Dict = {
     builtInDataOr: "بيانات مدمجة أو ملف",
     aPreviouslySavedResult: "نتيجة محفوظة سابقًا",
     thisServerKeepsNo: "هذا الخادم لا يحتفظ بملفات البيانات. أضف ملفاتك في AI-NO على جهازك.",
-    files: "الملفات",
     uploading: "جارٍ الرفع…",
     uploadAFile: "رفع ملف",
     csvTsvOrExcel: "CSV أو TSV أو Excel، وأسماء الأعمدة في الصف الأول. العمود الأخير هو ما يتعلم النموذج التنبؤ به.",
@@ -1271,9 +1268,6 @@ export const ar: Dict = {
     theFileStaysAt: (a) => `يبقى الملف في \u2068${a}\u2069.`,
     itIsUsedIn: "يُستخدم في",
     whatUsesItThere: ". وما يستخدمه هناك سيفشل عند تشغيله التالي.",
-  },
-  requests: {
-    none: "لا شيء",
   },
   runPlace: {
     thisComputer: "هذا الجهاز",

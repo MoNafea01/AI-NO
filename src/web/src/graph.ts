@@ -321,10 +321,10 @@ export function realConnection(nodes: ApiNode[], cable: Connection): Connection 
   const subflows = new Set(nodes.filter(isSubflow).map((n) => n.id));
   return {
     ...(subflows.has(cable.source)
-      ? { source: cable.sourcePort, sourcePort: msg.graph.value }
+      ? { source: cable.sourcePort, sourcePort: "Value" }
       : { source: cable.source, sourcePort: cable.sourcePort }),
     ...(subflows.has(cable.target)
-      ? { target: cable.input, input: msg.graph.value }
+      ? { target: cable.input, input: "Value" }
       : { target: cable.target, input: cable.input }),
   };
 }

@@ -219,11 +219,11 @@ const Table = ({ head, rows }: { head: string[]; rows: string[][] }) => (
 );
 
 /** A line through the middle of each part of the time, with a gap where there was nothing to measure. */
-function Line({ values, place, className }: { values: (number | null)[]; place: (v: number) => number; className?: string }) {
+export function Line({ values, place, className }: { values: (number | null)[]; place: (v: number) => number; className?: string }) {
   const known = (i: number) => (values[i] ?? null) !== null;
   return (
     <>
-      <svg className={className} viewBox={`0 0 ${values.length} 100`} preserveAspectRatio={msg.monitoring.none} aria-hidden="true">
+      <svg className={className} viewBox={`0 0 ${values.length} 100`} preserveAspectRatio="none" aria-hidden="true">
         <path d={values.map((v, i) => (v === null ? "" : `${known(i - 1) ? "L" : "M"}${i + 0.5} ${100 - place(v)}`)).join("")} />
       </svg>
       {values.map((v, i) => // one alone would not be seen

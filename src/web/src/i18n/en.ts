@@ -485,7 +485,6 @@ export const en = {
     aNode: "a node",
     anUntrainedModel: "an untrained model",
     anUntrainedNetwork: "an untrained network",
-    value: "Value",
     thisPortNoLonger: "This port no longer exists",
     aNodeCannotBe: "A node cannot be connected to itself",
     needsButIsAlready: (a: V, b: V, c: V, d: V) => `'${a}' needs ${b}, but '${c}' is already used as ${d}`,
@@ -981,7 +980,6 @@ export const en = {
     howSure: "How sure",
     showTheNumbersAs: "Show the numbers as a table",
     from: "From",
-    none: "none",
     overTimeTheNumbers: (a: V) => `${a} over time. The numbers are in the table below.`,
     noAnswers: "No answers",
     version2: (a: V) => `Version ${a}`,
@@ -1060,7 +1058,6 @@ export const en = {
     builtInDataOr: "Built-in data or a file",
     aPreviouslySavedResult: "A previously saved result",
     thisServerKeepsNo: "This server keeps no data files. Add yours in AI-NO on your computer.",
-    files: "Files",
     uploading: "Uploading…",
     uploadAFile: "Upload a file",
     csvTsvOrExcel: "CSV, TSV or Excel, with column names in the first row. The last column is what the model learns to predict.",
@@ -1271,9 +1268,6 @@ export const en = {
     theFileStaysAt: (a: V) => `The file stays at ${a}.`,
     itIsUsedIn: "It is used in",
     whatUsesItThere: ". What uses it there will fail the next time it runs.",
-  },
-  requests: {
-    none: "None",
   },
   runPlace: {
     thisComputer: "This computer",
