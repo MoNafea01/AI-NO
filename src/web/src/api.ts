@@ -198,6 +198,15 @@ export interface Endpoint {
   sample: Cell[];
 }
 
+/** Endpoints of this computer that programs elsewhere can ask, through a tunnel. */
+export interface PublicAccess {
+  /** Null while there is none. The path of an endpoint follows it. */
+  address: string | null;
+  has_token: boolean;
+  /** By flow, until when. */
+  flows: Record<string, string>;
+}
+
 export interface InferencePublished extends InferenceVersion {
   /** Null on a server, where nothing answers yet. */
   endpoint: Endpoint | null;
@@ -964,6 +973,10 @@ const calls = (prefix: string) => {
       json<InferenceCopied>("POST", `/inference/${id}/versions/${number}/copy`, { name }),
     updateEndpoint: (id: string, change: { name?: string; running?: boolean; version?: number }) =>
       json<Endpoint>("PATCH", `/inference/${id}/endpoint`, change),
+    publicAccess: () => json<PublicAccess>("GET", "/public/"),
+    makePublic: (id: string, token: string) => json<PublicAccess>("PUT", `/public/flows/${id}`, { token: token || null }),
+    makePrivate: (id: string) => json<PublicAccess>("DELETE", `/public/flows/${id}`),
+    forgetPublicToken: () => json<PublicAccess>("DELETE", "/public/token"),
     monitoring: (id: string, hours: number) => json<Monitoring>("GET", `/inference/${id}/endpoint/monitoring?hours=${hours}`),
     newEndpointKey: (id: string) => json<{ key: string }>("POST", `/inference/${id}/endpoint/key`),
     tryEndpoint: (id: string, rows: Cell[][]) => json<Predicted>("POST", `/inference/${id}/endpoint/try`, { rows }),

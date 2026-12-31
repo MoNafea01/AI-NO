@@ -524,6 +524,10 @@ src/server/            # Not in what users install
   `limit_runs`, to `POST /workflows/{p}/{w}/run`, keyed by client IP. Tests disable it (`limiter.enabled = False`).
   Behind nginx the IP comes from `X-Forwarded-For`, which nginx overwrites and the API trusts
   (`FORWARDED_ALLOW_IPS`), so the containers of the API must have no port of their own.
+- `docker/nginx/public.conf` is what the internet gets with `--profile public` (ngrok): `POST /predict/<name>` and nothing
+  else. Never point a tunnel at port 80 or at the local edition, see `docs/public-endpoints.md`.
+- In the local edition, `services/inference/public.py` does the same: a second small application on a port of its own, with
+  `predict_router` only, and the tunnel leads there. Which flows are public is kept in memory, for 8 hours at most.
 
 ## Key Conventions
 

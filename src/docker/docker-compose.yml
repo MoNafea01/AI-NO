@@ -143,13 +143,33 @@ services:
     container_name: aino-nginx
     # 8000 is where AI-NO on this computer looks for a server.
     ports: [ "8080:80", "127.0.0.1:8000:80" ]
-    volumes: [ ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro ]
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/public.conf:/etc/nginx/conf.d/public.conf:ro
     depends_on: [ fastapi, serving ]
-    networks: [ backend ]
+    networks: [ backend, public ]
     restart: always
+
+  # ── Public address ──
+  # Only with --profile public: programs anywhere can then ask the published models, with their keys.
+  # NGROK_AUTHTOKEN, and NGROK_URL if you want a certain address, come from the .env file next to this one.
+  ngrok:
+    image: ngrok/ngrok:3
+    container_name: aino-ngrok
+    profiles: [ public ]
+    # Without the inspector, which would keep what is sent and answered.
+    command: http --log=stdout --inspect=false ${NGROK_URL:+--url=${NGROK_URL:-}} nginx:8081
+    environment: { NGROK_AUTHTOKEN: "${NGROK_AUTHTOKEN:-}" }
+    depends_on: [ nginx ]
+    networks: [ public ]
+    # Not public again by itself after the computer restarts.
+    restart: "no"
 
 networks:
   backend:
+    driver: bridge
+  # The tunnel reaches nginx, and not the database or the rest.
+  public:
     driver: bridge
 
 volumes:

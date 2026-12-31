@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.db.sql.models.endpoint import Endpoint
 from app.db.sql.repositories.endpoint import EndpointError, EndpointRepository
 from app.services.inference.monitoring import monitor, shown
+from app.services.inference.public import WRONG_KEY, public
 from app.services.inference.serving import (
     StoppedError,
     UnavailableError,
@@ -91,6 +92,7 @@ async def _follow(request: Request, flow_id: str) -> None:
     if endpoint.running and endpoint.version_id:
         await asyncio.to_thread(serving.use, flow_id, endpoint.version_id)
     else:
+        public.forget(flow_id)
         await asyncio.to_thread(serving.forget, flow_id)
 
 
@@ -158,7 +160,7 @@ async def _require_key(
             monitor.failed(flow_id, "key")
         raise HTTPException(
             status_code=401,
-            detail="The key is wrong, or there is no endpoint of this name",
+            detail=WRONG_KEY,
             headers={"WWW-Authenticate": "Bearer"},
         )
     return endpoint

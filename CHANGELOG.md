@@ -2,6 +2,17 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.16.0
+
+Let programs on other computers ask a model that runs on yours, for a test or a demo.
+
+- Turn on Public address on the Endpoint tab of an inference flow, and copy the address. It works with the same key, and the examples for Python, curl and PowerShell use it while it is on
+- It uses ngrok, with a free account of your own. AI-NO asks for its token the first time, and keeps it on this computer only
+- Only predictions of the flows you choose are public, never your projects or AI-NO itself. Requests and answers pass through ngrok
+- It turns off by itself after 8 hours, when you stop the endpoint and when AI-NO closes
+- A flow can get about 60 requests a minute this way, of 10 MB at most
+- Your own server with Docker can have a public address too: the readme says how
+
 ## 0.15.1
 
 Small fixes to the charts of a training.

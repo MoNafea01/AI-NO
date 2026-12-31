@@ -524,6 +524,8 @@ button.sync-mark .cloud { color: var(--bad); }
 .endpoint .section-title p { margin: 0; }
 .endpoint pre { margin: 10px 0; padding: 12px 14px; max-height: 380px; overflow: auto; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-m); font: 12.5px/1.55 var(--mono); }
 .endpoint .tabs { padding: 0; }
+.public-notes { margin: 8px 0 16px; padding-inline-start: 20px; list-style: disc; }
+.public-notes li { margin-bottom: 6px; }
 .with-action { display: flex; align-items: end; gap: 8px; }
 .with-action > .field { flex: 1; min-width: 0; }
 .with-action > .button { margin-bottom: 12px; }

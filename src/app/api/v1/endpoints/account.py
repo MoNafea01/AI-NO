@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.services import offline
 from app.services.account import AccountError, account_link
+from app.services.inference.public import public
 from app.services.sync import sync
 from app.services.updates import updates
 
@@ -54,10 +55,11 @@ async def get_account():
 
 @account_router.put("/offline", response_model=AccountResponse)
 async def work_offline(body: WorkOffline):
-    """Leave the server and GitHub alone from now on, or no longer."""
+    """Leave the server, GitHub and ngrok alone from now on, or no longer."""
     offline.switch(body.on)
     if body.on:
         updates.cancel()
+        await public.stop()
     else:
         account_link.back_online()
         sync.signed_in()

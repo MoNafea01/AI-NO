@@ -156,6 +156,17 @@ def test_nginx_sends_what_only_the_serving_application_has_there():
     assert not re.match(there, "/api/v1/projects/")
 
 
+def test_the_public_port_only_lets_predictions_through():
+    from server.serving import app as serving
+
+    conf = (SRC / "docker" / "nginx" / "public.conf").read_text("utf-8")
+    assert re.findall(r"location ([^@{]\S*)", conf) == ["/", "~"]
+    [there] = re.findall(r'location ~ "(\S+)" \{', conf)
+    [public] = {p for _, p in _requests(serving) if re.match(there, p)}
+    assert public.startswith("/api/v1/predict/")
+    assert "proxy_pass $serving/api/v1/predict/$1;" in conf  # not the address that was sent
+
+
 def test_a_worker_leaves_the_runs_it_cannot_start_to_others():
     from server.celery_app import celery_app
 
