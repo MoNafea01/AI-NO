@@ -486,6 +486,35 @@ Without the second file, the containers keep the code they were built with: afte
 
 The second file also turns running on. To see the server without it, set `ALLOW_RUNS=false` in `src/docker/.env`.
 
+### A public address for your models
+
+To let programs on other computers ask the published models of your Docker server, for a test or a demo, without a domain or an
+open port. It uses [ngrok](https://ngrok.com), with a free account of your own:
+
+1. Copy your authtoken from the ngrok dashboard to `src/docker/.env` (make the file if it is not there):
+
+   ```
+   NGROK_AUTHTOKEN=<your token>
+   ```
+
+   `NGROK_URL=https://<your ngrok domain>` chooses the address, if you have one there.
+2. In `src/docker`, run `docker compose --profile public up -d`.
+3. `docker compose logs ngrok` shows the address after `url=`. Use it in place of `http://127.0.0.1:8080`:
+
+   ```bash
+   curl "https://<your ngrok domain>/api/v1/predict/iris" \
+     -H "Authorization: Bearer YOUR_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"rows": [[5.1, 3.5, 1.4, 0.2]]}'
+   ```
+
+`docker compose stop ngrok` ends it. It also stays off after the computer restarts, until you run step 2 again.
+
+Only predictions are public, not the page, the accounts or the rest of the API. **Every endpoint that is running can then be asked
+by whoever has its key**, and requests and answers pass through ngrok. A request can have 10 MB, and there are about 60 a minute for
+each endpoint and 120 for all: `src/docker/nginx/public.conf` has these limits. The free plan of ngrok has
+[its own](https://ngrok.com/docs/pricing-limits/free-plan-limits).
+
 ### The server on the internet
 
 The repository is ready for [Vercel](https://vercel.com), with a database of [Neon](https://neon.com). Both have a
@@ -519,6 +548,7 @@ without ids of projects. Only a build on Vercel contains this: installed copies 
 | redis | 6379 | Celery result backend (runs keep their status in PostgreSQL) |
 | qdrant | 6333/6334 | Vector database (not used yet) |
 | nginx | 8080, and 8000 (this computer only) | Reverse proxy: the address to use |
+| ngrok | — | The public address, only with `--profile public` |
 
 ## Development
 

@@ -17,6 +17,7 @@ from .endpoints.io import io_router
 from .endpoints.nodes import nodes_router
 from .endpoints.preferences import preferences_router
 from .endpoints.projects import projects_router
+from .endpoints.public import public_router
 from .endpoints.runs_there import runs_there_router
 from .endpoints.subflows import subflows_router
 from .endpoints.sync import sync_router
@@ -48,5 +49,6 @@ local_router.include_router(account_router)
 local_router.include_router(flows_there_router)
 local_router.include_router(folders_router)
 local_router.include_router(installation_router)
+local_router.include_router(public_router)
 local_router.include_router(runs_there_router)
 local_router.include_router(sync_router)

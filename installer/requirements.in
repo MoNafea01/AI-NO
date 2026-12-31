@@ -20,4 +20,5 @@ python-dotenv
 python-multipart
 structlog
 pywebview
+ngrok
 pip

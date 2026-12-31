@@ -183,6 +183,10 @@ class EndpointUpdate(BaseSchema):
     version: int | None = None  # the number of the one that answers
 
 
+class MakePublic(BaseSchema):
+    token: SecretStr | None = Field(None, max_length=200)  # of ngrok; without it the one kept
+
+
 class PredictRequest(BaseSchema):
     # Each is {column: value}, or a list of values in the order of the columns.
     rows: list[Any]

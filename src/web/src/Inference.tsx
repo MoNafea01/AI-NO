@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type InferenceFlow, serverApi } from "./api";
 import { useMe } from "./Profile";
+import { usePublic } from "./editor/PublicAddress";
 import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
 import { useSync } from "./Sync";
 import { errorText, FormDialog, Menu } from "./ui";
@@ -133,13 +134,14 @@ function FlowCard({ flow, onChanged }: { flow: InferenceFlow; onChanged: () => v
   const { path } = useFlowPlace();
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const nodes = useQuery({ queryKey: ["project-nodes", flow.id], queryFn: () => api.projectNodes(flow.id) });
+  const isPublic = flow.id in (usePublic()?.flows ?? {});
   return (
     <li className="project-card">
       <Link to={`${path}/${flow.id}`}>
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto" title={flow.name}>{flow.name}</strong>
         {flow.description && <p dir="auto">{flow.description}</p>}
-        <small>{flow.version ? `Version ${flow.version}${flow.running === null ? "" : flow.running ? " · On" : " · Stopped"}` : "Not published yet"}</small>
+        <small>{flow.version ? `Version ${flow.version}${flow.running === null ? "" : flow.running ? (isPublic ? " · Public" : " · On") : " · Stopped"}` : "Not published yet"}</small>
       </Link>
       <Menu
         label={`Actions for ${flow.name}`}

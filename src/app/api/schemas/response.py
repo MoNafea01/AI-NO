@@ -260,6 +260,12 @@ class EndpointResponse(BaseSchema):
     sample: list[Any] = []  # a value for each of them
 
 
+class PublicResponse(BaseSchema):
+    address: str | None  # of all public flows; what follows it is the path of each
+    has_token: bool
+    flows: dict[str, datetime]  # until when each is public
+
+
 class EndpointKeyResponse(BaseSchema):
     key: str  # shown once
 

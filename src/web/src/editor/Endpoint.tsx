@@ -6,8 +6,10 @@ import { useApi, useFlowPlace } from "../where";
 import { type Cell, formatValue, imageOf, parseCell } from "../graph";
 import { exampleOf, type Language, LANGUAGES } from "../requests";
 import { errorText, FormDialog, useToast } from "../ui";
+import { Copied, useCopy } from "./Copied";
 import { EndpointVersions } from "./EndpointVersions";
 import { IMAGE_FILES, ImagePreview } from "./InferenceNodes";
+import { PublicAddress, publicAddress, usePublic } from "./PublicAddress";
 import type { WorkflowStore } from "./useWorkflow";
 
 const STATES: Record<Endpoint["state"], { word: string; look: string }> = {
@@ -78,6 +80,7 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   async function change(what: { name?: string; running?: boolean }) {
     queryClient.setQueryData(["endpoint", id], await api.updateEndpoint(id, what));
     void queryClient.invalidateQueries({ queryKey: ["inference"] });
+    void queryClient.invalidateQueries({ queryKey: ["public"] }); // a stopped one is not
   }
   async function turn(running: boolean) {
     setBusy(true);
@@ -126,10 +129,11 @@ function Details({ id, endpoint }: { id: string; endpoint: Endpoint }) {
           </button>
         </div>
       </section>
+      {isHere && <PublicAddress id={id} endpoint={endpoint} />}
       {endpoint.columns.length > 0 && (
         <>
           <TryIt key={`${endpoint.version}`} id={id} endpoint={endpoint} />
-          <Examples endpoint={endpoint} />
+          <Examples id={id} endpoint={endpoint} />
         </>
       )}
       {dialog === "rename" && (
@@ -322,10 +326,11 @@ function SaveExample({ id, made, sent }: { id: string; made: Predicted; sent: Ce
   );
 }
 
-function Examples({ endpoint }: { endpoint: Endpoint }) {
+function Examples({ id, endpoint }: { id: string; endpoint: Endpoint }) {
   const addressOf = useAddress();
+  const address = publicAddress(usePublic(), id, endpoint.path) ?? addressOf(endpoint.path);
   const [language, setLanguage] = useState<Language>("Python");
-  const text = exampleOf(language, addressOf(endpoint.path), endpoint.columns, endpoint.sample);
+  const text = exampleOf(language, address, endpoint.columns, endpoint.sample);
   const { copied, copy } = useCopy(text);
   return (
     <section>
@@ -379,39 +384,5 @@ export function KeyDialog(props: { title: string; endpoint?: Endpoint; secret: s
         </button>
       </div>
     </dialog>
-  );
-}
-
-function useCopy(value: string) {
-  const [copied, setCopied] = useState("");
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(value);
-    } catch {
-      // The text is there to be selected and copied by hand.
-    }
-  };
-  return { copied: copied === value, copy };
-}
-
-function Copied({ label, value }: { label: string; value: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const { copied, copy } = useCopy(value);
-  return (
-    <label className="field">
-      {label}
-      <span className="copied">
-        <input ref={input} readOnly value={value} onFocus={(e) => e.target.select()} />
-        <button type="button" className="button" aria-label={`Copy ${label.toLowerCase()}`}
-          onClick={() => {
-            input.current!.select();
-            void copy();
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </span>
-    </label>
   );
 }
