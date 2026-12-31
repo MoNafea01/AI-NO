@@ -89,12 +89,12 @@ export function CreateInference({ nodeId, name, store, onClose }: {
       {data && (
         <>
           <p>
-            {msg.createInference.aFlowThatUses} {trainedThere ? msg.createInference.onTheServerAnd : "here"} {msg.createInference.toAnswerNewData}
+            {msg.createInference.aFlowThatUses} {trainedThere ? msg.createInference.onTheServerAnd : msg.createInference.here} {msg.createInference.toAnswerNewData}
           </p>
           {toServer && !trainedThere && (
             <p className="hint">
               {msg.createInference.theServerGetsA}{" "}
-              {data.takes_image ? "image" : "row"} {msg.createInference.asASampleAnd}
+              {data.takes_image ? msg.createInference.sampleImage : msg.createInference.sampleRow} {msg.createInference.asASampleAnd}
             </p>
           )}
           {data.keeps_rows.length > 0 && (
