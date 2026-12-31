@@ -70,7 +70,7 @@ tag and the release (`.github/workflows/release.yml`). Without a new number, not
 
 ## Signing In
 
-AI-NO works without an account. **Guest** in the header signs in to a server or creates an account there; it then shows
+AI-NO works without an account. **Guest** at the bottom of the side bar signs in to a server or creates an account there; it then shows
 your first name. The light next to it is green when everything is synced, an empty ring while something is being sent or
 the server can't be reached, and red when a project needs you. **Settings** has your name, password and recovery
 question, and **About** has the version of AI-NO on this computer and on the server. **Work offline** in the same menu stops syncing and
