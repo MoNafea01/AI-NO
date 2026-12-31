@@ -8,12 +8,7 @@
 .guide dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 8px 18px; margin: 0; }
 .guide dt { font-weight: 650; }
 .guide dd { margin: 0; color: var(--muted); }
-.guide-diagram { display: block; width: 100%; max-width: 480px; margin: 4px auto 18px; font: 600 14px var(--sans); }
-.guide-diagram .data { --c: var(--data); }
-.guide-diagram .model { --c: var(--model); }
-.guide-diagram path { fill: none; stroke: var(--c); stroke-width: var(--cable); }
-.guide-diagram rect { fill: var(--sunken); stroke: var(--c); stroke-width: 1.5; }
-.guide-diagram text { fill: var(--ink); }
+.guide .flow-picture { margin-bottom: 18px; }
 @media (max-width: 560px) {
   .guide dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .guide dd { margin-bottom: 8px; }

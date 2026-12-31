@@ -8,6 +8,14 @@ import { Icon } from "../icons";
 import { FormDialog, Menu } from "../ui";
 import { useSavedFate } from "./Saved";
 
+/** The strip scrolls, so it would cut a tab's menu: the menu hangs from the whole bar, under its own tab. */
+function placeMenu(tab: HTMLElement) {
+  const bar = tab.closest<HTMLElement>(".workflow-tabs")!;
+  const [t, b] = [tab.getBoundingClientRect(), bar.getBoundingClientRect()];
+  const from = getComputedStyle(bar).direction === "rtl" ? b.right - t.right : t.left - b.left;
+  bar.style.setProperty("--menu-at", `${Math.max(0, Math.min(from, b.width - 240))}px`);
+}
+
 export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; workflows: Workflow[] }) {
   const active = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,17 +44,17 @@ export function WorkflowTabs({ workflow, workflows }: { workflow: Workflow; work
 
   return (
     <nav className="workflow-tabs" aria-label={msg.workflowTabs.workflows}>
-      <select aria-label={msg.workflowTabs.allWorkflows} value="" onChange={(e) => navigate(`/projects/${pid}/${e.target.value}`)}>
-        <option value="" disabled>{msg.workflowTabs.all}</option>
-        {workflows.map((w) => <option key={w.id} value={w.id} dir="auto">{w.name}</option>)}
-      </select>
-      <div className="workflow-strip">
+      <div className="workflow-strip" onWheel={(e) => {
+        // It has no scroll bar, so an ordinary wheel moves it sideways.
+        if (!e.deltaX) e.currentTarget.scrollLeft += getComputedStyle(e.currentTarget).direction === "rtl" ? -e.deltaY : e.deltaY;
+      }}>
         {workflows.map((w) => (
-          <div key={w.id} ref={w.id === workflow.id ? active : undefined} className="workflow-tab" aria-current={w.id === workflow.id ? "page" : undefined}>
+          <div key={w.id} ref={w.id === workflow.id ? active : undefined} className="workflow-tab" aria-current={w.id === workflow.id ? "page" : undefined}
+            onClickCapture={(e) => placeMenu(e.currentTarget)}>
             <Link
               to={`/projects/${pid}/${w.id}`}
               aria-current={w.id === workflow.id ? "page" : undefined}
-              title={w.description || undefined}
+              title={[w.name, w.description].filter(Boolean).join("\n")}
               dir="auto"
             >
               {w.name}

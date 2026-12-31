@@ -18,8 +18,6 @@ import "./shell.css";
 const TEXT = {
   get places() { return msg.shell.places; },
   get learn() { return msg.shell.learn; },
-  get local() { return msg.shell.local; },
-  get server() { return msg.shell.server; },
   get home() { return msg.shell.home; },
   get projects() { return msg.shell.projects; },
   get subflows() { return msg.shell.subflows; },
@@ -83,7 +81,7 @@ function useRail() {
 
 /** The pages beside the editor: a rail of places, a bar for the page's actions, and tabs on a phone. */
 export function Shell({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
-  const { isLocal, canServe } = useAccount();
+  const { canServe } = useAccount();
   const phone = useMedia("(max-width: 639px)");
   const [collapsed, toggle] = useRail();
   const [open, setOpen] = useState<"examples" | "shortcuts" | "settings" | "more" | null>(null);
@@ -127,7 +125,10 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
         <aside className="rail">
           <div className="rail-brand">
             {brand}
-            <span className="rail-badge rail-label">{isLocal ? TEXT.local : TEXT.server}</span>
+            <button className="icon-button" aria-label={collapsed ? TEXT.expand : TEXT.collapse} title={collapsed ? TEXT.expand : TEXT.collapse}
+              aria-expanded={!collapsed} onClick={toggle}>
+              <Icon name="sidebar" />
+            </button>
           </div>
           <nav aria-label={TEXT.places}>
             {places.map((p) => (
@@ -144,7 +145,6 @@ export function Shell({ actions, children }: { actions?: ReactNode; children: Re
             <AppearanceMenu labelled />
             <LanguageButton labelled />
             {item("settings", TEXT.settings, () => setOpen("settings"))}
-            {item("sidebar", collapsed ? TEXT.expand : TEXT.collapse, toggle)}
             <AccountMenu />
           </div>
         </aside>

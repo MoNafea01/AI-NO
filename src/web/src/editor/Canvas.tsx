@@ -31,7 +31,7 @@ import {
   cables, type Carries, carries as carriedBy, subflowKinds, subflowParts, subflowStatus, isMarked, isSubflow, type Marker, markersOf, nodeTitle, portLabel, runningSteps,
   realConnection, roomAround, savedKindsOf, toFillIn, WHOLE_CANVAS, whyNot,
 } from "../graph";
-import { FormDialog, useToast } from "../ui";
+import { useToast } from "../ui";
 import { DRAG_TYPE, type NewNode } from "./dnd";
 import { MarkerActions, MarkerPicker } from "./Markers";
 import { type CardNode, NodeCard } from "./NodeCard";
@@ -59,53 +59,6 @@ export function keptInSight(bounds: Rect, view: { x: number; y: number; zoom: nu
   const x = Math.min(0, width - 24 - view.x - (bounds.x + bounds.width) * view.zoom);
   const y = Math.min(0, height - 24 - view.y - (bounds.y + bounds.height) * view.zoom);
   return x || y ? { ...view, x: view.x + x, y: view.y + y } : null;
-}
-
-export function portOptions(cards: CardNode[], side: "inputs" | "outputs") {
-  return cards.flatMap(({ id, data }, i) => data[side].map((port) => ({
-    id, key: port.key, value: JSON.stringify([id, port.key]),
-    label: `${i + 1}. ${data.title} — ${portLabel(port.name)}`,
-  })));
-}
-
-function ConnectPorts({ cards, nodes, check, connect, close }: {
-  cards: CardNode[];
-  nodes: ApiNode[];
-  check: (c: Connection) => string | null;
-  connect: (c: Connection) => void;
-  close: () => void;
-}) {
-  const outputs = portOptions(cards, "outputs");
-  const inputs = portOptions(cards, "inputs");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const source = outputs.find((p) => p.value === from);
-  const target = inputs.find((p) => p.value === to);
-  const cable = source && target && realConnection(nodes, {
-    source: source.id, sourcePort: source.key, target: target.id, input: target.key,
-  });
-  const reason = cable && check(cable);
-  const used = cable && nodes.find((n) => n.id === cable.target)?.in_ports?.[cable.input];
-  return (
-    <FormDialog title={msg.canvas.connectPorts} submit={used ? msg.canvas.replaceConnection : msg.canvas.connect} blocked={!cable || !!reason}
-      onClose={close} onSubmit={async () => { if (cable && !reason) connect(cable); }}>
-      <div className="canvas-ports">
-        <label className="field">{msg.canvas.output}
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="">{msg.canvas.chooseAnOutput}</option>
-            {outputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        </label>
-        <label className="field">{msg.canvas.input}
-          <select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">{msg.canvas.chooseAnInput}</option>
-            {inputs.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        </label>
-        {reason && <p role="alert">{reason}</p>}
-      </div>
-    </FormDialog>
-  );
 }
 
 /** What dragging the empty canvas does. */
@@ -175,7 +128,6 @@ export function Canvas(props: {
   const published = useQuery({ queryKey: ["subflows"], queryFn: api.subflows, enabled: usesSubflows }).data;
   const [cards, setCards, onCardsChange] = useNodesState<CardNode>([]);
   const [wires, setWires, onWiresChange] = useEdgesState<WireEdge>([]);
-  const [connecting, setConnecting] = useState(false);
   const measured = useNodesInitialized();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
@@ -197,7 +149,7 @@ export function Canvas(props: {
     if (moved) void flow.setViewport(moved, { duration: still ? 0 : 200 });
   }, [flow, selected, width, height]);
   const overview = canvasView(getNodesBounds(cards), width, height);
-  const fitting = view === "fit" || (view === "open" && (width >= 760 || overview.zoom >= 0.9));
+  const fitting = view === "fit" || (view === "open" && (width >= 480 || overview.zoom >= 0.9));
   const { x, y, zoom } = fitting || !focus ? overview : canvasView(getNodesBounds([focus]), width, height, true);
   // Keep fitting when a panel opens, until the user moves the view. Never move a newly dropped first card.
   useEffect(() => {
@@ -517,9 +469,6 @@ export function Canvas(props: {
           aria-pressed={view === "edit"} onClick={() => setView("edit")}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" /><path d="m10 10 4 4M5 6.5h3m-1.5-1.5v3" /></svg>
         </ControlButton>
-        <ControlButton className="mode" aria-label={msg.canvas.connectPorts} title={msg.canvas.connectPorts} onClick={() => setConnecting(true)}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="4" r="2" /><circle cx="13" cy="12" r="2" /><path d="M5 4c6 0 0 8 6 8" /></svg>
-        </ControlButton>
         {MODES.map((mode) => (
           <ControlButton
             key={mode.label}
@@ -549,10 +498,6 @@ export function Canvas(props: {
         />
       )}
     </ReactFlow>
-    {connecting && (
-      <ConnectPorts cards={cards} nodes={nodes} check={(c) => whyNot(nodes, components, c, savedKinds)}
-        connect={connect} close={() => setConnecting(false)} />
-    )}
     </MarkerActions>
   );
 }

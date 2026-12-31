@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasView, portOptions } from "./Canvas";
-import type { CardNode } from "./NodeCard";
+import { canvasView } from "./Canvas";
 
 describe("canvas view", () => {
   const graph = Object.freeze({ x: -300, y: -40, width: 1840, height: 770 });
@@ -25,14 +24,4 @@ describe("canvas view", () => {
     expect(canvasView(card, 360, 602, true)).toEqual({ x: -9730, y: 10111, zoom: 1 });
     expect(canvasView(card, 360, 270, true).zoom).toBe(0.9);
   });
-});
-
-it("distinguishes ports on identically named cards and keeps the actual keys", () => {
-  const cards = ["first", "second"].map((id) => ({
-    id, data: { title: "Train", inputs: [{ key: "a:b", name: "training_data", carries: "data" }] },
-  })) as CardNode[];
-  const options = portOptions(cards, "inputs");
-  expect(options.map((p) => p.label)).toEqual(["1. Train — Training data", "2. Train — Training data"]);
-  expect(options[0]!.value).not.toBe(options[1]!.value);
-  expect(options[1]).toMatchObject({ id: "second", key: "a:b" });
 });

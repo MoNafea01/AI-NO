@@ -1,5 +1,5 @@
 import { msg, useT } from "../i18n";
-import { Handle, type Node, type NodeProps, useViewportStore, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { Handle, type Node, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { useEffect } from "react";
 import type { ApiNode, Direction, NodeResult, Run, RunStep } from "../api";
 import { answerOf, type Carries, describe, directionOf, doing, isInferenceEnd, isSubflowPort, type Port, portLabel, timeText } from "../graph";
@@ -72,20 +72,11 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
   const state = node.status === "completed" && outdated ? "outdated" : node.status;
   const reused = state === "completed" && data.reused;
   const look = `card to-${direction} ${state}${selected ? " selected" : ""}${data.alert ? " alert" : ""}`;
-  const zoom = useViewportStore((s) => s.transform[2]);
-  const style = { "--port-size": `${44 / zoom}px` } as React.CSSProperties;
-  const summary = zoom < 0.85 && (
-    <div className="card-summary">
-      <strong dir="auto">{title}</strong>
-      <span>{state === "outdated" ? msg.nodeCard.changed : WORDS[node.status]}</span>
-    </div>
-  );
   if (isSubflowPort(node) || isInferenceEnd(node)) {
     // Not a step but an end of the flow, so it does not look like one: a small capsule.
     const isInput = node.node_name === "subflow_input" || node.node_name === "inference_request";
     return (
-      <div className={`${look} ports subflow-port`} style={style}>
-        {summary}
+      <div className={`${look} ports subflow-port`}>
         <div className={`capsule ${data.carries}`} title={title === kind ? kind : `${kind}: ${title}`}>
           {inputs.map((port) => (
             <Handle key={port.key} type="target" position={inSide} id={port.key} aria-label={msg.nodeCard.input(portLabel(port.name))} />
@@ -106,11 +97,10 @@ export function NodeCard({ data, selected }: NodeProps<CardNode>) {
     );
   }
   return (
-    <div className={look} style={style}>
-      {summary}
+    <div className={look}>
       <div className={`card-head ${data.carries}`}>
         <strong dir="auto">{title}</strong>
-        {title !== kind && <span>{kind}</span>}
+        {title !== kind && <span dir="auto">{kind}</span>}
       </div>
       <ul className="ports in">
         {inputs.map((port) => (

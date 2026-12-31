@@ -83,16 +83,11 @@ export function Wire(props: EdgeProps<WireEdge>) {
           interactionWidth={marker ? 0 : 18}
         />
       )}
-      {drawn && reading && zoom < 0.95 && !alone && (
-        <text className="wire-focus" textAnchor="middle" transform={`translate(${x} ${y}) scale(${scale})`}>
-          {reading}
-        </text>
-      )}
       <EdgeLabelRenderer>
-        {drawn && reading && (zoom >= 0.95 || alone) && (
+        {drawn && reading && (
           <span
             className={`wire-reading ${carries}${old ? " old" : ""}`}
-            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})` }}
+            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
           >
             {reading}
           </span>

@@ -42,7 +42,6 @@ export function AppearanceMenu({ labelled = false }: { labelled?: boolean }) {
         <button className={labelled ? "rail-item" : "icon-button"} aria-label={TEXT.title} title={TEXT.title} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="palette" />
           {labelled && <span className="rail-label">{TEXT.title}</span>}
-          {labelled && <span className="swatch-dots" aria-hidden="true"><i /><i /><i /></span>}
         </button>
         {open && (
           <section className="appearance-panel" aria-label={TEXT.title}>
