@@ -35,7 +35,7 @@ test("publish links only to unconnected outputs of this subflow", () => {
   ])).toEqual([output]);
 });
 
-test("six workflows are available in both the strip and the picker", () => {
+test("six workflows are all in the strip, and the plus comes right after the last", () => {
   const workflows = Array.from({ length: 6 }, (_, i) => ({ id: String(i), project_id: "p", name: "Flow " + i }));
   const html = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
@@ -46,9 +46,10 @@ test("six workflows are available in both the strip and the picker", () => {
   );
   for (const w of workflows) {
     expect(html).toContain(`href="/projects/p/${w.id}"`);
-    expect(html).toContain(`value="${w.id}"`);
   }
   expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*>Flow 5/);
+  expect(html).not.toContain("<select");
+  expect(html.lastIndexOf("new-workflow")).toBeGreaterThan(html.lastIndexOf("Flow 5"));
 });
 
 test("the live status names the running step without listing the queue", () => {

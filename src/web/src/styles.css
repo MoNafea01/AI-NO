@@ -278,7 +278,11 @@ input[type="checkbox"]:checked::before {
 .light.bad { width: 15px; height: 15px; background: var(--bad); color: var(--on-strong); font: 700 11px/15px sans-serif; text-align: center; }
 .light.bad::before { content: "!"; }
 .account > small { padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; opacity: 0.85; }
-.account > .light.good { background: var(--bar-ok); }
+/* Livelier than the text's green and amber, which look black as a dot on a bright bar. */
+.account > .light { width: 10px; height: 10px; }
+.account > .light.good { background: color-mix(in srgb, var(--bar-ok) 60%, #1fc16b); }
+.account > .light.away { border: 2.5px solid color-mix(in srgb, var(--bar-busy) 55%, #e08a00); opacity: 1; }
+.account > .light.bad { width: 15px; height: 15px; }
 .menu-head { display: grid; gap: 2px; max-width: 280px; margin-bottom: 5px; padding: 7px 10px 10px; border-bottom: 1px solid var(--line); }
 .menu-head > * { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-head > [dir="ltr"] { color: var(--muted); font-size: 13px; }
@@ -492,12 +496,12 @@ button.sync-mark .cloud { color: var(--bad); }
 .versions li { padding: 8px 0; border-top: 1px solid var(--line); }
 .project-name { min-width: 0; font-size: 1.07rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflow-tabs { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 2px; }
-.workflow-strip, .workflow-tabs:has(.plain) { display: flex; flex: 1; align-self: stretch; overflow-x: auto; scrollbar-width: thin; }
-.workflow-tabs > select { width: 60px; min-height: 44px; background: var(--bar); color: var(--on-bar); border: 0; cursor: pointer; }
-.workflow-tabs > select:lang(ar) { width: 76px; }
+.workflow-tabs:has(.plain) { display: flex; flex: 1; align-self: stretch; overflow-x: auto; scrollbar-width: thin; }
+/* Like the tabs of a browser: as wide as they are, then narrower, then they scroll. The plus stays after the last. */
+.workflow-strip { display: flex; flex: 0 1 auto; min-width: 0; align-self: stretch; overflow-x: auto; scrollbar-width: none; }
 .workflow-strip .menu { position: static; }
 .workflow-strip .menu-items { max-height: 50dvh; overflow: auto; }
-.workflow-tab { flex: none; max-width: 260px; align-self: stretch; display: flex; align-items: center; min-width: 0; border-bottom: 2px solid transparent; }
+.workflow-tab { flex: 0 1 auto; max-width: 260px; align-self: stretch; display: flex; align-items: center; min-width: 118px; border-bottom: 2px solid transparent; }
 .workflow-tab:hover { border-color: var(--bar-line); }
 .workflow-tab[aria-current] { border-color: var(--bar-accent); }
 .workflow-tab > a { padding-block: 5px 5px; padding-inline: 11px 2px; text-decoration: none; color: var(--on-bar-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 40px; }
@@ -508,7 +512,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .workflow-tab .icon-button:hover { color: var(--on-bar); }
 @media (hover: none) { .workflow-tab .icon-button { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .workflow-tab .icon-button { transition: none; } }
-.workflow-tabs .menu-items { inset-inline: 0 auto; }
+.workflow-tabs .menu-items { inset-inline: var(--menu-at, 0) auto; }
 .new-workflow { width: 28px; height: 28px; color: var(--on-bar-muted); }
 .new-workflow:hover { color: var(--on-bar); }
 .workflow-tab.plain { min-width: max-content; }
@@ -656,7 +660,7 @@ button.sync-mark .cloud { color: var(--bad); }
 .card-head.any { --c: var(--muted); --on-c: initial; }
 .card-head.done { --c: var(--done); --on-c: var(--on-done); }
 .card-head strong { display: block; text-align: start; font-size: 1.08em; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.card-head span { font-size: 0.92em; color: var(--on-c, var(--head-note)); }
+.card-head span { display: block; text-align: start; font-size: 0.92em; color: var(--on-c, var(--head-note)); }
 .ports li { --c: var(--data); position: relative; padding: 3px 13px; color: var(--c); font-weight: 550; overflow-wrap: anywhere; }
 .ports li.model { --c: var(--model); }
 .ports li.any { --c: var(--muted); }

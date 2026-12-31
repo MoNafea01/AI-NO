@@ -1,0 +1,26 @@
+/* ── A workflow drawn like the canvas, on Home and in the guide ── */
+.flow-picture { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-m); direction: ltr; font: 600 13px var(--sans); }
+.flow-picture .flow-sheet { fill: var(--stage, var(--canvas)); }
+.flow-picture pattern circle { fill: var(--grid); }
+.flow-picture .data { --c: var(--data); --on-c: var(--on-data); }
+.flow-picture .model { --c: var(--model); --on-c: var(--on-model); }
+.flow-picture .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.flow-picture .head { fill: color-mix(in srgb, var(--c) var(--head-fill), var(--surface)); }
+.flow-picture .name { fill: var(--on-c, var(--head-ink)); }
+.flow-picture .port { fill: var(--c); font-size: 12.5px; }
+.flow-picture .rule { stroke: var(--line); }
+.flow-picture .note { fill: var(--muted); font-size: 12px; font-weight: 500; }
+.flow-picture .reading { fill: var(--muted); font: 500 12px var(--mono); }
+.flow-picture .reading.score { fill: var(--ok); font-size: 14px; font-weight: 700; }
+.flow-picture .dot { fill: var(--surface); stroke: var(--c); stroke-width: 2.5; }
+.flow-picture .cable { fill: none; stroke: var(--c); stroke-width: var(--cable); }
+.flow-picture .pulse { fill: none; stroke: color-mix(in srgb, var(--c) 50%, #fff); stroke-width: calc(var(--cable) + 1.5px); stroke-linecap: round; stroke-dasharray: 9 120; stroke-dashoffset: 10; opacity: 0; }
+/* A run goes through it, a few times and then it rests. */
+@media (prefers-reduced-motion: no-preference) {
+  .flow-picture .pulse { animation: flow-pulse 3.2s ease-in-out 3 both; }
+}
+@keyframes flow-pulse {
+  0% { stroke-dashoffset: 10; opacity: 0.9; }
+  28% { stroke-dashoffset: -101; opacity: 0.9; }
+  29%, 100% { stroke-dashoffset: -101; opacity: 0; }
+}

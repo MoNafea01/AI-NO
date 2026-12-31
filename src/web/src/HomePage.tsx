@@ -4,9 +4,8 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "./api";
 import { useAccount } from "./App";
-import { setAppearance, THEMES, tokensOf, useAppearance } from "./appearance";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
-import { Diagram } from "./Guide";
+import { FlowPicture } from "./FlowPicture";
 import { Icon, type IconName } from "./icons";
 import { hideIntro, useIntroHidden } from "./intro";
 import { ChooseExample, NewProject, ProjectActions, StatusChip } from "./Projects";
@@ -22,42 +21,15 @@ const TEXT = {
   get blank() { return msg.homePage.blankProject; },
   get read() { return msg.homePage.readTheGuide; },
   get hide() { return msg.homePage.hideThisIntroduction; },
-  get banner() { return msg.homePage.newHere; },
-  get openGuide() { return msg.homePage.openTheGuide; },
   get continue() { return msg.homePage.continueWhereYouLeft; },
   get all() { return msg.homePage.allProjects; },
-  get how() { return msg.homePage.howItWorks; },
-  get howNote() { return msg.homePage.fourStepsOneAfter; },
-  get nodes() { return msg.homePage.nodes; },
-  get uses() { return msg.homePage.whatPeopleUseIt; },
-  get kinds() { return msg.homePage.theThreeKindsOf; },
   get examples() { return msg.homePage.startFromAnExample; },
   get examplesNote() { return msg.homePage.finishedWorkflowsOpenOne; },
-  get yours() { return msg.homePage.makeItYours; },
-  get yoursNote() { return msg.homePage.themeLightOrDark; },
 };
 const FACTS = (): [IconName, string][] => [
   ["shield", msg.homePage.yourDataStaysHere],
   ["account", msg.homePage.noAccountNeeded],
   ["computer", msg.homePage.cpuOrNvidiaGpu],
-];
-type Row = { icon: IconName; title: string; text: string };
-const STEPS: (Row & { nodes: string })[] = [
-  { icon: "data", get title() { return msg.homePage.loadData; }, get text() { return msg.homePage.aTableCsvOr; }, get nodes() { return msg.homePage.dataLoader; } },
-  { icon: "prepare", get title() { return msg.homePage.prepareIt; }, get text() { return msg.homePage.splitIntoTrainingAnd; }, get nodes() { return msg.homePage.trainTestSplitStandard; } },
-  { icon: "target", get title() { return msg.homePage.trainAndMeasure; }, get text() { return msg.homePage.pickAModelOr; }, get nodes() { return msg.homePage.modelFitterModelEvaluator; } },
-  { icon: "publish", get title() { return msg.homePage.useIt; }, get text() { return msg.homePage.publishAnInferenceFlow; }, get nodes() { return msg.homePage.requestResponse; } },
-];
-const USES: Row[] = [
-  { icon: "grid", get title() { return msg.homePage.classifyRowsOfA; }, get text() { return msg.homePage.flowersCustomersSensorReadings; } },
-  { icon: "blocks", get title() { return msg.homePage.recogniseImages; }, get text() { return msg.homePage.photosInOneFolder; } },
-  { icon: "chart", get title() { return msg.homePage.compareModelsSideBy; }, get text() { return msg.homePage.trainTwoOrThree; } },
-  { icon: "publish", get title() { return msg.homePage.giveAModelTo; }, get text() { return msg.homePage.publishItThenCall; } },
-];
-const KINDS: (Row & { to: string })[] = [
-  { to: "/projects", icon: "projects", get title() { return msg.homePage.projects; }, get text() { return msg.homePage.yourWorkflowsAProject; } },
-  { to: "/subflows", icon: "subflows", get title() { return msg.homePage.subflows; }, get text() { return msg.homePage.aGroupOfNodes; } },
-  { to: "/inference", icon: "inference", get title() { return msg.homePage.inferenceFlows; }, get text() { return msg.homePage.answerOtherProgramsWith; } },
 ];
 const CHIPS = (): Record<ExampleName, [IconName, string][]> => ({
   iris: [["grid", msg.homePage.table], ["history", msg.homePage.seconds]],
@@ -79,10 +51,9 @@ export function HomePage() {
 }
 
 function Welcome() {
-  const { canServe, canUpload } = useAccount();
+  const { canUpload } = useAccount();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const hidden = useIntroHidden();
-  const look = useAppearance();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -138,7 +109,7 @@ function Welcome() {
                 {FACTS().map(([icon, fact]) => <li key={fact}><Icon name={icon} />{fact}</li>)}
               </ul>
             </div>
-            <Diagram />
+            <FlowPicture />
             {!!projects.data?.length && (
               <button className="icon-button hero-close" aria-label={TEXT.hide} title={TEXT.hide} onClick={hideIntro}>
                 <Icon name="close" />
@@ -146,9 +117,7 @@ function Welcome() {
             )}
           </section>
         ) : (
-          <p className="banner">
-            <Icon name="book" />{TEXT.banner} <Link to="/guide">{TEXT.openGuide}</Link>
-          </p>
+          <h1>{msg.shell.home}</h1>
         )}
 
         {!!recent.length && (
@@ -182,46 +151,6 @@ function Welcome() {
 
         <section>
           <div className="section-head">
-            <h2>{TEXT.how}</h2>
-            <p>{TEXT.howNote}</p>
-          </div>
-          <ol className="steps">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className="panel">
-                <span className="tile"><Icon name={step.icon} /></span>
-                <span className="step-number" aria-hidden="true">{`0${i + 1}`}</span>
-                <strong>{step.title}</strong>
-                <span>{step.text}</span>
-                <small>{TEXT.nodes} <b>{step.nodes}</b></small>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <div className="two">
-          <section className="panel">
-            <h2>{TEXT.uses}</h2>
-            {USES.map((use) => (
-              <div key={use.title} className="row">
-                <span className="tile"><Icon name={use.icon} /></span>
-                <span className="row-text"><strong>{use.title}</strong><span>{use.text}</span></span>
-              </div>
-            ))}
-          </section>
-          <section className="panel">
-            <h2>{TEXT.kinds}</h2>
-            {KINDS.filter((kind) => canServe || kind.to !== "/inference").map((kind) => (
-              <Link key={kind.to} className="row" to={kind.to}>
-                <span className="tile"><Icon name={kind.icon} /></span>
-                <span className="row-text"><strong>{kind.title}</strong><span>{kind.text}</span></span>
-                <Icon name="next" />
-              </Link>
-            ))}
-          </section>
-        </div>
-
-        <section>
-          <div className="section-head">
             <h2>{TEXT.examples}</h2>
             <p>{TEXT.examplesNote}</p>
           </div>
@@ -238,20 +167,6 @@ function Welcome() {
               </li>
             ))}
           </ul>
-        </section>
-
-        <section className="panel yours">
-          <span className="tile"><Icon name="palette" /></span>
-          <span className="row-text"><strong>{TEXT.yours}</strong><span>{TEXT.yoursNote}</span></span>
-          <div className="swatches" role="radiogroup" aria-label={TEXT.yours}>
-            {THEMES.map((t) => (
-              <label key={t.id}>
-                <input type="radio" name="home-theme" checked={look.theme === t.id} onChange={() => setAppearance({ theme: t.id })} />
-                <span className="swatch-dots" data-theme={t.id} style={tokensOf(look, t.id)} aria-hidden="true"><i /><i /><i /></span>
-                {t.label}
-              </label>
-            ))}
-          </div>
         </section>
       </main>
       {creating && <NewProject onClose={() => setCreating(false)} />}

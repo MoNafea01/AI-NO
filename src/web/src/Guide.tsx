@@ -1,6 +1,7 @@
 import { msg } from "./i18n";
 import { Fragment, useEffect } from "react";
 import { EXAMPLES } from "./examples";
+import { FlowPicture } from "./FlowPicture";
 import { Shell } from "./Shell";
 import { Icon, type IconName } from "./icons";
 import "./guide.css";
@@ -10,7 +11,6 @@ const TEXT = {
   get lead() { return msg.guide.aiNoBuildsRuns; },
   get back() { return msg.guide.allProjects; },
   get examples() { return msg.guide.theExamplesUnderExamples; },
-  get diagram() { return msg.guide.aWorkflowAData; },
 };
 
 interface Section {
@@ -117,7 +117,7 @@ export function Guide() {
           </dl>
         </section>
         <Part {...WORKFLOW}>
-          <Diagram />
+          <FlowPicture />
         </Part>
         {MORE.map((s) => (
           <Part key={s.title} {...s} />
@@ -147,38 +147,5 @@ function Part({ icon, title, text, items, children }: Section & { children?: Rea
         </dl>
       )}
     </section>
-  );
-}
-
-const BOXES = [
-  { x: 4, y: 8, get name() { return msg.guide.dataLoader; }, carries: "data" },
-  { x: 196, y: 8, get name() { return msg.guide.trainTestSplit; }, carries: "data" },
-  { x: 4, y: 88, name: "SVC", carries: "model" },
-  { x: 196, y: 88, get name() { return msg.guide.modelFitter; }, carries: "model" },
-  { x: 196, y: 168, get name() { return msg.guide.modelEvaluator; }, carries: "data" },
-];
-const CABLES = [
-  { d: "M144 30H196", carries: "data" },
-  { d: "M266 52V88", carries: "data" },
-  { d: "M144 110H196", carries: "model" },
-  { d: "M266 132V168", carries: "model" },
-];
-
-/** A small workflow, drawn with the theme's own colours. */
-export function Diagram() {
-  return (
-    <svg className="guide-diagram" viewBox="0 0 340 216" role="img" aria-label={TEXT.diagram}>
-      {CABLES.map((c) => (
-        <path key={c.d} className={c.carries} d={c.d} />
-      ))}
-      {BOXES.map((b) => (
-        <g key={b.name} className={b.carries}>
-          <rect x={b.x} y={b.y} width="140" height="44" rx="10" />
-          <text x={b.x + 70} y={b.y + 27} textAnchor="middle">
-            {b.name}
-          </text>
-        </g>
-      ))}
-    </svg>
   );
 }

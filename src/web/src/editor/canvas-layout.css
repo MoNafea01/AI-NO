@@ -6,26 +6,6 @@
 .canvas .react-flow__controls-button:focus-visible { outline-offset: -4px; }
 .canvas .canvas-turn { margin-top: 6px; }
 .canvas .react-flow__minimap { border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
-.canvas-ports select { width: 100%; min-height: 44px; }
-.dialog:has(.canvas-ports) button { min-height: 44px; }
 
-/* Keep the same measurements and cable endpoints at every zoom. */
-.canvas .card { position: relative; }
-.canvas .card:has(.card-summary) > :not(.card-summary) { visibility: hidden; }
-.canvas .card-summary {
-  position: absolute; inset: 0; display: grid; align-content: center; gap: 3px;
-  padding: 4px 10px; text-align: center; overflow: hidden; font-size: 21px; line-height: 1.15;
-}
-.canvas .card-summary strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.canvas .card-summary span { font-size: 17px; color: var(--muted); }
-.canvas .subflow-port .card-summary { font-size: 16px; }
-.canvas .subflow-port .card-summary strong { -webkit-line-clamp: 1; }
-.canvas .ports li { min-width: 0; }
-.canvas .ports li > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.canvas .ports .react-flow__handle::after {
-  inset: 50% auto auto 50%; transform: translate(-50%, -50%);
-  width: var(--port-size); height: var(--port-size);
-}
 .canvas .wire-reading { font-size: 12px; }
-.canvas .wire-focus { display: none; pointer-events: none; font: 12px var(--mono); fill: var(--ink); stroke: var(--canvas); stroke-width: 5px; paint-order: stroke; }
-.canvas .react-flow__edge:focus-visible .wire-focus { display: block; }
+@media (pointer: coarse) { .canvas .ports .react-flow__handle::after { inset: -16px; } }
