@@ -491,7 +491,7 @@ The second file also turns running on. To see the server without it, set `ALLOW_
 To let programs on other computers ask the published models of your Docker server, for a test or a demo, without a domain or an
 open port. It uses [ngrok](https://ngrok.com), with a free account of your own:
 
-1. Copy your authtoken from the ngrok dashboard to `src/docker/.env` (make the file if it is not there):
+1. Copy your authtoken from the ngrok dashboard to `src/docker/.env` (if it is not there, copy `.env.example` next to it):
 
    ```
    NGROK_AUTHTOKEN=<your token>
