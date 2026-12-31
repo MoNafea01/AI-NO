@@ -978,6 +978,7 @@ export const ar: Dict = {
     version: "النسخة",
     answered: "أجابت",
     howSure: "مدى الثقة",
+    averageAnswer: "متوسط الإجابة",
     showTheNumbersAs: "عرض الأرقام في جدول",
     from: "من",
     overTimeTheNumbers: (a) => `\u2068${a}\u2069 عبر الزمن. الأرقام في الجدول أدناه.`,

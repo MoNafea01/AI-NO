@@ -978,6 +978,7 @@ export const en = {
     version: "Version",
     answered: "Answered",
     howSure: "How sure",
+    averageAnswer: "Average answer",
     showTheNumbersAs: "Show the numbers as a table",
     from: "From",
     overTimeTheNumbers: (a: V) => `${a} over time. The numbers are in the table below.`,

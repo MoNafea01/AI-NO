@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { ApiNode } from "./api";
-import { Line } from "./editor/Monitoring";
+import { Line, Tiles } from "./editor/Monitoring";
 import { realConnection } from "./graph";
 import { setLanguage } from "./i18n";
 import { exampleOf } from "./requests";
@@ -24,4 +24,11 @@ test("a missing value is None in Python", () => {
 
 test("the line of a chart fills its space", () => {
   expect(renderToStaticMarkup(<Line values={[1, 2]} place={(v) => v} />)).toContain('preserveAspectRatio="none"');
+});
+
+test("the times of an endpoint are rounded", () => {
+  const total = { requests: 5, rows: 5, failed: 0, usual_ms: 1.395964576914472, slow_ms: 7.055861472916946, sure: null };
+  const html = renderToStaticMarkup(<Tiles total={total as never} />);
+  expect(html).toContain("1.4");
+  expect(html).not.toContain("1.39");
 });

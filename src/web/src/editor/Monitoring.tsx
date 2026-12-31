@@ -68,12 +68,12 @@ export function MonitoringPage({ id }: { id: string }) {
   );
 }
 
-function Tiles({ total }: { total: Counts }) {
+export function Tiles({ total }: { total: Counts }) {
   const tiles: [string, string, string][] = [
     [msg.monitoring.requests, countText(total.requests), total.rows === 1 ? msg.monitoring.n1Answer : msg.monitoring.answers(countText(total.rows))],
     [msg.monitoring.failed, countText(total.failed), msg.monitoring.ofTheRequests(shareText(total.failed, total.requests))],
-    [msg.monitoring.usualTime, total.usual_ms === null ? "?" : msg.monitoring.ms(total.usual_ms), msg.monitoring.halfAreFaster],
-    [msg.monitoring.slowest5, total.slow_ms === null ? "?" : msg.monitoring.ms(total.slow_ms), msg.monitoring.theyTakeThisLong],
+    [msg.monitoring.usualTime, timeText(total.usual_ms), msg.monitoring.halfAreFaster],
+    [msg.monitoring.slowest5, timeText(total.slow_ms), msg.monitoring.theyTakeThisLong],
   ];
   return (
     <dl className="scores">
@@ -115,7 +115,7 @@ function Charts({ data }: { data: Monitoring }) {
       {total.usual_ms !== null && (
         <section>
           <h2>{msg.monitoring.timeToAnswer}</h2>
-          <Chart line bars={bars} step={step} value={(b) => b.usual_ms} second={[msg.monitoring.slowest5, (b) => b.slow_ms]} text={timeText} name="Usual time" />
+          <Chart line bars={bars} step={step} value={(b) => b.usual_ms} second={[msg.monitoring.slowest5, (b) => b.slow_ms]} text={timeText} name={msg.monitoring.usualTime} />
         </section>
       )}
       {answers.length > 0 && (
@@ -158,14 +158,14 @@ function Charts({ data }: { data: Monitoring }) {
             {msg.monitoring.onAverageFromTo(formatValue(total.mean), formatValue(total.least), formatValue(total.most))}
             {trained?.mean != null && <>{msg.monitoring.theAverageInThe(formatValue(trained.mean))}</>}
           </p>
-          <Chart line bars={bars} step={step} value={(b) => b.mean} text={formatValue} name="Average answer" />
+          <Chart line bars={bars} step={step} value={(b) => b.mean} text={formatValue} name={msg.monitoring.averageAnswer} />
         </section>
       )}
       {total.sure !== null && (
         <section>
           <h2>{msg.monitoring.howSureTheModel}</h2>
           <p className="hint">{msg.monitoring.theProbabilityOfThe(percent(total.sure))}</p>
-          <Chart line bars={bars} step={step} value={(b) => b.sure} text={percent} name="How sure" most={1} />
+          <Chart line bars={bars} step={step} value={(b) => b.sure} text={percent} name={msg.monitoring.howSure} most={1} />
         </section>
       )}
       {versions.length > 0 && (
