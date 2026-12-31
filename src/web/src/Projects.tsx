@@ -1,30 +1,37 @@
+import { modelName } from "./i18n/nodes";
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
-import { AccountMenu } from "./Account";
-import { RunsBell } from "./Notifications";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { Shell } from "./Shell";
+import { Icon, type IconName } from "./icons";
 import { useAccount } from "./App";
-import { api, type ApiNode, type Direction, type Project } from "./api";
+import { api, type ApiNode, type Direction, type ListedProject } from "./api";
 import { createExample, EXAMPLES, type ExampleName } from "./examples";
 import { cables, directionOf, isVertical, slanted } from "./graph";
 import { useAppearance } from "./appearance";
 import { useSavedFate } from "./editor/Saved";
 import { Elsewhere, SyncMark, useSyncItem, useSyncOf } from "./Sync";
-import { errorText, FormDialog, Mark, Menu, saveBlob, timeAgo, useToast } from "./ui";
+import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "./ui";
 import { useApi } from "./where";
+import "./projects-layout.css";
 
-const VIEWS = {
-  cards: ["Cards", "M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z"],
-  list: ["List", "M2.5 4h11M2.5 8h11M2.5 12h11"],
-} as const;
-type View = keyof typeof VIEWS;
+const VIEWS = () => ({
+  cards: [msg.projects.cards, "grid"],
+  list: [msg.projects.list, "list"],
+} as const satisfies Record<string, readonly [string, IconName]>);
+type View = keyof ReturnType<typeof VIEWS>;
 const VIEW_KEY = "aino.view";
+
+export const defaultView = (narrow: boolean): View => narrow ? "list" : "cards";
+export const datasetLabel = (name: string) => name === "iris" ? msg.projects.irisFlowers : name === "fashion_mnist" ? msg.projects.fashionMnist : name;
 
 /** Cards or a list, as last chosen in this browser. */
 function useView() {
   const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards";
+      const saved = localStorage.getItem(VIEW_KEY);
+      return saved === "list" || saved === "cards" ? saved : defaultView(window.matchMedia("(max-width: 640px)").matches);
     } catch {
       return "cards"; // storage is blocked
     }
@@ -41,55 +48,83 @@ function useView() {
 }
 
 /** The page around the lists of projects, subflows and inference flows. */
-export function Home({ actions, children }: { actions: ReactNode; children: ReactNode }) {
-  const { canServe } = useAccount();
+export function ListPage({ title, actions, tools, children, showViews = true }: {
+  title: string;
+  actions: ReactNode;
+  /** Beside the title. */
+  tools?: ReactNode;
+  children: ReactNode;
+  showViews?: boolean;
+}) {
   const [view, setView] = useView();
   return (
-    <div className="projects">
-      <header>
-        <span className="brand">
-          <Mark /> AI-NO
-        </span>
-        <div className="header-end">
-          <RunsBell />
-          <AccountMenu />
-        </div>
-      </header>
-      <main className={view}>
-        <div className="projects-head">
-          <nav aria-label="Your work">
-            <NavLink to="/" end>
-              Projects
-            </NavLink>
-            <NavLink to="/subflows">Subflows</NavLink>
-            {canServe && <NavLink to="/inference">Inference</NavLink>}
-          </nav>
-          <div className="views" role="group" aria-label="Show as">
-            {(Object.keys(VIEWS) as View[]).map((v) => (
-              <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS[v][0]} title={VIEWS[v][0]} onClick={() => setView(v)}>
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d={VIEWS[v][1]} />
-                </svg>
-              </button>
-            ))}
-          </div>
-          {actions}
+    <Shell actions={actions}>
+      <main className={`page ${view}`}>
+        <div className="page-head">
+          <h1>{title}</h1>
+          <div className="page-tools">{tools}</div>
+          {showViews && (
+            <div className="views" role="group" aria-label={msg.projects.showAs}>
+              {(Object.keys(VIEWS()) as View[]).map((v) => (
+                <button key={v} className="icon-button" aria-pressed={view === v} aria-label={VIEWS()[v][0]} title={VIEWS()[v][0]} onClick={() => setView(v)}>
+                  <Icon name={VIEWS()[v][1]} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {children}
       </main>
-    </div>
+    </Shell>
   );
 }
 
-export function Projects() {
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+/** Whether a project's nodes have all run, or which did not. */
+export function statusOf(nodes: Pick<ApiNode, "status" | "parent_id">[]) {
+  const top = nodes.filter((n) => !n.parent_id);
+  const failed = top.filter((n) => n.status === "failed").length;
+  if (failed) return { kind: "bad", icon: "help", text: failed === 1 ? msg.projects.n1Problem : msg.projects.problems(failed) } as const;
+  if (top.length && top.every((n) => n.status === "completed")) return { kind: "ok", icon: "check", text: msg.projects.done } as const;
+  return { kind: "idle", icon: "history", text: msg.projects.notRun } as const;
+}
+
+export function StatusChip({ nodes }: { nodes: ApiNode[] }) {
+  const { kind, icon, text } = statusOf(nodes);
+  return (
+    <span className={`chip ${kind}`}>
+      <Icon name={icon} />
+      {text}
+    </span>
+  );
+}
+
+/** A blank project, asked for by its name. */
+export function NewProject({ onClose }: { onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return (
+    <FormDialog
+      title={msg.projects.newProject}
+      submit={msg.projects.createProject}
+      onClose={onClose}
+      onSubmit={async ({ name = "", description }) => {
+        const project = await api.createProject(name.trim(), description);
+        void queryClient.invalidateQueries({ queryKey: ["projects"] });
+        navigate(`/projects/${project.id}`);
+      }}
+    >
+      <ProjectFields />
+    </FormDialog>
+  );
+}
+
+/** Import and New project, in the top bar. */
+export function ProjectActions() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
-  const [choosing, setChoosing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   async function importFile(file: File) {
     try {
@@ -97,15 +132,49 @@ export function Projects() {
       try {
         data = JSON.parse(await file.text());
       } catch {
-        throw new Error(`${file.name} is not a project exported from AI-NO`);
+        throw new Error(msg.projects.isNotAProject(file.name));
       }
       const { project_id } = await api.importProject(data, file.name.replace(/(_export)?\.json$/i, ""));
-      void refresh();
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
       navigate(`/projects/${project_id}`);
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
     }
   }
+
+  return (
+    <>
+      <button className="button quiet" onClick={() => fileInput.current?.click()}>
+        <Icon name="upload" />
+        {msg.projects.importText}
+      </button>
+      <button className="button primary" onClick={() => setCreating(true)}>
+        <Icon name="plus" />
+        {msg.projects.newProject}
+      </button>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importFile(file);
+          e.target.value = "";
+        }}
+      />
+      {creating && <NewProject onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+export function Projects() {
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["projects"] });
 
   const list = [...(projects.data ?? [])].sort((a, b) =>
     b.id.localeCompare(a.id),
@@ -118,6 +187,7 @@ export function Projects() {
     return { kind, all, value: all.includes(asked) ? asked : "" }; // what no project uses any more is no filter
   });
   const filtering = filters.some((f) => f.value);
+  const canFilter = list.length > 1 && filters.some((f) => f.all.length);
   const shown = list.filter((p) => filters.every((f) => !f.value || p[f.kind].includes(f.value)));
   const setFilter = (kind: string, value: string) =>
     setSearch(
@@ -130,62 +200,61 @@ export function Projects() {
     );
 
   return (
-    <Home
-      actions={
+    <ListPage
+      title={msg.projects.projects}
+      showViews={!projects.data || list.length > 0}
+      actions={<ProjectActions />}
+      tools={
         <>
-          <button className="button quiet" onClick={() => setChoosing(true)}>
-            Examples
-          </button>
-          <button className="button quiet" onClick={() => fileInput.current?.click()}>
-            Import
-          </button>
-          <button className="button primary" onClick={() => setCreating(true)}>
-            New project
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void importFile(file);
-              e.target.value = "";
-            }}
-          />
+          {!!list.length && (
+            <button className="button quiet" onClick={() => setChoosing(true)}>
+              <Icon name="sparkle" />
+              {msg.projects.examples}
+            </button>
+          )}
+          {canFilter && (
+            <button className="button quiet project-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+              <Icon name="prepare" />
+              {msg.projects.filter}
+              {filtering && <span className="count">{filters.filter((f) => f.value).length}</span>}
+            </button>
+          )}
         </>
       }
     >
+        {projects.isPending && <p role="status">{msg.projects.loadingProjects}</p>}
         {projects.error && (
           <p className="error" role="alert">
             {errorText(projects.error)}{" "}
             <button className="link" onClick={() => projects.refetch()}>
-              Try again
+              {msg.projects.tryAgain}
             </button>
           </p>
         )}
         {projects.data && !list.length && (
           <section className="first-project">
-            <h2>Start with something that works</h2>
-            <p>Open a finished example, then change anything you like.</p>
+            <h2>{msg.projects.startWithSomethingThat}</h2>
+            <p>{msg.projects.openAFinishedExample}</p>
             <button className="button primary" onClick={() => setChoosing(true)}>
-              Choose an example
+              <Icon name="sparkle" />
+              {msg.projects.chooseAnExample}
             </button>
           </section>
         )}
-        {list.length > 1 && filters.some((f) => f.all.length) && (
-          <div className="project-filters" role="group" aria-label="Filter projects">
+        {canFilter && (
+          <div className="project-filter-area">
+          <div className={`project-filters${filtersOpen ? " open" : ""}`} role="group" aria-label={msg.projects.filterProjects}>
             {filters.map(({ kind, all, value }) =>
               all.length ? (
                 <select
                   key={kind}
-                  aria-label={kind === "models" ? "Model" : "Dataset"}
+                  aria-label={kind === "models" ? msg.projects.model : msg.projects.dataset}
                   value={value}
                   onChange={(e) => setFilter(kind, e.target.value)}
                 >
-                  <option value="">{kind === "models" ? "All models" : "All datasets"}</option>
+                  <option value="">{kind === "models" ? msg.projects.allModels : msg.projects.allDatasets}</option>
                   {all.map((name) => (
-                    <option key={name}>{name}</option>
+                    <option key={name} value={name}>{kind === "datasets" ? datasetLabel(name) : modelName(name)}</option>
                   ))}
                 </select>
               ) : null,
@@ -193,16 +262,17 @@ export function Projects() {
             {filtering && (
               <>
                 <span role="status">
-                  {shown.length} of {list.length} projects
+                  {msg.projects.ofProjects(shown.length, list.length)}
                 </span>
                 <button className="link" onClick={() => setSearch({}, { replace: true })}>
-                  Clear filters
+                  {msg.projects.clearFilters}
                 </button>
               </>
             )}
           </div>
+          </div>
         )}
-        {filtering && !shown.length && <p className="hint">No project uses both.</p>}
+        {filtering && !shown.length && <p className="hint">{msg.projects.noProjectUsesBoth}</p>}
         <ul className="project-grid">
           {shown.map((p) => (
             <ProjectCard key={p.id} project={p} onChanged={refresh} />
@@ -219,33 +289,19 @@ export function Projects() {
         />
       )}
 
-      {creating && (
-        <FormDialog
-          title="New project"
-          submit="Create project"
-          onClose={() => setCreating(false)}
-          onSubmit={async ({ name = "", description }) => {
-            const project = await api.createProject(name.trim(), description);
-            void refresh();
-            navigate(`/projects/${project.id}`);
-          }}
-        >
-          <ProjectFields />
-        </FormDialog>
-      )}
-    </Home>
+    </ListPage>
   );
 }
 
-function ChooseExample(props: { onClose: () => void; onMade: (id: string) => void }) {
+export function ChooseExample(props: { first?: ExampleName; onClose: () => void; onMade: (id: string) => void }) {
   const { canUpload } = useAccount();
   const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<ExampleName>("iris");
+  const [chosen, setChosen] = useState<ExampleName>(props.first ?? "iris");
   const [file, setFile] = useState<File | null>(null);
   return (
     <FormDialog
-      title="Examples"
-      submit="Open example"
+      title={msg.projects.examples}
+      submit={msg.projects.openExample}
       onClose={props.onClose}
       onSubmit={async () => {
         const components = await queryClient.fetchQuery({ queryKey: ["components"], queryFn: api.components, staleTime: Infinity });
@@ -253,7 +309,7 @@ function ChooseExample(props: { onClose: () => void; onMade: (id: string) => voi
       }}
     >
       <fieldset className="choices">
-        <legend>Choose one to open as a new project</legend>
+        <legend>{msg.projects.chooseOneToOpen}</legend>
         {EXAMPLES.map(({ name, title, about }) => {
           const away = name === "garbage" && !canUpload;
           return (
@@ -262,7 +318,7 @@ function ChooseExample(props: { onClose: () => void; onMade: (id: string) => voi
               <span>
                 {title}
                 <small>{about}</small>
-                {away && <small>It needs your images, so open it in AI-NO on your computer.</small>}
+                {away && <small>{msg.projects.itNeedsYourImages}</small>}
               </span>
             </label>
           );
@@ -270,9 +326,9 @@ function ChooseExample(props: { onClose: () => void; onMade: (id: string) => voi
       </fieldset>
       {chosen === "garbage" && (
         <label className="field">
-          Your images
+          {msg.projects.yourImages}
           <input type="file" accept=".zip" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <small>A zip file with one folder of images for each class, such as paper, shoes and battery.</small>
+          <small>{msg.projects.aZipFileWith}</small>
         </label>
       )}
     </FormDialog>
@@ -283,18 +339,18 @@ export function ProjectFields({ project }: { project?: { name: string; descripti
   return (
     <>
       <label className="field">
-        Name
+        {msg.projects.name}
         <input name="name" dir="auto" required maxLength={255} pattern=".*\S.*" defaultValue={project?.name} autoFocus />
       </label>
       <label className="field">
-        Description <small>Optional</small>
+        {msg.projects.description} <small>{msg.projects.optional}</small>
         <textarea name="description" dir="auto" rows={2} defaultValue={project?.description ?? ""} />
       </label>
     </>
   );
 }
 
-function ProjectCard({ project, onChanged }: { project: Project; onChanged: () => void }) {
+function ProjectCard({ project, onChanged }: { project: ListedProject; onChanged: () => void }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const toast = useToast();
   const sync = useSyncItem(project, "project");
@@ -318,26 +374,31 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         <Schematic nodes={nodes.data ?? []} />
         <strong dir="auto" title={project.name}>{project.name}</strong>
         {project.description && <p dir="auto">{project.description}</p>}
+        <span className="card-chips">
+          {nodes.data && <StatusChip nodes={nodes.data} />}
+          {project.datasets?.map((name) => <span key={name} className="chip data"><Icon name="data" />{datasetLabel(name)}</span>)}
+          {project.models?.map((name) => <span key={name} className="chip model"><Icon name="target" />{modelName(name)}</span>)}
+        </span>
         <small>
-          {count === undefined ? "" : `${count} ${count === 1 ? "node" : "nodes"}, `}
-          created {timeAgo(project.created_at)}
+          {count === undefined ? "" : `${msg.amount.node(count)}${msg.ui.comma}`}
+          {msg.projects.created(timeAgo(project.created_at))}
         </small>
       </Link>
       <Menu
-        label={`Actions for ${project.name}`}
+        label={msg.projects.actionsFor(project.name)}
         items={[
-          { label: "Rename", run: () => setDialog("edit") },
-          { label: "Export", run: () => void download() },
+          { label: msg.projects.rename, icon: "pencil", run: () => setDialog("edit") },
+          { label: msg.projects.exportText, icon: "download", run: () => void download() },
           ...sync.items,
-          { label: "Delete", run: () => setDialog("delete"), danger: true },
+          { label: msg.projects.deleteText, icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       <SyncMark project={project} />
       {sync.dialog}
       {dialog === "edit" && (
         <FormDialog
-          title="Rename project"
-          submit="Save"
+          title={msg.projects.renameProject}
+          submit={msg.projects.save}
           onClose={() => setDialog(null)}
           onSubmit={async ({ name = "", description }) => {
             await api.updateProject(project.id, { name: name.trim(), description });
@@ -348,8 +409,8 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
         </FormDialog>
       )}
       {dialog === "delete" && (
-        <DeleteProject project={project} what="project" onClose={() => setDialog(null)} onDeleted={onChanged}>
-          Its workflows, results and uploaded files are deleted too. This can't be undone.
+        <DeleteProject project={project} what={msg.projects.project} onClose={() => setDialog(null)} onDeleted={onChanged}>
+          {msg.projects.itsWorkflowsResultsAnd}
         </DeleteProject>
       )}
     </li>
@@ -358,7 +419,7 @@ function ProjectCard({ project, onChanged }: { project: Project; onChanged: () =
 
 export function DeleteProject(props: {
   project: { id: string; name: string };
-  what: "project" | "subflow" | "inference flow";
+  what: string;
   onClose: () => void;
   onDeleted: () => void;
   children: ReactNode;
@@ -371,8 +432,8 @@ export function DeleteProject(props: {
   const saved = useSavedFate(project.id, undefined, props.what === "subflow");
   return (
     <FormDialog
-      title={`Delete ${project.name}?`}
-      submit={`Delete ${props.what}`}
+      title={msg.projects.deleteText2(project.name)}
+      submit={msg.projects.deleteText3(props.what)}
       danger
       onClose={props.onClose}
       onSubmit={async (values) => {
@@ -393,21 +454,21 @@ export function DeleteProject(props: {
       <p>{props.children}</p>
       {synced && !synced.needed && (
         <fieldset className="choices">
-          <legend>Delete it from</legend>
+          <legend>{msg.projects.deleteItFrom}</legend>
           <label>
             <input type="radio" name="where" value="here" defaultChecked />
-            This computer only. It stays on the server
+            {msg.projects.thisComputerOnlyIt}
           </label>
           <label>
             <input type="radio" name="where" value="everywhere" />
-            Everywhere: the server and all your computers
+            {msg.projects.everywhereTheServerAnd}
           </label>
         </fieldset>
       )}
       {synced?.needed && (
-        <p>It is synced, because a synced project uses it. So it is deleted from the server and all your computers.</p>
+        <p>{msg.projects.itIsSyncedBecause}</p>
       )}
-      {!isLocal && props.what !== "inference flow" && <p>If it is synced to a computer of yours, it is deleted there too.</p>}
+      {!isLocal && props.what !== "inference flow" && <p>{msg.projects.ifItIsSynced}</p>}
       {saved.fields}
     </FormDialog>
   );
@@ -445,7 +506,7 @@ export function Schematic({ nodes }: { nodes: ApiNode[] }) {
         const to = facing.get(c.target)!;
         const [ax, ay] = edgeOf(at.get(c.source)!, from);
         const [bx, by] = edgeOf(at.get(c.target)!, OPPOSITE[to]);
-        if (theme === "bench") {
+        if (theme === "bench" || theme === "atelier") {
           const bend = Math.max(60, (Math.abs(bx - ax) + Math.abs(by - ay)) / 3);
           const [cx, cy] = pulled([ax, ay], from, bend);
           const [dx, dy] = pulled([bx, by], OPPOSITE[to], bend);

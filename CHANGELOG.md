@@ -2,6 +2,18 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.17.0
+
+A new look that is easier to find your way in, and AI-NO in Arabic.
+
+- Use AI-NO in Arabic or English. The language button is in the side bar, and in More on a phone. Arabic reads from right to left, and the names of the nodes are translated too. Some messages about errors are still in English
+- A Home page shows what AI-NO does and brings you back to your last projects. Projects now have a page of their own, and a Guide explains the first steps
+- Everything is in one side bar, or in a bar at the bottom of a phone, with icons on the buttons
+- Atelier is a new, calmer theme. Choose it, or light and dark, from Appearance in the side bar. The themes you know are still there
+- On a phone the panels of the editor no longer cover the canvas
+- AI-NO saves your last change before it runs or publishes, and stops if it could not
+- Errors, waiting and empty pages say what happens and what to do next
+
 ## 0.16.0
 
 Let programs on other computers ask a model that runs on yours, for a test or a demo.

@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { type SubflowSource, type SubflowVersion, type Snapshot } from "../api";
@@ -5,8 +6,8 @@ import { useApi } from "../where";
 import { ProjectFields } from "../Projects";
 import { FormDialog, useToast } from "../ui";
 
-export const versionName = (v: Pick<SubflowVersion, "number">) => `Version ${v.number}`;
-export const snapshotName = (s: Pick<Snapshot, "label" | "version">) => s.label || `Version ${s.version}`;
+export const versionName = (v: Pick<SubflowVersion, "number">) => msg.copySubflow.version(v.number);
+export const snapshotName = (s: Pick<Snapshot, "label" | "version">) => s.label || msg.copySubflow.version(s.version);
 
 /** Makes another subflow of this one, and opens it. Without `source`, the user chooses what to copy. */
 export function CopySubflow(props: {
@@ -23,19 +24,19 @@ export function CopySubflow(props: {
   const toast = useToast();
   return (
     <FormDialog
-      title={props.from ? `Make a subflow from ${props.from}` : `Copy ${subflow.name}`}
-      submit="Make a copy"
+      title={props.from ? msg.copySubflow.makeASubflowFrom(props.from) : msg.copySubflow.copy(subflow.name)}
+      submit={msg.copySubflow.makeACopy}
       onClose={props.onClose}
       onSubmit={async ({ name = "", description = "", source: chosen }) => {
         const made = await api.copySubflow(subflow.id, name.trim(), description, source ?? JSON.parse(chosen || "{}"));
         void queryClient.invalidateQueries({ queryKey: ["subflows"] });
-        toast(made.version ? `${made.name} is ready to use` : `Made ${made.name}. Publish it to use it in a workflow`);
+        toast(made.version ? msg.copySubflow.isReadyToUse(made.name) : msg.copySubflow.madePublishItTo(made.name));
         navigate(`/subflows/${made.id}`);
       }}
     >
-      <p>The copy is a subflow of its own. Changing one doesn't change the other.</p>
+      <p>{msg.copySubflow.theCopyIsA}</p>
       {!source && <SourceField id={subflow.id} />}
-      <ProjectFields project={{ name: `${subflow.name} copy`, description: subflow.description }} />
+      <ProjectFields project={{ name: msg.copySubflow.copy2(subflow.name), description: subflow.description }} />
     </FormDialog>
   );
 }
@@ -53,11 +54,11 @@ function SourceField({ id }: { id: string }) {
   if (!versions.length && !snapshots.length) return null;
   return (
     <label className="field">
-      What to copy
+      {msg.copySubflow.whatToCopy}
       <select name="source">
-        <option value="{}">As it is now</option>
+        <option value="{}">{msg.copySubflow.asItIsNow}</option>
         {versions.length > 0 && (
-          <optgroup label="Published versions">
+          <optgroup label={msg.copySubflow.publishedVersions}>
             {versions.map((v) => (
               <option key={v.number} value={JSON.stringify({ version: v.number })}>
                 {versionName(v)}
@@ -67,7 +68,7 @@ function SourceField({ id }: { id: string }) {
           </optgroup>
         )}
         {snapshots.length > 0 && (
-          <optgroup label="Saved in its history">
+          <optgroup label={msg.copySubflow.savedInItsHistory}>
             {snapshots.map((s) => (
               <option key={s.id} value={JSON.stringify({ snapshot_id: s.id })}>
                 {snapshotName(s)}

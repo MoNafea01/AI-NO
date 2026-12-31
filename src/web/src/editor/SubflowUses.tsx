@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -18,11 +19,11 @@ export function CutList({ cut }: { cut: CutConnection[] }) {
   if (!cut.length) return null;
   return (
     <div className="todo-text">
-      {cut.length === 1 ? "This connection will be cut:" : "These connections will be cut:"}
+      {cut.length === 1 ? msg.subflowUses.thisConnectionWillBe : msg.subflowUses.theseConnectionsWillBe}
       <ul className="publish-list">
         {cut.map((c, i) => (
           <li key={i}>
-            <bdi>{c.source}</bdi> to <bdi>{c.target}</bdi>
+            <bdi>{c.source}</bdi> {msg.subflowUses.to} <bdi>{c.target}</bdi>
           </li>
         ))}
       </ul>
@@ -35,7 +36,7 @@ export function LostList({ lost }: { lost: LostParams[] }) {
   if (!lost.length) return null;
   return (
     <div className="todo-text">
-      Changed settings will be lost, as their nodes are not in it:
+      {msg.subflowUses.changedSettingsWillBe}
       <ul className="publish-list">
         {lost.map((l, i) => (
           <li key={i}>
@@ -56,7 +57,7 @@ export function SubflowUses({ id }: { id: string }) {
   return (
     <>
       <button className="button quiet" onClick={() => setOpen(true)}>
-        Used in {uses.data.length}
+        {msg.subflowUses.usedIn(uses.data.length)}
       </button>
       {open && <UsesDialog id={id} onClose={() => setOpen(false)} />}
     </>
@@ -75,15 +76,15 @@ function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const ready = behind.some((u) => !u.running);
   return (
     <FormDialog
-      title="Where this subflow is used"
-      submit={`Update everywhere to version ${latest}`}
+      title={msg.subflowUses.whereThisSubflowIs}
+      submit={msg.subflowUses.updateEverywhereToVersion(latest)}
       blocked={!ready || uses.isFetching}
       onClose={onClose}
       onSubmit={async () => {
         const { updated, running } = await api.updateSubflowUses(id, latest);
         refreshWorkflows(queryClient);
-        const done = `Updated ${updated} ${updated === 1 ? "place" : "places"}`;
-        toast(running.length ? `${done}. Left as they are, because they are running: ${running.join(", ")}` : done);
+        const done = msg.subflowUses.updated(updated, updated === 1 ? "place" : "places");
+        toast(running.length ? msg.subflowUses.leftAsTheyAre(done, running.join(", ")) : done);
       }}
     >
       {uses.error && (
@@ -99,8 +100,8 @@ function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
                 {u.project} / {u.workflow}
               </Link>
               <small>
-                version {u.version}
-                {u.running && ", running"}
+                {msg.subflowUses.version(u.version)}
+                {u.running && msg.subflowUses.running}
               </small>
             </div>
             {u.version < latest && <CutList cut={u.cut} />}
@@ -109,7 +110,7 @@ function UsesDialog({ id, onClose }: { id: string; onClose: () => void }) {
         ))}
       </ul>
       <p className="hint">
-        {behind.length ? "Nodes that did not change keep their results, and settings that were changed there stay." : "Every place uses the latest version."}
+        {behind.length ? msg.subflowUses.nodesThatDidNot : msg.subflowUses.everyPlaceUsesThe}
       </p>
     </FormDialog>
   );

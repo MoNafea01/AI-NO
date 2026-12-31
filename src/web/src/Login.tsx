@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { type AccountName, api, type NewAccount, type Recovery } from "./api";
 import { errorText, Mark } from "./ui";
@@ -13,15 +14,15 @@ export interface Accounts {
   reset: (email: string, answer: string, password: string) => Promise<unknown>;
 }
 
-const QUESTIONS = [
-  "What was the name of your first pet?",
-  "What town were you born in?",
-  "What was the name of your first school?",
-  "Who was your best friend as a child?",
+const QUESTIONS = () => [
+  msg.login.whatWasTheName,
+  msg.login.whatTownWereYou,
+  msg.login.whatWasTheName2,
+  msg.login.whoWasYourBest,
 ];
 const OWN = "own";
 
-export const modeTitle = { in: "Sign in", up: "Create an account", forgot: "Choose a new password" };
+export const modeTitle = { get in() { return msg.login.signIn; }, get up() { return msg.login.createAnAccount; }, get forgot() { return msg.login.chooseANewPassword; } };
 
 /** The name that ``NameFields`` asked for. */
 export const nameIn = (text: (field: string) => string): AccountName => ({
@@ -37,28 +38,28 @@ export const recoveryIn = (text: (field: string) => string): Recovery => ({
 
 /** A question that only the owner of the account can answer. */
 export function RecoveryFields({ label }: { label: string }) {
-  const [picked, setPicked] = useState(QUESTIONS[0]!);
+  const [picked, setPicked] = useState(QUESTIONS()[0]!);
   return (
     <>
       <label className="field">
         {label}
         <select name="question" value={picked} onChange={(e) => setPicked(e.target.value)}>
-          {QUESTIONS.map((q) => (
+          {QUESTIONS().map((q) => (
             <option key={q}>{q}</option>
           ))}
-          <option value={OWN}>My own question…</option>
+          <option value={OWN}>{msg.login.myOwnQuestion}</option>
         </select>
       </label>
       {picked === OWN && (
         <label className="field">
-          Your question
+          {msg.login.yourQuestion}
           <input name="own-question" dir="auto" minLength={5} maxLength={200} required autoFocus />
         </label>
       )}
       <label className="field">
-        Answer
+        {msg.login.answer}
         <input name="answer" dir="auto" autoComplete="off" minLength={2} maxLength={200} required />
-        <small>It opens your account, so pick one that others can't guess or look up. It can be made up.</small>
+        <small>{msg.login.itOpensYourAccount}</small>
       </label>
     </>
   );
@@ -69,7 +70,7 @@ export function NewPassword({ label }: { label: string }) {
     <label className="field">
       {label}
       <input name="password" type="password" autoComplete="new-password" minLength={8} required />
-      <small>At least 8 characters</small>
+      <small>{msg.login.atLeast8Characters}</small>
     </label>
   );
 }
@@ -78,12 +79,12 @@ export function NameFields({ now }: { now?: Partial<AccountName> }) {
   return (
     <div className="name-fields">
       <label className="field">
-        First name
+        {msg.login.firstName}
         {/* The pattern refuses a name of spaces alone. */}
-        <input name="first-name" dir="auto" autoComplete="given-name" pattern=".*\S.*" title="Your first name" maxLength={50} defaultValue={now?.first_name ?? ""} required autoFocus={!now?.first_name} />
+        <input name="first-name" dir="auto" autoComplete="given-name" pattern=".*\S.*" title={msg.login.yourFirstName} maxLength={50} defaultValue={now?.first_name ?? ""} required autoFocus={!now?.first_name} />
       </label>
       <label className="field">
-        Last name (optional)
+        {msg.login.lastNameOptional}
         <input name="last-name" dir="auto" autoComplete="family-name" maxLength={50} defaultValue={now?.last_name ?? ""} />
       </label>
     </div>
@@ -147,7 +148,7 @@ export function Credentials(props: {
       {props.children}
       {mode === "up" && <NameFields />}
       <label className="field">
-        Email
+        {msg.login.email}
         <input name="email" type="email" autoComplete="username" required autoFocus={mode !== "up"} readOnly={asked !== null} />
       </label>
       {asked !== null && (
@@ -158,34 +159,34 @@ export function Credentials(props: {
       )}
       {asksPassword &&
         (isNew ? (
-          <NewPassword key={mode} label={mode === "forgot" ? "New password" : "Password"} />
+          <NewPassword key={mode} label={mode === "forgot" ? msg.login.newPassword : msg.login.password} />
         ) : (
           <label className="field">
-            Password
+            {msg.login.password}
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
         ))}
-      {mode === "up" && <RecoveryFields label="If you forget your password, ask me" />}
+      {mode === "up" && <RecoveryFields label={msg.login.ifYouForgetYour} />}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       <button className="button primary" disabled={busy}>
-        {mode === "in" ? "Sign in" : mode === "up" ? "Create account" : asked === null ? "Continue" : "Save and sign in"}
+        {mode === "in" ? msg.login.signIn : mode === "up" ? msg.login.createAccount : asked === null ? msg.login.continueText : msg.login.saveAndSignIn}
       </button>
       {props.onCancel && (
-        <button type="button" className="button quiet" onClick={props.onCancel}>
-          Cancel
+        <button type="button" className="button quiet" disabled={busy} onClick={props.onCancel}>
+          {msg.login.cancel}
         </button>
       )}
       {mode === "in" && (
-        <button type="button" className="link" onClick={() => go("forgot")}>
-          I forgot my password
+        <button type="button" className="link" disabled={busy} onClick={() => go("forgot")}>
+          {msg.login.iForgotMyPassword}
         </button>
       )}
-      <button type="button" className="link" onClick={() => go(mode === "in" ? "up" : "in")}>
-        {mode === "in" ? "Create an account" : mode === "up" ? "I already have an account" : "Back to sign in"}
+      <button type="button" className="link" disabled={busy} onClick={() => go(mode === "in" ? "up" : "in")}>
+        {mode === "in" ? msg.login.createAnAccount : mode === "up" ? msg.login.iAlreadyHaveAn : msg.login.backToSignIn}
       </button>
     </form>
   );
@@ -207,15 +208,15 @@ const here: Accounts = {
 export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<SignInMode>("in");
   const text = {
-    in: "Sign in to your workflows.",
-    up: "Create an account to build workflows.",
-    forgot: "Answer your question to choose a new password.",
+    in: msg.login.signInToYour,
+    up: msg.login.createAnAccountTo,
+    forgot: msg.login.answerYourQuestionTo,
   };
   return (
     <main className="login">
       <Credentials mode={mode} onMode={setMode} accounts={here} onDone={onSignedIn}>
         <h1>
-          <Mark /> AI-NO
+          <Mark /> {msg.login.aiNo}
         </h1>
         <p>{text[mode]}</p>
       </Credentials>

@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import type { ApiNode, Component } from "../api";
 import { connections, inputLayout, inputPorts, isInferenceEnd, isSubflowPort, layouts, newOrder, outputLayout, outputPorts } from "../graph";
 import { PortOrder } from "./PortOrder";
@@ -14,7 +15,7 @@ export function Layouts({ node, component, store }: { node: ApiNode; component?:
   const sides = [
     {
       side: "inputs" as const,
-      label: "Input ports",
+      label: msg.layouts.inputPorts,
       value: inLayout,
       ports: inputPorts(component, inLayout, Object.keys(node.in_ports ?? {}), input_order),
       order: input_order,
@@ -22,7 +23,7 @@ export function Layouts({ node, component, store }: { node: ApiNode; component?:
     },
     {
       side: "outputs" as const,
-      label: "Output ports",
+      label: msg.layouts.outputPorts,
       value: outLayout,
       ports: outputPorts(component, outLayout, used, output_order),
       order: output_order,
@@ -34,7 +35,7 @@ export function Layouts({ node, component, store }: { node: ApiNode; component?:
   if (!sides.length) return null;
   const note = sides.filter(({ all }) => all.length > 1).map(({ all, value }) => all[value]?.name).join(", ");
   return (
-    <Section title="Ports" note={note}>
+    <Section title={msg.layouts.ports} note={note}>
       {sides.map(({ side, label, value, all, ports, order, save }) => (
         <div className="port-side" key={side}>
           {all.length > 1 ? (
@@ -56,7 +57,7 @@ export function Layouts({ node, component, store }: { node: ApiNode; component?:
           )}
           {ports.length > 1 && order.length > 0 && (
             <button type="button" className="link" onClick={() => save([])}>
-              Reset order
+              {msg.layouts.resetOrder}
             </button>
           )}
         </div>

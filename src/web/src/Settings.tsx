@@ -1,3 +1,4 @@
+import { LANGUAGES, msg } from "./i18n";
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type Appearance, isDark, MODES, setAppearance, setColour, setColours, THEMES, tokensOf, useAppearance, useUnsent,
@@ -13,12 +14,12 @@ import { AboutSetting } from "./Updates";
 import { hardToSee, PART_GROUPS, PARTS } from "./colours";
 
 const SECTIONS = [
-  { id: "profile", label: "Profile", Content: ProfileSetting },
-  { id: "security", label: "Security", Content: SecuritySetting },
-  { id: "sync", label: "Sync", Content: SyncSetting },
-  { id: "personalization", label: "Personalization", Content: Personalization },
-  { id: "compute", label: "Compute", Content: Compute },
-  { id: "about", label: "About", Content: AboutSetting },
+  { id: "profile", get label() { return msg.settings.profile; }, Content: ProfileSetting },
+  { id: "security", get label() { return msg.settings.security; }, Content: SecuritySetting },
+  { id: "sync", get label() { return msg.settings.sync; }, Content: SyncSetting },
+  { id: "personalization", get label() { return msg.settings.appearance; }, Content: Personalization },
+  { id: "compute", get label() { return msg.settings.compute; }, Content: Compute },
+  { id: "about", get label() { return msg.settings.about; }, Content: AboutSetting },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 /** They are about an account. */
@@ -34,9 +35,9 @@ export function SettingsDialog({ first = "personalization", onClose }: { first?:
   useEffect(() => ref.current?.showModal(), []);
 
   return (
-    <dialog ref={ref} className="dialog settings" aria-label="Settings" onClose={onClose}>
-      <nav aria-label="Settings">
-        <h2>Settings</h2>
+    <dialog ref={ref} className="dialog settings" aria-label={msg.settings.settings} onClose={onClose}>
+      <nav aria-label={msg.settings.settings}>
+        <h2>{msg.settings.settings}</h2>
         {SECTIONS.filter((s) => (signedIn || !SIGNED_IN.includes(s.id)) && (isLocal || s.id !== "sync")).map((s) => (
           <button key={s.id} aria-current={s.id === section || undefined} onClick={() => setSection(s.id)}>
             {s.label}
@@ -47,7 +48,7 @@ export function SettingsDialog({ first = "personalization", onClose }: { first?:
       <section key={section} aria-label={label}>
         <header>
           <h3>{label}</h3>
-          <button className="icon-button" aria-label="Close settings" title="Close settings" onClick={() => ref.current?.close()}>
+          <button className="icon-button" aria-label={msg.settings.closeSettings} title={msg.settings.closeSettings} onClick={() => ref.current?.close()}>
             ×
           </button>
         </header>
@@ -64,7 +65,7 @@ function Personalization() {
   return (
     <>
       <fieldset>
-        <legend>Theme</legend>
+        <legend>{msg.settings.theme}</legend>
         <div className="theme-choices">
           {THEMES.map((t) => (
             <label key={t.id} className="theme-choice">
@@ -82,7 +83,7 @@ function Personalization() {
         </div>
       </fieldset>
       <fieldset>
-        <legend>Light or dark</legend>
+        <legend>{msg.settings.lightOrDark}</legend>
         <div className="segments">
           {MODES.map((m) => (
             <label key={m.id}>
@@ -92,11 +93,22 @@ function Personalization() {
           ))}
         </div>
       </fieldset>
+      <fieldset>
+        <legend>{msg.settings.language}</legend>
+        <div className="segments">
+          {LANGUAGES.map((l) => (
+            <label key={l.id} lang={l.id}>
+              <input type="radio" name="language" checked={look.language === l.id} onChange={() => setAppearance({ language: l.id })} />
+              {l.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <ColourSettings look={look} />
       <p className="hint" role="status">
         {unsent
-          ? "AI-NO can't be reached. Your choices are kept in this browser and saved when it is back."
-          : "Saved automatically, and kept if you clear this browser."}
+          ? msg.settings.aiNoCantBe
+          : msg.settings.savedAutomaticallyAndKept}
       </p>
     </>
   );
@@ -107,14 +119,14 @@ function Compute() {
   return (
     <>
       <TorchSetting />
-      {isLocal || canRun ? <DeviceHere /> : <p className="hint">Workflows don't run on this server. They run in AI-NO on your computer.</p>}
+      {isLocal || canRun ? <DeviceHere /> : <p className="hint">{msg.settings.workflowsDontRunOn}</p>}
       <ServerCompute />
     </>
   );
 }
 
 const DEVICES: { id: Device; label: string }[] = [
-  { id: "auto", label: "Automatic" },
+  { id: "auto", get label() { return msg.settings.automatic; } },
   { id: "gpu", label: "GPU" },
   { id: "cpu", label: "CPU" },
 ];
@@ -124,22 +136,26 @@ function ServerCompute() {
   const sync = useSync();
   const found = sync?.server_compute;
   if (!found) return null;
-  if (sync.server_runs) return <DeviceSetting place="there" title="Neural networks on the server" found={found} />;
+  if (sync.server_runs) return <DeviceSetting place="there" title={msg.settings.neuralNetworksOnThe} found={found} />;
   return (
     <fieldset>
-      <legend>On the server</legend>
-      <p className="settings-value">{found.gpu ?? "No GPU"}</p>
-      <p className="hint">{found.reason && `${found.reason}. `}What you run here uses this computer.</p>
+      <legend>{msg.settings.onTheServer}</legend>
+      <p className="settings-value">{found.gpu ?? msg.settings.noGpu}</p>
+      <p className="hint">{found.reason && `${found.reason}. `}{msg.settings.whatYouRunHere}</p>
     </fieldset>
   );
 }
 
 function DeviceHere() {
   const { isLocal } = useAccount();
-  const { data: found, isLoading } = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const compute = useQuery({ queryKey: ["compute"], queryFn: api.compute, staleTime: Infinity });
+  const { data: found, isLoading } = compute;
   const torch = useInstallation()?.torch;
   if (torch?.changeable && !torch.version) return null; // nothing to choose yet
-  return <DeviceSetting place="here" title={isLocal ? "Neural networks on this computer" : "Neural networks run on"} found={found} isLoading={isLoading} />;
+  return <>
+    {compute.isError && <p className="error" role="alert">{msg.settings.couldNotDetectGpu(errorText(compute.error))} <button className="button" onClick={() => void compute.refetch()}>{msg.settings.tryAgain}</button></p>}
+    <DeviceSetting place="here" title={isLocal ? msg.settings.neuralNetworksOnThis : msg.settings.neuralNetworksRunOn} found={found} isLoading={isLoading} />
+  </>;
 }
 
 /** What all networks that run in this place train and predict on. */
@@ -180,13 +196,12 @@ function DeviceSetting({ place, title, found, isLoading }: { place: RunPlace; ti
       </div>
       <p className="hint">
         {isLoading
-          ? "Looking for a GPU…"
+          ? msg.settings.lookingForAGpu
           : found?.gpu
-            ? `Automatic uses the GPU: ${found.gpu}.`
+            ? msg.settings.automaticUsesTheGpu(found.gpu)
             : found?.reason
-              ? `${found.reason}, so Automatic uses the CPU.`
-              : "Automatic uses the GPU if there is one."}{" "}
-        A change counts from the next run, and keeps the results you have.
+              ? msg.settings.soAutomaticUsesThe(found.reason)
+              : msg.settings.automaticUsesTheGpu2}{" "}{msg.settings.aChangeCountsFrom}
       </p>
       {(error || device.error) && (
         <p className="error" role="alert">
@@ -221,12 +236,11 @@ function ColourSettings({ look }: { look: Appearance }) {
   return (
     <details className="colours">
       <summary>
-        Your own colours <small>{count ? `${count} changed` : "As in the theme"}</small>
+        {msg.settings.yourOwnColours} <small>{count ? msg.settings.changed(count) : msg.settings.asInTheTheme}</small>
       </summary>
       <div>
         <p className="hint">
-          For {THEMES.find((t) => t.id === theme)!.label} in {dark ? "dark" : "light"}. Every theme keeps its own, with
-          light and dark apart. Text turns light or dark to suit the background you choose.
+          {msg.settings.forIn(THEMES.find((t) => t.id === theme)!.label)} {dark ? "dark" : "light"}{msg.settings.everyThemeKeepsIts}
         </p>
         {PART_GROUPS.map((group) => (
           <section key={group.label} aria-label={group.label}>
@@ -244,8 +258,8 @@ function ColourSettings({ look }: { look: Appearance }) {
                     </span>
                   </label>
                   {colour && (
-                    <button className="button quiet" aria-label={`Reset ${label}`} onClick={() => setColour(id, undefined)}>
-                      Reset
+                    <button className="button quiet" aria-label={msg.settings.reset(label)} onClick={() => setColour(id, undefined)}>
+                      {msg.settings.reset2}
                     </button>
                   )}
                 </div>
@@ -255,7 +269,7 @@ function ColourSettings({ look }: { look: Appearance }) {
         ))}
         {count > 1 && (
           <button className="button" onClick={() => setColours({})}>
-            Reset all of them
+            {msg.settings.resetAllOfThem}
           </button>
         )}
       </div>
@@ -267,14 +281,15 @@ const CABLES = {
   bench: "M90 68C112 68 108 100 130 100",
   circuit: "M90 68H106Q110 68 110 72V96Q110 100 114 100H130",
   metro: "M90 68H94L126 100H130",
+  atelier: "M90 68C112 68 108 100 130 100",
 };
 
 /** A small editor drawn with the theme's own tokens, in the light or dark that is on now. */
 function Sample({ theme, style }: { theme: Appearance["theme"]; style: CSSProperties }) {
   const grid = useId();
   const nodes = [
-    { x: 16, y: 40, name: "Iris", carries: "data" },
-    { x: 130, y: 72, name: "Train", carries: "model" },
+    { x: 16, y: 40, name: msg.settings.iris, carries: "data" },
+    { x: 130, y: 72, name: msg.settings.train, carries: "model" },
   ];
   return (
     <svg className="sample" style={style} data-theme={theme} viewBox="0 0 220 132" aria-hidden="true">
@@ -292,7 +307,7 @@ function Sample({ theme, style }: { theme: Appearance["theme"]; style: CSSProper
       <rect className="bar" width="220" height="16" />
       <path className="bar-line" d="M0 16H220" />
       <text className="bar-name" x="12" y="11.5">
-        AI-NO
+        {msg.settings.aiNo}
       </text>
       <rect className="flow-bar" y="16" width="220" height="16" />
       <path className="flow-bar-line" d="M0 32H220" />

@@ -1,30 +1,31 @@
+import { msg } from "./i18n";
 /** Colours the user can change, and every token of themes.css that has to follow them. */
 
 /** An id is also the name of the part's token. Text on a background turns light or dark to stay readable. */
 export const PART_GROUPS = [
   {
-    label: "Backgrounds",
+    get label() { return msg.colours.backgrounds; },
     parts: [
-      { id: "bar", label: "Top bar", note: "The project's name, and the top of the projects page" },
-      { id: "flow-bar", label: "Workflow bar", note: "The tabs and Run. Follows the top bar until you change it" },
-      { id: "panel", label: "Side panels", note: "The list of nodes, and a node's settings" },
-      { id: "stage", label: "Canvas", note: "The sheet behind the nodes" },
-      { id: "node", label: "Nodes", note: "The body of a node" },
+      { id: "bar", get label() { return msg.colours.topBar; }, get note() { return msg.colours.theProjectsNameAnd; } },
+      { id: "flow-bar", get label() { return msg.colours.workflowBar; }, get note() { return msg.colours.theTabsAndRun; } },
+      { id: "panel", get label() { return msg.colours.sidePanels; }, get note() { return msg.colours.theListOfNodes; } },
+      { id: "stage", get label() { return msg.colours.canvas; }, get note() { return msg.colours.theSheetBehindThe; } },
+      { id: "node", get label() { return msg.colours.nodes; }, get note() { return msg.colours.theBodyOfA; } },
     ],
   },
   {
-    label: "Nodes and cables",
+    get label() { return msg.colours.nodesAndCables; },
     parts: [
-      { id: "data", label: "Data", note: "Cables, ports and nodes that carry data" },
-      { id: "model", label: "Models", note: "Cables, ports and nodes that carry a model" },
-      { id: "done", label: "Done signal", note: "Cables, ports and nodes that only say a step is done" },
+      { id: "data", get label() { return msg.colours.data; }, get note() { return msg.colours.cablesPortsAndNodes; } },
+      { id: "model", get label() { return msg.colours.models; }, get note() { return msg.colours.cablesPortsAndNodes2; } },
+      { id: "done", get label() { return msg.colours.doneSignal; }, get note() { return msg.colours.cablesPortsAndNodes3; } },
     ],
   },
   {
-    label: "Controls",
+    get label() { return msg.colours.controls; },
     parts: [
-      { id: "primary", label: "Buttons", note: "Run and the other main buttons" },
-      { id: "accent", label: "Selection", note: "The outline of a selected node or field" },
+      { id: "primary", get label() { return msg.colours.buttons; }, get note() { return msg.colours.runAndTheOther; } },
+      { id: "accent", get label() { return msg.colours.selection; }, get note() { return msg.colours.theOutlineOfA; } },
     ],
   },
 ] as const;
@@ -127,12 +128,12 @@ export function hardToSee(part: Part, colour: string, dark: boolean, own: Colour
   if (part === "primary" || part === "bar" || part === "flow-bar") return undefined; // all that is on them adapts
   if (part === "panel" || part === "stage" || part === "node") {
     return contrast(colour, textOn(colour)) < 7
-      ? "Status colours and small text are hard to read on this one. Try a lighter or a darker one."
+      ? msg.colours.statusColoursAndSmall
       : undefined;
   }
   const usual = dark ? "#1c2028" : LIGHT;
   const behind = [own.stage ?? usual, own.node ?? usual].find((background) => contrast(colour, background) < 3);
   if (!behind) return undefined;
   const onDark = isDarkColour(behind);
-  return `Hard to see on a ${onDark ? "dark" : "light"} background. Try a ${onDark ? "lighter" : "darker"} one.`;
+  return msg.colours.hardToSeeOn(onDark ? msg.colours.darkWord : msg.colours.lightWord, onDark ? msg.colours.lighterWord : msg.colours.darkerWord);
 }

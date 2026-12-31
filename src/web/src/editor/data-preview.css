@@ -1,0 +1,29 @@
+/* Long values, wide tables and the scores of a training, readable without hovering. */
+
+.table-dialog .full-text { display: block; width: 100%; max-width: 240px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.table-dialog .full-text[aria-expanded="true"] { min-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.table-dialog .often span:first-of-type { min-width: 0; }
+.table-dialog .distribution summary { display: block; min-height: 44px; cursor: pointer; list-style: none; }
+.table-dialog .distribution summary::-webkit-details-marker { display: none; }
+.table-dialog .distribution summary small { text-decoration: underline; text-underline-offset: 3px; }
+.table-dialog .distribution ul { list-style: none; margin: 4px 0; padding: 0; font: 12.5px/1.6 var(--sans); white-space: nowrap; }
+.table-dialog .column-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.table-dialog .column-nav .button { min-height: 44px; }
+.table-dialog .column-nav + .table-scroll { margin-top: 8px; }
+
+.training-charts .lines { flex-wrap: wrap; }
+.training-charts b { font-variant-numeric: tabular-nums; }
+.training-charts .chart-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+.training-charts .chart-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; margin-block: -8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.training-charts .plot { touch-action: pan-y; }
+.training-charts .plot::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: 1px dashed var(--line); }
+.training-charts .chart-times { grid-column: 2; }
+.training-charts figcaption { margin-bottom: 12px; }
+
+.training-log label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+.training-log select { width: auto; min-height: 44px; }
+.training-log table { font-size: 12px; }
+
+.layer-ids { margin-bottom: 12px; }
+.layer-ids ol { padding-inline-start: 22px; }
+.layer-ids code { font-size: 12px; overflow-wrap: anywhere; user-select: all; }

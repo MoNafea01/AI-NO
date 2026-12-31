@@ -1,0 +1,3 @@
+.runs-bell .icon-button .count { min-width: 18px; font-size: 12px; line-height: 18px; }
+.card .reading .took, .card .reading .reused { font-size: 12px; }
+.inspector .output dl, .inspector dl:not([hidden]) { font-size: 12px; }

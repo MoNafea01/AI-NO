@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useState } from "react";
 import type { ByAnswer } from "../api";
 import { insteadText, namesIn } from "../golden";
@@ -20,10 +21,10 @@ export function AnswerBars(props: {
     <>
       <p className="legend">
         <span>
-          <i /> Right
+          <i /> {msg.answerBars.right}
         </span>
         <span>
-          <i className="failed" /> Wrong
+          <i className="failed" /> {msg.answerBars.wrong}
         </span>
       </p>
       <ul className="by-answer">
@@ -36,7 +37,7 @@ export function AnswerBars(props: {
                 {g.right < g.total && <i className="failed" style={{ flex: g.total - g.right }} />}
               </div>
               <span>
-                {g.right.toLocaleString("en")} of {g.total.toLocaleString("en")}
+                {msg.answerBars.of(g.right.toLocaleString("en"), g.total.toLocaleString("en"))}
               </span>
               {g.instead.length > 0 && <small dir="auto">{insteadText(g)}</small>}
             </>
@@ -56,18 +57,18 @@ export function AnswerBars(props: {
       </ul>
       {!more && groups.length > SHOWN && (
         <button type="button" className="button" onClick={() => setMore(true)}>
-          Show all {groups.length}
+          {msg.answerBars.showAll(groups.length)}
         </button>
       )}
       {groups.some((g) => g.instead.length) && names.length <= MOST_IN_TABLE && (
         <details className="mixed">
-          <summary>Show what it takes for what</summary>
-          <p className="hint">Each row is a right answer, and each column is what was answered.</p>
-          <div className="numbers" tabIndex={0} role="region" aria-label="What it takes for what">
+          <summary>{msg.answerBars.showWhatItTakes}</summary>
+          <p className="hint">{msg.answerBars.eachRowIsA}</p>
+          <div className="numbers" tabIndex={0} role="region" aria-label={msg.answerBars.whatItTakesFor}>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Right answer</th>
+                  <th scope="col">{msg.answerBars.rightAnswer}</th>
                   {names.map((n) => (
                     <th key={n} scope="col" dir="auto">
                       {n}
@@ -91,7 +92,7 @@ export function AnswerBars(props: {
                             <button
                               className={right ? "right" : undefined}
                               aria-pressed={isChosen?.(g.answer, said)}
-                              aria-label={`${g.answer} answered ${said}: ${count}`}
+                              aria-label={msg.answerBars.answered(g.answer, said, count)}
                               onClick={() => onChoose(g.answer, said)}
                             >
                               {count}

@@ -1,3 +1,5 @@
+import { msg } from "../i18n";
+import { Icon } from "../icons";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
@@ -45,11 +47,11 @@ export function SubflowInspector(props: {
   const open = inputs.filter((n) => !n.in_ports?.Value).map((n) => portLabel(nodeTitle(n)));
 
   return (
-    <aside className="inspector" aria-label="Selected subflow">
+    <aside className="inspector" aria-label={msg.subflowInspector.selectedSubflow}>
       <header>
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
         <small dir="auto">
-          {original && original.name !== title ? `${original.name}, version ` : "Subflow, version "}
+          {original && original.name !== title ? msg.subflowInspector.version(original.name) : msg.subflowInspector.subflowVersion}
           {version}
         </small>
         {original?.description && <p dir="auto">{original.description}</p>}
@@ -62,8 +64,8 @@ export function SubflowInspector(props: {
               <path d="M6.5 3H3v10h10V9.5M9 3h4v4M13 3 7.5 8.5" />
             </svg>
             <span>
-              Open the subflow
-              <small>Change it for every workflow</small>
+              {msg.subflowInspector.openTheSubflow}
+              <small>{msg.subflowInspector.changeItForEvery}</small>
             </span>
           </Link>
         )}
@@ -72,8 +74,8 @@ export function SubflowInspector(props: {
             <path d="m3 13 .7-3L10.5 3.2l2.3 2.3L6 12.3zM9 4.7 11.3 7" />
           </svg>
           <span>
-            Edit in this workflow
-            <small>Turn it into ordinary nodes here</small>
+            {msg.subflowInspector.editInThisWorkflow}
+            <small>{msg.subflowInspector.turnItIntoOrdinary}</small>
           </span>
         </button>
       </div>
@@ -81,23 +83,23 @@ export function SubflowInspector(props: {
       {latest > version && (
         <div className="subflow-update">
           <p>
-            <strong>Version {latest} is available.</strong> This workflow stays on version {version} until you change it.
+            <strong>{msg.subflowInspector.versionIsAvailable(latest)}</strong> {msg.subflowInspector.thisWorkflowStaysOn(version)}
           </p>
           <button className="button primary" disabled={store.running} onClick={() => setUpdating(true)}>
-            Use version {latest}
+            {msg.subflowInspector.useVersion(latest)}
           </button>
         </div>
       )}
 
       {open.length > 0 && (
         <p className="todo-text" dir="auto">
-          Needs {open.join(", ")}. Drag a cable from another node's output to the matching input.
+          {msg.subflowInspector.needsDragACable(open.join(", "))}
         </p>
       )}
 
       <section>
-        <h3>Nodes in it</h3>
-        <p className="hint">Change their settings for this workflow here. The subflow itself stays as it is.</p>
+        <h3>{msg.subflowInspector.nodesInIt}</h3>
+        <p className="hint">{msg.subflowInspector.changeTheirSettingsFor}</p>
         <ul className="subflow-steps">
           {steps.map((n) => {
             const error = n.status === "failed" || n.status === "skipped" ? store.results.get(n.id)?.error : null;
@@ -112,8 +114,8 @@ export function SubflowInspector(props: {
               <>
                 <span dir="auto">{nodeTitle(n)}</span>
                 <small>
-                  {changed > 0 && <span className="changed-mark">{changed} changed here</span>}
-                  {n.status === "completed" && old.has(n.id) ? "Changed, run again" : WORDS[n.status]}
+                  {changed > 0 && <span className="changed-mark">{msg.subflowInspector.changedHere(changed)}</span>}
+                  {n.status === "completed" && old.has(n.id) ? msg.subflowInspector.changedRunAgain : WORDS[n.status]}
                 </small>
               </>
             );
@@ -139,7 +141,7 @@ export function SubflowInspector(props: {
 
       {outputs.some((n) => store.results.get(n.id)?.outputs.length) && (
         <section>
-          <h3>Result</h3>
+          <h3>{msg.subflowInspector.result}</h3>
           {outputs.map((n) => {
             const result = store.results.get(n.id);
             return result?.outputs.map((o) => (
@@ -156,36 +158,38 @@ export function SubflowInspector(props: {
           <button
             className="button"
             disabled={store.running || store.starting}
-            title="Runs what this needs and has not run yet, then this, then what comes after it"
+            title={msg.subflowInspector.runsWhatThisNeeds}
             onClick={() => void store.start([node.id])}
           >
-            Run from here
+            <Icon name="play" />
+            {msg.subflowInspector.runFromHere}
           </button>
         )}
         <button className="button quiet" onClick={props.onDuplicate}>
-          Duplicate
+          <Icon name="copy" />
+          {msg.subflowInspector.duplicate}
         </button>
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
-          Delete
+          <Icon name="trash" />
+          {msg.subflowInspector.deleteText}
         </button>
       </footer>
 
       {updating && <UpdateDialog node={node} store={store} onClose={() => setUpdating(false)} />}
       {unpacking && (
         <FormDialog
-          title={`Edit ${title} in this workflow?`}
-          submit="Edit here"
+          title={msg.subflowInspector.editInThisWorkflow2(title)}
+          submit={msg.subflowInspector.editHere}
           onClose={() => setUnpacking(false)}
           onSubmit={async () => {
             await store.settled();
             await api.unpackSubflow(node.id);
             await store.reload();
-            toast(`The nodes of ${title} are now part of this workflow`);
+            toast(msg.subflowInspector.theNodesOfAre(title));
           }}
         >
           <p>
-            Its nodes become ordinary nodes here, with their connections and results. They no longer follow the subflow, so
-            new versions of it won't reach them. The subflow itself doesn't change.
+            {msg.subflowInspector.itsNodesBecomeOrdinary}
           </p>
         </FormDialog>
       )}
@@ -221,14 +225,14 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
   const notes = (data?.notes ?? []).filter((v) => v.note);
   return (
     <FormDialog
-      title={data ? `Use version ${data.version} here?` : "Use the new version?"}
-      submit={data?.cut.length ? `Use it and cut ${data.cut.length === 1 ? "the connection" : "the connections"}` : "Use it"}
+      title={data ? msg.subflowInspector.useVersionHere(data.version) : msg.subflowInspector.useTheNewVersion}
+      submit={data?.cut.length ? msg.subflowInspector.useItAndCut(data.cut.length === 1 ? msg.subflowInspector.theConnection : msg.subflowInspector.theConnections) : msg.subflowInspector.useIt}
       blocked={!data}
       onClose={onClose}
       onSubmit={async () => {
         await api.updateSubflow(node.id, data!.version);
         await store.reload();
-        toast(`${nodeTitle(node)} now uses version ${data!.version}`);
+        toast(msg.subflowInspector.nowUsesVersion(nodeTitle(node), data!.version));
       }}
     >
       {update.error && (
@@ -236,13 +240,13 @@ function UpdateDialog({ node, store, onClose }: { node: ApiNode; store: Workflow
           {errorText(update.error)}
         </p>
       )}
-      {!data && !update.error && <p className="hint">Comparing the versions…</p>}
-      {data && <p>Nodes that did not change keep their results, and the settings you changed here stay. Other workflows stay as they are.</p>}
+      {!data && !update.error && <p className="hint">{msg.subflowInspector.comparingTheVersions}</p>}
+      {data && <p>{msg.subflowInspector.nodesThatDidNot}</p>}
       {notes.length > 0 && (
         <ul className="publish-list">
           {notes.map((v) => (
             <li key={v.number} dir="auto">
-              Version {v.number}: {v.note}
+              {msg.subflowInspector.version2(v.number, v.note)}
             </li>
           ))}
         </ul>

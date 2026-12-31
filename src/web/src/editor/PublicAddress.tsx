@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { msg } from "../i18n";
+import { Icon } from "../icons";
 import { api, type Endpoint, type PublicAccess } from "../api";
 import { useFlowPlace } from "../where";
 import { errorText, FormDialog, useToast } from "../ui";
@@ -46,69 +48,69 @@ export function PublicAddress({ id, endpoint }: { id: string; endpoint: Endpoint
     <section>
       <div className="section-title">
         <h2>
-          Public address{" "}
+          {msg.publicAddress.title}{" "}
           {address && (
             <span className="run-word running" role="status">
-              Public
+              {msg.publicAddress.public}
             </span>
           )}
         </h2>
         {address ? (
           <button className="button" disabled={busy} onClick={() => void run(() => api.makePrivate(id))}>
-            Turn off
+            {msg.publicAddress.turnOff}
           </button>
         ) : (
           <button className="button" disabled={busy || !endpoint.running} onClick={() => setAsking(true)}>
-            Turn on
+            {msg.publicAddress.turnOn}
           </button>
         )}
       </div>
       {address ? (
         <>
-          <Copied label="Address for other computers" value={address} />
+          <Copied label={msg.publicAddress.forOthers} value={address} />
           <p className="hint">
-            Whoever has this address and the key can ask the model. It turns off at{" "}
-            {new Date(until!).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}, or when AI-NO closes.
+            {msg.publicAddress.turnsOffAt(new Date(until!).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }))}
           </p>
         </>
       ) : (
         <p className="hint">
           {endpoint.running
-            ? "Lets programs on other computers ask this flow, for a test or a demo. It uses ngrok, with a free account of your own."
-            : "Start the endpoint first, then programs on other computers can ask it too."}
+            ? msg.publicAddress.letsPrograms
+            : msg.publicAddress.startFirst}
         </p>
       )}
       {!access.address && access.has_token && (
         <button className="button quiet" disabled={busy} onClick={() => void run(api.forgetPublicToken)}>
-          Forget the ngrok token
+          <Icon name="trash" />
+          {msg.publicAddress.forgetToken}
         </button>
       )}
       {asking && (
         <FormDialog
-          title="Turn on the public address?"
-          submit="Turn on"
+          title={msg.publicAddress.ask}
+          submit={msg.publicAddress.turnOn}
           onClose={() => setAsking(false)}
           onSubmit={async ({ token = "" }) => queryClient.setQueryData(["public"], await api.makePublic(id, token.trim()))}
         >
           <ul className="public-notes">
-            <li>Anyone with the address and the key can use the model and see its answers. Making a new key stops the old one at once.</li>
-            <li>Requests and answers pass through ngrok.</li>
-            <li>It works while AI-NO is open and this computer is awake, for 8 hours at most.</li>
-            <li>Only predictions of this flow are public, not your projects or AI-NO itself.</li>
+            <li>{msg.publicAddress.noteKey}</li>
+            <li>{msg.publicAddress.noteNgrok}</li>
+            <li>{msg.publicAddress.noteHours}</li>
+            <li>{msg.publicAddress.noteOnly}</li>
           </ul>
           <label className="field">
-            {access.has_token ? "Another ngrok token (optional)" : "ngrok token"}
+            {access.has_token ? msg.publicAddress.anotherToken : msg.publicAddress.token}
             <input name="token" type="password" autoComplete="off" spellCheck={false} maxLength={200} required={!access.has_token} autoFocus={!access.has_token} />
             <small>
               {access.has_token ? (
-                "Leave it empty to use the one you gave before."
+                msg.publicAddress.leaveEmpty
               ) : (
                 <>
-                  Copy it from{" "}
+                  {msg.publicAddress.copyFrom}{" "}
                   <a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noreferrer">
-                    your ngrok dashboard
+                    {msg.publicAddress.dashboard}
                   </a>
-                  . AI-NO keeps it on this computer only.
+                  {msg.publicAddress.keptHere}
                 </>
               )}
             </small>

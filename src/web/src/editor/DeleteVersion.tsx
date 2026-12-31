@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { type SubflowVersion } from "../api";
@@ -21,8 +22,8 @@ export function DeleteVersion(props: {
   const places = [...new Map(here.map((u) => [u.workflow_id, u])).values()];
   return (
     <FormDialog
-      title={places.length ? `Version ${version.number} is in use` : `Delete version ${version.number}?`}
-      submit="Delete version"
+      title={places.length ? msg.deleteVersion.versionIsInUse(version.number) : msg.deleteVersion.deleteVersion(version.number)}
+      submit={msg.deleteVersion.deleteVersion2}
       danger
       blocked={uses.isFetching || !uses.data || places.length > 0}
       onClose={onClose}
@@ -30,7 +31,7 @@ export function DeleteVersion(props: {
         await api.deleteVersion(id, version.number);
         void queryClient.invalidateQueries({ queryKey: ["subflows"] });
         await queryClient.invalidateQueries({ queryKey: ["subflow", id] });
-        toast(`Deleted version ${version.number}`);
+        toast(msg.deleteVersion.deletedVersion(version.number));
       }}
     >
       {uses.error && (
@@ -40,7 +41,7 @@ export function DeleteVersion(props: {
       )}
       {places.length > 0 ? (
         <>
-          <p>To delete it, first use another version in these workflows, or take the subflow out of them:</p>
+          <p>{msg.deleteVersion.toDeleteItFirst}</p>
           <ul className="publish-list">
             {places.map((u) => (
               <li key={u.workflow_id}>
@@ -54,10 +55,8 @@ export function DeleteVersion(props: {
       ) : (
         <p>
           {props.only
-            ? "It is the only version, so the subflow can't be used until you publish it again. The canvas stays as it is."
-            : "The canvas and the other versions stay as they are."}{" "}
-          If a workflow's history has this version, restoring it
-          brings ordinary nodes in its place. This can't be undone.
+            ? msg.deleteVersion.itIsTheOnly
+            : msg.deleteVersion.theCanvasAndThe}{" "}{msg.deleteVersion.ifAWorkflowsHistory}
         </p>
       )}
     </FormDialog>

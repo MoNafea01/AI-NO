@@ -7,6 +7,7 @@ export type NodeStatus = "pending" | "running" | "completed" | "failed" | "skipp
 /** The side of a node its outputs are on. The inputs are always opposite. */
 export type Direction = "right" | "down" | "left" | "up";
 
+import { msg } from "./i18n";
 import type { Cell, Column } from "./graph";
 
 export interface Project {
@@ -622,6 +623,8 @@ export interface Run {
   ahead?: number;
 }
 export interface RunSummary {
+  scores?: { node: string; name: string; value: number }[];
+  to_run?: number | null;
   id: string;
   status: RunStatus;
   error: string | null;
@@ -747,7 +750,7 @@ export class ApiError extends Error {
 }
 
 async function readError(response: Response): Promise<ApiError> {
-  let message = `The server answered with error ${response.status}`;
+  let message = msg.api.theServerAnsweredWith(response.status);
   let detail: unknown;
   try {
     ({ detail } = await response.json());
@@ -761,7 +764,7 @@ async function readError(response: Response): Promise<ApiError> {
   } catch {
     // not JSON: keep the general message
   }
-  if (response.status === 429) message = "Too many requests. Wait a minute and try again.";
+  if (response.status === 429) message = msg.api.tooManyRequestsWait;
   return new ApiError(response.status, message, detail);
 }
 
@@ -790,7 +793,7 @@ async function fetchFrom(path: string, init: RequestInit = {}): Promise<Response
       return await fetch(`/api/v1${path}`, { ...init, headers });
     } catch (error) {
       if (init.signal?.aborted) throw error;
-      throw new ApiError(0, "Can't reach AI-NO. Check that it is still running.");
+      throw new ApiError(0, msg.api.cantReachAiNo);
     }
   };
 

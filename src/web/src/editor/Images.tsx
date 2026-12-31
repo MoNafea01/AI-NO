@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { type ApiNode, type ImageClass, type SmallImage } from "../api";
@@ -11,7 +12,7 @@ export function ViewImages({ node }: { node: ApiNode }) {
   return (
     <div className="view-images">
       <button type="button" className="button" onClick={() => setOpen(true)}>
-        View images
+        {msg.images.viewImages}
       </button>
       {open && <ImagesDialog node={node} onClose={() => setOpen(false)} />}
     </div>
@@ -43,7 +44,7 @@ function ImagesDialog({ node, onClose }: { node: ApiNode; onClose: () => void })
         <h2 id={titleId} dir="auto">
           {chosen ? chosen.name : file.split(/[\\/]/).pop()}
         </h2>
-        <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={() => ref.current?.close()}>
+        <button type="button" className="icon-button" aria-label={msg.images.close} title={msg.images.close} onClick={() => ref.current?.close()}>
           ×
         </button>
       </header>
@@ -54,14 +55,14 @@ function ImagesDialog({ node, onClose }: { node: ApiNode; onClose: () => void })
       )}
       {!data && !error && (
         <p className="hint" role="status">
-          Opening the images…
+          {msg.images.openingTheImages}
         </p>
       )}
       {data && !chosen && (
         <>
           <p>
             {imagesText(data)}
-            {most > 0 && data.classes.some((c) => c.count > most) && ` This node uses at most ${most.toLocaleString("en")} of each.`}
+            {most > 0 && data.classes.some((c) => c.count > most) && msg.images.thisNodeUsesAt(most.toLocaleString("en"))}
           </p>
           {!most && unevenText(data.classes) && <p className="hint">{unevenText(data.classes)}</p>}
           <ul className="by-answer image-classes">
@@ -108,11 +109,11 @@ function OneClass({ node, file, of, onBack }: { node: ApiNode; file: string; of:
     <>
       <div className="section-title">
         <button type="button" className="button quiet" autoFocus onClick={onBack}>
-          ← All classes
+          {msg.images.allClasses}
         </button>
         {images.length > 0 && (
           <small>
-            {images.length.toLocaleString("en")} of {of.count.toLocaleString("en")} images
+            {msg.images.ofImages(images.length.toLocaleString("en"), of.count.toLocaleString("en"))}
           </small>
         )}
       </div>
@@ -135,12 +136,12 @@ function OneClass({ node, file, of, onBack }: { node: ApiNode; file: string; of:
       </ul>
       {pages.isFetching && (
         <p className="hint" role="status">
-          Opening the images…
+          {msg.images.openingTheImages}
         </p>
       )}
       {pages.hasNextPage && !pages.isFetching && (
         <button type="button" className="button" onClick={() => void pages.fetchNextPage()}>
-          Show more
+          {msg.images.showMore}
         </button>
       )}
     </>
@@ -149,6 +150,6 @@ function OneClass({ node, file, of, onBack }: { node: ApiNode; file: string; of:
 
 const Picture = ({ image }: { image: SmallImage }) => (
   <span className="example-picture">
-    {image.image ? <img src={`data:image/jpeg;base64,${image.image}`} alt="" /> : <em>Can't be read</em>}
+    {image.image ? <img src={`data:image/jpeg;base64,${image.image}`} alt="" /> : <em>{msg.images.cantBeRead}</em>}
   </span>
 );

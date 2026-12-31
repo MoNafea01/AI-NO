@@ -1,12 +1,13 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, type Installation } from "./api";
 import { useAccount } from "./App";
-import { sayClosed, useInstallation } from "./Installation";
+import { sayClosed, useInstallation, useInstallationStatus } from "./Installation";
 import { useMe } from "./Profile";
 import { errorText } from "./ui";
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+const megabytes = (bytes: number) => msg.updates.mb(Math.round(bytes / 1e6));
 
 /** Runs a request that answers with the new state of the installation, and keeps what went wrong. */
 function useChange() {
@@ -73,7 +74,7 @@ function UpdateDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onClose={close}>
-      <h2 id={titleId}>AI-NO {update.latest}</h2>
+      <h2 id={titleId}>{msg.updates.aiNo(update.latest)}</h2>
       {update.notes && (
         <div className="release-notes" dir="auto">
           {update.notes}
@@ -81,16 +82,16 @@ function UpdateDialog({ onClose }: { onClose: () => void }) {
       )}
       {downloading || installing ? (
         <div className="torch-progress">
-          <span role="status">{installing ? "Installing…" : `Downloading: ${update.percent}%`}</span>
-          <progress max={100} value={installing ? undefined : update.percent!} aria-label="Update" />
+          <span role="status">{installing ? msg.updates.installing : msg.updates.downloading(update.percent)}</span>
+          <progress max={100} value={installing ? undefined : update.percent!} aria-label={msg.updates.update} />
         </div>
       ) : (
         <p className="hint">
-          AI-NO closes, installs the update and opens again. Your projects stay as they are.
-          {!update.ready && update.size ? ` The download is ${megabytes(update.size)}.` : ""}
+          {msg.updates.aiNoClosesInstalls}
+          {!update.ready && update.size ? msg.updates.theDownloadIs(megabytes(update.size)) : ""}
         </p>
       )}
-      {running && !installing && <p role="status">A workflow is running. Updating stops it.</p>}
+      {running && !installing && <p role="status">{msg.updates.aWorkflowIsRunning}</p>}
       {problem && (
         <p className="error" role="alert">
           {problem}
@@ -99,11 +100,11 @@ function UpdateDialog({ onClose }: { onClose: () => void }) {
       {!installing && (
         <div className="dialog-actions">
           <button className="button quiet" onClick={() => ref.current?.close()}>
-            {downloading ? "Cancel" : "Later"}
+            {downloading ? msg.updates.cancel : msg.updates.later}
           </button>
           {!downloading && (
             <button className="button primary" onClick={() => void start()}>
-              {update.ready && running ? "Stop it and update" : "Update"}
+              {update.ready && running ? msg.updates.stopItAndUpdate : msg.updates.update}
             </button>
           )}
         </div>
@@ -131,12 +132,12 @@ export function UpdateNotice() {
   if (!update?.latest || later || offline) return null;
   return (
     <div className="update-notice" role="status">
-      <span>AI-NO {update.latest} is available.</span>
+      <span>{msg.updates.aiNoIsAvailable(update.latest)}</span>
       <button className="button primary" onClick={() => setOpen(true)}>
-        Update…
+        {msg.updates.update2}
       </button>
       <button className="button quiet" onClick={() => setLater(true)}>
-        Later
+        {msg.updates.later}
       </button>
     </div>
   );
@@ -152,24 +153,24 @@ export function AboutSetting() {
   return (
     <>
       <fieldset>
-        <legend>Version</legend>
+        <legend>{msg.updates.version}</legend>
         <dl className="versions">
-          <dt>{isLocal ? "AI-NO on this computer" : "AI-NO"}</dt>
+          <dt>{isLocal ? msg.updates.aiNoOnThis : "AI-NO"}</dt>
           <dd>
             {health.version}
-            {health.build && <small>build {health.build}</small>}
+            {health.build && <small>{msg.updates.build(health.build)}</small>}
           </dd>
           {isLocal && me?.email && (
             <>
               <dt>
-                Server <small dir="ltr">{me.server?.replace(/^https?:\/\//, "")}</small>
+                {msg.updates.server} <small dir="ltr">{me.server?.replace(/^https?:\/\//, "")}</small>
               </dt>
-              <dd>{server ?? "Not known while offline"}</dd>
+              <dd>{server ?? msg.updates.notKnownWhileOffline}</dd>
             </>
           )}
         </dl>
         {server && server !== health.version && (
-          <p className="hint">They work best with the same version. Update the older one if something can't be synced.</p>
+          <p className="hint">{msg.updates.theyWorkBestWith}</p>
         )}
       </fieldset>
       <UpdateSetting />
@@ -179,19 +180,21 @@ export function AboutSetting() {
 
 function UpdateSetting() {
   const installation = useInstallation();
+  const status = useInstallationStatus();
   const update = installation?.can_quit ? installation.update : null; // only an installed copy is updated
   const offline = !!useMe()?.offline;
   const { change, error, busy } = useChange();
   const [checked, setChecked] = useState(false);
   const [open, setOpen] = useState(false);
+  if (!update && status.isError) return <fieldset><legend>{msg.updates.updates}</legend><p className="error" role="alert">{msg.updates.couldNotCheckInstallation(errorText(status.error))}</p><button className="button" onClick={() => void status.refetch()}>{msg.updates.tryAgain}</button></fieldset>;
   if (!update) return null;
   return (
     <fieldset>
-      <legend>Updates</legend>
+      <legend>{msg.updates.updates}</legend>
       <div className="torch-row">
         {update.latest && (
           <button className="button primary" onClick={() => setOpen(true)}>
-            Update to {update.latest}…
+            {msg.updates.updateTo(update.latest)}
           </button>
         )}
         <button
@@ -199,15 +202,15 @@ function UpdateSetting() {
           disabled={busy}
           onClick={() => void change(api.checkForUpdate).then(setChecked)}
         >
-          {busy ? "Checking…" : "Check for updates"}
+          {busy ? msg.updates.checking : msg.updates.checkForUpdates}
         </button>
       </div>
       <p className="hint" role="status">
         {checked && !error && !update.latest
-          ? "You have the latest version."
+          ? msg.updates.youHaveTheLatest
           : offline
-          ? "You can update while working offline. This only downloads the update: nothing is synced, and your projects and workflows stay as they are."
-          : "AI-NO asks GitHub for a new version each time it opens, and sends nothing about you or your projects."}
+          ? msg.updates.youCanUpdateWhile
+          : msg.updates.aiNoAsksGithub}
       </p>
       {error && (
         <p className="error" role="alert">

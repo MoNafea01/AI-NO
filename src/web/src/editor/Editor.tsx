@@ -1,17 +1,19 @@
+import { msg } from "../i18n";
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
-import { AccountMenu } from "../Account";
-import { RunsBell } from "../Notifications";
+import { HeaderEnd } from "../Header";
+import { Icon, type IconName } from "../icons";
 import { useAccount } from "../App";
 import { type Api, api as here, type ApiNode, type Component, isActive, type Project, type Workflow } from "../api";
 import { useApi, useFlowPlace } from "../where";
-import { cardOf, componentOf, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
+import { cardOf, componentOf, isInferenceEnd, isSubflow as isSubflowCard, isSubflowPort, lookOf, nodeTitle, placeTitle, timeText } from "../graph";
 import { TorchNotice } from "../Installation";
 import { SettingsDialog } from "../Settings";
 import { SyncMark } from "../Sync";
-import { errorText, Mark } from "../ui";
+import { errorText, FormDialog } from "../ui";
+import "./Editor.css";
 import { Canvas } from "./Canvas";
 import { History, RUN_WORDS } from "./History";
 import { Elapsed } from "./Progress";
@@ -32,13 +34,35 @@ import { useWorkflow, type WorkflowStore } from "./useWorkflow";
 import { WorkflowTabs } from "./WorkflowTabs";
 
 /** Where the lists are, and what a flow of each kind is called. */
-const HOMES = {
-  project: { path: "/", all: "All projects", mark: "" },
-  subflow: { path: "/subflows", all: "All subflows", mark: "Subflow" },
-  inference: { path: "/inference", all: "All inference flows", mark: "Inference" },
-};
+const PART_ICONS: Record<string, IconName> = { "": "blocks", "?tab=examples": "sparkle", "?tab=endpoint": "inference", "?tab=monitoring": "chart" };
 
-const UNDO = "M6 3 3 6l3 3 M3 6h6.2a3.6 3.6 0 0 1 0 7.2H6";
+const HINT_KEY = "aino.hint.connect";
+
+/** Said once, until the first cable is there. */
+function ConnectHint({ connected }: { connected: boolean }) {
+  const [done] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) === "done";
+    } catch {
+      return false; // storage is blocked
+    }
+  });
+  useEffect(() => {
+    if (!connected) return;
+    try {
+      localStorage.setItem(HINT_KEY, "done");
+    } catch {
+      // It is said again next time.
+    }
+  }, [connected]);
+  return done || connected ? null : <p className="connect-hint">{msg.editor.dragANodeFrom}</p>;
+}
+
+const HOMES = {
+  project: { get name() { return msg.editor.projects; }, path: "/projects", get all() { return msg.editor.allProjects; }, mark: "" },
+  subflow: { get name() { return msg.editor.subflows; }, path: "/subflows", get all() { return msg.editor.allSubflows; }, get mark() { return msg.editor.subflow; } },
+  inference: { get name() { return msg.editor.inference; }, path: "/inference", get all() { return msg.editor.allInferenceFlows; }, get mark() { return msg.editor.inference; } },
+};
 
 export default function Editor() {
   const api = useApi();
@@ -48,23 +72,16 @@ export default function Editor() {
   const project = useQuery({ queryKey: ["project", projectId], queryFn: () => api.project(projectId) });
   const workflows = useQuery({ queryKey: ["workflows", projectId], queryFn: () => openWorkflows(api, projectId) });
   const components = useQuery({ queryKey: ["components"], queryFn: here.components, staleTime: Infinity });
-  useEffect(() => {
-    if (project.data) document.title = `${project.data.name} – AI-NO`;
-    return () => {
-      document.title = "AI-NO";
-    };
-  }, [project.data]);
-
   const error = project.error ?? workflows.error ?? components.error;
   if (error) {
     return (
       <div className="notice">
         <p>{errorText(error)}</p>
-        <Link to="/">Back to projects</Link>
+        <Link to="/projects">{msg.editor.backToProjects}</Link>
       </div>
     );
   }
-  if (!project.data || !workflows.data || !components.data) return <p className="notice">Opening…</p>;
+  if (!project.data || !workflows.data || !components.data) return <p className="notice">{msg.editor.opening}</p>;
   const workflow = workflows.data.find((w) => w.id === workflowId) ?? workflows.data[0]!;
   // The others are projects with one workflow, but their address does not say so.
   const { kind } = project.data;
@@ -90,7 +107,7 @@ const opening = new Map<string, Promise<Workflow[]>>();
 function openWorkflows(api: Api, pid: string): Promise<Workflow[]> {
   const open = async () => {
     const all = await api.workflows(pid);
-    return all.length ? all : [await api.createWorkflow(pid, "Workflow 1")];
+    return all.length ? all : [await api.createWorkflow(pid, msg.editor.workflow1)];
   };
   // Shared, so that two simultaneous requests cannot create two workflows.
   const result = opening.get(pid) ?? open().finally(() => opening.delete(pid));
@@ -114,6 +131,7 @@ function Bench(props: {
   const runPlace = useRunPlace(pid);
   const store = useWorkflow(pid, wid, runPlace.place);
   const { add, nodes, running, start } = store;
+  const [recovering, setRecovering] = useState(false);
   const { canRun, canServe, isLocal } = useAccount();
   const hasEndpoint = isInference && canServe;
   const { path: flowPath, isHere } = useFlowPlace();
@@ -122,7 +140,16 @@ function Bench(props: {
   const page = hasEndpoint ? search.get("tab") : null;
   /** One of the pages beside the canvas. */
   const onPage = page === "endpoint" || page === "examples" || page === "monitoring";
+  const section = isInference ? (onPage ? page[0]!.toUpperCase() + page.slice(1) : msg.editor.flow)
+    : isSubflow ? msg.editor.subflow : workflow.name;
+  useEffect(() => {
+    document.title = [section, project.name, "AI-NO"].join(" – ");
+    return () => {
+      document.title = "AI-NO";
+    };
+  }, [section, project.name]);
   const flow = useReactFlow();
+  const [reveal, setReveal] = useState<{ id: string } | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   // The canvas tells it on every render, so the same selection must stay the same array.
   const choose = useCallback(
@@ -139,22 +166,27 @@ function Bench(props: {
   const node = nodes?.find((n) => n.id === selected);
   const group = chosen.length > 1 ? (nodes ?? []).filter((n) => chosen.includes(n.id)) : [];
 
-  // Opening the inspector narrows the canvas: keep the selected node in sight.
+  const inspecting = !!node || group.length > 0;
+  const [openTab, setOpenTab] = useState<"nodes" | "trained" | null>(null);
   useEffect(() => {
-    if (!selected) return;
-    const frame = requestAnimationFrame(() => {
-      const area = document.querySelector(".stage")?.getBoundingClientRect();
-      const card = document.querySelector(`.react-flow__node[data-id="${selected}"]`)?.getBoundingClientRect();
-      const panel = document.querySelector(".inspector")?.getBoundingClientRect();
-      if (!area || !card) return;
-      const bottom = Math.min(area.bottom, panel && panel.left < area.right ? panel.top : Infinity);
-      const x = Math.min(0, area.right - card.right - 24);
-      const y = Math.min(0, bottom - card.bottom - 24);
-      const view = flow.getViewport();
-      if (x || y) void flow.setViewport({ ...view, x: view.x + x, y: view.y + y }, { duration: 200 });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [flow, selected]);
+    if (!openTab) return;
+    const tabs = document.querySelectorAll<HTMLButtonElement>(".palette [role=tab]");
+    // Inference has two tabs, Nodes and Trained.
+    const tab = tabs[openTab === "trained" ? 1 : 0];
+    tab?.click();
+    tab?.focus();
+    setOpenTab(null);
+  }, [openTab]);
+
+  function openPalette(tab: "nodes" | "trained") {
+    setShowPalette(true);
+    setOpenTab(tab);
+  }
+
+  function closeInspector() {
+    flow.setNodes((cards) => cards.map((c) => c.selected ? { ...c, selected: false } : c));
+    choose([]);
+  }
 
   /** Select a node and bring it into view. */
   const showNode = useCallback(
@@ -162,14 +194,8 @@ function Bench(props: {
       const id = cardOf(nodes ?? [], wanted); // one in a subflow is shown by the subflow
       flow.setNodes((cards) => cards.map((c) => ({ ...c, selected: c.id === id })));
       choose([id]);
-      // Once the inspector has opened and narrowed the canvas, centre the node at the same zoom.
-      setTimeout(() => {
-        const card = flow.getInternalNode(id);
-        if (!card) return;
-        const { x, y } = card.internals.positionAbsolute;
-        const { width = 0, height = 0 } = card.measured;
-        void flow.setCenter(x + width / 2, y + height / 2, { zoom: flow.getZoom(), duration: 300 });
-      }, 80);
+      if (window.innerWidth <= 900) setShowPalette(false);
+      setReveal({ id });
     },
     [choose, flow, nodes],
   );
@@ -181,7 +207,7 @@ function Bench(props: {
 
   /** A name for a new input or output of a subflow; each needs its own. */
   function portName(name: string): string | undefined {
-    const word = { subflow_input: "Input", subflow_output: "Output" }[name];
+    const word = { subflow_input: msg.editor.input, subflow_output: msg.editor.output }[name];
     if (!word) return;
     const taken = new Set((nodes ?? []).filter(isSubflowPort).map(nodeTitle));
     let number = 1;
@@ -236,7 +262,7 @@ function Bench(props: {
       location_y: (original.gui_meta?.location_y ?? 0) + 60,
     };
     if (isSubflowCard(original)) {
-      const again = await store.addSubflowAgain(original, beside, `${nodeTitle(original)} copy`);
+      const again = await store.addSubflowAgain(original, beside, msg.editor.copy(nodeTitle(original)));
       for (const n of nodes ?? []) {
         const copy = again?.copies.get(n.id);
         const source = n.node_name === "subflow_input" ? n.in_ports?.Value : undefined;
@@ -249,7 +275,7 @@ function Bench(props: {
         node_name: original.node_name,
         params: original.params ?? {},
         in_ports: original.in_ports ?? {},
-        displayed_name: `${nodeTitle(original)} copy`,
+        displayed_name: msg.editor.copy(nodeTitle(original)),
         ...beside,
         ...lookOf(original),
       }),
@@ -262,13 +288,13 @@ function Bench(props: {
   }, [start]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || running || store.starting || !canRun || onPage) return;
+      if (!nodes?.length || running || store.starting || !canRun || onPage || !runShortcut(event)) return;
       event.preventDefault();
       runNow();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canRun, onPage, running, runNow, store.starting]);
+  }, [canRun, nodes?.length, onPage, running, runNow, store.starting]);
 
   const { undo, redo } = store;
   useEffect(() => {
@@ -290,35 +316,30 @@ function Bench(props: {
     <div className="bench">
       <header className="topbar">
         <div className="project-bar">
-          <Link
-            to={home.path}
-            className="brand"
-            aria-label={home.all}
-            title={home.all}
-          >
-            <Mark />
+          <Link to={home.path} className="button quiet crumb" aria-label={home.all} title={home.all}>
+            <Icon name="back" />
+            <span>{home.name}</span>
           </Link>
+          <span className="crumb-slash" aria-hidden="true">/</span>
           <strong className="project-name" dir="auto">
             {project.name}
           </strong>
           {home.mark && <span className="subflow-mark">{home.mark}</span>}
-          {onServer && <span className="subflow-mark">On the server</span>}
+          {onServer && <span className="subflow-mark">{msg.editor.onTheServer}</span>}
           {!isInference && <SyncMark project={project} />}
-          <div className="header-end">
-            <RunsBell />
-            <AccountMenu />
-          </div>
+          <HeaderEnd />
         </div>
         <div className="workflow-bar">
           {isSubflow && <SubflowUses id={pid} />}
           {project.kind === "project" && <WorkflowTabs workflow={workflow} workflows={props.workflows} />}
           {hasEndpoint && (
-            <nav className="workflow-tabs" aria-label="Parts of the flow">
-              {[["Flow", ""], ["Examples", "?tab=examples"], ["Endpoint", "?tab=endpoint"], ["Monitoring", "?tab=monitoring"]].map(([name, at]) => {
+            <nav className="workflow-tabs" aria-label={msg.editor.partsOfTheFlow}>
+              {[[msg.editor.flow, ""], [msg.editor.examples, "?tab=examples"], [msg.editor.endpoint, "?tab=endpoint"], [msg.editor.monitoring, "?tab=monitoring"]].map(([name, at]) => {
                 const current = at === (onPage ? `?tab=${page}` : "") ? "page" : undefined;
                 return (
                   <div key={name} className="workflow-tab plain" aria-current={current}>
                     <Link to={`${flowPath}/${pid}${at}`} aria-current={current} onClick={() => choose([])}>
+                      <Icon name={PART_ICONS[at!]!} />
                       {name}
                     </Link>
                   </div>
@@ -328,64 +349,78 @@ function Bench(props: {
           )}
           <div className="workflow-state">
             <RunState store={store} />
-            <span className={`save-state ${store.saveState}`} role="status">
-              {{ saved: "Saved", saving: "Saving…", failed: "Not saved" }[store.saveState]}
-            </span>
+            {store.saveState === "failed" ? (
+              <button className="link save-state failed" onClick={() => setRecovering(true)}>{msg.editor.notSaved}</button>
+            ) : (
+              <span className={`save-state ${store.saveState}`} role="status">
+                {store.saveState !== "saving" && <Icon name="check" />}
+                {store.saveState === "saving" ? msg.editor.saving : msg.editor.saved}
+              </span>
+            )}
           </div>
-          {!onPage && <div className="undo-buttons" role="group" aria-label="Undo and redo">
-            <button className="icon-button" aria-label="Undo" disabled={!store.undoable} onClick={undo}
-              title={store.undoable ? `Undo: ${store.undoable} (Ctrl+Z)` : "Nothing to undo"}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d={UNDO} /></svg>
+          {!onPage && <div className="undo-buttons" role="group" aria-label={msg.editor.undoAndRedo}>
+            <button className="icon-button" aria-label={msg.editor.undo} disabled={!store.undoable} onClick={undo}
+              title={store.undoable ? msg.editor.undoCtrlZ(store.undoable) : msg.editor.nothingToUndo}>
+              <Icon name="undo" />
             </button>
-            <button className="icon-button" aria-label="Redo" disabled={!store.redoable} onClick={redo}
-              title={store.redoable ? `Redo: ${store.redoable} (Ctrl+Shift+Z)` : "Nothing to redo"}>
-              <svg viewBox="0 0 16 16" aria-hidden="true" transform="scale(-1 1)"><path d={UNDO} /></svg>
+            <button className="icon-button" aria-label={msg.editor.redo} disabled={!store.redoable} onClick={redo}
+              title={store.redoable ? msg.editor.redoCtrlShiftZ(store.redoable) : msg.editor.nothingToRedo}>
+              <Icon name="redo" />
             </button>
           </div>}
           {!onPage && (
             <button className="button quiet" onClick={() => setShowHistory(true)}>
-              History
+              <Icon name="history" />
+              {msg.editor.history}
             </button>
           )}
-          {isSubflow && <Publish id={pid} store={store} />}
+          {isSubflow && <Publish id={pid} store={store} onShow={showNode} />}
           {isInference && <PublishInference id={pid} store={store} />}
           {canRun && !isInference && <RunPlaceMenu project={project} value={runPlace} />}
           {onPage ? null : running ? (
             <button className="button danger" onClick={() => void store.cancel()}>
-              {store.run?.status === "cancelling" ? "Stop now" : "Stop"}
+              <Icon name="stop" />
+              {store.run?.status === "cancelling" ? msg.editor.stopNow : msg.editor.stop}
             </button>
           ) : !canRun ? (
-            <span className="hint" title="This server keeps and edits workflows. It does not run them.">
-              Running is off
+            <span className="hint" title={msg.editor.thisServerKeepsAnd}>
+              {msg.editor.runningIsOff}
             </span>
           ) : (
             <button
               className="button primary"
-              disabled={!nodes?.length || store.starting}
-              title={isInference ? "Answers the sample of the Request (Ctrl+Enter)" : "Runs everything that is new or has changed (Ctrl+Enter)"}
+              disabled={!nodes?.length || store.starting || store.saveState === "failed"}
+              aria-disabled={store.invalid || undefined}
+              title={isInference ? msg.editor.answersTheSampleOf : msg.editor.runsEverythingThatIs}
               onClick={runNow}
             >
-              {store.starting && store.place === "there" ? "Sending…" : isInference ? "Try" : "Run"}
+              <Icon name="play" />
+              {store.starting && store.place === "there" ? msg.editor.sending : isInference ? msg.editor.tryText : msg.editor.run}
             </button>
           )}
         </div>
       </header>
-      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : page === "monitoring" ? <MonitoringPage key={pid} id={pid} /> : <EndpointPage key={pid} id={pid} name={project.name} store={store} />) : <div className={`work${showPalette ? " with-palette" : ""}${node || group.length ? " with-inspector" : ""}`}>
+      {onPage ? (page === "examples" ? <ExamplesPage key={pid} id={pid} store={store} /> : page === "monitoring" ? <MonitoringPage key={pid} id={pid} /> : <EndpointPage key={pid} id={pid} name={project.name} store={store} />) : <div className={`work${showPalette ? " with-palette" : ""}${inspecting ? " with-inspector" : ""}`}>
         {showPalette && (
-          <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => void addNode(item)} />
+          <Palette pid={pid} wid={wid} kind={project.kind} components={catalog} onAdd={(item) => {
+            if (window.innerWidth <= 900) setShowPalette(false);
+            void addNode(item);
+          }} />
         )}
         <main className="stage">
+          {!!nodes?.length && !isInference && <ConnectHint connected={nodes.some((n) => Object.keys(n.in_ports ?? {}).length > 0)} />}
           <button
             className="palette-toggle"
             aria-expanded={showPalette}
-            aria-label={showPalette ? "Hide nodes" : "Show nodes"}
-            title={showPalette ? "Hide nodes" : "Show nodes"}
-            onClick={() => setShowPalette(!showPalette)}
+            aria-label={showPalette ? msg.editor.hideNodes : msg.editor.addNode}
+            title={showPalette ? msg.editor.hideNodes : msg.editor.addNode}
+            onClick={() => showPalette ? setShowPalette(false) : openPalette("nodes")}
           >
-            {/* Points the way the panel will go. */}
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d={showPalette ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
-            </svg>
+            {showPalette ? (
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+            ) : (
+              <><Icon name="plus" /><span className="add-label">{msg.editor.addNode}</span></>
+            )}
           </button>
           {store.error ? (
             <p className="notice">{errorText(store.error)}</p>
@@ -394,37 +429,48 @@ function Bench(props: {
               store={store}
               components={components}
               alerting={!!problemRun}
+              reveal={reveal}
               onSelect={choose}
               onDropNew={(item, at) => void addNode(item, at)}
             />
           ) : (
-            <p className="notice">Opening…</p>
+            <p className="notice">{msg.editor.opening}</p>
           )}
           {nodes?.some((n) => components.get(n.node_name)?.category_name === "networks") && (
             <TorchNotice onSettings={() => setShowSettings(true)} />
           )}
           {showSettings && <SettingsDialog first="compute" onClose={() => setShowSettings(false)} />}
+          {!inspecting && nodes && needsFirstNode(project.kind, nodes) && (
+            <div className="first-node">
+              <p>{isInference
+                ? msg.editor.connectRequestAndA
+                : msg.editor.addANodeBetween}</p>
+              <button className="button primary" onClick={() => openPalette(isInference ? "trained" : "nodes")}>
+                {isInference ? msg.editor.chooseTrainedModel : msg.editor.addFirstNode}
+              </button>
+            </div>
+          )}
           {nodes?.length === 0 && isInference && (
             <div className="empty-canvas">
-              <h2>Start with a request</h2>
-              <p>It says what a program sends. Connect it to what was trained, and the result to a Response.</p>
+              <h2>{msg.editor.startWithARequest}</h2>
+              <p>{msg.editor.itSaysWhatA}</p>
               <button
                 className="button primary"
                 onClick={() => void addNode({ kind: "component", name: "inference_request" })}
               >
-                Add a request
+                {msg.editor.addARequest}
               </button>
             </div>
           )}
           {nodes?.length === 0 && !isInference && (
             <div className="empty-canvas">
-              <h2>Start with data</h2>
-              <p>Add a data loader, then connect it to the nodes that should use it.</p>
+              <h2>{msg.editor.startWithData}</h2>
+              <p>{msg.editor.addADataLoader}</p>
               <button
                 className="button primary"
                 onClick={() => void addNode({ kind: "component", name: "data_loader" })}
               >
-                Add a data loader
+                {msg.editor.addADataLoader2}
               </button>
             </div>
           )}
@@ -438,25 +484,64 @@ function Bench(props: {
             />
           )}
         </main>
-        {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
-        {node && isSubflowCard(node) && (
-          <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
-        )}
-        {node && !isSubflowCard(node) && (
-          <Inspector
-            key={node.id}
-            node={node}
-            component={componentOf(components, node)}
-            store={store}
-            onDuplicate={() => void duplicate(node)}
-            canSave={!isInference}
-            inferenceName={project.kind === "project" ? project.name : undefined}
-          />
+        {inspecting && (
+          <div className="inspector-panel">
+            <button className="icon-button close-inspector" aria-label={msg.editor.closeInspector} title={msg.editor.closeInspector} onClick={closeInspector}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" /></svg>
+            </button>
+            {group.length > 0 && <SelectionInspector nodes={group} store={store} inSubflow={project.kind !== "project"} onShow={showNode} />}
+            {node && isSubflowCard(node) && (
+              <SubflowInspector key={node.id} node={node} store={store} components={components} onDuplicate={() => void duplicate(node)} />
+            )}
+            {node && !isSubflowCard(node) && (
+              <Inspector
+                key={node.id}
+                node={node}
+                component={componentOf(components, node)}
+                store={store}
+                onDuplicate={() => void duplicate(node)}
+                canSave={!isInference}
+                inferenceName={project.kind === "project" ? project.name : undefined}
+              />
+            )}
+          </div>
         )}
       </div>}
       <SendFiles store={store} />
+      {recovering && <RecoverChanges store={store} onClose={() => setRecovering(false)} />}
       {showHistory && <History store={store} subflow={isSubflow ? project : undefined} inference={isInference && !hasEndpoint} onClose={() => setShowHistory(false)} onShowNode={showNode} />}
     </div>
+  );
+}
+
+export function needsFirstNode(kind: Project["kind"], nodes: ApiNode[]) {
+  if (kind === "project" || !nodes.length) return false;
+  return nodes.every(kind === "inference" ? isInferenceEnd : isSubflowPort) &&
+    nodes.every((n) => !Object.keys(n.in_ports ?? {}).length);
+}
+
+export function runShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return false;
+  return !document.querySelector("dialog[open], [role=dialog]") &&
+    !(event.target as Element | null)?.closest?.("textarea, input, select, [contenteditable], [role=textbox]");
+}
+
+function RecoverChanges({ store, onClose }: { store: WorkflowStore; onClose: () => void }) {
+  const [reload, setReload] = useState(false);
+  return (
+    <FormDialog
+      title={msg.editor.changesNotSaved}
+      submit={reload ? msg.editor.reload : msg.editor.retry}
+      danger={reload}
+      onClose={onClose}
+      onSubmit={reload ? store.discard : store.retry}
+    >
+      <p role="alert">{store.saveError}</p>
+      <label className="field check">
+        <input type="checkbox" checked={reload} onChange={(e) => setReload(e.target.checked)} />
+        {msg.editor.discardUnsavedChangesAnd}
+      </label>
+    </FormDialog>
   );
 }
 
@@ -475,28 +560,28 @@ function freePlace(flow: ReturnType<typeof useReactFlow>, nodes: ApiNode[]) {
   return place;
 }
 
-function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
+export function RunState({ store: { run, nodes } }: { store: WorkflowStore }) {
   if (!run) return null;
-  const names = run.steps
-    .filter((s) => s.status === "pending" || s.status === "running")
+  const current = run.steps.filter((s) => s.status === "running");
+  const names = current
     .flatMap((s) => nodes?.find((n) => n.id === s.node_id) ?? [])
     .map((n) => placeTitle(nodes ?? [], n));
   const failed = run.steps.filter((s) => s.status === "failed").length;
   let text = RUN_WORDS[run.status];
   const active = isActive(run.status);
-  const over = run.steps.length - names.length;
-  if (run.status === "running" && names.length) text = `Running ${names.join(", ")}`;
+  const over = run.steps.filter((s) => s.status !== "pending" && s.status !== "running").length;
+  if (run.status === "running" && names.length) text = msg.editor.running(names.join(", "));
   if (run.status === "completed_with_errors" && failed) {
-    text = `${failed} ${failed === 1 ? "node" : "nodes"} failed`;
+    text = msg.editor.failed(failed, failed === 1 ? "node" : "nodes");
   }
   return (
     <>
-      <span className={`run-word ${run.status}`} role="status" title={run.error ?? undefined}>
+      <span className={`run-word ${run.status}`} role="status" title={run.error ?? text}>
         {text}
       </span>
       {active && run.started_at && (
         <span className="run-time">
-          {!!run.to_run && `${over} of ${run.to_run} · `}
+          {!!run.to_run && msg.editor.of(over, run.to_run)}
           <Elapsed since={run.started_at} ahead={run.ahead} />
         </span>
       )}

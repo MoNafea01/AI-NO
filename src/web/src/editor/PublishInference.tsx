@@ -1,3 +1,5 @@
+import { msg } from "../i18n";
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type InferencePublished } from "../api";
@@ -13,13 +15,21 @@ export function PublishInference({ id, store }: { id: string; store: WorkflowSto
   const [first, setFirst] = useState<InferencePublished>();
   return (
     <>
-      <button className="button" disabled={store.running} onClick={() => setOpen(true)}>
-        Publish
+      <button
+        className="button"
+        disabled={store.running || store.starting || store.saveState === "failed"}
+        aria-disabled={store.invalid || undefined}
+        onClick={async () => {
+          if (await store.ready()) setOpen(true);
+        }}
+      >
+        <Icon name="publish" />
+        {msg.publishInference.publish}
       </button>
       {open && <PublishDialog id={id} store={store} onFirst={setFirst} onClose={() => setOpen(false)} />}
       {first?.key && (
         <KeyDialog
-          title={`Published version ${first.number}`}
+          title={msg.publishInference.publishedVersion(first.number)}
           endpoint={first.endpoint ?? undefined}
           secret={first.key}
           onClose={() => setFirst(undefined)}
@@ -47,10 +57,7 @@ function PublishDialog({
   // Asked again each time it opens: the answer is about what is drawn now.
   const { data, error } = useQuery({
     queryKey: ["inference-check", id],
-    queryFn: async () => {
-      await store.settled();
-      return api.checkInference(id);
-    },
+    queryFn: () => api.checkInference(id),
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -60,11 +67,12 @@ function PublishDialog({
 
   return (
     <FormDialog
-      title={data ? (data.changed ? `Publish version ${data.next_version}` : "The latest version is up to date") : "Publish"}
-      submit={warnings.length ? "Publish anyway" : "Publish"}
-      blocked={!ready}
+      title={data ? (data.changed ? msg.publishInference.publishVersion(data.next_version) : msg.publishInference.theLatestVersionIs) : msg.publishInference.publish}
+      submit={warnings.length ? msg.publishInference.publishAnyway : msg.publishInference.publish}
+      blocked={!ready || store.running || store.invalid || store.saveState !== "saved"}
       onClose={onClose}
       onSubmit={async ({ note = "" }) => {
+        if (!ready || store.running || !(await store.ready())) throw new Error(msg.publishInference.checkYourChangesBefore);
         const made = await api.publishInference(id, note, warnings.length > 0);
         void queryClient.invalidateQueries({ queryKey: ["inference"] });
         void queryClient.invalidateQueries({ queryKey: ["inference-versions", id] });
@@ -72,7 +80,7 @@ function PublishDialog({
         void queryClient.invalidateQueries({ queryKey: ["endpoint", id] });
         void queryClient.invalidateQueries({ queryKey: ["tried", id] });
         if (made.key) onFirst(made);
-        else toast(`Published version ${made.number}`);
+        else toast(msg.publishInference.publishedVersion(made.number));
       }}
     >
       {error && (
@@ -80,17 +88,17 @@ function PublishDialog({
           {errorText(error)}
         </p>
       )}
-      {!data && !error && <p className="hint">Trying the flow…</p>}
-      {data && !data.changed && <p>Nothing has changed since it was published.</p>}
+      {!data && !error && <p className="hint">{msg.publishInference.tryingTheFlow}</p>}
+      {data && !data.changed && <p>{msg.publishInference.nothingHasChangedSince}</p>}
       {!!data?.problems.length && (
         <div role="alert">
-          <p>Put this right first:</p>
+          <p>{msg.publishInference.putThisRightFirst}</p>
           <List of={data.problems} />
         </div>
       )}
       {warnings.length > 0 && (
         <div className="todo-text" role="alert">
-          <p>The answers may be wrong:</p>
+          <p>{msg.publishInference.theAnswersMayBe}</p>
           <List of={warnings} />
         </div>
       )}
@@ -98,11 +106,10 @@ function PublishDialog({
       {ready && (
         <>
           <p>
-            A version never changes and has its own copy of what was trained. You can go on editing the flow and publish
-            the next one when it's ready.
+            {msg.publishInference.aVersionNeverChanges}
           </p>
           <label className="field">
-            What changed <small>Optional</small>
+            {msg.publishInference.whatChanged} <small>{msg.publishInference.optional}</small>
             {/* With a warning the dialog stays at the top, so that it is read first. */}
             <textarea name="note" dir="auto" rows={2} maxLength={2000} autoFocus={!warnings.length} />
           </label>

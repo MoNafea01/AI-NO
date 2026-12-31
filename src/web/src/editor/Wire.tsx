@@ -1,6 +1,7 @@
+import { msg, useT } from "../i18n";
 import {
   BaseEdge, type Edge, EdgeLabelRenderer, type EdgeProps, getBezierPath, getSmoothStepPath, Position,
-  useEdgesStore, useNodesStore,
+  useEdgesStore, useNodesStore, useViewportStore,
 } from "@xyflow/react";
 import { useContext } from "react";
 import { useAppearance } from "../appearance";
@@ -55,17 +56,20 @@ function metroPath(props: EdgeProps<WireEdge>): ReturnType<typeof tracePath> {
   return [slanted([[props.sourceX, props.sourceY], ...corners, [props.targetX, props.targetY]]), ...label];
 }
 
-const PATHS = { bench: getBezierPath, circuit: tracePath, metro: metroPath };
+const PATHS = { bench: getBezierPath, circuit: tracePath, metro: metroPath, atelier: getBezierPath };
 
 /** A cable, coloured by what it carries and labelled with what went through it. */
 export function Wire(props: EdgeProps<WireEdge>) {
+  useT(); // React Flow keeps what did not change, and the words did
   const { theme } = useAppearance();
   const { lit, show } = useContext(MarkerActions);
   // With several things selected the button would be on every cable between them.
   const onlyCable = useEdgesStore((s) => !!props.selected && s.edges.filter((e) => e.selected).length === 1);
   const alone = !useNodesStore((s) => s.nodes.some((n) => n.selected)) && onlyCable;
+  const zoom = useViewportStore((s) => s.transform[2]);
   const [path, x, y] = PATHS[theme](props);
   const { carries = "data", reading, flowing, old, marker } = props.data ?? {};
+  const scale = Math.max(1, 1 / zoom);
   const state = `${flowing ? " flowing" : ""}${old ? " old" : ""}${props.selected ? " selected" : ""}`;
   // A cable at work is always drawn, so that a long step is seen to move.
   const drawn = !marker || flowing || props.selected || lit.includes(props.id);
@@ -79,11 +83,16 @@ export function Wire(props: EdgeProps<WireEdge>) {
           interactionWidth={marker ? 0 : 18}
         />
       )}
+      {drawn && reading && zoom < 0.95 && !alone && (
+        <text className="wire-focus" textAnchor="middle" transform={`translate(${x} ${y}) scale(${scale})`}>
+          {reading}
+        </text>
+      )}
       <EdgeLabelRenderer>
-        {drawn && reading && (
+        {drawn && reading && (zoom >= 0.95 || alone) && (
           <span
             className={`wire-reading ${carries}${old ? " old" : ""}`}
-            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
+            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${scale})` }}
           >
             {reading}
           </span>
@@ -92,11 +101,11 @@ export function Wire(props: EdgeProps<WireEdge>) {
           <button
             type="button"
             className="wire-action nodrag nopan"
-            style={{ transform: `translate(-50%, 14px) translate(${x}px, ${y}px)` }}
-            title="Hide this cable, and put its name at both ends"
+            style={{ transformOrigin: "top center", transform: `translate(-50%, ${14 * scale}px) translate(${x}px, ${y}px) scale(${scale})` }}
+            title={msg.wire.hideThisCableAnd}
             onClick={() => show(props.id, true)}
           >
-            Show as markers
+            {msg.wire.showAsMarkers}
           </button>
         )}
         {marker && marker.group[0] === props.id && (

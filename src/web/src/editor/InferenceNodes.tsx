@@ -1,5 +1,7 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import "./endpoint-layout.css";
 import { type Api, type ApiNode, type Trained } from "../api";
 import { useApi } from "../where";
 import { carries, type Cell, type Column, imageOf, isFullPath, NEW_IMAGE, newColumns, nodeTitle, parseCell, requestOf } from "../graph";
@@ -12,16 +14,16 @@ import type { WorkflowStore } from "./useWorkflow";
 // Something may have been saved in another flow since the last look.
 export const trainedQuery = (api: Api, flow: string) => ({ queryKey: ["trained", flow], queryFn: () => api.trained(flow), staleTime: 0 });
 
-const KINDS: [Trained["port_type"], string][] = [
-  ["fitted_model", "Models"],
-  ["fitted_preprocessor", "Preprocessors"],
+const KINDS = (): [Trained["port_type"], string][] => [
+  ["fitted_model", msg.inferenceNodes.models],
+  ["fitted_preprocessor", msg.inferenceNodes.preprocessors],
 ];
 
 /** Those of this flow first, as they are the ones that are mixed up. */
 const groupsOf = (all: Trained[]) =>
   [true, false].flatMap((here) =>
-    KINDS.map(([type, title]) => ({
-      title: `${title} ${here ? "of this flow" : "saved elsewhere"}`,
+    KINDS().map(([type, title]) => ({
+      title: `${title} ${here ? msg.inferenceNodes.ofThisFlow : msg.inferenceNodes.savedElsewhere}`,
       items: all.filter((t) => t.here === here && t.port_type === type),
     })),
   ).filter((group) => group.items.length);
@@ -29,8 +31,7 @@ const groupsOf = (all: Trained[]) =>
 function NothingTrained() {
   return (
     <p className="hint">
-      Nothing trained is saved yet. In a project, run the workflow, select the node that fitted the model or the
-      preprocessor, and choose Save result.
+      {msg.inferenceNodes.nothingTrainedIsSaved}
     </p>
   );
 }
@@ -64,9 +65,9 @@ export function TrainedTab(props: { pid: string; onAdd: (item: NewNode) => void;
                   <span dir="auto">{t.name}</span> <small className="which" dir="auto">{whichText(t, versions)}</small>
                 </button>
                 <Menu
-                  label={`Actions for ${t.name}`}
+                  label={msg.inferenceNodes.actionsFor(t.name)}
                   items={[
-                    { label: isFullPath(t.path ?? "") ? "Remove from list" : "Delete", danger: true, run: () => onRemove(item) },
+                    { label: isFullPath(t.path ?? "") ? msg.inferenceNodes.removeFromList : msg.inferenceNodes.deleteText, icon: "trash", danger: true, run: () => onRemove(item) },
                   ]}
                 />
               </div>
@@ -95,7 +96,7 @@ export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowS
     try {
       const id = next.id ?? (await api.takeTrained(store.pid, next.versions[0]!, next.node!)).id;
       // The card is called after what it holds, unless the user gave it a name.
-      const named = node.gui_meta?.displayed_name && ![chosen?.name, "Trained"].includes(nodeTitle(node));
+      const named = node.gui_meta?.displayed_name && ![chosen?.name, msg.inferenceNodes.trained].includes(nodeTitle(node));
       // One from elsewhere does not come from the training that the flow was made from.
       const { source, ...params } = node.params ?? {};
       store.patch(node.id, {
@@ -110,14 +111,14 @@ export function TrainedPicker({ node, store }: { node: ApiNode; store: WorkflowS
 
   return (
     <fieldset className="params" disabled={store.locked.has(node.id)}>
-      <Section title="What was trained">
+      <Section title={msg.inferenceNodes.whatWasTrained}>
         <label className="field">
-          Saved result
+          {msg.inferenceNodes.savedResult}
           <select value={value} onChange={(e) => void choose(e.target.value)}>
             <option value="" disabled>
-              Choose…
+              {msg.inferenceNodes.choose}
             </option>
-            {value && data && !chosen && <option value={value}>Deleted</option>}
+            {value && data && !chosen && <option value={value}>{msg.inferenceNodes.deleted}</option>}
             {/* A model cannot take the place of a preprocessor. */}
             {groupsOf((data ?? []).filter((t) => !chosen || t.port_type === chosen.port_type)).map(({ title, items }) => (
               <optgroup key={title} label={title}>
@@ -148,21 +149,32 @@ type SaveRequest = (columns: Column[], sample: Cell[]) => void;
 export function RequestTakes({ node, store }: { node: ApiNode; store: WorkflowStore }) {
   const { columns, sample } = requestOf(node.params);
   const image = imageOf(columns);
+  const drafts = useRef<{ rows?: [Column[], Cell[]]; image?: [Column[], Cell[]] }>({});
+  const kind = useRef<"image" | "rows">(image ? "image" : "rows");
+  const generation = useRef(0);
   const save: SaveRequest = (columns, sample) => store.patch(node.id, { params: { ...node.params, columns, sample } });
+  function switchTo(next: "rows" | "image") {
+    generation.current++;
+    drafts.current[kind.current] = [columns, sample];
+    kind.current = next;
+    const draft = drafts.current[next] ?? (next === "image" ? [[NEW_IMAGE], [null]] : [[], []]);
+    save(...draft);
+  }
+  const imageGeneration = generation.current;
   return (
-    <fieldset className="params" disabled={store.locked.has(node.id)}>
-      <div className="segments" role="radiogroup" aria-label="What a program sends">
+    <fieldset className="params inference-request" disabled={store.locked.has(node.id)}>
+      <div className="segments" role="radiogroup" aria-label={msg.inferenceNodes.whatAProgramSends}>
         <label>
-          <input type="radio" name="takes" checked={!image} onChange={() => save([], [])} />
-          Table rows
+          <input type="radio" name="takes" checked={!image} onChange={() => switchTo("rows")} />
+          {msg.inferenceNodes.tableRows}
         </label>
         <label>
-          <input type="radio" name="takes" checked={!!image} onChange={() => save([NEW_IMAGE], [null])} />
-          An image
+          <input type="radio" name="takes" checked={!!image} onChange={() => switchTo("image")} />
+          {msg.inferenceNodes.anImage}
         </label>
       </div>
       {image ? (
-        <RequestImage flow={store.pid} column={image} sample={sample[0] ?? null} save={save} />
+        <RequestImage flow={store.pid} column={image} sample={sample[0] ?? null} save={(columns, sample) => { if (kind.current === "image" && generation.current === imageGeneration) save(columns, sample); }} />
       ) : (
         <RequestColumns columns={columns} sample={sample} save={save} />
       )}
@@ -210,23 +222,23 @@ function RequestImage(props: { flow: string; column: Column; sample: Cell; save:
   );
 
   return (
-    <Section title="Image" note={`${width} × ${height}`}>
+    <Section title={msg.inferenceNodes.image} note={`${width} × ${height}`}>
       <p className="hint">
-        A program can send any size. It is resized to this one, which must be the size that the model was trained with.
+        {msg.inferenceNodes.aProgramCanSend}
       </p>
       <div className="image-shape">
-        {side("Width", width, (w) => reshape([height, w, channels]))}
-        {side("Height", height, (h) => reshape([h, width, channels]))}
+        {side(msg.inferenceNodes.width, width, (w) => reshape([height, w, channels]))}
+        {side(msg.inferenceNodes.height, height, (h) => reshape([h, width, channels]))}
         <label className="field">
-          Colours
+          {msg.inferenceNodes.colours}
           <select value={channels} onChange={(e) => reshape([height, width, Number(e.target.value)])}>
-            <option value={3}>Colour</option>
-            <option value={1}>Grey</option>
+            <option value={3}>{msg.inferenceNodes.colour}</option>
+            <option value={1}>{msg.inferenceNodes.grey}</option>
           </select>
         </label>
       </div>
       <label className="field">
-        Sample
+        {msg.inferenceNodes.sample}
         <ImagePreview src={typeof sample === "string" ? `data:image/jpeg;base64,${sample}` : ""} />
         <input
           type="file"
@@ -237,7 +249,7 @@ function RequestImage(props: { flow: string; column: Column; sample: Cell; save:
             e.target.value = "";
           }}
         />
-        <small>To try the flow with. A small copy of it is kept.</small>
+        <small>{msg.inferenceNodes.toTryTheFlow}</small>
       </label>
       {error && (
         <p className="error" role="alert">
@@ -250,7 +262,7 @@ function RequestImage(props: { flow: string; column: Column; sample: Cell; save:
 
 export const IMAGE_FILES = ".jpg,.jpeg,.png,.bmp,.gif,.webp";
 
-export const ImagePreview = ({ src }: { src: string }) => src && <img className="image-preview" src={src} alt="Chosen image" />;
+export const ImagePreview = ({ src }: { src: string }) => src && <img className="image-preview" src={src} alt={msg.inferenceNodes.chosenImage} />;
 
 /** The columns that a program sends, each with a value to try the flow with. */
 function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: Cell[]; save: SaveRequest }) {
@@ -266,16 +278,17 @@ function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: 
   }
 
   return (
-    <Section title="Columns" note={String(columns.length)}>
-      <p className="hint">The same columns, in the same order, as the data that the model was trained with.</p>
+    <Section title={msg.inferenceNodes.columns} note={String(columns.length)}>
+      <p className="hint">{msg.inferenceNodes.theSameColumnsIn}</p>
       {columns.length > 0 && (
         <div className="request-columns">
-          <span>Name</span>
-          <span>Type</span>
-          <span>Sample</span>
+          <span>{msg.inferenceNodes.name}</span>
+          <span>{msg.inferenceNodes.type}</span>
+          <span>{msg.inferenceNodes.sample}</span>
           {columns.map((column, i) => (
             <ColumnRow
               key={column.name}
+              index={i}
               column={column}
               cell={sample[i]!}
               taken={columns.filter((c) => c !== column).map((c) => c.name)}
@@ -293,12 +306,12 @@ function RequestColumns({ columns, sample, save }: { columns: Column[]; sample: 
         }}
       >
         <label className="field">
-          Add columns
-          <input dir="auto" value={adding} placeholder="age, city, income" onChange={(e) => setAdding(e.target.value)} />
-          <small>Several names can be separated by commas, such as the first line of a CSV file.</small>
+          {msg.inferenceNodes.addColumns}
+          <input dir="auto" value={adding} placeholder={msg.inferenceNodes.ageCityIncome} onChange={(e) => setAdding(e.target.value)} />
+          <small>{msg.inferenceNodes.severalNamesCanBe}</small>
         </label>
         <button className="button" disabled={!fresh.length}>
-          {fresh.length > 1 ? `Add ${fresh.length} columns` : "Add"}
+          {fresh.length > 1 ? msg.inferenceNodes.addColumns2(fresh.length) : msg.inferenceNodes.add}
         </button>
       </form>
     </Section>
@@ -329,10 +342,9 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
 
   return (
     <fieldset className="params" disabled={store.locked.has(node.id)}>
-      <Section title="Names of the classes" note={classes.length ? String(classes.length) : undefined}>
+      <Section title={msg.inferenceNodes.namesOfTheClasses} note={classes.length ? String(classes.length) : undefined}>
         <p className="hint">
-          A model that classifies answers with a number, such as 0. The endpoint also sends the name of that class. The names come
-          from the training data if it has them, and you can change them. Publish to use them.
+          {msg.inferenceNodes.aModelThatClassifies}
         </p>
         {classes.length > 0 && (
           <div className="class-names">
@@ -342,7 +354,7 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
                 <input
                   key={names[c]}
                   dir="auto"
-                  placeholder="No name"
+                  placeholder={msg.inferenceNodes.noName}
                   maxLength={100}
                   defaultValue={names[c]}
                   onBlur={(e) => {
@@ -356,7 +368,7 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
           </div>
         )}
         <button type="button" className="button" disabled={busy} onClick={() => void find()}>
-          {busy ? "Opening the model…" : classes.length ? "Find the classes again" : "Find the classes"}
+          {busy ? msg.inferenceNodes.openingTheModel : classes.length ? msg.inferenceNodes.findTheClassesAgain : msg.inferenceNodes.findTheClasses}
         </button>
         {error && (
           <p className="error" role="alert">
@@ -368,7 +380,14 @@ export function ClassNames({ node, store }: { node: ApiNode; store: WorkflowStor
   );
 }
 
+export function columnNameError(name: string, taken: string[]): string {
+  if (!name.trim()) return msg.inferenceNodes.enterAColumnName;
+  if (taken.includes(name.trim())) return msg.inferenceNodes.thisColumnNameIs;
+  return "";
+}
+
 function ColumnRow(props: {
+  index: number;
   column: Column;
   cell: Cell;
   taken: string[];
@@ -377,24 +396,27 @@ function ColumnRow(props: {
 }) {
   const { column, cell } = props;
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
   const shown = cell === null ? "" : String(cell);
   return (
     <>
       <input
         key={`name ${column.name}`}
-        aria-label="Column name"
+        aria-label={msg.inferenceNodes.nameOfColumn(props.index + 1)}
+        aria-invalid={!!nameError}
         title={column.name}
         dir="auto"
         defaultValue={column.name}
         onBlur={(e) => {
           const name = e.target.value.trim();
-          if (name && name !== column.name && !props.taken.includes(name)) props.onChange({ ...column, name }, cell);
-          else e.target.value = column.name;
+          const problem = columnNameError(name, props.taken);
+          setNameError(problem);
+          if (!problem && name !== column.name) props.onChange({ ...column, name }, cell);
         }}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
       <select
-        aria-label={`Type of ${column.name}`}
+        aria-label={msg.inferenceNodes.typeOf(column.name)}
         value={column.type}
         onChange={(e) => {
           const type = e.target.value as Column["type"];
@@ -404,16 +426,16 @@ function ColumnRow(props: {
           props.onChange({ ...column, type }, type === "number" ? number : shown || null);
         }}
       >
-        <option value="number">Number</option>
-        <option value="text">Text</option>
+        <option value="number">{msg.inferenceNodes.number}</option>
+        <option value="text">{msg.inferenceNodes.text}</option>
       </select>
       <input
         key={`sample ${column.type} ${shown}`}
-        aria-label={`Sample of ${column.name}`}
+        aria-label={msg.inferenceNodes.sampleOf(column.name)}
         aria-invalid={!!error}
         dir="auto"
         inputMode={column.type === "number" ? "decimal" : undefined}
-        placeholder="Missing"
+        placeholder={msg.inferenceNodes.missing}
         defaultValue={shown}
         onBlur={(e) => {
           try {
@@ -426,12 +448,12 @@ function ColumnRow(props: {
         }}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
-      <button type="button" className="icon-button" aria-label={`Remove ${column.name}`} title="Remove" onClick={props.onRemove}>
+      <button type="button" className="icon-button" aria-label={msg.inferenceNodes.remove(column.name)} title={msg.inferenceNodes.remove2} onClick={props.onRemove}>
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>
       </button>
-      {error && <small className="error">{error}</small>}
+      {(nameError || error) && <small className="error" role="alert">{nameError || error}</small>}
     </>
   );
 }

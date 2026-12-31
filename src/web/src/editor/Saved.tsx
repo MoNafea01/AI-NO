@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type Api, ApiError, type Level, type Place, type Saved } from "../api";
@@ -7,9 +8,9 @@ import { errorText, FormDialog, Menu, saveBlob, timeAgo, useToast } from "../ui"
 import { dragged, type NewNode } from "./dnd";
 
 export const LEVELS: Record<Level, string> = {
-  workflow: "This workflow",
-  project: "This project",
-  user: "All projects",
+  get workflow() { return msg.saved.thisWorkflow; },
+  get project() { return msg.saved.thisProject; },
+  get user() { return msg.saved.allProjects; },
 };
 const ORDER = Object.keys(LEVELS) as Level[];
 
@@ -31,7 +32,7 @@ export function LevelField(props: {
   const { onChange } = props;
   return (
     <label className="field">
-      {props.label ?? "Use it in"}
+      {props.label ?? msg.saved.useItIn}
       <select
         name={props.name ?? "level"}
         defaultValue={props.initial}
@@ -51,7 +52,7 @@ export function LevelField(props: {
 export function NameField({ value, onChange }: { value: string; onChange?: (name: string) => void }) {
   return (
     <label className="field">
-      Name
+      {msg.saved.name}
       <input
         name="name"
         dir="auto"
@@ -102,7 +103,7 @@ export function SavedTab(props: {
       {published.length > 0 && (
         <details open>
           <summary>
-            Subflows <small>{published.length}</small>
+            {msg.saved.subflows} <small>{published.length}</small>
           </summary>
           {published.map((f) => {
             const item: NewNode = { kind: "subflow", id: f.id, name: f.name };
@@ -114,9 +115,9 @@ export function SavedTab(props: {
                   onClick={() => onAdd(item)}
                   {...dragged(item)}
                 >
-                  <span dir="auto">{f.name}</span> <small>version {f.version!.number}</small>
+                  <span dir="auto">{f.name}</span> <small>{msg.saved.version(f.version!.number)}</small>
                 </button>
-                <Menu label={`Actions for ${f.name}`} items={[{ label: "Delete", danger: true, run: () => onRemove(item) }]} />
+                <Menu label={msg.saved.actionsFor(f.name)} items={[{ label: msg.saved.deleteText, icon: "trash", danger: true, run: () => onRemove(item) }]} />
               </div>
             );
           })}
@@ -124,14 +125,12 @@ export function SavedTab(props: {
       )}
       {!props.isSubflow && (
         <p className="hint">
-          To make a subflow from nodes of this workflow, press Select nodes at the
-          bottom right of the canvas, drag around them, then choose Save as subflow.
+          {msg.saved.toMakeASubflow}
         </p>
       )}
       {saved.data?.length === 0 && !published.length && (
         <p className="hint">
-          Nothing saved yet. Connect a Saver, or run a node, select it and choose “Save result”. You can then
-          use the result again without running the node.
+          {msg.saved.nothingSavedYetConnect}
         </p>
       )}
       {ORDER.map((level) => {
@@ -155,16 +154,17 @@ export function SavedTab(props: {
                   >
                     <span dir="auto">{s.name}</span> <small>{timeAgo(s.saved_at)}</small>
                     {s.outputs && <small className="updates">{s.outputs.map((p) => portLabel(p.name)).join(", ")}</small>}
-                    {s.updates && <small className="updates">Updates on every run</small>}
+                    {s.updates && <small className="updates">{msg.saved.updatesOnEveryRun}</small>}
                   </button>
                   <Menu
-                    label={`Actions for ${s.name}`}
+                    label={msg.saved.actionsFor(s.name)}
                     items={[
-                      { label: "Move to…", run: () => setDialog({ kind: "move", item: s }) },
-                      { label: "Make a copy…", run: () => setDialog({ kind: "copy", item: s }) },
-                      { label: `Download .${s.format}`, run: () => void download(s) },
+                      { label: msg.saved.moveTo, icon: "projects", run: () => setDialog({ kind: "move", item: s }) },
+                      { label: msg.saved.makeACopy, icon: "copy", run: () => setDialog({ kind: "copy", item: s }) },
+                      { label: msg.saved.download(s.format), icon: "download", run: () => void download(s) },
                       {
-                        label: outside ? "Remove from list" : "Delete",
+                        label: outside ? msg.saved.removeFromList : msg.saved.deleteText,
+                        icon: "trash",
                         danger: true,
                         run: () => onRemove(item),
                       },
@@ -203,8 +203,8 @@ function PlaceDialog(props: {
   const copying = props.copying || refused;
   return (
     <FormDialog
-      title={copying ? `Copy ${item.name}` : `Move ${item.name}`}
-      submit={copying ? "Make a copy" : "Move"}
+      title={copying ? msg.saved.copy(item.name) : msg.saved.move(item.name)}
+      submit={copying ? msg.saved.makeACopy2 : msg.saved.move2}
       onClose={props.onClose}
       onSubmit={async ({ level, name = "" }) => {
         const place = { ...here, level: level as Level };
@@ -217,7 +217,7 @@ function PlaceDialog(props: {
         await props.onDone();
       }}
     >
-      {refused && <p>Make a copy there instead. The original stays where it is.</p>}
+      {refused && <p>{msg.saved.makeACopyThere}</p>}
       {copying && <NameField value={`${item.name} copy`} />}
       <LevelField
         levels={props.copying ? ORDER : ORDER.filter((l) => l !== item.level)}
@@ -247,26 +247,25 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
     <>
       <label className="field check">
         <input type="checkbox" checked={deleting} onChange={(e) => setDeleting(e.target.checked)} />
-        Also delete {items.length === 1 ? "its saved result" : `its ${items.length} saved results`}
+        {msg.saved.alsoDelete} {items.length === 1 ? msg.saved.itsSavedResult : msg.saved.itsSavedResults(items.length)}
       </label>
       <p className="hint" dir="auto">
         {items.map((s) => s.name).join(", ")}
       </p>
       {deleting && answering.length > 0 && (
         <p className="hint">
-          Used for inference in <span dir="auto">{[...new Set(answering.map((u) => u.project))].join(", ")}</span>, so what
-          is used there is kept, for all projects.
+          {msg.saved.usedForInferenceIn} <span dir="auto">{[...new Set(answering.map((u) => u.project))].join(", ")}</span>{msg.saved.soWhatIsUsed}
         </p>
       )}
       {deleting && lost.length > 0 && (
         <p className={ofSubflow ? "hint" : "todo-text"}>
-          Also used in <span dir="auto">{placeNames(lost)}</span>,{" "}
+          {msg.saved.alsoUsedIn} <span dir="auto">{placeNames(lost)}</span>,{" "}
           {ofSubflow
-            ? "so what is used there is kept, for all projects."
-            : "which will fail the next time it runs them."}
+            ? msg.saved.soWhatIsUsed2
+            : msg.saved.whichWillFailThe}
         </p>
       )}
-      {!deleting && <LevelField name="keep" label={items.length === 1 ? "Move it to" : "Move them to"} levels={wid ? ["project", "user"] : ["user"]} />}
+      {!deleting && <LevelField name="keep" label={items.length === 1 ? msg.saved.moveItTo : msg.saved.moveThemTo} levels={wid ? ["project", "user"] : ["user"]} />}
     </>
   );
   return {
@@ -278,7 +277,7 @@ export function useSavedFate(pid: string, wid?: string, ofSubflow = false) {
       // Never delete what the user has not been told about.
       const told = new Set(items.map((s) => s.id));
       if (ofHere(now.data ?? []).some((s) => !told.has(s.id))) {
-        throw new Error("There are saved results here too. Choose what happens to them, then delete.");
+        throw new Error(msg.saved.thereAreSavedResults);
       }
       return deleting ? undefined : (values.keep as Level);
     },

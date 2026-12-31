@@ -1,3 +1,5 @@
+import { msg } from "../i18n";
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { type ByAnswer, type Example, type Tried } from "../api";
@@ -29,6 +31,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
   const [adding, setAdding] = useState(false);
   const [taking, setTaking] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [deleting, setDeleting] = useState<Example | null>(null);
   const [more, setMore] = useState(false);
   const [filter, setFilter] = useState<Filter>({});
   const listed = useRef<HTMLElement>(null);
@@ -60,6 +63,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
       changed();
     } catch (e) {
       toast(errorText(e), { tone: "bad" });
+      throw e;
     }
   }
 
@@ -77,21 +81,20 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
       <div>
         <section>
           <div className="section-title">
-            <h2>Examples</h2>
+            <h2>{msg.examples.examples}</h2>
             <div className="section-actions">
               <button className="button" disabled={!store.nodes} onClick={() => setTaking(true)}>
-                Take from training
+                {msg.examples.takeFromTraining}
               </button>
               <button className="button primary" disabled={!store.nodes} onClick={() => setAdding(true)}>
-                Add examples
+                {msg.examples.addExamples}
               </button>
             </div>
           </div>
           <p>
-            {image ? "Images" : "Rows"} whose right answer you know. Each time you publish, AI-NO tries the new version with them
-            and tells you if it does worse than the one in use.
+            {image ? msg.examples.images : msg.examples.rows} {msg.examples.whoseRightAnswerYou}
           </p>
-          <p className="hint">Use examples that the model was not trained on. With those it has seen, it looks better than it is.</p>
+          <p className="hint">{msg.examples.useExamplesThatThe}</p>
           {examples.error && (
             <p className="error" role="alert">
               {errorText(examples.error)}
@@ -99,10 +102,10 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
           )}
           {!!all?.length && (
             <div role="status">
-              {tried.isFetching && <p className="hint">Trying the flow with {all.length} examples…</p>}
+              {tried.isFetching && <p className="hint">{msg.examples.tryingTheFlowWith(all.length)}</p>}
               {!tried.isFetching && tried.error && <p className="error">{errorText(tried.error)}</p>}
-              {answers?.problem && <p className="error">The examples could not be tried. {answers.problem}</p>}
-              {answers?.now && <Scores tried={answers} now="The flow as it is now" />}
+              {answers?.problem && <p className="error">{msg.examples.theExamplesCouldNot(answers.problem)}</p>}
+              {answers?.now && <Scores tried={answers} now={msg.examples.theFlowAsIt} />}
               {answers && offText(answers) && <p>{offText(answers)}</p>}
             </div>
           )}
@@ -111,39 +114,40 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
         {!!all?.length && (
           <section ref={listed}>
             <div className="section-title">
-              <h2>{all.length === 1 ? "1 example" : `${all.length} examples`}</h2>
+              <h2>{all.length === 1 ? msg.examples.n1Example : msg.examples.examples2(all.length)}</h2>
               <button className="button quiet" onClick={() => setClearing(true)}>
-                Delete all
+                <Icon name="trash" />
+                {msg.examples.deleteAll}
               </button>
             </div>
             {groups.length > 0 && (
-              <div className="example-filter" role="group" aria-label="Which examples to show">
+              <div className="example-filter" role="group" aria-label={msg.examples.whichExamplesToShow}>
                 <button className="button quiet" aria-pressed={!filter.wrong && filter.wanted === undefined} onClick={() => show({})}>
-                  All
+                  {msg.examples.all}
                 </button>
                 <button
                   className="button quiet"
                   aria-pressed={!!filter.wrong && filter.wanted === undefined}
                   onClick={() => show({ wrong: true })}
                 >
-                  Wrong
+                  {msg.examples.wrong}
                 </button>
                 {filter.wanted !== undefined && (
                   <span dir="auto">
-                    {filter.said === undefined ? filter.wanted : `${filter.wanted}, answered ${filter.said}`}: {ordered.length}
+                    {filter.said === undefined ? filter.wanted : msg.examples.answered(filter.wanted, filter.said)}: {ordered.length}
                   </span>
                 )}
               </div>
             )}
-            {!ordered.length && <p>{filter.wrong ? "None of them is wrong." : "There are none like this now."}</p>}
+            {!ordered.length && <p>{filter.wrong ? msg.examples.noneOfThemIs : msg.examples.thereAreNoneLike}</p>}
             <ul className={all.some((e) => !e.row) ? "example-list images" : "example-list"}>
               {list.map((e) => (
-                <Row key={e.id} id={id} example={e} tried={answers} onDelete={() => void remove(e)} />
+                <Row key={e.id} id={id} example={e} tried={answers} onDelete={() => setDeleting(e)} />
               ))}
             </ul>
             {!more && ordered.length > SHOWN && (
               <button className="button" onClick={() => setMore(true)}>
-                Show all {ordered.length}
+                {msg.examples.showAll(ordered.length)}
               </button>
             )}
           </section>
@@ -163,8 +167,8 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
       )}
       {taking && (
         <FormDialog
-          title="Take examples from the training?"
-          submit="Take examples"
+          title={msg.examples.takeExamplesFromThe}
+          submit={msg.examples.takeExamples}
           onClose={() => setTaking(false)}
           onSubmit={async () => {
             await store.settled();
@@ -173,19 +177,21 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
           }}
         >
           <p>
-            AI-NO takes the part of the data that the Train Test Splitter kept apart, with its answers. The model of this flow
-            has not seen it.
+            {msg.examples.aiNoTakesThe}
           </p>
           <p className="hint">
-            {image ? "At most 200 images are kept, evenly from the classes." : "At most 1,000 rows are kept."} If you later
-            split the data in another way, delete these and take them again.
+            {image ? msg.examples.atMost200Images : msg.examples.atMost1000} {msg.examples.ifYouLaterSplit}
           </p>
         </FormDialog>
       )}
+      {deleting && <FormDialog title={msg.examples.deleteThisExample} submit={msg.examples.deleteText} danger onClose={() => setDeleting(null)} onSubmit={() => remove(deleting)}>
+        <p>{msg.examples.rightAnswer} <strong dir="auto">{formatValue(deleting.answer)}</strong></p>
+        <p dir="auto">{deleting.row ? Object.entries(deleting.row).map(([name, value]) => `${name}: ${value === null ? "missing" : formatValue(value)}`).join(", ") : (deleting.name ?? msg.examples.image)}</p>
+      </FormDialog>}
       {clearing && (
         <FormDialog
-          title="Delete all examples?"
-          submit="Delete all"
+          title={msg.examples.deleteAllExamples}
+          submit={msg.examples.deleteAll}
           danger
           onClose={() => setClearing(false)}
           onSubmit={async () => {
@@ -193,7 +199,7 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
             changed();
           }}
         >
-          <p>Your own files stay as they are. The flow and its versions don't change.</p>
+          <p>{msg.examples.yourOwnFilesStay}</p>
         </FormDialog>
       )}
     </main>
@@ -204,8 +210,8 @@ export function ExamplesPage({ id, store }: { id: string; store: WorkflowStore }
 function Answers({ groups, filter, onFilter }: { groups: ByAnswer[]; filter: Filter; onFilter: (filter: Filter) => void }) {
   return (
     <section>
-      <h2>By right answer</h2>
-      <p className="hint">The ones it gets wrong most come first. Choose one to see its examples.</p>
+      <h2>{msg.examples.byRightAnswer}</h2>
+      <p className="hint">{msg.examples.theOnesItGets}</p>
       <AnswerBars
         groups={groups}
         isChosen={(wanted, said) => filter.wanted === wanted && filter.said === said}
@@ -227,8 +233,8 @@ function AddDialog(props: {
   const { image } = props;
   return (
     <FormDialog
-      title="Add examples"
-      submit="Add"
+      title={msg.examples.addExamples}
+      submit={msg.examples.add}
       onClose={props.onClose}
       onSubmit={async ({ answer = "" }) => {
         await props.store.settled();
@@ -236,7 +242,7 @@ function AddDialog(props: {
       }}
     >
       <label className="field">
-        {image ? "Zip file" : "Table"}
+        {image ? msg.examples.zipFile : msg.examples.table}
         <input
           type="file"
           accept={image ? ".zip" : ".csv,.tsv,.xlsx"}
@@ -246,13 +252,13 @@ function AddDialog(props: {
         />
         <small>
           {image
-            ? "With one folder of images for each right answer, such as glass and paper. At most 200 images are kept, evenly from the folders."
-            : "A CSV, TSV or Excel file with the columns of the Request, and one more with the right answer. At most 1,000 rows are kept."}
+            ? msg.examples.withOneFolderOf
+            : msg.examples.aCsvTsvOr}
         </small>
       </label>
       {!image && (
         <label className="field">
-          Column with the right answer <small>Only if the file has other columns too</small>
+          {msg.examples.columnWithTheRight} <small>{msg.examples.onlyIfTheFile}</small>
           <input name="answer" dir="auto" />
         </label>
       )}
@@ -260,12 +266,18 @@ function AddDialog(props: {
   );
 }
 
-function Scores({ tried, now }: { tried: Tried; now: string }) {
+export function Scores({ tried, now }: { tried: Tried; now: string }) {
   const { before, unseen } = tried;
   const total = tried.now!.total;
   const learned = !!tried.seen || !!before?.seen;
   return (
     <>
+      {before?.total !== undefined && learned && (unseen ? <div>
+        <h3>{msg.examples.comparisonOnIndependentExamples(unseen.now.total)}</h3>
+        <p>{msg.examples.version(now, scoreText(unseen.now), before.number, scoreText(unseen.before))}</p>
+        {unseen.now.right !== undefined && unseen.before.right !== undefined && <p>{msg.examples.difference} {unseen.now.right - unseen.before.right > 0 ? "+" : ""}{msg.examples.right(unseen.now.right - unseen.before.right)}</p>}
+      </div> : <p>{msg.examples.everyExampleWasUsed}</p>)}
+      <details open={!learned || !before}><summary>{msg.examples.allExamples}</summary>
       <dl className="scores">
         <div>
           <dt>{now}</dt>
@@ -274,9 +286,9 @@ function Scores({ tried, now }: { tried: Tried; now: string }) {
         </div>
         {before && (
           <div>
-            <dt>Version {before.number}, in use</dt>
+            <dt>{msg.examples.versionInUse(before.number)}</dt>
             {before.total === undefined ? (
-              <dd className="hint">Could not be tried. {before.problem}</dd>
+              <dd className="hint">{msg.examples.couldNotBeTried(before.problem)}</dd>
             ) : (
               <>
                 <dd>{scoreText({ ...before, total: before.total })}</dd>
@@ -286,16 +298,7 @@ function Scores({ tried, now }: { tried: Tried; now: string }) {
           </div>
         )}
       </dl>
-      {before?.total !== undefined &&
-        learned &&
-        (unseen ? (
-          <p>
-            Compare them with the {unseen.now.total} that neither is known to be trained on: {scoreText(unseen.now)} now, and{" "}
-            {scoreText(unseen.before)} with version {before.number}.
-          </p>
-        ) : (
-          <p>Every example was used to train one of the two, so they can't be compared. Add others.</p>
-        ))}
+      </details>
       {before && <Changes tried={tried} version={before.number} />}
     </>
   );
@@ -311,13 +314,13 @@ function Changes({ tried, version }: { tried: Tried; version: number }) {
   const more = changed.length - shown.length;
   return (
     <div className="changes">
-      <h3>What changed since version {version}</h3>
+      <h3>{msg.examples.whatChangedSinceVersion(version)}</h3>
       <ul>
         {shown.map((c) => (
           <li key={c.answer}>
             <strong dir="auto">{c.answer}</strong>
             <span>
-              {c.now} of {c.total} right, was {c.before}
+              {msg.examples.ofRightWas(c.now, c.total, c.before)}
             </span>
             <span className={c.now < c.before ? "bad-text" : "ok-text"}>
               {Math.abs(c.now - c.before)} {c.now < c.before ? "fewer" : "more"}
@@ -327,7 +330,7 @@ function Changes({ tried, version }: { tried: Tried; version: number }) {
       </ul>
       {(more > 0 || same > 0) && (
         <p className="hint">
-          {[more > 0 && `${more} more changed.`, same > 0 && `${same === 1 ? "1 answer does" : `${same} answers do`} as before.`]
+          {[more > 0 && msg.examples.moreChanged(more), same > 0 && msg.examples.asBefore(same === 1 ? msg.examples.n1AnswerDoes : msg.examples.answersDo(same))]
             .filter(Boolean)
             .join(" ")}
         </p>
@@ -344,12 +347,12 @@ export function TriedSummary({ id, tried, next }: { id: string; tried: Tried; ne
   const list = (data ?? []).filter((e) => worse.includes(e.id)).slice(0, 6);
   return (
     <div className="tried">
-      <h3>Your {tried.now!.total} examples</h3>
-      <Scores tried={tried} now={`Version ${next}`} />
+      <h3>{msg.examples.yourExamples(tried.now!.total)}</h3>
+      <Scores tried={tried} now={msg.examples.version2(next)} />
       {worse.length > 0 && (
         <>
           <p>
-            {worse.length === 1 ? "1 was right before and is wrong now:" : `${worse.length} were right before and are wrong now:`}
+            {worse.length === 1 ? msg.examples.n1WasRightBefore : msg.examples.wereRightBeforeAnd(worse.length)}
           </p>
           <ul className={list.some((e) => !e.row) ? "example-list images" : "example-list"}>
             {list.map((e) => (
@@ -366,7 +369,7 @@ function Row({ id, example, tried, onDelete }: { id: string; example: Example; t
   const judged = tried?.answers[example.id];
   const about = example.row
     ? Object.entries(example.row).map(([name, value]) => `${name}: ${value === null ? "missing" : formatValue(value)}`).join(", ")
-    : (example.name ?? "Image");
+    : (example.name ?? msg.examples.image);
   return (
     <li className={judged?.right === false ? "wrong" : undefined}>
       {!example.row && <Picture id={id} example={example.id} name={about} />}
@@ -374,8 +377,8 @@ function Row({ id, example, tried, onDelete }: { id: string; example: Example; t
         <strong dir="auto">{formatValue(example.answer)}</strong>
         {judged && (
           <span className={judged.right === undefined ? "" : judged.right ? "ok-text" : "bad-text"} dir="auto">
-            {judged.right === true ? "Right" : `Answered ${formatValue(judged.said)}`}
-            {judged.off !== undefined && `, off by ${formatValue(judged.off)}`}
+            {judged.right === true ? msg.examples.right2 : msg.examples.answered2(formatValue(judged.said))}
+            {judged.off !== undefined && msg.examples.offBy(formatValue(judged.off))}
             {tried && gotWorse(tried, example.id) && onDelete && ". It was right before"}
           </span>
         )}
@@ -384,7 +387,7 @@ function Row({ id, example, tried, onDelete }: { id: string; example: Example; t
         </small>
       </div>
       {onDelete && (
-        <button className="icon-button" aria-label={`Delete the example ${formatValue(example.answer)}, ${about}`} title="Delete" onClick={onDelete}>
+        <button className="icon-button" aria-label={msg.examples.deleteTheExample(formatValue(example.answer), about)} title={msg.examples.deleteText} onClick={onDelete}>
           ×
         </button>
       )}

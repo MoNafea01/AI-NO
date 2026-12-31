@@ -1,5 +1,8 @@
+import { componentName, componentText, typeName } from "../i18n/nodes";
+import { msg } from "../i18n";
+import { Icon } from "../icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "../App";
 import { ApiError, type ApiNode, type Component, type Level, type Output, type ParamDef, type Training } from "../api";
 import { useApi } from "../where";
@@ -8,9 +11,10 @@ import {
   loadedOutputs, outputLayout, outputPorts, sameParam, savedName, showParam,
   runningSteps, timeText,
 } from "../graph";
-import { epochsAt } from "../training";
+import { epochsAt, trainingScores } from "../training";
 import { StepState } from "./Progress";
 import { TrainingChart } from "./TrainingChart";
+import "./data-preview.css";
 import { useSync } from "../Sync";
 import { errorText, FormDialog, useToast } from "../ui";
 import { CAN_START_INFERENCE, CreateInference } from "./CreateInference";
@@ -23,14 +27,14 @@ import { Layouts } from "./Layouts";
 import { LevelField } from "./Saved";
 import { DownloadResult, SaveResult } from "./SaveResult";
 import { Section } from "./Section";
-import type { WorkflowStore } from "./useWorkflow";
+import { focusField, type WorkflowStore } from "./useWorkflow";
 
 export function TitleInput({ title, onChange }: { title: string; onChange: (title: string) => void }) {
   return (
     <input
       key={title}
       className="title-input"
-      aria-label="Node name"
+      aria-label={msg.inspector.nodeName}
       dir="auto"
       defaultValue={title}
       onBlur={(e) => {
@@ -59,41 +63,64 @@ export function Inspector(props: {
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const result = store.results.get(node.id);
-  const kind = component?.displayed_name ?? node.node_name;
+  const kind = component ? componentName(component) : node.node_name;
   const name = node.gui_meta?.displayed_name;
-  const title = !name || name === node.node_name ? kind : name;
+  const title = !name || name === node.node_name || typeName(node.node_name, name) ? kind : name;
   const error = node.status === "failed" || node.status === "skipped" ? result?.error : null;
   const missing = missingInputs(node, component);
   const ports = outputPorts(component, outputLayout(node, component, []), [], node.gui_meta?.output_order);
   const ranAgain = recomputedIn(store.run).get(node.id);
   const stale = result?.stale || node.status === "pending";
   const working = runningSteps(store.run).get(node.id);
+  const chooseData = needsData(node) && (
+    <button className="link choose-data" onClick={(e) => {
+      const field = e.currentTarget.closest(".inspector")?.querySelector<HTMLElement>("[name=dataset_name]");
+      if (field) focusField(field);
+    }}>
+      {msg.inspector.chooseData}
+    </button>
+  );
+  const metric = node.node_name === "evaluator"
+    ? result?.message?.match(/^(\w+) score$/)?.[1] ?? (stale ? undefined : String(node.params?.metric ?? "accuracy"))
+    : undefined;
 
   return (
-    <aside className="inspector" aria-label="Selected node">
-      <header>
+    <aside className="inspector" aria-label={msg.inspector.selectedNode}>
+      <div className="node-title">
         <TitleInput title={title} onChange={(name) => store.patch(node.id, { displayed_name: name })} />
-        {title !== kind && <small>{kind}</small>}
-        {component?.description && <p>{component.description}</p>}
+      </div>
+      <header>
+        {title.trim().toLowerCase() !== kind.trim().toLowerCase() && <small>{kind}</small>}
+        {component?.description && <p>{componentText(component)}</p>}
       </header>
 
+      {store.resultsError ? (
+        <section className="problem result-status" role="alert">
+          <h3>{msg.inspector.couldntLoadResults}</h3>
+          <p>{errorText(store.resultsError)}</p>
+          <button className="button" disabled={store.loadingResults} onClick={() => void store.refreshResults()}>
+            {store.loadingResults ? msg.inspector.retrying : msg.inspector.retry}
+          </button>
+        </section>
+      ) : store.loadingResults && !result && <p role="status">{msg.inspector.loadingResults}</p>}
       {working && <StepState step={working} run={store.run!} />}
       {error && (
         <section className="problem" role="alert">
-          <h3>{node.status === "failed" ? "This node failed" : "This node was skipped"}</h3>
+          <h3>{node.status === "failed" ? msg.inspector.thisNodeFailed : msg.inspector.thisNodeWasSkipped}</h3>
           <p>{error}</p>
+          {chooseData}
         </section>
       )}
       {missing.length > 0 && node.node_name === "subflow_input" && (
-        <p className="todo-text">Connect any value you like here to run the subflow and try it. It isn't published.</p>
+        <p className="todo-text">{msg.inspector.connectAnyValueYou}</p>
       )}
       {missing.length > 0 && node.node_name !== "subflow_input" && (
         <p className="todo-text">
-          Needs {missing.join(", ")}. Drag a cable from another node's output to the matching input.
+          {msg.inspector.needsDragFromAn(missing.join(", "))}
         </p>
       )}
 
-      {needsData(node) && <p className="todo-text">Choose a built-in dataset or one of your files.</p>}
+      {!error && chooseData && <p className="todo-text">{msg.inspector.chooseABuiltIn} {chooseData}</p>}
 
       <Params node={node} component={component} store={store} />
       {node.node_name === "inference_request" && <RequestTakes node={node} store={store} />}
@@ -102,15 +129,15 @@ export function Inspector(props: {
       <Layouts node={node} component={component} store={store} />
 
       {!!result?.outputs.length && (
-        <Section title="Result">
+        <Section title={msg.inspector.result}>
           {node.status === "completed" && !stale && ranAgain && (
             <p className="hint" dir="auto">
-              Ran again: {ranAgain}
+              {msg.inspector.ranAgain(ranAgain)}
             </p>
           )}
-          {stale && <p className="hint">From before your changes</p>}
+          {stale && <p className="hint">{msg.inspector.fromBeforeYourChanges}</p>}
           {!stale && node.status === "completed" && result.seconds != null && (
-            <p className="hint">Took {timeText(result.seconds)}</p>
+            <p className="hint">{msg.inspector.took(timeText(result.seconds))}</p>
           )}
           <div className={stale ? "old-result" : undefined}>
             {usesImages(node.params) && <p className="hint">{result.message}</p>}
@@ -118,7 +145,7 @@ export function Inspector(props: {
               <p className="saved-to">{result.message}</p>
             ) : (
               inOrder(result.outputs, node.gui_meta?.output_order, (o) => o.port).map((o) => (
-                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} />
+                <OutputView key={`${o.port}/${o.item ?? ""}`} output={o} name={outputName(o, component)} metric={metric} />
               ))
             )}
           </div>
@@ -129,40 +156,45 @@ export function Inspector(props: {
         {canRun && (
           <button
             className="button"
-            disabled={store.running || store.starting}
-            title="Runs what this needs and has not run yet, then this, then what comes after it"
+            disabled={store.running || store.starting || store.saveState === "failed"}
+            aria-disabled={store.invalid || undefined}
+            title={msg.inspector.runsWhatThisNeeds}
             onClick={() => void store.start([node.id])}
           >
-            Run from here
+            <Icon name="play" />
+            {msg.inspector.runFromHere}
           </button>
         )}
         {props.inferenceName && (store.place === "here" ? canServe : serverServes) && CAN_START_INFERENCE.includes(node.node_name) && (
           <button
             className="button"
             disabled={store.running}
-            title="Makes a flow that answers new data with what was trained here"
+            title={msg.inspector.makesAFlowThat}
             onClick={() => setCreating(true)}
           >
-            Create inference flow
+            {msg.inspector.createInferenceFlow}
           </button>
         )}
         {!isInferenceEnd(node) && (
           <button className="button quiet" onClick={props.onDuplicate}>
-            Duplicate
+            <Icon name="copy" />
+            {msg.inspector.duplicate}
           </button>
         )}
         {node.status === "completed" && ports.length > 0 && (
           <>
             {props.canSave && store.place === "here" && (
               <button className="button quiet" onClick={() => setSaving(true)}>
-                Save result
+                <Icon name="saved" />
+                {msg.inspector.saveResult}
               </button>
             )}
             <DownloadResult nodeId={node.id} title={title} ports={ports} place={store.place} />
           </>
         )}
         <button className="button quiet danger-text" disabled={store.locked.has(node.id)} onClick={() => store.remove([node.id])}>
-          Delete
+          <Icon name="trash" />
+          {msg.inspector.deleteText}
         </button>
       </footer>
 
@@ -186,7 +218,7 @@ const usesImages = (params: ApiNode["params"]) =>
   String(params?.dataset_path ?? "").toLowerCase().endsWith(".zip");
 
 function outputName(output: Output, component: Component | undefined): string {
-  const name = portLabel(findOutput(component, output.port)?.name ?? "Result");
+  const name = portLabel(findOutput(component, output.port)?.name ?? msg.inspector.result);
   return output.item === undefined ? name : `${name} ${output.item + 1}`;
 }
 
@@ -243,7 +275,7 @@ export function Params(props: {
     if (p.name === "level") {
       return <LevelField key={p.name} value={String(value) as Level} onChange={(v) => set(p.name, v)} />;
     }
-    return <Param key={p.name} param={p} value={value} onChange={(v) => set(p.name, v)} />;
+    return <Param key={p.name} param={p} value={value} markInvalid={store.markInvalid} onChange={(v) => set(p.name, v)} />;
   };
 
   /** The field, and the way back if it was changed where the subflow is used. */
@@ -256,9 +288,9 @@ export function Params(props: {
       <div key={p.name} className="changed-param">
         {element}
         <small>
-          Changed here.{" "}
+          {msg.inspector.changedHere}{" "}
           <button type="button" className="link" onClick={() => void store.resetParams(node.id, names)}>
-            Use the subflow's{original && <bdi>: {original}</bdi>}
+            {msg.inspector.useTheSubflows}{original && <bdi>: {original}</bdi>}
           </button>
         </small>
       </div>
@@ -274,16 +306,16 @@ export function Params(props: {
   return (
     <fieldset className="params" disabled={store.locked.has(node.id)}>
       {!props.plain && store.locked.has(node.id) && (
-        <p className="hint">This flow is running, so its settings can't be changed until it ends.</p>
+        <p className="hint">{msg.inspector.thisFlowIsRunning}</p>
       )}
       {props.plain && basic.map((f) => f.element)}
       {!props.plain && basic.length > 0 && (
-        <Section title="Parameters" note={String(basic.length)}>
+        <Section title={msg.inspector.parameters} note={String(basic.length)}>
           {basic.map((f) => f.element)}
         </Section>
       )}
       {advanced.length > 0 && (
-        <Section title="Advanced" note={changed ? `${changed} changed` : String(advanced.length)} closedAtFirst>
+        <Section title={msg.inspector.advanced} note={changed ? msg.inspector.changed(changed) : String(advanced.length)} closedAtFirst>
           {advanced.map((f) => f.element)}
         </Section>
       )}
@@ -328,9 +360,9 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
   return (
     <>
       <label className="field">
-        Your file
+        {msg.inspector.yourFile}
         <select value={value} onChange={(e) => props.onChange(e.target.value)}>
-          <option value="">None, use a built-in dataset</option>
+          <option value="">{msg.inspector.noneUseABuilt}</option>
           {value && !names.includes(value) && (
             <option value={value}>
               {value}
@@ -345,9 +377,10 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
       {canUpload && (
         <div className="upload-here">
           <button type="button" className="button" disabled={busy} onClick={() => chooser.current?.click()}>
-            {busy ? "Uploading…" : "Upload a file…"}
+            <Icon name="upload" />
+            {busy ? msg.inspector.uploading : msg.inspector.uploadAFile}
           </button>
-          <small>CSV, TSV, Excel, or a zip of images or of X and y. It is added to the Data tab too.</small>
+          <small>{msg.inspector.csvTsvExcelOr}</small>
           <input
             ref={chooser}
             type="file"
@@ -365,12 +398,12 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
       {canUpload && names.includes(value) && /\.(csv|tsv|xlsx)$/i.test(value) && <ViewTable node={props.node} />}
       {replacing && (
         <FormDialog
-          title={`Replace ${replacing.name}?`}
-          submit="Replace file"
+          title={msg.inspector.replace(replacing.name)}
+          submit={msg.inspector.replaceFile}
           onClose={() => setReplacing(null)}
           onSubmit={() => upload(replacing, true)}
         >
-          <p>This project already has a file with that name. Nodes that use it will read the new one.</p>
+          <p>{msg.inspector.thisProjectAlreadyHas}</p>
         </FormDialog>
       )}
     </>
@@ -378,28 +411,45 @@ function FilePicker(props: { node: ApiNode; pid: string; value: unknown; onChang
 }
 
 const HINTS: Record<string, string> = {
-  tuple: "Numbers separated by commas",
-  list_int: "Whole numbers separated by commas",
-  list_str: "Names separated by commas",
+  get tuple() { return msg.inspector.numbersSeparatedByCommas; },
+  get list_int() { return msg.inspector.wholeNumbersSeparatedBy; },
+  get list_str() { return msg.inspector.namesSeparatedByCommas; },
 };
 
 /** What a number means where its name does not say it. */
 const EXPLAINED: Record<string, string> = {
-  image_size: "Every image is resized to this width and height",
-  images_per_class: "0 uses all of them; fewer makes a quick trial",
-  file_name: "Leave empty to use the name of the connected node",
-  epochs: "How many times the network goes through the data",
-  validation_split: "Share of the rows kept aside to check the network while it learns",
-  random_state: "The same number gives the same result on every run. Leave it empty for a new one each time",
-  max_iter: "Raise it if training stops before it settles",
+  get image_size() { return msg.inspector.everyImageIsResized; },
+  get images_per_class() { return msg.inspector.n0UsesAllOf; },
+  get file_name() { return msg.inspector.leaveEmptyToUse; },
+  get epochs() { return msg.inspector.howManyTimesThe; },
+  get validation_split() { return msg.inspector.shareOfTheRows; },
+  get random_state() { return msg.inspector.theSameNumberGives; },
+  get max_iter() { return msg.inspector.raiseItIfTraining; },
 };
 
-function Param({ param, value, onChange }: { param: ParamDef; value: unknown; onChange: (v: unknown) => void }) {
+function Param({ param, value, onChange, markInvalid }: {
+  param: ParamDef;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  markInvalid: WorkflowStore["markInvalid"];
+}) {
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (error) return markInvalid();
+  }, [error, markInvalid]);
   const label = portLabel(param.name);
   const shown = showParam(value);
   const isNumber = param.type === "int" || param.type === "float";
   const hint = EXPLAINED[param.name] ?? HINTS[param.type];
+  const validate = (text: string, commit = false) => {
+    try {
+      const next = parseParam(param.type, text);
+      setError("");
+      if (commit && showParam(next) !== shown) onChange(next);
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  };
 
   if (param.type === "bool") {
     return (
@@ -415,10 +465,11 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
       <label className="field">
         {label}
         <select
+          name={param.name}
           value={shown}
           onChange={(e) => onChange(param.type === "list_str" ? [e.target.value] : e.target.value)}
         >
-          {!choices.includes(shown) && <option value={shown}>{shown || "Choose…"}</option>}
+          {!choices.includes(shown) && <option value={shown}>{shown || msg.inspector.choose}</option>}
           {choices.map((c) => (
             <option key={c}>{c}</option>
           ))}
@@ -434,17 +485,10 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
         defaultValue={shown}
         dir="auto"
         inputMode={isNumber ? "decimal" : undefined}
-        placeholder={isNumber ? "Automatic" : undefined}
+        placeholder={isNumber ? msg.inspector.automatic : undefined}
         aria-invalid={!!error}
-        onBlur={(e) => {
-          try {
-            const next = parseParam(param.type, e.target.value);
-            setError("");
-            if (showParam(next) !== shown) onChange(next);
-          } catch (problem) {
-            setError((problem as Error).message);
-          }
-        }}
+        onChange={(e) => validate(e.target.value)}
+        onBlur={(e) => validate(e.target.value, true)}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
       {error ? (
@@ -458,20 +502,27 @@ function Param({ param, value, onChange }: { param: ParamDef; value: unknown; on
 
 // ── Results ─────────────────────────────────────────────────────────
 
-export function OutputView({ output, name }: { output: Output; name: string }) {
+const METRIC_NAMES: Record<string, string> = { f1: "F1", r2: "R²", mse: "MSE", mae: "MAE", rmse: "RMSE" };
+const RATIOS = new Set(["accuracy", "recall", "precision", "f1"]);
+
+export function OutputView({ output, name, metric }: { output: Output; name: string; metric?: string }) {
   if (output.kind === "none") return null;
   if (output.kind === "scalar") {
     return (
       <div className="output">
-        <h4>{name}</h4>
-        <output className="big-value">{formatValue(output.value)}</output>
+        <h4>{metric ? METRIC_NAMES[metric] ?? portLabel(metric) : name}</h4>
+        <output className="big-value">
+          {metric && RATIOS.has(metric) && typeof output.value === "number"
+            ? output.value.toLocaleString("en", { style: "percent", maximumFractionDigits: 1 })
+            : formatValue(output.value)}
+        </output>
         {output.by_class && (
           <>
-            <h4>By right answer</h4>
+            <h4>{msg.inspector.byRightAnswer}</h4>
             <AnswerBars groups={output.by_class.groups} />
             {output.by_class.classes > output.by_class.groups.length && (
               <small>
-                The worst {output.by_class.groups.length} of {output.by_class.classes.toLocaleString("en")} classes
+                {msg.inspector.theWorstOfClasses(output.by_class.groups.length, output.by_class.classes.toLocaleString("en"))}
               </small>
             )}
           </>
@@ -487,17 +538,27 @@ export function OutputView({ output, name }: { output: Output; name: string }) {
       {!!output.rows?.length && <Rows output={output} />}
       {output.training && <TrainingView training={output.training} />}
       {!!output.layers?.length && (
-        <ol className="layers">
-          {output.layers.map((l) => (
-            <li key={l.name}>
-              {l.class} <small>{l.name}</small>
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="layers">
+            {output.layers.map((l) => (
+              <li key={l.name}>{l.class}</li>
+            ))}
+          </ol>
+          <details className="layer-ids">
+            <summary>{msg.inspector.layerIds}</summary>
+            <ol>
+              {output.layers.map((l) => (
+                <li key={l.name}>
+                  <code>{l.name}</code>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </>
       )}
       {output.params && Object.keys(output.params).length > 0 && (
         <details>
-          <summary>All settings used</summary>
+          <summary>{msg.inspector.allSettingsUsed}</summary>
           <dl>
             {Object.entries(output.params).map(([key, value]) => (
               <div key={key}>
@@ -512,40 +573,54 @@ export function OutputView({ output, name }: { output: Output; name: string }) {
   );
 }
 
-function TrainingView({ training }: { training: Training }) {
-  const names = Object.keys(training.epochs[0] ?? {});
+export function TrainingView({ training }: { training: Training }) {
   const at = epochsAt(training);
   const total = at.at(-1) ?? 0;
+  // One score at a time: what it learned and what was kept aside then fit side by side.
+  const scores = trainingScores(training);
+  const [chosen, setChosen] = useState("");
+  const score = scores.find((s) => s.name === chosen) ?? scores[0];
   return (
     <>
       <p className="hint">
-        {training.rows.toLocaleString("en")} rows, {total.toLocaleString("en")} {total === 1 ? "epoch" : "epochs"} in {timeText(training.seconds)} on{" "}
-        {training.device}
+        {msg.inspector.rows(msg.amount.row(training.rows), msg.amount.epoch(total))}{" "}{msg.inspector.inOn(timeText(training.seconds), training.device)}
       </p>
       <TrainingChart training={training} />
-      {total > at.length && <p className="hint">The table shows {at.length} of the {total.toLocaleString("en")} epochs</p>}
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="Progress of the training">
-        <table>
-          <thead>
-            <tr>
-              <th>Epoch</th>
-              {names.map((n) => (
-                <th key={n}>{n.startsWith("val_") ? `${n.slice(4)} (check)` : n}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {training.epochs.map((scores, i) => (
-              <tr key={i}>
-                <td>{at[i]}</td>
-                {names.map((n) => (
-                  <td key={n}>{formatValue(scores[n])}</td>
+      {total > at.length && <p className="hint">{msg.inspector.theTableShowsOf(at.length, total.toLocaleString("en"))}</p>}
+      {score && (
+        <div className="training-log">
+          {scores.length > 1 && (
+            <label>
+              {msg.inspector.scoreInTheTable}
+              <select value={score.name} onChange={(e) => setChosen(e.target.value)}>
+                {scores.map((s) => (
+                  <option key={s.name}>{s.name}</option>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              </select>
+            </label>
+          )}
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={msg.inspector.progressOfTheTraining}>
+            <table aria-label={score.name}>
+              <thead>
+                <tr>
+                  <th>{msg.inspector.epoch}</th>
+                  <th>{msg.inspector.training}</th>
+                  {score.checked && <th>{msg.inspector.validation}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {score.learned.map((value, i) => (
+                  <tr key={i}>
+                    <td>{at[i]}</td>
+                    <td>{formatValue(value)}</td>
+                    {score.checked && <td>{formatValue(score.checked[i])}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -555,7 +630,7 @@ function Rows({ output }: { output: Output }) {
   const total = output.shape?.[0] ?? rows.length;
   return (
     <>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="First rows">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={msg.inspector.firstRows}>
         <table>
           {!!output.columns?.length && (
             <thead>
@@ -579,7 +654,7 @@ function Rows({ output }: { output: Output }) {
       </div>
       {total > rows.length && (
         <small>
-          First {rows.length} of {total.toLocaleString("en")} rows
+          {msg.inspector.firstOfRows(rows.length, total.toLocaleString("en"))}
         </small>
       )}
     </>

@@ -45,7 +45,7 @@
   --radius-l: 22px;
   --shadow: 0 1px 2px rgb(10 25 20 / 0.1), 0 6px 18px rgb(10 25 20 / 0.08);
   --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif; /* Alexandria for Arabic */
-  --mono: "Martian Mono Variable", ui-monospace, monospace;
+  --mono: "Martian Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 15px;
   --card-text-size: 13px;
   --cable: 2.5px;
@@ -64,7 +64,7 @@
   --data: light-dark(#2350e0, #7e9dff);
   --model: light-dark(#b01a70, #ff80bf);
   --done: light-dark(#8d5600, #f2b64e);
-  --ok: light-dark(#0f7a57, #4fd1a0);
+  --ok: light-dark(#0d7552, #4fd1a0);
   --busy: light-dark(#a85400, #ffb454);
   --bad: light-dark(#c0282e, #ff8a8a);
   --on-strong: light-dark(#ffffff, #0d1329);
@@ -96,7 +96,7 @@
   --radius-l: 18px;
   --shadow: 0 2px 0 rgb(19 26 53 / 0.07), 0 8px 22px rgb(19 26 53 / 0.1);
   --sans: "Alexandria Variable", system-ui, sans-serif;
-  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --mono: "Spline Sans Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 14px;
   --card-text-size: 12.5px;
   --cable: 2.5px;
@@ -145,15 +145,65 @@
   --radius-l: 24px;
   --shadow: 0 1px 2px rgb(15 17 25 / 0.1), 0 8px 24px rgb(15 17 25 / 0.09);
   --sans: "Readex Pro Variable", system-ui, sans-serif;
-  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+  --mono: "Spline Sans Mono Variable", "Alexandria Variable", ui-monospace, monospace;
   --text-size: 14px;
   --card-text-size: 12.5px;
   --cable: 4px;
 }
 
+/* Atelier: warm paper and espresso ink, one copper accent. Calm surfaces; colour only where something flows.
+   Copper is data, moss is a model, slate is a plain "done" signal. */
+[data-theme="atelier"] {
+  --canvas: light-dark(#eeeae4, #13110f);
+  --surface: light-dark(#fbfaf7, #1c1916);
+  --sunken: light-dark(#f4f1ec, #171513);
+  --line: light-dark(#ddd6cc, #38322c);
+  --grid: light-dark(#d9d1c6, #29241f);
+  --ink: light-dark(#211d19, #eee8e0);
+  --muted: light-dark(#675e55, #a99f94);
+  --data: light-dark(#9c4a26, #e39a72);
+  --model: light-dark(#556a2c, #b7c785);
+  --done: light-dark(#4b5f73, #a6b6c7);
+  --ok: light-dark(#2a7350, #6dc69a);
+  --busy: light-dark(#8a5800, #efb35b);
+  --bad: light-dark(#b0233f, #ff8fa3);
+  --on-strong: light-dark(#ffffff, #1b1511);
+  --accent: var(--data);
+  --primary: light-dark(#8f4322, #e39a72);
+  --on-primary: light-dark(#ffffff, #1b1511);
+
+  --bar: var(--surface);
+  --bar-line: var(--line);
+  --on-bar: var(--ink);
+  --on-bar-muted: var(--muted);
+  --bar-hover: light-dark(#f1ece5, #25211d);
+  --bar-accent: var(--data);
+  --bar-ok: var(--ok);
+  --bar-busy: var(--busy);
+  --bar-bad: var(--bad);
+
+  --head-fill: 9%;
+  --head-ink: var(--ink);
+  --on-data: initial;
+  --on-model: initial;
+  --on-done: initial;
+  --head-note: var(--muted);
+  --page: none;
+  --radius-s: 10px;
+  --radius-m: 14px;
+  --radius-l: 20px;
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.07);
+  --sans: "Schibsted Grotesk Variable", "Alexandria Variable", system-ui, sans-serif;
+  --mono: "Martian Mono Variable", "Alexandria Variable", ui-monospace, monospace;
+  --text-size: 15px;
+  --card-text-size: 13px;
+  --cable: 2.5px;
+}
 /* Parts of the page the user can colour apart (colours.ts). In every theme they start as the shared colours.
    Each part has its own light or dark, so that the theme's text and status colours follow its background. */
 :root, [data-theme] {
+  --field-border: var(--muted);
+  --placeholder: var(--muted);
   --flow-bar: var(--bar);
   --flow-bar-line: var(--bar-line);
   --flow-bar-hover: var(--bar-hover);
@@ -180,6 +230,14 @@
   --stage-scheme: var(--scheme);
   --stage-grid: var(--grid);
 }
+
+/* The shadow is not a colour, so light-dark() cannot pick it: a heavier one where dark is in use. */
+:root[data-mode="dark"][data-theme="atelier"] { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.25); }
+@media (prefers-color-scheme: dark) {
+  :root[data-mode="system"][data-theme="atelier"] { --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px rgb(0 0 0 / 0.25); }
+}
+/* Borders of fields: darker than --muted's default use, to pass 3:1. */
+[data-theme="atelier"] { --field-border: light-dark(#8a8076, #7d7369); }
 
 :root { --scheme: light dark; color-scheme: var(--scheme); }
 :root[data-mode="light"] { --scheme: light; }

@@ -1,3 +1,4 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "./api";
@@ -28,10 +29,10 @@ export function OnlineOnly({ children }: { children: ReactNode }) {
   if (!me?.offline) return children;
   return (
     <>
-      <p>You are working offline. This is kept on the server, so go online to see or change it.</p>
+      <p>{msg.profile.youAreWorkingOffline}</p>
       <div>
         <button className="button" onClick={() => void workOffline(false).catch((e) => setError(errorText(e)))}>
-          Go online
+          {msg.profile.goOnline}
         </button>
       </div>
       {error && (
@@ -105,9 +106,9 @@ export function ProfileSetting() {
   return (
     <>
       <Part
-        title="Your name"
-        submit="Save name"
-        done="Saved"
+        title={msg.profile.yourName}
+        submit={msg.profile.saveName}
+        done={msg.profile.saved}
         onSubmit={async (text) => {
           const name = nameIn(text);
           queryClient.setQueryData(["account"], await (isLocal ? api.accountName(name) : api.setMe(name)));
@@ -116,9 +117,9 @@ export function ProfileSetting() {
         <NameFields now={me} />
       </Part>
       <fieldset>
-        <legend>Email</legend>
+        <legend>{msg.profile.email}</legend>
         <p className="settings-value" dir="ltr">{me.email}</p>
-        <p className="hint">You sign in with it, so it can't be changed.</p>
+        <p className="hint">{msg.profile.youSignInWith}</p>
       </fieldset>
     </>
   );
@@ -139,21 +140,21 @@ export function SecuritySetting() {
   return (
     <>
       <Part
-        title="Password"
-        submit="Change password"
-        done="Changed. Your other devices have to sign in again."
+        title={msg.profile.password}
+        submit={msg.profile.changePassword}
+        done={msg.profile.changedYourOtherDevices}
         onSubmit={(text) => {
           const values = { current_password: text("current-password"), password: text("password") };
           return isLocal ? api.accountPassword(values) : api.changePassword(values);
         }}
       >
         <CurrentPassword />
-        <NewPassword label="New password" />
+        <NewPassword label={msg.profile.newPassword} />
       </Part>
       <Part
-        title="If you forget your password"
-        submit="Change question"
-        done="Changed"
+        title={msg.profile.ifYouForgetYour}
+        submit={msg.profile.changeQuestion}
+        done={msg.profile.changed}
         onSubmit={async (text) => {
           const values = { current_password: text("current-password"), ...recoveryIn(text) };
           await (isLocal ? api.accountRecovery(values) : api.changeRecovery(values));
@@ -162,10 +163,10 @@ export function SecuritySetting() {
       >
         {question.data && (
           <p className="hint">
-            AI-NO asks you now: <bdi>{question.data.question}</bdi>
+            {msg.profile.aiNoAsksYou} <bdi>{question.data.question}</bdi>
           </p>
         )}
-        <RecoveryFields label="Ask me instead" />
+        <RecoveryFields label={msg.profile.askMeInstead} />
         <CurrentPassword />
       </Part>
     </>
@@ -175,7 +176,7 @@ export function SecuritySetting() {
 function CurrentPassword() {
   return (
     <label className="field">
-      Current password
+      {msg.profile.currentPassword}
       <input name="current-password" type="password" autoComplete="current-password" required />
     </label>
   );

@@ -1,8 +1,10 @@
+import { msg } from "./i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, isActive, type RunPlace } from "./api";
 import { useAccount } from "./App";
+import { Icon } from "./icons";
 import { Bar, Elapsed } from "./editor/Progress";
 import { choosePlace, placeOf } from "./editor/RunPlace";
 import { timeText } from "./graph";
@@ -26,7 +28,7 @@ function useRunsOf(place: RunPlace, enabled: boolean) {
       if (data?.runs.some((r) => isActive(r.status))) return place === "here" ? 1500 : 3000;
       return pace(place === "here" ? 15_000 : 30_000);
     },
-  }).data;
+  });
 }
 
 function useRecentRuns() {
@@ -36,20 +38,27 @@ function useRecentRuns() {
   const there = useRunsOf("there", !!sync?.signed_in && sync.server_runs);
   // What is not synced is not on this computer, so it could not be opened.
   const synced = sync?.projects;
+  const hereData = here.data;
+  const thereData = there.data;
   const runs = useMemo(() => {
     const ids = new Set(synced?.map((p) => p.id));
-    return [...(here?.runs ?? []), ...(there?.runs ?? []).filter((r) => ids.has(r.project_id))]
+    return [...(hereData?.runs ?? []), ...(thereData?.runs ?? []).filter((r) => ids.has(r.project_id))]
       .sort((a, b) => Number(isActive(b.status)) - Number(isActive(a.status)) || (a.created_at < b.created_at ? 1 : -1))
       .slice(0, 20);
-  }, [here, there, synced]);
-  return { runs, ahead: { here: here?.ahead ?? 0, there: there?.ahead ?? 0 }, ready: !!here };
+  }, [hereData, thereData, synced]);
+  return { runs, ahead: { here: hereData?.ahead ?? 0, there: thereData?.ahead ?? 0 }, ready: !!hereData, loading: here.isLoading || there.isLoading, errors: [here, there].filter((q) => q.isError), retry: () => { if (here.isError) void here.refetch(); if (there.isError) void there.refetch(); } };
 }
 
 // ── What was seen, in this browser ──
 
 const KEY = "aino-seen-runs";
 const listeners = new Set<() => void>();
-const readSeen = () => localStorage.getItem(KEY);
+let memorySeen: string | null = null;
+let storageFailed = false;
+export const readSeen = () => {
+  if (storageFailed) return memorySeen;
+  try { return localStorage.getItem(KEY); } catch { storageFailed = true; return memorySeen; }
+};
 const follow = (changed: () => void) => {
   listeners.add(changed);
   window.addEventListener("storage", changed);
@@ -58,10 +67,11 @@ const follow = (changed: () => void) => {
     window.removeEventListener("storage", changed);
   };
 };
-function keepSeen(seen: Seen) {
+export function keepSeen(seen: Seen) {
   const text = JSON.stringify(seen);
   if (text === readSeen()) return;
-  localStorage.setItem(KEY, text);
+  memorySeen = text;
+  try { localStorage.setItem(KEY, text); } catch { storageFailed = true; }
   listeners.forEach((changed) => changed());
 }
 function useSeen(): Seen | null {
@@ -111,17 +121,29 @@ export function RunsWatcher() {
       if (watched.includes(run)) continue;
       toast(`${run.project} / ${run.workflow}: ${saysOf(run)}`, {
         tone: wentWrong(run) ? "bad" : "info",
-        action: { label: "Open", run: () => open(run) },
+        action: { label: msg.notifications.open, run: () => open(run) },
       });
     }
   }, [open, pathname, ready, runs, seen, toast]);
   return null;
 }
 
+export function groupRuns(runs: Notice[]): Notice[][] {
+  const groups: Notice[][] = [];
+  for (const run of runs) {
+    const previous = groups.at(-1);
+    const first = previous?.[0];
+    if (first && wentWrong(run) && wentWrong(first) && run.place === first.place && run.project_id === first.project_id && run.workflow_id === first.workflow_id && run.status === first.status && saysOf(run) === saysOf(first)) previous!.push(run);
+    else groups.push([run]);
+  }
+  return groups;
+}
+
 /** The runs of all projects: those that run now, and how the last ones ended. */
 export function RunsBell() {
   const { canRun } = useAccount();
-  const { runs, ahead } = useRecentRuns();
+  const { runs, ahead, loading, errors, retry } = useRecentRuns();
+  const [expanded, setExpanded] = useState<string[]>([]);
   const seen = useSeen();
   const [open, setOpen] = useState(false);
   /** Those that were new when it was opened stay marked until it is closed. */
@@ -147,7 +169,7 @@ export function RunsBell() {
   }, [news, open, runs, seen]);
 
   if (!canRun) return null;
-  const words = [active && `${active} running`, fresh.length && `${fresh.length} new`].filter(Boolean).join(", ");
+  const words = [active && msg.notifications.running(active), fresh.length && msg.notifications.newText(fresh.length)].filter(Boolean).join(", ");
   return (
     <div
       className="runs-bell"
@@ -161,25 +183,28 @@ export function RunsBell() {
     >
       <button
         className="icon-button"
-        aria-label={`Runs${words && `: ${words}`}`}
-        title={`Runs${words && `: ${words}`}`}
+        aria-label={msg.notifications.runs(words && `: ${words}`)}
+        title={msg.notifications.runs(words && `: ${words}`)}
         aria-expanded={open}
         onClick={() => {
           if (!open) setMarked([]);
           setOpen(!open);
         }}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M4.5 14.5h11c-1.1-1.2-1.6-2.4-1.6-4.6V8.6a3.9 3.9 0 0 0-7.8 0v1.3c0 2.2-.5 3.4-1.6 4.6ZM8.4 17a1.8 1.8 0 0 0 3.2 0" />
-        </svg>
+        <Icon name="bell" />
         {fresh.length > 0 ? <span className="count">{fresh.length}</span> : active > 0 && <span className="count busy" />}
       </button>
       {open && (
-        <section className="runs-list" aria-label="Runs">
-          <h2>Runs</h2>
-          {!runs.length && <p className="hint">Nothing has run yet. The runs of all your projects are shown here.</p>}
+        <section className="runs-list" aria-label={msg.notifications.runs2}>
+          <h2>{msg.notifications.runs2}</h2>
+          {loading && <p className="hint" role="status">{msg.notifications.loadingRuns}</p>}
+          {errors.length > 0 && <p className="error" role="alert">{msg.notifications.couldNotLoadAll} <button className="button" onClick={retry}>{msg.notifications.tryAgain}</button></p>}
+          {!loading && !errors.length && !runs.length && <p className="hint">{msg.notifications.nothingHasRunYet}</p>}
           <ul>
-            {runs.map((run) => (
+            {groupRuns(runs).flatMap((group) => {
+              const first = group[0]!;
+              const key = first.place + first.id;
+              return (expanded.includes(key) ? group : [first]).map((run) => (
               <li key={run.place + run.id} className={marked.includes(run.id) ? "new" : undefined}>
                 <button
                   onClick={() => {
@@ -196,11 +221,11 @@ export function RunsBell() {
                   </span>
                   {run.status === "running" && <Bar progress={run.progress} />}
                   <small>
-                    {run.place === "there" ? "On the server" : "On this computer"}
+                    {run.place === "there" ? msg.notifications.onTheServer : msg.notifications.onThisComputer}
                     {" · "}
                     {isActive(run.status) ? (
                       <>
-                        {!!run.to_run && `${run.over} of ${run.to_run} nodes · `}
+                        {!!run.to_run && msg.notifications.ofNodes(run.over, run.to_run)}
                         <Elapsed since={run.started_at ?? run.created_at} ahead={ahead[run.place]} />
                       </>
                     ) : (
@@ -211,8 +236,9 @@ export function RunsBell() {
                     )}
                   </small>
                 </button>
+                {run === first && group.length > 1 && <button className="button quiet" onClick={() => setExpanded((ids) => ids.includes(key) ? ids.filter((id) => id !== key) : [...ids, key])}>{expanded.includes(key) ? msg.notifications.hideAttempts : msg.notifications.attemptsShowAll(group.length)}</button>}
               </li>
-            ))}
+            )); })}
           </ul>
         </section>
       )}

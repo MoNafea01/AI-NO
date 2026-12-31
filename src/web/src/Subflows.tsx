@@ -1,14 +1,16 @@
+import { msg } from "./i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type Subflow } from "./api";
-import { DeleteProject, Home, ProjectFields, Schematic } from "./Projects";
+import { Icon } from "./icons";
+import { DeleteProject, ListPage, ProjectFields, Schematic } from "./Projects";
 import { CopySubflow } from "./editor/CopySubflow";
 import { refreshWorkflows } from "./editor/SubflowUses";
 import { Elsewhere, SyncMark, useSyncItem } from "./Sync";
 import { errorText, FormDialog, Menu } from "./ui";
 
-const count = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
+
 
 export function Subflows() {
   const subflows = useQuery({ queryKey: ["subflows"], queryFn: api.subflows });
@@ -18,30 +20,32 @@ export function Subflows() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["subflows"] });
 
   return (
-    <Home
+    <ListPage
+      title={msg.subflows.subflows}
       actions={
         <button className="button primary" onClick={() => setCreating(true)}>
-          New subflow
+          <Icon name="plus" />
+          {msg.subflows.newSubflow}
         </button>
       }
     >
+      {subflows.isPending && <p role="status">{msg.subflows.loadingSubflows}</p>}
       {subflows.error && (
         <p className="error" role="alert">
           {errorText(subflows.error)}{" "}
           <button className="link" onClick={() => subflows.refetch()}>
-            Try again
+            {msg.subflows.tryAgain}
           </button>
         </p>
       )}
       {subflows.data && !subflows.data.length && (
         <section className="first-project">
-          <h2>Keep steps you repeat in one place</h2>
+          <h2>{msg.subflows.keepStepsYouRepeat}</h2>
           <p>
-            A subflow is a group of nodes with its own inputs and outputs, such as cleaning a table and training a
-            model on it. Build it once, try it here, then publish it.
+            {msg.subflows.aSubflowIsA}
           </p>
           <button className="button primary" onClick={() => setCreating(true)}>
-            Make a subflow
+            {msg.subflows.makeASubflow}
           </button>
         </section>
       )}
@@ -52,8 +56,8 @@ export function Subflows() {
 
       {creating && (
         <FormDialog
-          title="New subflow"
-          submit="Create subflow"
+          title={msg.subflows.newSubflow}
+          submit={msg.subflows.createSubflow}
           onClose={() => setCreating(false)}
           onSubmit={async ({ name = "", description }) => {
             const subflow = await api.createSubflow(name.trim(), description);
@@ -64,19 +68,20 @@ export function Subflows() {
           <ProjectFields />
         </FormDialog>
       )}
-    </Home>
+    </ListPage>
   );
 }
 
 /** What deleting the subflow leaves where it is used. */
 function UsedIn({ id }: { id: string }) {
   const uses = useQuery({ queryKey: ["subflow-uses", id], queryFn: () => api.subflowUses(id), staleTime: 0 });
-  if (!uses.data?.length) return null;
+  if (uses.isPending) return <span className="used-in" role="status">{msg.subflows.checkingWhereThisSubflow}</span>;
+  if (uses.isError) return <span className="used-in" role="alert">{msg.subflows.couldNotCheckWhere} <button type="button" className="link" onClick={() => void uses.refetch()}>{msg.subflows.tryAgain}</button></span>;
+  if (!uses.data?.length) return <span className="used-in">{msg.subflows.itIsNotUsed}</span>;
   const places = [...new Set(uses.data.map((u) => `${u.project} / ${u.workflow}`))];
   return (
     <span className="used-in">
-      It is used in <span dir="auto">{places.join(", ")}</span>. Its nodes stay there as ordinary nodes, and keep
-      working.
+      {msg.subflows.itIsUsedIn} <span dir="auto">{places.join(", ")}</span>{msg.subflows.itsNodesStayThere}
     </span>
   );
 }
@@ -90,14 +95,14 @@ export function DeleteSubflow(props: {
   return (
     <DeleteProject
       project={props.subflow}
-      what="subflow"
+      what={msg.subflows.subflow}
       onClose={props.onClose}
       onDeleted={() => {
         props.onDeleted();
         refreshWorkflows(queryClient);
       }}
     >
-      Its versions, results and uploaded files are deleted too. This can't be undone.
+      {msg.subflows.itsVersionsResultsAnd}
       <UsedIn id={props.subflow.id} />
     </DeleteProject>
   );
@@ -116,25 +121,25 @@ function SubflowCard({ subflow, onChanged }: { subflow: Subflow; onChanged: () =
         {subflow.description && <p dir="auto">{subflow.description}</p>}
         <small>
           {version
-            ? `Version ${version.number}, ${count(version.inputs.length, "input")}, ${count(version.outputs.length, "output")}`
-            : "Not published yet"}
+            ? msg.subflows.version(version.number, msg.amount.input(version.inputs.length), msg.amount.output(version.outputs.length))
+            : msg.subflows.notPublishedYet}
         </small>
       </Link>
       <Menu
-        label={`Actions for ${subflow.name}`}
+        label={msg.subflows.actionsFor(subflow.name)}
         items={[
-          { label: "Rename", run: () => setDialog("edit") },
-          { label: "Make a copy…", run: () => setDialog("copy") },
+          { label: msg.subflows.rename, icon: "pencil", run: () => setDialog("edit") },
+          { label: msg.subflows.makeACopy, icon: "copy", run: () => setDialog("copy") },
           ...sync.items,
-          { label: "Delete", run: () => setDialog("delete"), danger: true },
+          { label: msg.subflows.deleteText, icon: "trash", run: () => setDialog("delete"), danger: true },
         ]}
       />
       <SyncMark project={subflow} />
       {sync.dialog}
       {dialog === "edit" && (
         <FormDialog
-          title="Rename subflow"
-          submit="Save"
+          title={msg.subflows.renameSubflow}
+          submit={msg.subflows.save}
           onClose={() => setDialog(null)}
           onSubmit={async ({ name = "", description }) => {
             await api.updateProject(subflow.id, { name: name.trim(), description });
