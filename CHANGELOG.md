@@ -2,6 +2,17 @@
 
 The part about a version is shown to users when AI-NO offers it, so write it for them.
 
+## 0.17.1
+
+The canvas is easy to read again, and the new look has less in the way.
+
+- Blocks show their inputs, outputs and results however far you zoom out, and a project opens with all of its blocks in view. On a phone a large project still opens on one block
+- Workflow tabs work like the tabs of a browser: the plus is right after the last one, and the menu of a tab opens under it. Scroll the wheel over them when there are many
+- Home has a new picture and is shorter. What it explained is in the Guide
+- The light beside your account is now clearly green when your projects are synced, and an amber ring while something is being sent or the server cannot be reached
+- The button that collapses the side bar is at its top, beside the logo
+- The Connect ports button, the All list of workflows and the Local label are gone
+
 ## 0.17.0
 
 A new look that is easier to find your way in, and AI-NO in Arabic.
